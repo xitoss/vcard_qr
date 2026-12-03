@@ -25,6 +25,11 @@ if [[ $# -ge 1 ]]; then
   fi
 fi
 
+if grep -q '^COMPOSE_FILE=docker-compose.local.yml' .env; then
+  echo "This .env is the local (PC) setup from .env.local.example. On the VPS use: cp .env.example .env" >&2
+  exit 1
+fi
+
 # Generate secrets that are missing or empty in .env (first deployment, or an
 # upgrade from 1.x). They are written once and then kept.
 ensure_secret() {

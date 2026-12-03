@@ -1,0 +1,59 @@
+# QR Contact - local development stack (your PC). Not used on the VPS.
+#
+# Setup once (in the infra folder):   copy .env.local.example .env
+# Then:                                docker compose up -d     -> http://localhost:18000
+#                                      docker compose down
+#
+# The app image is built from the code in this repository on every "up", so
+# code changes are picked up automatically. No Caddy/HTTPS, no domain, and
+# development-only secrets. Data is kept in Docker volumes between runs
+# ("docker compose down -v" wipes it).
+
+name: qrcontact-local
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qrcontact
+      POSTGRES_USER: qrcontact
+      POSTGRES_PASSWORD: local-dev-password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${LOCAL_DB_PORT:-55432}:5432"     # optional: for a database GUI on your PC
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qrcontact -d qrcontact"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build:
+      context: ..
+      args:
+        APP_VERSION: local
+    image: qr-contact:local
+    pull_policy: build          # rebuild from the current code on every "docker compose up"
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://qrcontact:local-dev-password@db:5432/qrcontact
+      SECRET_KEY: local-dev-secret-not-for-production
+      TRUST_PROXY: "0"
+      UPGRADE_URL: ${UPGRADE_URL:-}
+      FREE_MAX_PROFILES: ${FREE_MAX_PROFILES:-3}
+      PREMIUM_MAX_PROFILES: ${PREMIUM_MAX_PROFILES:-25}
+      REGISTER_RATE_PER_HOUR: ${REGISTER_RATE_PER_HOUR:-100}
+      LOGIN_RATE_PER_15MIN: ${LOGIN_RATE_PER_15MIN:-100}
+    ports:
+      - "${LOCAL_PORT:-18000}:8000"
+    volumes:
+      - legacy-data:/data
+
+volumes:
+  pgdata:
+  legacy-data:

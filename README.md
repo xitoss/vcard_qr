@@ -125,6 +125,10 @@ See **[infra/README.md](infra/README.md)**, including **upgrading an existing 1.
 
 ## Local development
 
+**Easiest:** with Docker Desktop, in the `infra` folder: `copy .env.local.example .env` once, then `docker compose up -d` (http://localhost:18000) and `docker compose down`. See [infra/README.md](infra/README.md#running-on-your-pc-windows-macos-linux).
+
+Without Docker for the app (Python 3.12):
+
 ```bash
 docker run -d --name qrc-db -p 5432:5432 -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=qrcontact postgres:17-alpine
 python3 -m venv .venv && . .venv/bin/activate        # Python 3.12

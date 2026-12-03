@@ -1,11 +1,12 @@
 # QR Contact: VPS deployment
 
-This folder is everything the server needs. You clone **only this folder** to the VPS. The application itself arrives as a ready-made Docker image from GitHub Container Registry, built and tested by GitHub Actions on every push to `main`.
+This folder is everything the server needs, and it also runs the app on your PC (see [Running on your PC](#running-on-your-pc-windows-macos-linux)). You clone **only this folder** to the VPS. The application itself arrives as a ready-made Docker image from GitHub Container Registry, built and tested by GitHub Actions on every push to `main`.
 
 ```
 infra/
 ├── .env.example        settings template → copy to .env
-├── docker-compose.yml  app + PostgreSQL + Caddy (automatic HTTPS)
+├── docker-compose.yml  app + PostgreSQL + Caddy (automatic HTTPS): the VPS
+├── docker-compose.local.yml + .env.local.example   the same app on your PC (see below)
 ├── Caddyfile           web server / TLS for qrcontact.top
 ├── install.sh          one-time server setup
 ├── deploy.sh           deploy, update or roll back
@@ -15,6 +16,29 @@ infra/
     ├── contacts/       ← one .vcf file per 1.x card
     └── meta/           ← creation time + hash of each card's delete token
 ```
+
+## Running on your PC (Windows, macOS, Linux)
+
+The same folder runs a local copy for testing, built from the code in this repository. You need Docker Desktop. Set it up once in Command Prompt:
+
+```cmd
+cd /d "d:\Desktop\web project\qrcontact\infra"
+copy .env.local.example .env
+```
+
+Then, at any time:
+
+| Task | Command (in the `infra` folder) |
+|------|---------|
+| Start (rebuilds from the current code) | `docker compose up -d` → **http://localhost:18000** |
+| Stop | `docker compose down` (your test accounts and profiles are kept) |
+| Stop and wipe all local data | `docker compose down -v` |
+| Logs | `docker compose logs -f app` |
+| Give a test account Premium | `docker compose exec app python -m qrcontact.manage set-plan you@example.com premium` |
+
+The local `.env` contains `COMPOSE_FILE=docker-compose.local.yml`, which makes plain `docker compose` use the local stack. That stack has PostgreSQL and the app, with no Caddy, domain or real secrets. The VPS has its own `.env` from `.env.example`, so it always uses `docker-compose.yml`. `deploy.sh` refuses to run with the local `.env`.
+
+To test with a real phone on the same Wi-Fi, open `http://<your PC's IPv4 from ipconfig>:18000` on the PC and create profiles there. Their QR codes then point at your PC.
 
 ## Requirements
 
