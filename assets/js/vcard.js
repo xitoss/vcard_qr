@@ -99,6 +99,46 @@
   }
 
   /**
+   * Compact vCard for embedding directly in a QR code ("Contact QR").
+   * Phone cameras (iOS Camera, Android camera / Google Lens) recognise it and
+   * offer "Add contact" immediately: no browser, no download. It has no photo
+   * (a photo cannot fit in a QR code) and no UID/PRODID, and lines are not
+   * folded, which keeps the QR code as small as possible.
+   */
+  function buildQrVCard(c) {
+    var n = splitName(c.name);
+    var lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'N:' + escapeText(n.family) + ';' + escapeText(n.given) + ';;;',
+      'FN:' + escapeText(c.name)
+    ];
+    if (c.org) lines.push('ORG:' + escapeText(c.org));
+    if (c.title) lines.push('TITLE:' + escapeText(c.title));
+    lines.push('TEL;TYPE=CELL:' + c.phone);
+    if (c.email) lines.push('EMAIL:' + c.email);
+    lines.push('END:VCARD');
+    return lines.join(CRLF);
+  }
+
+  /** Read the contact fields from a vCard (used to reopen a published card). */
+  function readContact(text) {
+    var props = parseVCard(text);
+    var get = function (name) {
+      var p = getProperty(props, name);
+      return p ? p.value : '';
+    };
+    return {
+      name: unescapeText(get('FN')),
+      phone: get('TEL'),
+      email: get('EMAIL'),
+      org: unescapeText(get('ORG').replace(/(^|[^\\]);+$/, '$1')),
+      title: unescapeText(get('TITLE')),
+      photoBase64: get('PHOTO').replace(/\s+/g, '')
+    };
+  }
+
+  /**
    * Minimal parser used to verify a published file.
    * @returns {Array<{name: string, params: string, value: string}>}
    */
@@ -129,6 +169,8 @@
     foldLine: foldLine,
     splitName: splitName,
     buildVCard: buildVCard,
+    buildQrVCard: buildQrVCard,
+    readContact: readContact,
     parseVCard: parseVCard,
     getProperty: getProperty,
     uuid: uuid

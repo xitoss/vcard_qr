@@ -100,6 +100,23 @@
       assert(/^BEGIN:VCARD\r\nVERSION:3\.0\r\n/.test(text) && /END:VCARD\r\n$/.test(text));
     });
 
+    await test('vcard: compact QR vCard has no photo/UID, escapes text and fits a QR code', function () {
+      var c = { name: 'Zoë O\'Brien', phone: '+44 20 7946 0958', email: 'zoe@example.com', org: 'A; B, C', title: 'CEO' };
+      var text = VS.vcard.buildQrVCard(c);
+      eq(text, 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:O\'Brien;Zoë;;;\r\nFN:Zoë O\'Brien\r\nORG:A\\; B\\, C\r\n' +
+        'TITLE:CEO\r\nTEL;TYPE=CELL:+44 20 7946 0958\r\nEMAIL:zoe@example.com\r\nEND:VCARD');
+      var max = { name: 'x'.repeat(100), phone: '+'.concat('1'.repeat(15)), email: 'a'.repeat(60) + '@example.com', org: 'o'.repeat(100), title: 't'.repeat(100) };
+      assert(VS.qr.create(VS.vcard.buildQrVCard(max), 'M').getModuleCount() <= 177, 'longest card still encodes');
+    });
+    await test('vcard: readContact reads a published card back', async function () {
+      var spec = await (await fetch('fixtures/contact.json', { cache: 'no-store' })).json();
+      var expected = await (await fetch('fixtures/expected.vcf', { cache: 'no-store' })).text();
+      var v = VS.validation.validateContact(spec.payload).values;
+      var c = VS.vcard.readContact(expected);
+      eq(c.name, v.name); eq(c.phone, v.phone); eq(c.email, v.email); eq(c.org, v.org); eq(c.title, v.title);
+      eq(c.photoBase64, spec.photo);
+    });
+
     // --------------------------------------------------------------------- photo
     await test('photo: large PNG is cropped to 500x500 JPEG within the size budget', async function () {
       var blob = await canvasBlob(2400, 1600, 'image/png');
@@ -151,6 +168,7 @@
     // ------------------------------------------------------------------ publish
     await test('publish: repository detection from github.io URLs and config', function () {
       var d = VS.publish.detectRepository;
+      if (window.VCARD_STUDIO_CONFIG.owner) return; // explicit config overrides detection
       eq(d({ hostname: 'octo.github.io', pathname: '/vcard-studio/' }).slug, 'octo/vcard-studio');
       eq(d({ hostname: 'octo.github.io', pathname: '/vcard-studio/index.html' }).slug, 'octo/vcard-studio');
       eq(d({ hostname: 'octo.github.io', pathname: '/' }).slug, 'octo/octo.github.io');

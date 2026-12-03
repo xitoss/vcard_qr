@@ -477,57 +477,110 @@
 
   function showSuccess(result) {
     var p = state.pending;
-    var values = p.values;
-    var url = result.receipt.url;
-    var photo = photoFromCode(p.code);
-    state.result = { url: url, name: values.name, qr: null };
-
-    setText('s-name', values.name);
-    setText('s-role', roleLine(values));
-    renderAvatar('s', values.name, photo ? 'data:image/jpeg;base64,' + photo : null);
-    $('s-url').value = url;
-    var vcfLink = $('dl-vcf-link');
-    vcfLink.href = url;
-    vcfLink.download = fileSlug(values.name) + '.vcf';
-    show($('success-error'), false);
-
-    var box = $('qr-box');
-    box.textContent = '';
-    try {
-      var qr = VS.qr.create(url);
-      state.result.qr = qr;
-      var svg = VS.qr.toSvg(qr, { title: 'vCard: ' + values.name });
-      box.innerHTML = svg.replace(/^<\?xml[^>]*>\s*/, '');
-      $('dl-svg-btn').disabled = false;
-      $('dl-png-btn').disabled = false;
-    } catch (err) {
-      box.textContent = 'QR code unavailable';
-      $('dl-svg-btn').disabled = true;
-      $('dl-png-btn').disabled = true;
-      var e = $('success-error');
-      e.textContent = 'The QR code could not be generated (' + (err.message || 'unknown error') + '). Your vCard URL above still works.';
-      show(e, true);
-    }
-
-    show($('s-delete-tip'), Boolean(p.issue));
+    renderSuccess({
+      url: result.receipt.url,
+      id: result.receipt.id,
+      values: p.values,
+      photo: photoFromCode(p.code),
+      issue: p.issue
+    });
     show($('resume-banner'), false);
     clearPending();
     state.controller = null;
+  }
+
+  /** Fill in and show the success screen. card = {url, id, values, photo, issue}. */
+  function renderSuccess(card) {
+    var values = card.values;
+    state.result = { url: card.url, id: card.id, name: values.name, values: values, qr: null, mode: 'contact' };
+
+    setText('s-name', values.name);
+    setText('s-role', roleLine(values));
+    renderAvatar('s', values.name, card.photo ? 'data:image/jpeg;base64,' + card.photo : null);
+    $('s-url').value = card.url;
+    var vcfLink = $('dl-vcf-link');
+    vcfLink.href = card.url;
+    vcfLink.download = fileSlug(values.name) + '.vcf';
+    show($('s-delete-tip'), Boolean(card.issue));
+    var reopen = new URL('#card=' + card.id, VS.publish.siteBase()).href;
+    $('s-reopen-link').href = reopen;
+    $('s-reopen-link').textContent = reopen;
+
+    var radio = document.querySelector('input[name="qr-mode"][value="contact"]');
+    radio.checked = true;
+    renderQr('contact');
     showView('success');
+  }
+
+  /** Draw the QR code for the chosen type: 'contact' (vCard inside) or 'link' (URL). */
+  function renderQr(mode) {
+    var r = state.result;
+    if (!r) return;
+    r.mode = mode;
+    var box = $('qr-box');
+    var err = $('success-error');
+    box.textContent = '';
+    show(err, false);
+    try {
+      // Embedded contact: level M keeps the denser code printable. URL: level Q.
+      var content = mode === 'contact' ? VS.vcard.buildQrVCard(r.values) : r.url;
+      var qr = VS.qr.create(content, mode === 'contact' ? 'M' : 'Q');
+      r.qr = qr;
+      box.innerHTML = VS.qr.toSvg(qr, { title: 'Contact: ' + r.name }).replace(/^<\?xml[^>]*>\s*/, '');
+      $('dl-svg-btn').disabled = false;
+      $('dl-png-btn').disabled = false;
+      setText('qr-caption', mode === 'contact'
+        ? 'Scan with a phone camera, then tap "Add contact".'
+        : 'Scan with a phone camera to open the contact file.');
+      // About 0.4 mm per module scans reliably with phone cameras.
+      var cm = Math.max(2, Math.ceil((qr.getModuleCount() + 8) * 0.4) / 10);
+      setText('qr-size-tip', 'Print this code at least ' + cm.toFixed(1) + ' × ' + cm.toFixed(1) +
+        ' cm and keep the white border around it.');
+    } catch (e) {
+      r.qr = null;
+      box.textContent = 'QR code unavailable';
+      $('dl-svg-btn').disabled = true;
+      $('dl-png-btn').disabled = true;
+      err.textContent = 'The QR code could not be generated (' + (e.message || 'unknown error') + ').' +
+        (mode === 'contact' ? ' Try the Link QR instead.' : ' Your vCard URL above still works.');
+      show(err, true);
+    }
+  }
+
+  function qrFileName(r, ext) {
+    return fileSlug(r.name) + (r.mode === 'contact' ? '-contact-qr.' : '-link-qr.') + ext;
   }
 
   function onDownloadSvg() {
     var r = state.result;
     if (!r || !r.qr) return;
-    var svg = VS.qr.toSvg(r.qr, { title: 'vCard: ' + r.name });
-    downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), fileSlug(r.name) + '-qr.svg');
+    var svg = VS.qr.toSvg(r.qr, { title: 'Contact: ' + r.name });
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), qrFileName(r, 'svg'));
+  }
+
+  /** Reopen a published card from its address: index.html#card=<id>. */
+  async function openPublishedCard(id) {
+    var url = new URL('contacts/' + id + '.vcf', VS.publish.siteBase()).href;
+    try {
+      var res = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status === 404 ? 'This card does not exist or was removed.' : 'HTTP ' + res.status);
+      var c = VS.vcard.readContact(await res.text());
+      if (!c.name || !c.phone) throw new Error('The card file could not be read.');
+      renderSuccess({
+        url: url, id: id, photo: c.photoBase64,
+        values: { name: c.name, phone: c.phone, email: c.email, org: c.org, title: c.title }
+      });
+      setText('success-title', 'Your digital business card');
+    } catch (e) {
+      showFormError('Could not open card ' + id + ': ' + e.message);
+    }
   }
 
   function onDownloadPng() {
     var r = state.result;
     if (!r || !r.qr) return;
     VS.qr.toPngBlob(r.qr, 1200).then(function (blob) {
-      downloadBlob(blob, fileSlug(r.name) + '-qr.png');
+      downloadBlob(blob, qrFileName(r, 'png'));
     }, function () {
       var e = $('success-error');
       e.textContent = 'PNG export failed in this browser. Please use the SVG download.';
@@ -547,6 +600,8 @@
   }
 
   function onAnother() {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    setText('success-title', 'Your digital business card is ready');
     state.result = null;
     state.pending = null;
     state.photo = null;
@@ -626,9 +681,19 @@
       show($('repo-footer'), true);
     }
 
+    document.querySelectorAll('input[name="qr-mode"]').forEach(function (input) {
+      input.addEventListener('change', function () { if (input.checked) renderQr(input.value); });
+    });
+
     renderPhoto();
+    var cardMatch = /^#card=([a-f0-9]{10})$/.exec(location.hash);
     var pending = loadPending();
-    if (pending && repoInfo) startPublishing(pending, true);
+    if (cardMatch) openPublishedCard(cardMatch[1]);
+    else if (pending && repoInfo) startPublishing(pending, true);
+    window.addEventListener('hashchange', function () {
+      var m = /^#card=([a-f0-9]{10})$/.exec(location.hash);
+      if (m && !(state.result && state.result.id === m[1])) openPublishedCard(m[1]);
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

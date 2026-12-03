@@ -37,11 +37,11 @@ When someone scans the QR code with an iPhone or Android phone, the phone opens 
 - **vCard 3.0:** includes `VERSION`, `FN`, `N`, `TEL`, `EMAIL`, `ORG`, `TITLE`, `PHOTO` (Base64 JPEG, embedded) and `UID`. It applies proper text escaping, uses UTF-8 for any language, and folds lines at 75 octets without splitting characters.
 - **Permanent public storage:** each card is saved as `contacts/<random-id>.vcf` in the repository and served by GitHub Pages at `https://USERNAME.github.io/REPOSITORY/contacts/<id>.vcf`.
 - **Secure publishing:** a GitHub Actions workflow validates every submission and writes the files. No token exists in the website code.
-- **QR code:**
-  - Generated only after the public file has been published **and verified**.
-  - Contains only the URL.
-  - Uses error-correction level Q (about 25%), which suits print.
-  - Download as SVG (vector, best for print) or PNG (1200 px). You can also copy the URL or download the vCard.
+- **Two QR code types** (switch on the success screen):
+  - **Contact QR (default):** the contact itself is inside the QR code. Scanning shows **Add contact** straight away on iPhone and Android, with no browser and no download. No photo (it can't fit in a QR code).
+  - **Link QR (with photo):** contains only the permanent `.vcf` URL. iPhone shows the contact with the photo; Android downloads the file.
+  - Both are generated only after the card has been published **and verified**, and download as SVG (vector, best for print) or PNG (1200 px). The page shows the minimum print size for the chosen code.
+- **Reopen a card any time** at `https://USERNAME.github.io/REPOSITORY/#card=<id>`, for example to switch QR type or download it again.
 - **Progress tracking:** the page shows each stage (generated → submitted → published → verified) and survives closing the tab. It reports the workflow's own rejection or failure messages.
 - **Removal:** the submitter comments `/delete` on their issue and the card is removed from the website.
 - **No cookies, analytics or third-party requests.** The QR library is bundled locally.
@@ -84,7 +84,7 @@ Alternatives considered and rejected:
 
 - **Token in JavaScript:** insecure.
 - **External serverless function, Firebase or a form service:** forbidden by the project constraints.
-- **Putting the whole vCard inside the QR code:** a photo doesn't fit, and the QR would be too dense to print.
+- **Putting the whole vCard inside the QR code** *instead of* publishing: a photo doesn't fit. It is offered as the default *Contact QR* alongside the published link, because it is the only way to get one-tap "Add contact" on Android.
 
 ---
 
@@ -326,15 +326,31 @@ Note: `robots.txt` can't be applied to project sites (`/REPOSITORY/`), so search
 
 ## Mobile compatibility
 
-QR codes contain a plain `https://…/contacts/<id>.vcf` URL. Every modern phone camera recognises it.
+### Contact QR (default)
+
+The QR code contains a compact vCard 3.0 (name, phone, email, organization, title).
 
 | Platform | Behaviour |
 |----------|-----------|
-| **iPhone / iPad (iOS 13+), Safari** | Opening the link shows the contact card with the photo, and **Create New Contact** / **Add to Existing Contact** buttons. This is the best-supported path. |
-| **iOS with another default browser (Chrome, Firefox, etc.)** | Usually downloads the file. Tap it in the Downloads / Files app to import. |
-| **Android, Chrome (most phones)** | Downloads the `.vcf`. Tap the download notification or open it from *Files → Downloads*. Google Contacts (or the manufacturer's Contacts app) offers to import it, photo included. |
-| **Android, Samsung Internet** | Downloads the file and opens it in Samsung Contacts when tapped. |
-| **Older Android Contacts apps** | Some import only text fields from vCard 3.0 and ignore the photo, or ask which account to save to. |
+| **iPhone / iPad (iOS 11+) Camera app** | A **Contacts** banner appears. Tap it to see the contact card, then **Create New Contact**. |
+| **Android camera / Google Lens** | Shows **Add contact**. One tap opens the Contacts editor, already filled in. |
+| **Other QR scanner apps** | Almost all recognise vCard QR codes and offer to add the contact. |
+
+Trade-offs:
+
+- **No photo.** A photo is too large for any QR code.
+- **The code is denser** than a URL code (error-correction level M is used to keep it small). Print it at the size the success screen shows, usually 2.5–3 cm.
+- **The details are fixed in the printed code.** `/delete` removes the public file but can't change codes that have already been printed.
+
+### Link QR (with photo)
+
+The QR code contains a plain `https://…/contacts/<id>.vcf` URL. GitHub Pages serves it as `text/x-vcard`.
+
+| Platform | Behaviour |
+|----------|-----------|
+| **iPhone / iPad, Safari** | Opens the contact card **with the photo** and **Create New Contact** / **Add to Existing Contact** buttons. No download. |
+| **iOS with another default browser** | Usually downloads the file. Tap it in the Downloads / Files app to import. |
+| **Android, Chrome / Samsung Internet** | **Downloads** the `.vcf`. Tap the download notification (or open it from *Files → Downloads*) to import it, photo included. Android browsers always download contact files; no website or server setting can make them open Contacts directly. Use the Contact QR if you want one-tap import on Android. |
 | **Desktop** | The file downloads. Double-click to import into Contacts / Outlook. |
 
 Known limitations:

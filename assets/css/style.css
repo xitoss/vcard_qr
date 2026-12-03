@@ -186,6 +186,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
 .notice-title { font-size: .95rem; margin: 0 0 6px; color: inherit; }
 .notice ul { margin: 0; padding-left: 1.15em; }
 .notice li + li { margin-top: 4px; }
+.notice li { overflow-wrap: anywhere; }
 
 .inline-status { font-size: .88rem; color: var(--ok); font-weight: 500; }
 .inline-warning { color: var(--warn); font-size: .9rem; }
@@ -240,6 +241,13 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
 .qr-box { width: 100%; max-width: 260px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px; aspect-ratio: 1; display: grid; place-items: center; color: var(--muted); }
 .qr-box svg { width: 100%; height: auto; display: block; }
 .qr-figure figcaption { font-size: .85rem; color: var(--muted); margin-top: 8px; }
+.qr-mode { display: grid; gap: 10px; margin: 0 0 22px; }
+.mode-option { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; font-weight: 400; transition: border-color .15s, background .15s; }
+.mode-option:hover { border-color: #c7cbe0; }
+.mode-option:has(input:checked) { border-color: var(--brand-600); background: var(--brand-50); }
+.mode-option input { margin-top: 4px; width: 18px; height: 18px; flex: none; accent-color: var(--brand-600); }
+.mode-desc { color: var(--ink-soft); font-size: .88rem; }
+.pill { display: inline-block; font-size: .72rem; font-weight: 700; color: var(--ok); background: var(--ok-50); padding: 1px 8px; border-radius: 999px; vertical-align: 1px; }
 .input-group { display: flex; gap: 8px; }
 .input-group input { flex: 1; min-width: 0; font-size: .92rem; }
 

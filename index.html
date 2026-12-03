@@ -231,10 +231,28 @@
             <p class="biz-role" id="s-role"></p>
           </div>
           <figure class="qr-figure">
-            <div class="qr-box" id="qr-box" role="img" aria-label="QR code linking to the published vCard"></div>
-            <figcaption>Scan with a phone camera to add this contact.</figcaption>
+            <div class="qr-box" id="qr-box" role="img" aria-label="QR code for this contact"></div>
+            <figcaption id="qr-caption">Scan with a phone camera to add this contact.</figcaption>
           </figure>
         </div>
+
+        <fieldset class="qr-mode">
+          <legend>QR code type</legend>
+          <label class="mode-option">
+            <input type="radio" name="qr-mode" value="contact" checked>
+            <span>
+              <strong>Contact QR</strong> <span class="pill">Recommended</span><br>
+              <span class="mode-desc">Scanning shows <em>Add contact</em> straight away on iPhone and Android. No browser, no download. Without the photo, which can't fit in a QR code.</span>
+            </span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="qr-mode" value="link">
+            <span>
+              <strong>Link QR</strong> (with photo)<br>
+              <span class="mode-desc">Opens the public vCard link. iPhone shows the contact with photo; Android downloads the file, which you then tap to import.</span>
+            </span>
+          </label>
+        </fieldset>
 
         <div class="field">
           <label for="s-url">Public vCard URL</label>
@@ -257,8 +275,9 @@
           <h2 class="notice-title">Printing tips</h2>
           <ul>
             <li>Use the SVG for print: it stays sharp at any size.</li>
-            <li>Print the code at least 2 × 2 cm (0.8 in) and keep the white border around it.</li>
+            <li id="qr-size-tip">Print the code at least 2 × 2 cm (0.8 in) and keep the white border around it.</li>
             <li>Test-scan a printed proof with both an iPhone and an Android phone.</li>
+            <li>To open this page again later (for example to switch QR type), bookmark <a id="s-reopen-link" href="#"></a>.</li>
             <li id="s-delete-tip">To remove this card later, comment <code>/delete</code> on your GitHub issue.</li>
           </ul>
         </div>
