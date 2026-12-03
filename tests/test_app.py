@@ -14,6 +14,7 @@ import base64
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -352,7 +353,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -373,7 +374,7 @@ class HttpTestCase(unittest.TestCase):
 
     def set_plan(self, email, plan):
         from qrcontact import repo
-        repo.set_plan(self.app.extensions["qrcontact.db"], email, plan)
+        repo.set_plan_by_email(self.app.extensions["qrcontact.db"], email, plan)
 
     def create_profile(self, client=None, **data):
         body = {"label": "Work", "data": dict(PROFILE, **data), "photo": jpeg_b64()}
@@ -511,12 +512,24 @@ class ProfileTests(HttpTestCase):
         html = self.app.test_client().get("/p/" + slug).data.decode()
         for snippet in ("she/her", "Analyst", "Mar 2019 – Present", "Algorithms", "accent-indigo", "Para two.", "Portfolio"):
             self.assertIn(snippet, html, snippet)
-        # Downgrade: premium content is hidden but kept, and shown again after an upgrade.
+        # Downgrade: profiles made on Premium keep their premium content and stay editable.
         self.set_plan("ada@example.com", "free")
-        self.assertNotIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
-        self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, experience=[])})
-        self.set_plan("ada@example.com", "premium")
         self.assertIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
+        editor = self.client.get("/dashboard/p/" + slug).data.decode()
+        self.assertIn('"premium": true', editor)
+        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, pronouns="they/them")})
+        self.assertEqual(r.status_code, 200, r.json)
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertIn("they/them", html)
+        self.assertIn("Analyst", html)
+        self.assertIn("Premium", self.client.get("/dashboard").data.decode())
+        # ...but a profile created on Basic is Basic.
+        new_slug = self.create_profile().json["slug"]
+        self.assertNotIn("Analyst", self.app.test_client().get("/p/" + new_slug).data.decode())
+        self.assertIn('"premium": false', self.client.get("/dashboard/p/" + new_slug).data.decode())
+        # Upgrading again gives every profile the premium features.
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn('"premium": true', self.client.get("/dashboard/p/" + new_slug).data.decode())
 
     def test_update_photo_and_delete(self):
         slug = self.create_profile().json["slug"]
@@ -593,6 +606,141 @@ class LegacyCardTests(HttpTestCase):
     def test_bad_ids(self):
         for path in ("/c/abcdefgh", "/c/..%2F..%2Fetc%2Fpasswd", "/c/ABC", "/c/abcdefgh.vcf"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
+
+
+class AdminTests(HttpTestCase):
+    ADMIN = "https://admin.qrcontact.top"
+
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app(ADMIN_EMAIL="Boss@Example.com", ADMIN_PASSWORD="first admin password")
+        self.client = self.app.test_client()
+        self.admin = self.app.test_client()
+
+    def get(self, path, client=None):
+        return (client or self.admin).get(self.ADMIN + path)
+
+    def post(self, path, data=None, client=None, csrf=True):
+        client = client or self.admin
+        data = dict(data or {})
+        if csrf:
+            page = client.get(self.ADMIN + ("/login" if path == "/login" else "/account")).data.decode()
+            data["csrf"] = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        return client.post(self.ADMIN + path, data=data)
+
+    def login(self, client=None, email="boss@example.com", password="first admin password"):
+        return self.post("/login", {"email": email, "password": password, "next": "/"}, client)
+
+    def test_admin_host_only(self):
+        r = self.get("/")
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r.headers["Location"].endswith("/login?next=/"))
+        self.assertIn("noindex", r.headers["X-Robots-Tag"])
+        login = self.get("/login")
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("form-action 'self'", login.headers["Content-Security-Policy"])
+        # The main site has no admin pages and no link to the panel.
+        for path in ("/users", "/admins", "/logout"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+        self.assertNotIn("admin", self.client.get("/").data.decode().lower())
+        # The site's own pages are not served on the admin host.
+        self.assertEqual(self.get("/dashboard").status_code, 404)
+        self.assertEqual(self.get("/vcard").status_code, 404)
+
+    def test_bootstrap_login_and_logout(self):
+        self.assertEqual(self.login(password="wrong password").status_code, 401)
+        r = self.login()
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("qrc_admin=", r.headers["Set-Cookie"])
+        self.assertIn("SameSite=Strict", r.headers["Set-Cookie"])
+        page = self.get("/").data.decode()
+        self.assertIn("Overview", page)
+        self.assertIn("ADMIN_PASSWORD", page)                  # reminder to remove it from .env
+        # The env credentials only create the first admin: a restart does not reset anything.
+        self.make_app(ADMIN_EMAIL="other@example.com", ADMIN_PASSWORD="another password")
+        self.assertEqual(self.login(self.app.test_client(), email="other@example.com",
+                                    password="another password").status_code, 401)
+        self.post("/logout")
+        self.assertEqual(self.get("/").status_code, 302)
+
+    def test_csrf_and_site_session_rejected(self):
+        self.login()
+        self.assertEqual(self.post("/admins", {"email": "x@example.com", "password": "long enough pw"},
+                                   csrf=False).status_code, 403)
+        # A site session is no admin session.
+        self.register()
+        cookie = self.client.get_cookie("qrc_session")
+        intruder = self.app.test_client()
+        intruder.set_cookie("qrc_admin", cookie.value, domain="admin.qrcontact.top")
+        self.assertEqual(self.get("/", intruder).status_code, 302)
+
+    def test_manage_users(self):
+        self.register()
+        r = self.create_profile()
+        slug = r.json["slug"]
+        self.login()
+        users = self.get("/users").data.decode()
+        self.assertIn("ada@example.com", users)
+        self.assertIn("ada@example.com", self.get("/users?q=ADA&plan=free&status=active").data.decode())
+        self.assertNotIn("ada@example.com", self.get("/users?plan=premium").data.decode())
+        self.assertNotIn("ada@example.com", self.get("/users?q=%25_x").data.decode())
+        detail = self.get("/users/1").data.decode()
+        self.assertIn("/p/" + slug, detail)
+        self.assertEqual(self.get("/users/999").status_code, 404)
+
+        # Upgrade, then downgrade: the profile keeps its premium features.
+        self.post("/users/1/plan", {"plan": "premium"})
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": PROFILE})
+        self.post("/users/1/plan", {"plan": "free"})
+        self.assertIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
+        self.assertIn("ada@example.com", self.get("/users?plan=free").data.decode())
+
+        # Suspend: logged out, cannot log in, profile offline. Reactivate restores it.
+        self.post("/users/1/status", {"action": "suspend"})
+        self.assertEqual(self.client.get("/dashboard").status_code, 302)
+        r = self.client.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.app.test_client().get("/p/" + slug).status_code, 404)
+        self.assertIn("ada@example.com", self.get("/users?status=suspended").data.decode())
+        self.post("/users/1/status", {"action": "activate"})
+        self.assertEqual(self.app.test_client().get("/p/" + slug).status_code, 200)
+
+        # Delete needs the email typed in.
+        self.post("/users/1/delete", {"confirm_email": "nope"})
+        self.assertEqual(self.get("/users/1").status_code, 200)
+        self.post("/users/1/delete", {"confirm_email": "ada@example.com"})
+        self.assertEqual(self.get("/users/1").status_code, 404)
+        self.assertEqual(self.app.test_client().get("/p/" + slug).status_code, 404)
+
+    def test_admins_and_password(self):
+        self.login()
+        r = self.post("/admins", {"email": "new@example.com", "password": "short pw"})
+        self.assertIn("at least 10 characters", r.data.decode())
+        r = self.post("/admins", {"email": "New@Example.com", "password": "second admin password"})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("new@example.com", self.get("/admins").data.decode())
+        second = self.app.test_client()
+        self.assertEqual(self.login(second, "new@example.com", "second admin password").status_code, 302)
+
+        self.post("/admins/1/delete")                       # cannot remove yourself
+        self.assertIn("boss@example.com", self.get("/admins").data.decode())
+
+        # Changing the password logs out the admin's other sessions.
+        other = self.app.test_client()
+        self.login(other)
+        r = self.post("/account", {"current_password": "first admin password",
+                                   "new_password": "a brand new password", "repeat_password": "a brand new password"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.get("/", other).status_code, 302)
+        self.assertEqual(self.get("/").status_code, 200)
+        self.assertEqual(self.login(self.app.test_client()).status_code, 401)
+        self.assertEqual(self.login(self.app.test_client(), password="a brand new password").status_code, 302)
+
+        self.post("/admins/1/delete", client=second)          # the second admin removes the first
+        self.assertEqual(self.get("/").status_code, 302)
+        from qrcontact import repo
+        self.assertFalse(repo.delete_admin(self.app.extensions["qrcontact.db"], 2))   # never the last one
+        self.assertIn("new@example.com", self.get("/admins", second).data.decode())
 
 
 if __name__ == "__main__":

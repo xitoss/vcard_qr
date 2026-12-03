@@ -44,6 +44,10 @@ services:
       DATABASE_URL: postgresql://qrcontact:local-dev-password@db:5432/qrcontact
       SECRET_KEY: local-dev-secret-not-for-production
       TRUST_PROXY: "0"
+      # Admin panel: http://admin.localhost:18000 (first login with these, then change the password).
+      ADMIN_HOST: admin.localhost
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-local-admin-password}
       UPGRADE_URL: ${UPGRADE_URL:-}
       FREE_MAX_PROFILES: ${FREE_MAX_PROFILES:-3}
       PREMIUM_MAX_PROFILES: ${PREMIUM_MAX_PROFILES:-25}

@@ -1,0 +1,13 @@
+<tr>
+  <td>
+    <a class="user-cell" href="/users/{{ u.id }}">
+      <span class="avatar avatar-sm">{{ u.email[0]|upper }}</span>
+      <span class="user-cell-id"><strong>{{ u.email }}</strong><span class="muted small">#{{ u.id }} · joined {{ u.created_at|date }}</span></span>
+    </a>
+  </td>
+  <td>{% if u.plan == 'premium' %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}</td>
+  <td>{% if u.disabled_at %}<span class="badge badge-danger">Suspended</span>{% else %}<span class="badge badge-ok">Active</span>{% endif %}</td>
+  <td class="num">{{ u.profiles }}{% if u.premium_profiles and u.plan != 'premium' %} <span class="muted small" title="Profiles that keep premium features">({{ u.premium_profiles }} premium)</span>{% endif %}</td>
+  <td class="num">{{ u.views|num }}</td>
+  <td class="muted">{{ u.last_login_at|ago }}</td>
+</tr>

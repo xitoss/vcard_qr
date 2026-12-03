@@ -1,0 +1,68 @@
+{% extends "admin/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Overview</h1>
+      <p>Accounts and profiles on <a href="{{ site }}" rel="noopener" target="_blank">{{ site }}</a>.</p>
+    </div>
+  </div>
+
+  {% if config.ADMIN_PASSWORD_SET %}
+  <div class="alert alert-warn mb-3">{{ icon("alert") }}<span><code>ADMIN_PASSWORD</code> is still set on the server. Once you have <a href="/account">changed your password</a>, remove it from the <code>.env</code> file. It is only used while no admin exists.</span></div>
+  {% endif %}
+
+  <div class="stats">
+    <a class="stat card" href="/users">
+      <span class="stat-icon">{{ icon("user") }}</span>
+      <span class="stat-label">Users</span>
+      <strong class="stat-value">{{ stats.users|num }}</strong>
+      <span class="stat-note">+{{ stats.new_7d|num }} this week · +{{ stats.new_30d|num }} in 30 days</span>
+    </a>
+    <a class="stat card" href="/users?plan=premium">
+      <span class="stat-icon gold">{{ icon("star") }}</span>
+      <span class="stat-label">Premium users</span>
+      <strong class="stat-value">{{ stats.premium|num }}</strong>
+      <span class="stat-note">{{ (100 * stats.premium / stats.users)|round|int if stats.users else 0 }}% of all users</span>
+    </a>
+    <div class="stat card">
+      <span class="stat-icon">{{ icon("id-card") }}</span>
+      <span class="stat-label">Profiles</span>
+      <strong class="stat-value">{{ stats.profiles|num }}</strong>
+      <span class="stat-note">{{ stats.premium_profiles|num }} with premium features</span>
+    </div>
+    <div class="stat card">
+      <span class="stat-icon">{{ icon("eye") }}</span>
+      <span class="stat-label">Profile views</span>
+      <strong class="stat-value">{{ stats.views|num }}</strong>
+      <span class="stat-note">{{ stats.active_30d|num }} users logged in last 30 days</span>
+    </div>
+    {% if stats.suspended %}
+    <a class="stat card" href="/users?status=suspended">
+      <span class="stat-icon red">{{ icon("lock") }}</span>
+      <span class="stat-label">Suspended</span>
+      <strong class="stat-value">{{ stats.suspended|num }}</strong>
+      <span class="stat-note">Cannot log in, profiles offline</span>
+    </a>
+    {% endif %}
+  </div>
+
+  <section class="card mt-4">
+    <div class="card-head">
+      <h2>Newest users</h2>
+      <a class="btn btn-sm ml-auto" href="/users">All users {{ icon("arrow-right", "i-sm") }}</a>
+    </div>
+    {% if recent %}
+    <div class="table-wrap">
+      <table class="table">
+        {% include "admin/_user_table_head.html" %}
+        <tbody>{% for u in recent %}{% include "admin/_user_row.html" %}{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-body muted">No one has registered yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

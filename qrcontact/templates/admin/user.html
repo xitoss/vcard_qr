@@ -1,0 +1,120 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ user.email }}{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <a class="back-link" href="/users">{{ icon("chevron-left", "i-sm") }} All users</a>
+    <div class="user-head">
+      <span class="avatar">{{ user.email[0]|upper }}</span>
+      <div>
+        <h1>{{ user.email }}</h1>
+        <div class="btn-row mt-1">
+          {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+          {% if user.disabled_at %}<span class="badge badge-danger">Suspended {{ user.disabled_at|ago }}</span>{% else %}<span class="badge badge-ok">Active</span>{% endif %}
+          <span class="muted small">User #{{ user.id }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-cols">
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><h2>Details</h2></div>
+        <div class="card-body">
+          <dl class="kv">
+            <dt>Joined</dt><dd>{{ user.created_at|datetime }}</dd>
+            <dt>Last login</dt><dd>{{ user.last_login_at|datetime }} <span class="muted small">({{ user.last_login_at|ago }})</span></dd>
+            <dt>Last profile edit</dt><dd>{{ user.last_edit|datetime }}</dd>
+            <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed{% if user.premium_profiles %} · {{ user.premium_profiles }} with premium features{% endif %}</dd>
+            <dt>Profile views</dt><dd>{{ user.views|num }}</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Profiles</h2><span class="badge">{{ profiles|length }}</span></div>
+        {% if profiles %}
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Profile</th><th>Features</th><th class="num">Views</th><th>Updated</th><th></th></tr></thead>
+            <tbody>
+            {% for p in profiles %}
+              <tr>
+                <td>
+                  <strong>{{ p.data.name or 'Untitled' }}</strong>
+                  <div class="muted small">{% if p.label %}{{ p.label }} · {% endif %}{{ [p.data.title, p.data.org]|select|join(' · ') }}</div>
+                </td>
+                <td>{% if p.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge">Basic</span>{% endif %}</td>
+                <td class="num">{{ p.view_count|num }}</td>
+                <td class="muted">{{ p.updated_at|date }}</td>
+                <td class="num">
+                  {% if not user.disabled_at %}
+                  <a class="btn btn-sm btn-ghost" href="{{ site }}/p/{{ p.slug }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} /p/{{ p.slug }}</a>
+                  {% else %}<span class="muted small">offline</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+          <div class="card-body muted">This user has not created a profile yet.</div>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><h2>Plan</h2></div>
+        <div class="card-body stack">
+          <form method="post" action="/users/{{ user.id }}/plan" class="plan-switch">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button class="plan-opt {{ 'on' if not plan.premium }}" type="submit" name="plan" value="free" {{ 'disabled' if not plan.premium }}>
+              <strong>Basic</strong><span>{{ plan_info('free').max_profiles }} profiles</span>
+            </button>
+            <button class="plan-opt {{ 'on' if plan.premium }}" type="submit" name="plan" value="premium" {{ 'disabled' if plan.premium }}>
+              <strong>{{ icon("star", "i-sm") }} Premium</strong><span>{{ plan_info('premium').max_profiles }} profiles</span>
+            </button>
+          </form>
+          <p class="help">
+            {% if plan.premium %}Moving to Basic keeps every existing profile as it is, premium content included, and still editable. Only profiles created afterwards are Basic.
+            {% else %}Upgrading gives every existing and new profile all premium features.{% endif %}
+          </p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Access</h2></div>
+        <div class="card-body stack">
+          <form method="post" action="/users/{{ user.id }}/status">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            {% if user.disabled_at %}
+              <p class="mb-2">Suspended on {{ user.disabled_at|datetime }}. The user cannot log in and their profiles and QR codes show “not found”.</p>
+              <button class="btn btn-primary" type="submit" name="action" value="activate">{{ icon("check") }} Reactivate account</button>
+            {% else %}
+              <p class="mb-2">Suspending logs the user out, blocks login and takes their profiles offline. Nothing is deleted.</p>
+              <button class="btn" type="submit" name="action" value="suspend" data-confirm="Suspend {{ user.email }}? Their profiles go offline until you reactivate the account.">{{ icon("lock") }} Suspend account</button>
+            {% endif %}
+          </form>
+        </div>
+      </section>
+
+      <section class="card danger">
+        <div class="card-head"><h2>Delete account</h2></div>
+        <div class="card-body">
+          <form method="post" action="/users/{{ user.id }}/delete" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <p>Deletes the account and its {{ user.profiles }} profile{{ '' if user.profiles == 1 else 's' }} permanently. Printed QR codes stop working.</p>
+            <div class="field">
+              <label for="confirm_email">Type <strong>{{ user.email }}</strong> to confirm</label>
+              <input class="input" id="confirm_email" name="confirm_email" type="text" autocomplete="off" maxlength="254" required>
+            </div>
+            <div><button class="btn btn-danger" type="submit">{{ icon("trash") }} Delete permanently</button></div>
+          </form>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

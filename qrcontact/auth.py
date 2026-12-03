@@ -43,7 +43,7 @@ def current_user() -> Optional[Dict[str, Any]]:
         uid = session.get("uid")
         if isinstance(uid, int):
             user = repo.get_user(db(), uid)
-            if user and user["session_epoch"] == session.get("epoch"):
+            if user and user["session_epoch"] == session.get("epoch") and not user["disabled_at"]:
                 user["plan_info"] = plan_info(user["plan"])
                 g.user = user
             else:
@@ -175,6 +175,8 @@ def login():
     user = repo.get_user_by_email(db(), email) if email else None
     if not password_ok(user, data.get("password")):
         return api_error("The email or password is incorrect.", 401, "password")
+    if user["disabled_at"]:
+        return api_error("This account has been suspended. Please contact support.", 403)
     repo.record_login(db(), user["id"])
     login_session(user)
     return jsonify(redirect=safe_next(data.get("next")))

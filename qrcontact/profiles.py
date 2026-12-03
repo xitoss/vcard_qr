@@ -12,6 +12,11 @@
 
 The QR code holds only /p/<slug>, so the owner can edit the profile at any
 time without reprinting the code.
+
+Plans are stored per profile (profiles.premium): a profile created while its
+owner is on Premium, or any profile of an owner who is upgraded, keeps its
+premium features even if the owner is later moved back to Basic. Basic
+restrictions then apply only to profiles created afterwards.
 """
 
 import re
@@ -57,8 +62,13 @@ def card_view(row: Dict[str, Any]) -> Dict[str, Any]:
     """What the dashboard shows for one profile."""
     data = row["data"]
     return dict(urls(row), slug=row["slug"], label=row["label"], name=data.get("name", ""),
-                title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"],
+                title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"], premium=row["premium"],
                 updated=row["updated_at"], initials=present(visible_profile(data, True))["initials"])
+
+
+def profile_premium(user: Dict[str, Any], row=None) -> bool:
+    """Premium features apply if the owner is on Premium or the profile already is."""
+    return user["plan_info"]["premium"] or bool(row and row["premium"])
 
 
 def editor_config(user: Dict[str, Any], row=None) -> Dict[str, Any]:
@@ -68,7 +78,7 @@ def editor_config(user: Dict[str, Any], row=None) -> Dict[str, Any]:
                        data=dict(blank_profile(), **row["data"]), has_photo=row["has_photo"])
     return {
         "profile": profile,
-        "premium": user["plan_info"]["premium"],
+        "premium": profile_premium(user, row),
         "premium_keys": sorted(PREMIUM_KEYS),
         "lists": {k: v["max"] for k, v in LISTS.items()},
         "skills": {"max": SKILLS_MAX, "limit": SKILL_LIMIT},
@@ -130,12 +140,13 @@ def api_create():
         return api_error("Invalid request.", 400)
     try:
         label = _label(body.get("label"))
-        data = validate_profile(body.get("data"), user["plan_info"]["premium"])
+        premium = profile_premium(user)
+        data = validate_profile(body.get("data"), premium)
         photo = process_photo(body.get("photo"))
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     try:
-        row = repo.create_profile(db(), user["id"], user["plan_info"]["max_profiles"], label, data, photo)
+        row = repo.create_profile(db(), user["id"], user["plan_info"]["max_profiles"], label, data, photo, premium)
     except repo.LimitReached:
         return api_error("Your %s plan allows %d profiles. Delete one or upgrade to add more."
                          % (user["plan_info"]["name"], user["plan_info"]["max_profiles"]), 403)
@@ -155,7 +166,8 @@ def api_update(slug: str):
         return api_error("This profile does not exist.", 404)
     try:
         label = _label(body.get("label"))
-        data = validate_profile(body.get("data"), user["plan_info"]["premium"], existing["data"])
+        premium = profile_premium(user, existing)
+        data = validate_profile(body.get("data"), premium, existing["data"])
         if body.get("photo"):
             photo = process_photo(body.get("photo"))
         elif body.get("remove_photo") is True:
@@ -164,7 +176,7 @@ def api_update(slug: str):
             photo = repo.KEEP_PHOTO
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
-    row = repo.update_profile(db(), user["id"], slug, label, data, photo)
+    row = repo.update_profile(db(), user["id"], slug, label, data, premium, photo)
     if not row:
         return api_error("This profile does not exist.", 404)
     return _saved(row)
@@ -221,7 +233,7 @@ def public_profile(name: str):
     row = repo.get_public_profile(db(), slug)
     if not row:
         abort(404)
-    data = visible_profile(row["data"], row["plan"] == "premium")
+    data = visible_profile(row["data"], row["premium"])
     if kind == "vcf":
         return _vcard_response(row, data, request.args.get("download") == "1")
 

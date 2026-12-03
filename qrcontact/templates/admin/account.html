@@ -1,0 +1,40 @@
+{% extends "admin/base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>My account</h1>
+    <p>Logged in as <strong>{{ admin.email }}</strong>.</p>
+  </div>
+
+  {% if env_password %}
+  <div class="alert alert-warn mb-3">{{ icon("alert") }}<span>The server still has <code>ADMIN_PASSWORD</code> in its <code>.env</code> file. After changing your password here, delete that line (it is only used to create the first admin, when none exists).</span></div>
+  {% endif %}
+
+  <section class="card narrow">
+    <div class="card-head"><h2>Change password</h2></div>
+    <div class="card-body">
+      <form method="post" action="/account" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="email" autocomplete="username" value="{{ admin.email }}" hidden readonly>
+        <div class="field">
+          <label for="current_password">Current password</label>
+          <input class="input" id="current_password" name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="new_password">New password</label>
+            <input class="input" id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+          </div>
+          <div class="field">
+            <label for="repeat_password">Repeat new password</label>
+            <input class="input" id="repeat_password" name="repeat_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+          </div>
+        </div>
+        <p class="help">At least 10 characters. Changing it logs you out everywhere else.</p>
+        <div><button class="btn btn-dark" type="submit">Update password</button></div>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

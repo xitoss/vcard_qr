@@ -31,6 +31,7 @@ Then, at any time:
 | Task | Command (in the `infra` folder) |
 |------|---------|
 | Start (rebuilds from the current code) | `docker compose up -d` → **http://localhost:18000** |
+| Admin panel | **http://admin.localhost:18000**, first login `admin@example.com` / `local-admin-password` |
 | Stop | `docker compose down` (your test accounts and profiles are kept) |
 | Stop and wipe all local data | `docker compose down -v` |
 | Logs | `docker compose logs -f app` |
@@ -107,6 +108,8 @@ ACME_EMAIL=your-real-email@example.com   # Let's Encrypt certificate notices
 APP_VERSION=2.0.1                        # a release number from GitHub, or "latest"
 ```
 
+Also set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the first admin account, and add a DNS **A record for `admin`** (admin.qrcontact.top) pointing to the server. Caddy gets its certificate automatically.
+
 Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
 
 ### 5. Deploy
@@ -138,11 +141,19 @@ sudo ./deploy.sh 2.0.<build>                # generates SECRET_KEY + POSTGRES_PA
 
 ## Administration
 
+The admin panel is at **https://admin.qrcontact.top** (admin.&lt;DOMAIN&gt;). There is no link to it on the site; type the address in. Log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`, change the password under **My account**, then remove the `ADMIN_PASSWORD` line from `.env`. It is only used to create the first admin while none exists. More admins are added in the panel under **Admins**.
+
+Changing an account's plan: upgrading gives all of its profiles the premium features. Moving it back to Basic keeps its existing profiles exactly as they are, premium content included and still editable. Only new profiles are Basic.
+
+Command-line equivalents:
+
 | Task | Command |
 |------|---------|
 | List accounts | `sudo docker compose exec app python -m qrcontact.manage users` |
 | Give an account Premium | `sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium` |
 | Back to Basic | `sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free` |
+| Add an admin | `sudo docker compose exec -it app python -m qrcontact.manage create-admin you@company.com` |
+| Reset an admin password (locked out) | `sudo docker compose exec -it app python -m qrcontact.manage admin-password you@company.com` |
 | Database shell | `sudo docker compose exec db psql -U qrcontact qrcontact` |
 
 ## Everyday operations

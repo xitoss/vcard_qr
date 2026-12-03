@@ -28,7 +28,7 @@ Every account starts on **Basic**. **Premium** is switched on by an administrato
 | About, experience, education, skills, projects, certifications, languages, custom links | | ✓ |
 | Colour themes for the profile page | | ✓ |
 
-The server enforces the plan. When a Basic account saves a profile, any premium content it already has is kept but not shown. After an upgrade it appears again, so a downgrade loses nothing.
+The server enforces the plan, and the plan is stored **per profile**. Upgrading an account gives all its profiles the premium features. Moving an account back to Basic does not touch its existing profiles: they keep their premium content, which stays visible and editable. Only profiles created after the downgrade are Basic.
 
 ## The profile page
 
@@ -59,7 +59,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `qrcontact/db.py`, `qrcontact/migrations/` | connection pool and versioned SQL migrations, applied at start-up |
 | `qrcontact/repo.py` | all SQL; owner queries are always scoped by `user_id` |
 | `qrcontact/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
-| `qrcontact/manage.py` | admin CLI (users, plans) |
+| `qrcontact/admin.py` | admin panel, a separate app served only on the admin host |
+| `qrcontact/manage.py` | admin CLI (users, plans, admin accounts) |
 | `qrcontact/templates/`, `qrcontact/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
 | `tests/` | unit and HTTP tests (`test_app.py`), end-to-end smoke test (`smoke_test.py`) |
 | `infra/` | **everything for the VPS**: Compose, Caddy, install, deploy and backup scripts ([infra/README.md](infra/README.md)) |
@@ -77,6 +78,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
 | `GET /healthz` | health check, including the database, plus the running version |
 
+The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/admins`, `/account`. The main site has no admin routes and no link to it.
+
 Validation errors come back as `{"error": "...", "field": "experience.2.title"}`. The editor uses the field path to place the message under the right input.
 
 ### Security
@@ -86,6 +89,8 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 - Rate limits apply per IP to registration and login. Failed logins never reveal whether an email exists.
 - Every page has a strict CSP with no inline scripts or styles, and there are no third-party requests. Profile pages also block `connect-src`.
 - Photos are decoded and re-encoded by the server, which strips EXIF and GPS data.
+- The admin panel has its own cookie (`qrc_admin`, `SameSite=Strict`, 12 hours) signed with a key derived from `SECRET_KEY`, so a site session never works there. Its forms carry a CSRF token, logins are rate limited, and every page is `noindex`.
+- Suspended accounts cannot log in, and their profiles answer 404 until reactivated.
 
 ### Configuration (environment variables)
 
@@ -99,14 +104,24 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `REGISTER_RATE_PER_HOUR` / `LOGIN_RATE_PER_15MIN` | `10` / `20` | per-IP limits |
 | `DATA_DIR` | `/data` | 1.x cards |
 | `TRUST_PROXY` | `1` | trust one reverse proxy's `X-Forwarded-*` headers (Caddy) |
+| `ADMIN_HOST` | `admin.` + host of `PUBLIC_BASE_URL` | host name the admin panel answers on |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | empty | create the first admin when none exists; ignored afterwards |
+| `ADMIN_LOGIN_RATE_PER_15MIN` | `10` | per-IP admin login limit |
 
 ## Administration
+
+Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. You can also add and remove admins and change your own password.
+
+The first admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `infra/.env` and is created only while no admin exists. After the first login, change the password under **My account** and delete the `ADMIN_PASSWORD` line.
+
+The same tasks from the command line:
 
 ```bash
 cd /opt/qrcontact/infra
 sudo docker compose exec app python -m qrcontact.manage users
 sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium
 sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free
+sudo docker compose exec -it app python -m qrcontact.manage admin-password you@company.com   # locked out
 ```
 
 ## CI/CD and versioning

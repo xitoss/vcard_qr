@@ -44,6 +44,9 @@ services:
       REGISTER_RATE_PER_HOUR: ${REGISTER_RATE_PER_HOUR:-10}
       LOGIN_RATE_PER_15MIN: ${LOGIN_RATE_PER_15MIN:-20}
       TRUST_PROXY: "1"
+      ADMIN_HOST: admin.${DOMAIN}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
       - ./data:/data
     expose:

@@ -84,5 +84,9 @@ else
   echo "    https://$DOMAIN is not reachable yet. Check DNS (A record -> this server) and ports 80/443;"
   echo "    the first certificate can take a minute. Logs: docker compose logs caddy"
 fi
+echo "==> Admin panel: https://admin.$DOMAIN (needs a DNS A record for admin.$DOMAIN)"
+if grep -q '^ADMIN_PASSWORD=..*' .env; then
+  echo "    After your first admin login and password change, remove ADMIN_PASSWORD from .env."
+fi
 
 docker image prune -f >/dev/null

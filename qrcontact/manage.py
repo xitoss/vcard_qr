@@ -1,17 +1,37 @@
-"""Administration commands.
+"""Administration commands (the admin panel at admin.<your domain> does the same and more).
 
 On the VPS (from the infra directory):
   docker compose exec app python -m qrcontact.manage users
   docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium
   docker compose exec app python -m qrcontact.manage set-plan someone@company.com free
+  docker compose exec app python -m qrcontact.manage admins
+  docker compose exec -it app python -m qrcontact.manage create-admin you@company.com
+  docker compose exec -it app python -m qrcontact.manage admin-password you@company.com
+
+create-admin and admin-password ask for the password (it is never passed on the
+command line, so it does not end up in your shell history). Use admin-password
+if you are locked out of the admin panel.
 """
 
+import getpass
 import os
 import sys
 
+from werkzeug.security import generate_password_hash
+
 from . import repo
+from .auth import check_new_password
 from .db import Database
 from .plans import PLANS
+from .validation import ValidationError
+
+
+def ask_password(email: str) -> str:
+    first = getpass.getpass("New password for %s: " % email)
+    check_new_password(first, email)
+    if getpass.getpass("Repeat the password: ") != first:
+        raise ValidationError("The passwords do not match.")
+    return first
 
 
 def main(argv) -> int:
@@ -27,17 +47,43 @@ def main(argv) -> int:
         db.migrate()
         command, args = argv[0], argv[1:]
         if command == "users":
-            print("%-6s %-40s %-8s %-8s %s" % ("id", "email", "plan", "profiles", "created"))
+            print("%-6s %-40s %-8s %-9s %-8s %s" % ("id", "email", "plan", "status", "profiles", "created"))
             for u in repo.list_users(db):
-                print("%-6s %-40s %-8s %-8s %s" % (u["id"], u["email"], u["plan"], u["profiles"],
-                                                   u["created_at"].strftime("%Y-%m-%d")))
+                print("%-6s %-40s %-8s %-9s %-8s %s" % (u["id"], u["email"], u["plan"],
+                                                        "suspended" if u["disabled_at"] else "active",
+                                                        u["profiles"], u["created_at"].strftime("%Y-%m-%d")))
             return 0
         if command == "set-plan" and len(args) == 2 and args[1] in PLANS:
-            if repo.set_plan(db, args[0].strip().lower(), args[1]):
+            if repo.set_plan_by_email(db, args[0].strip().lower(), args[1]):
                 print("%s is now on the %s plan." % (args[0], args[1]))
                 return 0
             print("No account with the email %s." % args[0], file=sys.stderr)
             return 1
+        if command == "admins":
+            for a in repo.list_admins(db):
+                print("%-6s %s" % (a["id"], a["email"]))
+            return 0
+        if command in ("create-admin", "admin-password") and len(args) == 1:
+            email = args[0].strip().lower()
+            admin = repo.get_admin_by_email(db, email)
+            if command == "create-admin" and admin:
+                print("%s is already an admin." % email, file=sys.stderr)
+                return 1
+            if command == "admin-password" and not admin:
+                print("No admin with the email %s." % email, file=sys.stderr)
+                return 1
+            try:
+                password_hash = generate_password_hash(ask_password(email))
+            except ValidationError as exc:
+                print(exc.message, file=sys.stderr)
+                return 1
+            if admin:
+                repo.set_admin_password(db, admin["id"], password_hash)
+                print("Password changed for %s. Their other sessions were logged out." % email)
+            else:
+                repo.create_admin(db, email, password_hash)
+                print("%s can now log in to the admin panel." % email)
+            return 0
         print(__doc__, file=sys.stderr)
         return 2
     finally:

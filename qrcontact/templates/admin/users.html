@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Users</h1>
+    <p>{{ total|num }} account{{ '' if total == 1 else 's' }}{% if q or plan or status %} match{{ 'es' if total == 1 }} the filter{% endif %}.</p>
+  </div>
+
+  <form class="card filter-bar" method="get" action="/users" role="search">
+    <div class="field grow">
+      <label for="q">Search email</label>
+      <input class="input" id="q" name="q" type="search" value="{{ q }}" placeholder="name@company.com" maxlength="254">
+    </div>
+    <div class="field">
+      <label for="plan">Plan</label>
+      <select class="select" id="plan" name="plan">
+        <option value="">All plans</option>
+        <option value="free" {{ 'selected' if plan == 'free' }}>Basic</option>
+        <option value="premium" {{ 'selected' if plan == 'premium' }}>Premium</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="status">Status</label>
+      <select class="select" id="status" name="status">
+        <option value="">Any status</option>
+        <option value="active" {{ 'selected' if status == 'active' }}>Active</option>
+        <option value="suspended" {{ 'selected' if status == 'suspended' }}>Suspended</option>
+      </select>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-dark" type="submit">Filter</button>
+      {% if q or plan or status %}<a class="btn btn-ghost" href="/users">Clear</a>{% endif %}
+    </div>
+  </form>
+
+  <section class="card mt-3">
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="table">
+        {% include "admin/_user_table_head.html" %}
+        <tbody>{% for u in rows %}{% include "admin/_user_row.html" %}{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-body muted">No users found.</div>
+    {% endif %}
+  </section>
+
+  {% if pages > 1 %}
+  {% set qs = '&q=' ~ q|urlencode ~ '&plan=' ~ plan ~ '&status=' ~ status %}
+  <nav class="pager" aria-label="Pages">
+    {% if page > 1 %}<a class="btn btn-sm" href="/users?page={{ page - 1 }}{{ qs }}">{{ icon("chevron-left", "i-sm") }} Previous</a>{% endif %}
+    <span class="muted small">Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-sm" href="/users?page={{ page + 1 }}{{ qs }}">Next {{ icon("arrow-right", "i-sm") }}</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

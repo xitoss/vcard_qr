@@ -7,28 +7,33 @@ Two ways to use it:
                 contains the profile link (/p/<slug>), so the profile can be
                 edited at any time without reprinting the code.
 
+The admin panel (admin.py) is a separate Flask app served only on the admin
+host (ADMIN_HOST, by default admin.<domain of PUBLIC_BASE_URL>); the main site
+has no link to it and no admin routes.
+
 Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
-public profile), profile_schema.py (content, plans, vCard), legacy.py (1.x
-cards at /c/<id>), db.py + migrations/ (PostgreSQL).
+public profile), profile_schema.py (content, plans, vCard), admin.py (admin
+panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
 import datetime as dt
-import hashlib
 import logging
 import os
 import secrets
 from typing import Optional
+from urllib.parse import urlsplit
 
 from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import auth, legacy, profiles
+from . import admin, auth, legacy, profiles
 from .db import Database
 from .plans import plan_info
 from .profile_schema import ACCENTS
 from .ratelimit import RateLimiter
 from .storage import Storage
+from .webassets import asset_url_builder
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(HERE, "web")
@@ -43,6 +48,11 @@ def _env_int(name: str, default: int) -> int:
         return int(os.environ.get(name, default))
     except ValueError:
         return default
+
+
+def default_admin_host(public_base: str) -> str:
+    host = urlsplit(public_base).hostname if public_base else ""
+    return "admin." + host if host else "admin.localhost"
 
 
 def create_app(config: Optional[dict] = None) -> Flask:
@@ -66,16 +76,19 @@ def create_app(config: Optional[dict] = None) -> Flask:
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=public_base.startswith("https://"),
         PERMANENT_SESSION_LIFETIME=dt.timedelta(days=30),
+        ADMIN_HOST=os.environ.get("ADMIN_HOST", ""),
+        ADMIN_EMAIL=os.environ.get("ADMIN_EMAIL", ""),
+        ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", ""),
+        ADMIN_LOGIN_RATE_PER_15MIN=_env_int("ADMIN_LOGIN_RATE_PER_15MIN", 10),
     )
     if config:
         app.config.update(config)
+    if not app.config["ADMIN_HOST"]:
+        app.config["ADMIN_HOST"] = default_admin_host(app.config["PUBLIC_BASE_URL"])
     if not app.config["SECRET_KEY"]:
         raise RuntimeError("SECRET_KEY is not set (a long random string; see infra/.env.example).")
     if not app.config["DATABASE_URL"]:
         raise RuntimeError("DATABASE_URL is not set, e.g. postgresql://user:password@host:5432/qrcontact")
-    if app.config["TRUST_PROXY"]:
-        # Behind exactly one reverse proxy (Caddy): trust its X-Forwarded-* headers.
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.logger.setLevel(logging.INFO)
 
     db = Database(app.config["DATABASE_URL"])
@@ -93,20 +106,18 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(profiles.bp)
     app.register_blueprint(legacy.bp)
 
+    # Requests for the admin host go to the admin panel, everything else to the site.
+    admin_app = admin.create_admin_app(app.config, db)
+    app.extensions["qrcontact.admin"] = admin_app
+    app.wsgi_app = admin.HostDispatcher(app.wsgi_app, admin_app, app.config["ADMIN_HOST"])
+    if app.config["TRUST_PROXY"]:
+        # Behind exactly one reverse proxy (Caddy): trust its X-Forwarded-* headers.
+        # Outermost, so the admin host check sees the real host and scheme.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
     # ------------------------------------------------------------ templates
 
-    fingerprints = {}
-
-    def asset(path: str) -> str:
-        """URL of a static file with a content fingerprint: any change to the
-        file changes the URL, so browsers never keep a stale CSS/JS copy."""
-        if path not in fingerprints:
-            try:
-                with open(os.path.join(WEB_DIR, "assets", path), "rb") as handle:
-                    fingerprints[path] = hashlib.sha256(handle.read()).hexdigest()[:12]
-            except OSError:
-                fingerprints[path] = app.config["APP_VERSION"]
-        return "/assets/%s?v=%s" % (path, fingerprints[path])
+    asset = asset_url_builder(app.config["APP_VERSION"])
 
     @app.context_processor
     def template_globals():

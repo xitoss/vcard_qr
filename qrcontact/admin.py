@@ -1,0 +1,406 @@
+"""Admin panel: users, plans, suspensions and admin accounts.
+
+A separate Flask app served only on the admin host (for example
+admin.example.com; see ADMIN_HOST). HostDispatcher sends requests for that
+host here and everything else to the main site, so the site itself has no
+admin routes and no link to the panel.
+
+Security:
+  * its own session cookie (qrc_admin, SameSite=Strict, host-only, 12 hours),
+    signed with a key derived from SECRET_KEY, so a site session can never be
+    used as an admin session;
+  * classic HTML forms with a per-session CSRF token and an Origin check;
+  * login rate limit per IP; changing a password logs out every other session;
+  * the first admin is created from ADMIN_EMAIL / ADMIN_PASSWORD only while
+    there is no admin at all. After that the variables are ignored: change the
+    password in the panel and remove ADMIN_PASSWORD from the .env file.
+"""
+
+import datetime as dt
+import functools
+import hashlib
+import hmac
+import logging
+import math
+import secrets
+from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
+
+from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for)
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import generate_password_hash
+
+from . import repo
+from .auth import check_new_password, clean_email, password_ok
+from .db import Database
+from .plans import PLANS, plan_info
+from .ratelimit import RateLimiter
+from .validation import ValidationError
+from .webassets import ASSETS_DIR, asset_url_builder
+
+log = logging.getLogger(__name__)
+
+CSP_ADMIN = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; "
+             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+PAGE_SIZE = 50
+ADMIN_PASSWORD_MIN = 10
+
+
+def host_only(value: str) -> str:
+    """'Admin.Example.com:443' -> 'admin.example.com'."""
+    value = (value or "").strip().lower()
+    if "://" in value:
+        value = urlsplit(value).netloc
+    if value.startswith("["):                       # IPv6 literal
+        return value.split("]")[0] + "]"
+    return value.split(":")[0].rstrip(".")
+
+
+class HostDispatcher:
+    """WSGI middleware: requests for the admin host go to the admin app."""
+
+    def __init__(self, site, admin_app, admin_host: str):
+        self.site = site
+        self.admin_app = admin_app
+        self.admin_host = host_only(admin_host)
+
+    def __call__(self, environ, start_response):
+        host = environ.get("HTTP_HOST") or environ.get("SERVER_NAME", "")
+        if self.admin_host and host_only(host) == self.admin_host:
+            return self.admin_app(environ, start_response)
+        return self.site(environ, start_response)
+
+
+def bootstrap_first_admin(db: Database, email: str, password: str) -> None:
+    """Create the first admin from the environment if there is none yet."""
+    if repo.count_admins(db):
+        return
+    if not email or not password:
+        log.warning("no admin account exists: set ADMIN_EMAIL and ADMIN_PASSWORD to create the first one")
+        return
+    try:
+        email = clean_email(email)
+        check_new_password(password, email)
+    except ValidationError as exc:
+        log.error("ADMIN_EMAIL / ADMIN_PASSWORD rejected: %s", exc.message)
+        return
+    if repo.create_admin(db, email, generate_password_hash(password)):
+        log.info("created the first admin account (%s) from ADMIN_EMAIL", email)
+
+
+def create_admin_app(site_config, db: Database) -> Flask:
+    app = Flask(__name__, static_folder=ASSETS_DIR, static_url_path="/assets", template_folder="templates")
+    https = site_config["PUBLIC_BASE_URL"].startswith("https://")
+    app.config.update(
+        # A distinct key: site session cookies are not valid here and vice versa.
+        SECRET_KEY=hmac.new(site_config["SECRET_KEY"].encode(), b"qrcontact-admin-session", hashlib.sha256).hexdigest(),
+        PUBLIC_BASE_URL=site_config["PUBLIC_BASE_URL"],
+        APP_VERSION=site_config["APP_VERSION"],
+        ADMIN_PASSWORD_SET=bool(site_config.get("ADMIN_PASSWORD")),
+        MAX_CONTENT_LENGTH=64 * 1024,
+        SEND_FILE_MAX_AGE_DEFAULT=3600,
+        SESSION_COOKIE_NAME="qrc_admin",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Strict",
+        SESSION_COOKIE_SECURE=https,
+        PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=12),
+    )
+    login_limiter = RateLimiter(site_config.get("ADMIN_LOGIN_RATE_PER_15MIN", 10), 900)
+    bootstrap_first_admin(db, site_config.get("ADMIN_EMAIL", ""), site_config.get("ADMIN_PASSWORD", ""))
+
+    # ----------------------------------------------------------- sessions
+
+    def current_admin() -> Optional[Dict[str, Any]]:
+        if "admin" not in g:
+            g.admin = None
+            admin_id = session.get("aid")
+            if isinstance(admin_id, int):
+                admin = repo.get_admin(db, admin_id)
+                if admin and admin["session_epoch"] == session.get("epoch"):
+                    g.admin = admin
+                else:
+                    session.clear()
+        return g.admin
+
+    def start_session(admin: Dict[str, Any]) -> None:
+        session.clear()
+        session.permanent = True
+        session["aid"] = admin["id"]
+        session["epoch"] = admin["session_epoch"]
+        session["csrf"] = secrets.token_urlsafe(24)
+        g.pop("admin", None)
+
+    def csrf_token() -> str:
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_urlsafe(24)
+        return session["csrf"]
+
+    def login_required(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            if not current_admin():
+                target = request.full_path.rstrip("?") if request.method == "GET" else "/"
+                return redirect(url_for("login", next=target))
+            return view(*args, **kwargs)
+        return wrapper
+
+    def safe_next(target: Optional[str]) -> str:
+        if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+            return target
+        return "/"
+
+    def site_url() -> str:
+        """The main site's base URL, for links to public profiles."""
+        if app.config["PUBLIC_BASE_URL"]:
+            return app.config["PUBLIC_BASE_URL"].rstrip("/")
+        host = request.host
+        if host.lower().startswith("admin."):
+            host = host[len("admin."):]
+        return "%s://%s" % (request.scheme, host)
+
+    # ----------------------------------------------------- request hardening
+
+    @app.before_request
+    def csrf_guard():
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        origin = request.headers.get("Origin")
+        if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+            abort(403)
+        sent = request.form.get("csrf", "")
+        if not sent or not session.get("csrf") or not hmac.compare_digest(sent, session["csrf"]):
+            if request.endpoint == "login":
+                flash("Your session expired. Please try again.", "error")
+                return redirect(url_for("login"))
+            abort(403)
+        return None
+
+    @app.after_request
+    def headers(resp: Response) -> Response:
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        if resp.mimetype == "text/html":
+            resp.headers["Content-Security-Policy"] = CSP_ADMIN
+        if not request.path.startswith("/assets/"):
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    # ------------------------------------------------------------ templates
+
+    asset = asset_url_builder(app.config["APP_VERSION"])
+
+    @app.context_processor
+    def template_globals():
+        return {"asset": asset, "admin": current_admin(), "csrf_token": csrf_token,
+                "plan_info": plan_info, "year": dt.date.today().year}
+
+    @app.template_filter("date")
+    def format_date(value) -> str:
+        return "%d %s" % (value.day, value.strftime("%b %Y")) if value else "—"
+
+    @app.template_filter("datetime")
+    def format_datetime(value) -> str:
+        if not value:
+            return "—"
+        return "%d %s" % (value.day, value.astimezone(dt.timezone.utc).strftime("%b %Y, %H:%M UTC"))
+
+    @app.template_filter("ago")
+    def ago(value) -> str:
+        if not value:
+            return "never"
+        seconds = (dt.datetime.now(dt.timezone.utc) - value).total_seconds()
+        for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+            if seconds >= size:
+                n = int(seconds // size)
+                return "%d %s%s ago" % (n, unit, "" if n == 1 else "s")
+        return "just now"
+
+    @app.template_filter("num")
+    def num(value) -> str:
+        return "{:,}".format(value or 0)
+
+    # ------------------------------------------------------------- sign in
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "GET":
+            if current_admin():
+                return redirect(safe_next(request.args.get("next")))
+            return render_template("admin/login.html", next=safe_next(request.args.get("next")),
+                                   no_admins=repo.count_admins(db) == 0)
+        if not login_limiter.allow(request.remote_addr or "unknown"):
+            flash("Too many login attempts. Please wait a few minutes and try again.", "error")
+            return redirect(url_for("login"))
+        email = request.form.get("email", "").strip().lower()
+        admin = repo.get_admin_by_email(db, email) if email else None
+        if not password_ok(admin, request.form.get("password")):
+            log.warning("failed admin login for %r from %s", email[:254], request.remote_addr)
+            flash("The email or password is incorrect.", "error")
+            return render_template("admin/login.html", next=safe_next(request.form.get("next")),
+                                   email=email, no_admins=False), 401
+        repo.record_admin_login(db, admin["id"])
+        start_session(admin)
+        log.info("admin %s logged in from %s", admin["id"], request.remote_addr)
+        return redirect(safe_next(request.form.get("next")))
+
+    @app.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("login"))
+
+    # ------------------------------------------------------------ overview
+
+    @app.get("/")
+    @login_required
+    def overview():
+        return render_template("admin/overview.html", stats=repo.stats(db),
+                               recent=repo.search_users(db, limit=8), site=site_url())
+
+    # --------------------------------------------------------------- users
+
+    @app.get("/users")
+    @login_required
+    def users():
+        q = request.args.get("q", "").strip()[:254]
+        plan = request.args.get("plan", "")
+        plan = plan if plan in PLANS else ""
+        status = request.args.get("status", "")
+        status = status if status in ("active", "suspended") else ""
+        total = repo.count_users(db, q, plan, status)
+        pages = max(1, math.ceil(total / PAGE_SIZE))
+        page = min(max(request.args.get("page", 1, type=int) or 1, 1), pages)
+        rows = repo.search_users(db, q, plan, status, PAGE_SIZE, (page - 1) * PAGE_SIZE)
+        return render_template("admin/users.html", rows=rows, total=total, page=page, pages=pages,
+                               q=q, plan=plan, status=status, page_size=PAGE_SIZE)
+
+    def load_user(user_id: int) -> Dict[str, Any]:
+        user = repo.user_summary(db, user_id)
+        if not user:
+            abort(404)
+        return user
+
+    @app.get("/users/<int:user_id>")
+    @login_required
+    def user_detail(user_id: int):
+        user = load_user(user_id)
+        return render_template("admin/user.html", user=user, plan=plan_info(user["plan"]),
+                               profiles=repo.list_profiles(db, user_id), site=site_url())
+
+    @app.post("/users/<int:user_id>/plan")
+    @login_required
+    def user_plan(user_id: int):
+        user = load_user(user_id)
+        plan = request.form.get("plan", "")
+        if plan not in PLANS:
+            abort(400)
+        if plan != user["plan"]:
+            repo.set_plan(db, user_id, plan)
+            log.info("admin %s set user %s to %s", current_admin()["id"], user_id, plan)
+            if plan == "premium":
+                flash("%s is now on Premium. All their profiles have the premium features." % user["email"], "ok")
+            else:
+                flash("%s is now on Basic. Their existing profiles keep their premium content; "
+                      "new profiles will be Basic." % user["email"], "ok")
+        return redirect(url_for("user_detail", user_id=user_id))
+
+    @app.post("/users/<int:user_id>/status")
+    @login_required
+    def user_status(user_id: int):
+        user = load_user(user_id)
+        suspend = request.form.get("action") == "suspend"
+        repo.set_disabled(db, user_id, suspend)
+        log.info("admin %s %s user %s", current_admin()["id"], "suspended" if suspend else "reactivated", user_id)
+        flash(("%s is suspended: they are logged out and their profiles are offline." if suspend else
+               "%s is active again.") % user["email"], "ok")
+        return redirect(url_for("user_detail", user_id=user_id))
+
+    @app.post("/users/<int:user_id>/delete")
+    @login_required
+    def user_delete(user_id: int):
+        user = load_user(user_id)
+        if request.form.get("confirm_email", "").strip().lower() != user["email"]:
+            flash("Type the account's email address to confirm the deletion.", "error")
+            return redirect(url_for("user_detail", user_id=user_id))
+        repo.delete_user(db, user_id)
+        log.info("admin %s deleted user %s", current_admin()["id"], user_id)
+        flash("Deleted %s and their %d profile%s." % (user["email"], user["profiles"],
+                                                      "" if user["profiles"] == 1 else "s"), "ok")
+        return redirect(url_for("users"))
+
+    # -------------------------------------------------------------- admins
+
+    @app.route("/admins", methods=["GET", "POST"])
+    @login_required
+    def admins():
+        form = {}
+        if request.method == "POST":
+            form = {"email": request.form.get("email", "")}
+            try:
+                email = clean_email(form["email"])
+                password = check_admin_password(request.form.get("password"), email)
+            except ValidationError as exc:
+                flash(exc.message, "error")
+            else:
+                created = repo.create_admin(db, email, generate_password_hash(password), current_admin()["id"])
+                if created:
+                    log.info("admin %s added admin %s", current_admin()["id"], created["id"])
+                    flash("%s can now log in to the admin panel." % email, "ok")
+                    return redirect(url_for("admins"))
+                flash("%s is already an admin." % email, "error")
+        return render_template("admin/admins.html", admins=repo.list_admins(db), form=form)
+
+    @app.post("/admins/<int:admin_id>/delete")
+    @login_required
+    def admin_delete(admin_id: int):
+        if admin_id == current_admin()["id"]:
+            flash("You cannot remove your own admin account.", "error")
+        elif repo.delete_admin(db, admin_id):
+            log.info("admin %s removed admin %s", current_admin()["id"], admin_id)
+            flash("The admin was removed.", "ok")
+        else:
+            flash("The last admin cannot be removed.", "error")
+        return redirect(url_for("admins"))
+
+    # ------------------------------------------------------------- account
+
+    def check_admin_password(value: Any, email: str) -> str:
+        password = check_new_password(value, email)
+        if len(password) < ADMIN_PASSWORD_MIN:
+            raise ValidationError("Admin passwords need at least %d characters." % ADMIN_PASSWORD_MIN, "password")
+        return password
+
+    @app.route("/account", methods=["GET", "POST"])
+    @login_required
+    def account():
+        me = current_admin()
+        if request.method == "POST":
+            if not password_ok(me, request.form.get("current_password")):
+                flash("Your current password is incorrect.", "error")
+            elif request.form.get("new_password") != request.form.get("repeat_password"):
+                flash("The new passwords do not match.", "error")
+            else:
+                try:
+                    password = check_admin_password(request.form.get("new_password"), me["email"])
+                except ValidationError as exc:
+                    flash(exc.message, "error")
+                else:
+                    updated = repo.set_admin_password(db, me["id"], generate_password_hash(password))
+                    start_session(updated)          # this browser stays logged in, others are logged out
+                    log.info("admin %s changed their password", me["id"])
+                    flash("Your password was changed. Other sessions were logged out.", "ok")
+                    return redirect(url_for("account"))
+        return render_template("admin/account.html", env_password=app.config["ADMIN_PASSWORD_SET"])
+
+    # -------------------------------------------------------------- errors
+
+    @app.errorhandler(HTTPException)
+    def http_error(exc: HTTPException):
+        return render_template("admin/error.html", code=exc.code, title=exc.name), exc.code
+
+    @app.get("/robots.txt")
+    def robots():
+        return Response("User-agent: *\nDisallow: /\n", mimetype="text/plain")
+
+    return app

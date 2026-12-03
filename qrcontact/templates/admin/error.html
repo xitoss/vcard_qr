@@ -1,0 +1,12 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="error-page">
+  <div>
+    <p class="code">ERROR {{ code }}</p>
+    <h1>{{ title }}</h1>
+    <p>{% if code == 403 %}The request was refused. Reload the page and try again.{% elif code == 404 %}This page or user does not exist.{% else %}Something went wrong.{% endif %}</p>
+    <a class="btn btn-dark" href="/">Back to the overview</a>
+  </div>
+</div>
+{% endblock %}
