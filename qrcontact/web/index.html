@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="QR Contact: create a digital business card with your photo and a printable QR code. Free, no sign-up.">
-  <meta name="theme-color" content="#3730a3">
+  <meta name="theme-color" content="#0f766e">
   <title>QR Contact</title>
   <link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/css/style.css">
@@ -67,7 +67,7 @@
           </div>
 
           <div class="field">
-            <label for="f-phone">Contact number <span class="req" aria-hidden="true">*</span></label>
+            <label for="f-phone">Mobile number <span class="req" aria-hidden="true">*</span></label>
             <input id="f-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="+60 12 345 6789" required aria-describedby="help-phone err-phone">
             <p class="help" id="help-phone">Include the country code (for example +60) so the number works anywhere.</p>
             <p class="field-error" id="err-phone" hidden></p>
@@ -86,16 +86,165 @@
               <p class="field-error" id="err-org" hidden></p>
             </div>
             <div class="field">
-              <label for="f-title">Position / Job title <span class="optional">(optional)</span></label>
+              <label for="f-title">Job title <span class="optional">(optional)</span></label>
               <input id="f-title" name="title" type="text" autocomplete="organization-title" maxlength="100" aria-describedby="err-title">
               <p class="field-error" id="err-title" hidden></p>
             </div>
           </div>
 
+          <h2 class="section-title">More details <span class="optional">(all optional)</span></h2>
+          <p class="help section-help">Open a section to add more to your card. Everything you add is saved in the contact.</p>
+          <details class="more" id="more-name">
+            <summary><span class="more-title">Name details</span> <span class="more-hint">Prefix, suffix, nickname</span> <span class="more-count" hidden></span></summary>
+            <div class="field-grid">
+              <div class="field">
+                <label for="f-prefix">Prefix</label>
+                <input id="f-prefix" name="prefix" type="text" autocomplete="honorific-prefix" maxlength="30" placeholder="Dr., Mr., Ms." aria-describedby="err-prefix">
+                <p class="field-error" id="err-prefix" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-suffix">Suffix</label>
+                <input id="f-suffix" name="suffix" type="text" autocomplete="honorific-suffix" maxlength="30" placeholder="Jr., PhD" aria-describedby="err-suffix">
+                <p class="field-error" id="err-suffix" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-nickname">Nickname</label>
+                <input id="f-nickname" name="nickname" type="text" autocomplete="nickname" maxlength="60" aria-describedby="err-nickname">
+                <p class="field-error" id="err-nickname" hidden></p>
+              </div>
+            </div>
+          </details>
+          <details class="more" id="more-work">
+            <summary><span class="more-title">Work</span> <span class="more-hint">Department</span> <span class="more-count" hidden></span></summary>
+            <div class="field-grid">
+              <div class="field">
+                <label for="f-department">Department</label>
+                <input id="f-department" name="department" type="text" autocomplete="off" maxlength="100" placeholder="Sales, Engineering…" aria-describedby="err-department">
+                <p class="field-error" id="err-department" hidden></p>
+              </div>
+            </div>
+          </details>
+          <details class="more" id="more-contact">
+            <summary><span class="more-title">More phones &amp; email</span> <span class="more-hint">Work, home, fax, second email</span> <span class="more-count" hidden></span></summary>
+            <div class="field-grid">
+              <div class="field">
+                <label for="f-phone_work">Work phone</label>
+                <input id="f-phone_work" name="phone_work" type="tel" autocomplete="tel" maxlength="30" aria-describedby="err-phone_work">
+                <p class="field-error" id="err-phone_work" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-phone_home">Home phone</label>
+                <input id="f-phone_home" name="phone_home" type="tel" autocomplete="off" maxlength="30" aria-describedby="err-phone_home">
+                <p class="field-error" id="err-phone_home" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-fax">Fax</label>
+                <input id="f-fax" name="fax" type="tel" autocomplete="off" maxlength="30" aria-describedby="err-fax">
+                <p class="field-error" id="err-fax" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-email2">Second email</label>
+                <input id="f-email2" name="email2" type="email" autocomplete="off" maxlength="254" aria-describedby="err-email2">
+                <p class="field-error" id="err-email2" hidden></p>
+              </div>
+            </div>
+          </details>
+          <details class="more" id="more-web">
+            <summary><span class="more-title">Website &amp; social</span> <span class="more-hint">Website, LinkedIn, Instagram…</span> <span class="more-count" hidden></span></summary>
+            <div class="field-grid">
+              <div class="field">
+                <label for="f-website">Website</label>
+                <input id="f-website" name="website" type="url" autocomplete="url" maxlength="300" placeholder="example.com" aria-describedby="err-website">
+                <p class="field-error" id="err-website" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-linkedin">LinkedIn</label>
+                <input id="f-linkedin" name="linkedin" type="text" autocomplete="off" maxlength="300" placeholder="linkedin.com/in/yourname or yourname" aria-describedby="err-linkedin">
+                <p class="field-error" id="err-linkedin" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-facebook">Facebook</label>
+                <input id="f-facebook" name="facebook" type="text" autocomplete="off" maxlength="300" placeholder="facebook.com/yourname or yourname" aria-describedby="err-facebook">
+                <p class="field-error" id="err-facebook" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-instagram">Instagram</label>
+                <input id="f-instagram" name="instagram" type="text" autocomplete="off" maxlength="300" placeholder="@yourname" aria-describedby="err-instagram">
+                <p class="field-error" id="err-instagram" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-x">X (Twitter)</label>
+                <input id="f-x" name="x" type="text" autocomplete="off" maxlength="300" placeholder="@yourname" aria-describedby="err-x">
+                <p class="field-error" id="err-x" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-youtube">YouTube</label>
+                <input id="f-youtube" name="youtube" type="text" autocomplete="off" maxlength="300" placeholder="@yourchannel" aria-describedby="err-youtube">
+                <p class="field-error" id="err-youtube" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-tiktok">TikTok</label>
+                <input id="f-tiktok" name="tiktok" type="text" autocomplete="off" maxlength="300" placeholder="@yourname" aria-describedby="err-tiktok">
+                <p class="field-error" id="err-tiktok" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-github">GitHub</label>
+                <input id="f-github" name="github" type="text" autocomplete="off" maxlength="300" placeholder="yourname" aria-describedby="err-github">
+                <p class="field-error" id="err-github" hidden></p>
+              </div>
+            </div>
+          </details>
+          <details class="more" id="more-address">
+            <summary><span class="more-title">Address</span> <span class="more-hint">Street, city, country</span> <span class="more-count" hidden></span></summary>
+            <div class="field-grid">
+              <div class="field field-wide">
+                <label for="f-street">Street address</label>
+                <input id="f-street" name="street" type="text" autocomplete="street-address" maxlength="200" aria-describedby="err-street">
+                <p class="field-error" id="err-street" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-city">City</label>
+                <input id="f-city" name="city" type="text" autocomplete="address-level2" maxlength="100" aria-describedby="err-city">
+                <p class="field-error" id="err-city" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-region">State / region</label>
+                <input id="f-region" name="region" type="text" autocomplete="address-level1" maxlength="100" aria-describedby="err-region">
+                <p class="field-error" id="err-region" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-postal_code">Postal code</label>
+                <input id="f-postal_code" name="postal_code" type="text" autocomplete="postal-code" maxlength="20" aria-describedby="err-postal_code">
+                <p class="field-error" id="err-postal_code" hidden></p>
+              </div>
+              <div class="field">
+                <label for="f-country">Country</label>
+                <input id="f-country" name="country" type="text" autocomplete="country-name" maxlength="100" aria-describedby="err-country">
+                <p class="field-error" id="err-country" hidden></p>
+              </div>
+            </div>
+          </details>
+          <details class="more" id="more-personal">
+            <summary><span class="more-title">Personal</span> <span class="more-hint">Birthday, note or motto</span> <span class="more-count" hidden></span></summary>
+            <div class="field-grid">
+              <div class="field">
+                <label for="f-birthday">Birthday</label>
+                <input id="f-birthday" name="birthday" type="date" autocomplete="bday" maxlength="10" aria-describedby="err-birthday">
+                <p class="field-error" id="err-birthday" hidden></p>
+              </div>
+              <div class="field field-wide">
+                <label for="f-note">Note / motto / short bio</label>
+                <textarea id="f-note" name="note" rows="3" maxlength="500" aria-describedby="help-note err-note"></textarea>
+                <p class="help" id="help-note"><span id="note-count">0</span> / 500 characters. Shown in the contact's notes.</p>
+                <p class="field-error" id="err-note" hidden></p>
+              </div>
+            </div>
+          </details>
+
           <!-- Honeypot: invisible to people, filled in by spam bots. -->
           <div class="hp" aria-hidden="true">
-            <label for="f-website">Website</label>
-            <input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off">
+            <label for="f-homepage">Homepage</label>
+            <input id="f-homepage" name="homepage" type="text" tabindex="-1" autocomplete="off">
           </div>
 
           <div class="notice" id="privacy-notice">
@@ -131,6 +280,7 @@
             <dl class="biz-details">
               <div><dt>Phone</dt><dd id="card-phone">–</dd></div>
               <div><dt>Email</dt><dd id="card-email">–</dd></div>
+              <div id="card-web-row" hidden><dt>Web</dt><dd id="card-web"></dd></div>
             </dl>
           </div>
           <div class="panel how">
@@ -209,6 +359,7 @@
   <footer class="site-footer">
     <div class="wrap">
       <p>QR Contact is open source under the MIT License. QR codes are generated with <a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noopener noreferrer">qrcode-generator</a> (MIT) by Kazuhiko Arase. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.</p>
+      <p class="credit">Developed by <a href="https://ismail-hossain.dev/" rel="noopener">Ismail Hossain</a> · Credit: <a href="https://xitoss.com/" rel="noopener">xitoss</a></p>
     </div>
   </footer>
 

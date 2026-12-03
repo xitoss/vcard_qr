@@ -69,6 +69,30 @@
       assert(VS.validation.validateContact({ name: '😀'.repeat(100), phone: '+1 555 123 4567' }).valid, '100 emoji = 100 chars');
     });
 
+    await test('validation: extra fields normalise exactly like the Python server', function () {
+      var r = VS.validation.validateContact({
+        name: 'Md Aminul Islam', phone: '+60 12-345 6789', website: 'example.com/about', linkedin: 'in/aminul',
+        facebook: 'https://www.facebook.com/aminul', instagram: '@aminul.i', x: 'aminul', youtube: '@aminulchannel',
+        tiktok: 'tiktok.com/@aminul', github: 'aminul', birthday: '1985-04-23',
+        note: 'Think big;\r\n\r\n\r\nact local, start now.'
+      });
+      assert(r.valid, JSON.stringify(r.errors));
+      eq(r.values.website, 'https://example.com/about');
+      eq(r.values.linkedin, 'https://www.linkedin.com/in/aminul');
+      eq(r.values.instagram, 'https://www.instagram.com/aminul.i');
+      eq(r.values.youtube, 'https://www.youtube.com/@aminulchannel');
+      eq(r.values.tiktok, 'https://tiktok.com/@aminul');
+      eq(r.values.github, 'https://github.com/aminul');
+      eq(r.values.note, 'Think big;\n\nact local, start now.');
+      var bad = { website: 'not a url', linkedin: 'two words', birthday: '1985-02-30', phone_work: '123', email2: 'x@' };
+      Object.keys(bad).forEach(function (k) {
+        var input = { name: 'A', phone: '+60 12-345 6789' };
+        input[k] = bad[k];
+        assert(VS.validation.validateContact(input).errors[k], 'should reject ' + k);
+      });
+      assert(VS.validation.validateContact({ name: 'A', phone: '+60 12-345 6789', birthday: '2999-01-01' }).errors.birthday, 'future birthday');
+    });
+
     // --------------------------------------------------------------------- photo
     await test('photo: large PNG is cropped to 500x500 JPEG within the size budget', async function () {
       var blob = await canvasBlob(2400, 1600, 'image/png');

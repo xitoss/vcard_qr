@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#3730a3">
+  <meta name="theme-color" content="#0f766e">
   <title>{{ card.name }} · QR Contact</title>
   <link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/css/style.css">
@@ -18,20 +18,33 @@
       <span>{{ initials }}</span>
       {% endif %}
     </div>
-    <h1 class="contact-name">{{ card.name }}</h1>
+    <h1 class="contact-name">{% if card.prefix %}{{ card.prefix }} {% endif %}{{ card.name }}{% if card.suffix %}, {{ card.suffix }}{% endif %}</h1>
+    {% if card.nickname %}<p class="contact-nick">“{{ card.nickname }}”</p>{% endif %}
     {% if role %}<p class="contact-role">{{ role }}</p>{% endif %}
 
     <a class="btn btn-primary btn-lg btn-block" id="save-btn" href="/c/{{ cid }}.vcf">Save to contacts</a>
     <p class="save-hint" id="android-hint" hidden>Your phone downloads the contact. Tap <strong>Open</strong> in the download message (or open it from <em>Downloads</em>) and choose <strong>Contacts</strong>. The photo is included.</p>
 
+    {% if card.note %}<p class="contact-note">{{ card.note }}</p>{% endif %}
+
     <ul class="contact-lines">
-      <li><span>Mobile</span><a href="tel:{{ card.phone | replace(' ', '') }}">{{ card.phone }}</a></li>
-      {% if card.email %}<li><span>Email</span><a href="mailto:{{ card.email }}">{{ card.email }}</a></li>{% endif %}
-      {% if card.org %}<li><span>Company</span><strong>{{ card.org }}</strong></li>{% endif %}
-      {% if card.title %}<li><span>Position</span><strong>{{ card.title }}</strong></li>{% endif %}
+      {% for label, number in card.phones %}
+      <li><span>{{ label }}</span>{% if label == 'Fax' %}<strong>{{ number }}</strong>{% else %}<a href="tel:{{ number | replace(' ', '') }}">{{ number }}</a>{% endif %}</li>
+      {% endfor %}
+      {% for label, address in card.emails %}
+      <li><span>{{ label }}</span><a href="mailto:{{ address }}">{{ address }}</a></li>
+      {% endfor %}
+      {% for label, url in card.urls %}
+      <li><span>{{ label }}</span><a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">{{ url | replace('https://', '') | replace('http://', '') | replace('www.', '') }}</a></li>
+      {% endfor %}
+      {% if card.address %}<li><span>Address</span><strong>{{ card.address | join(', ') }}</strong></li>{% endif %}
+      {% if card.birthday %}<li><span>Birthday</span><strong>{{ card.birthday }}</strong></li>{% endif %}
     </ul>
   </main>
-  <footer class="card-footer"><a href="/">Create your own card with QR Contact</a></footer>
+  <footer class="card-footer">
+    <a href="/">Create your own card with QR Contact</a>
+    <p class="credit">Developed by <a href="https://ismail-hossain.dev/" rel="noopener">Ismail Hossain</a> · Credit: <a href="https://xitoss.com/" rel="noopener">xitoss</a></p>
+  </footer>
   <script src="/assets/js/card.js"></script>
 </body>
 </html>

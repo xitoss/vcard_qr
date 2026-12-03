@@ -14,9 +14,9 @@
     result: null        // {id, url, vcf_url, name, qr}
   };
 
-  var fields = {
-    name: $('f-name'), phone: $('f-phone'), email: $('f-email'), org: $('f-org'), title: $('f-title')
-  };
+  // Every contact field: key -> <input>/<textarea id="f-key">.
+  var fields = {};
+  QC.validation.ALL_FIELDS.forEach(function (k) { fields[k] = $('f-' + k); });
 
   // ------------------------------------------------------------------ helpers
 
@@ -38,7 +38,7 @@
   }
 
   function roleLine(values) {
-    return [values.title, values.org].filter(Boolean).join(' · ');
+    return [values.title, values.department, values.org].filter(Boolean).join(' \u00b7 ');
   }
 
   function fileSlug(name) {
@@ -96,10 +96,22 @@
   // ------------------------------------------------------------ live preview
 
   function readValues() {
-    return {
-      name: fields.name.value, phone: fields.phone.value, email: fields.email.value,
-      org: fields.org.value, title: fields.title.value
-    };
+    var values = {};
+    Object.keys(fields).forEach(function (k) { values[k] = fields[k].value; });
+    return values;
+  }
+
+  /** Show how many fields are filled in each collapsed "More details" section. */
+  function updateSectionCounts() {
+    document.querySelectorAll('details.more').forEach(function (d) {
+      var filled = Array.prototype.filter.call(d.querySelectorAll('input, textarea'), function (el) {
+        return el.value.trim() !== '';
+      }).length;
+      var badge = d.querySelector('.more-count');
+      badge.textContent = filled + ' added';
+      show(badge, filled > 0);
+    });
+    setText('note-count', String(Array.from(fields.note.value.trim()).length));
   }
 
   function renderAvatar(prefix, name, dataUrl) {
@@ -120,9 +132,13 @@
     var n = QC.validation.normalize;
     var values = {
       name: n(fields.name.value), phone: n(fields.phone.value), email: n(fields.email.value),
-      org: n(fields.org.value), title: n(fields.title.value)
+      org: n(fields.org.value), title: n(fields.title.value), department: n(fields.department.value)
     };
-    setText('card-name', values.name || 'Your name');
+    var prefix = n(fields.prefix.value);
+    var web = n(fields.website.value).replace(/^https?:\/\//i, '');
+    setText('card-web', web);
+    show($('card-web-row'), Boolean(web));
+    setText('card-name', values.name ? (prefix ? prefix + ' ' : '') + values.name : 'Your name');
     setText('card-role', roleLine(values) || 'Position · Organization');
     setText('card-phone', values.phone || '–');
     setText('card-email', values.email || '–');
@@ -140,11 +156,19 @@
     if (input) input.setAttribute('aria-invalid', message ? 'true' : 'false');
   }
 
-  function showFormError(message) {
+  /** Focus a field, opening its "More details" section if it is collapsed. */
+  function focusField(key) {
+    var el = fields[key];
+    var section = el.closest('details');
+    if (section) section.open = true;
+    el.focus();
+  }
+
+  function showFormError(message, keepFocus) {
     var box = $('form-error');
     box.textContent = message || '';
     show(box, Boolean(message));
-    if (message) box.focus();
+    if (message && !keepFocus) box.focus();
   }
 
   function validateForm() {
@@ -153,7 +177,7 @@
     var consentOk = $('f-consent').checked;
     setFieldError('consent', consentOk ? '' : 'Please confirm that these details may be public.');
     var firstBad = Object.keys(fields).filter(function (k) { return result.errors[k]; })[0];
-    if (firstBad) fields[firstBad].focus();
+    if (firstBad) focusField(firstBad);
     else if (!consentOk) $('f-consent').focus();
     result.valid = result.valid && consentOk;
     return result;
@@ -225,17 +249,17 @@
     pageMessage('');
     if (state.photoBusy) { showFormError('Please wait until the photo has been processed.'); return; }
     var result = validateForm();
-    if (!result.valid) { showFormError('Please correct the highlighted fields.'); return; }
+    if (!result.valid) { showFormError('Please correct the highlighted fields.', true); return; }
 
     setBusy(true);
     try {
-      var created = await QC.api.createContact(result.values, state.photo && state.photo.base64, $('f-website').value);
+      var created = await QC.api.createContact(result.values, state.photo && state.photo.base64, $('f-homepage').value);
       showSuccess(created, result.values);
     } catch (err) {
-      if (err.field && fields[err.field]) setFieldError(err.field, err.message);
+      if (err.field && fields[err.field]) { setFieldError(err.field, err.message); focusField(err.field); }
       if (err.field === 'photo') setPhotoError(err.message);
       if (err.field === 'consent') setFieldError('consent', err.message);
-      showFormError(err.message || 'Something went wrong. Please try again.');
+      showFormError(err.message || 'Something went wrong. Please try again.', Boolean(err.field && fields[err.field]));
     } finally {
       setBusy(false);
     }
@@ -310,6 +334,8 @@
     setPhotoError('');
     showFormError('');
     renderPhoto();
+    document.querySelectorAll('details.more').forEach(function (d) { d.open = false; });
+    updateSectionCounts();
     showView('form');
     fields.name.focus();
   }
@@ -336,6 +362,7 @@
     Object.keys(fields).forEach(function (k) {
       fields[k].addEventListener('input', function () {
         updatePreview();
+        updateSectionCounts();
         if (!$('err-' + k).hidden) setFieldError(k, '');
         if (!$('form-error').hidden) showFormError('');
       });
@@ -372,6 +399,7 @@
     $('another-btn').addEventListener('click', onAnother);
 
     renderPhoto();
+    updateSectionCounts();
     handleDeleteLink();
   }
 

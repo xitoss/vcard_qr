@@ -65,7 +65,9 @@ def main(base):
 
     status, _, body = call("POST", base + "/api/contacts", {
         "name": "Smoke Test Ångström", "phone": "+60 12 345 6789", "email": "smoke@example.com",
-        "org": "QR Contact CI", "title": "Robot", "photo": PHOTO, "consent": True})
+        "org": "QR Contact CI", "title": "Robot", "website": "example.com", "linkedin": "qrcontact",
+        "city": "Kuala Lumpur", "birthday": "1990-01-31", "note": "Line one\nLine two",
+        "photo": PHOTO, "consent": True})
     check(status == 201, "create contact (HTTP %s %s)" % (status, body[:200]))
     created = json.loads(body)
     cid = created["id"]
@@ -76,6 +78,8 @@ def main(base):
     text = body.decode("utf-8")
     check("FN:Smoke Test Ångström" in text and "PHOTO;ENCODING=b;TYPE=JPEG:" in text and "\r\n" in text,
           "vCard has name, photo and CRLF line endings")
+    check("URL:https://example.com" in text and "item1.X-ABLabel:LinkedIn" in text and "BDAY:1990-01-31" in text
+          and "NOTE:Line one\\nLine two" in text, "vCard has website, social profile, birthday and note")
 
     status, headers, body = call("GET", base + path, ua=ANDROID_UA)
     check(status == 200 and "text/html" in headers.get("Content-Type", "") and b"data:image/jpeg;base64," in body,

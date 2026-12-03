@@ -26,7 +26,18 @@ The `.vcf` file is standard vCard 3.0 with the photo embedded as a Base64 JPEG (
 
 ## Features
 
-- A form with live card preview and validation (name and phone required; email, organization and position optional).
+- A form with live card preview and validation. Only **full name** and **mobile number** are required. Email, organization, job title and photo are on the main form, and everything else sits in collapsible **More details** sections:
+
+  | Section | Fields | vCard property |
+  |---|---|---|
+  | Name details | Prefix, suffix, nickname | `N`, `NICKNAME` |
+  | Work | Department | `ORG` (second part) |
+  | More phones & email | Work phone, home phone, fax, second email | `TEL` (work/home/fax), `EMAIL` |
+  | Website & social | Website, LinkedIn, Facebook, Instagram, X, YouTube, TikTok, GitHub (link or just a username) | `URL`, plus `itemN.URL` with an `X-ABLabel` label |
+  | Address | Street, city, state/region, postal code, country | `ADR` |
+  | Personal | Birthday, note / motto / short bio (multi-line) | `BDAY`, `NOTE` |
+
+  Properties that phone contact apps don't display (`GEO`, `TZ`, `CATEGORIES`, `GENDER`, …) are deliberately left out.
 - **Photos:**
   - JPG/PNG/WebP up to 5 MB, with the real content checked, not just the extension.
   - Cropped to a square, resized to 500 × 500 px and compressed to JPEG in the browser.
@@ -59,7 +70,7 @@ Browser ──HTTPS──▶ Caddy (TLS, qrcontact.top) ──▶ app: Flask + G
 
 | Method & path | Description |
 |---------------|-------------|
-| `POST /api/contacts` | JSON `{name, phone, email, org, title, photo (Base64 JPEG), consent: true}` → `201 {id, url, vcf_url, delete_token}` |
+| `POST /api/contacts` | JSON with the contact fields (`name`, `phone` required; optional `prefix`, `suffix`, `nickname`, `org`, `department`, `title`, `phone_work`, `phone_home`, `fax`, `email`, `email2`, `website`, `linkedin`, `facebook`, `instagram`, `x`, `youtube`, `tiktok`, `github`, `street`, `city`, `region`, `postal_code`, `country`, `birthday` as `YYYY-MM-DD`, `note`), `photo` (Base64 JPEG) and `consent: true` → `201 {id, url, vcf_url, delete_token}` |
 | `DELETE /api/contacts/<id>` | JSON `{token}` → deletes the card |
 | `GET /c/<id>` | what the QR code opens (vCard for iPhone Safari, contact page otherwise) |
 | `GET /c/<id>.vcf` | the vCard (`?download=1` = download with a readable file name) |
@@ -90,7 +101,7 @@ Every push to `main` runs `.github/workflows/ci-cd.yml`:
 
 **Version numbers** are `MAJOR.MINOR.BUILD`:
 
-- `MAJOR.MINOR` comes from the `VERSION` file (currently `1.0`).
+- `MAJOR.MINOR` comes from the `VERSION` file (currently `1.1`).
 - `BUILD` is the workflow run number, so every release gets a new, increasing version (`1.0.1`, `1.0.2`, …).
 - Tags: `1.0.<build>`, `1.0`, `1`, `latest`, `sha-<commit>`.
 
@@ -144,6 +155,10 @@ docker run --rm -p 8000:8000 -e TRUST_PROXY=0 -v "$PWD/data:/data" qr-contact
 - **Name splitting.** The vCard `N` field treats the last word as the family name. The displayed full name (`FN`) is always exactly what was entered.
 - **ASCII email addresses only.** Internationalised email addresses are rejected.
 - **No editing.** Cards are immutable: delete the card and create a new one. The new card has a new link and QR code.
+
+## Credits
+
+Developed by [Ismail Hossain](https://ismail-hossain.dev/) · Credit: [xitoss](https://xitoss.com/)
 
 ## License
 

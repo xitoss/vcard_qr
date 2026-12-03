@@ -58,15 +58,15 @@ class Validation(unittest.TestCase):
     def test_forbidden_characters(self):
         for bad in ("Eve\u202eliam", "a\u200bb", "x\u0007y", "\ufeffname"):
             with self.assertRaises(ValidationError):
-                check_text("name", "Full name", bad, True)
+                check_text("name", "Full name", bad, 100, True)
 
     def test_zero_width_joiner_allowed(self):
-        self.assertEqual(check_text("name", "Full name", "র\u200dয", True), "র\u200dয")
+        self.assertEqual(check_text("name", "Full name", "র\u200dয", 100, True), "র\u200dয")
 
     def test_lengths_count_code_points(self):
-        check_text("name", "Full name", "\U0001F600" * 100, True)
+        check_text("name", "Full name", "\U0001F600" * 100, 100, True)
         with self.assertRaises(ValidationError):
-            check_text("name", "Full name", "a" * 101, True)
+            check_text("name", "Full name", "a" * 101, 100, True)
 
     def test_phone(self):
         for ok in ("+44 20 7946 0958", "(555) 123-4567", "+8801711000000", "030.1234.5678"):
@@ -116,6 +116,73 @@ class VCardFormat(unittest.TestCase):
         for key in ("name", "phone", "email", "org", "title"):
             self.assertEqual(parsed[key], c[key])
         self.assertEqual(parsed["photo"], photo)
+
+
+FULL = dict(
+    name="Md Aminul Islam", prefix="Dr.", suffix="PhD", nickname="Amin",
+    phone="+60 12-345 6789", phone_work="+60 3 1234 5678", phone_home="+60 3 8765 4321", fax="+60 3 1111 2222",
+    email="amin@example.com", email2="amin.home@example.org",
+    org="Marico Business Services; Sdn Bhd", department="Consulting, Strategy", title="Director",
+    website="example.com/about", linkedin="in/aminul", facebook="https://www.facebook.com/aminul",
+    instagram="@aminul.i", x="aminul", youtube="@aminulchannel", tiktok="tiktok.com/@aminul", github="aminul",
+    street="Level 5, 1 Jalan Ampang", city="Kuala Lumpur", region="WP", postal_code="50450", country="Malaysia",
+    birthday="1985-04-23", note="Think big;\r\n\r\n\r\nact local, start now.",
+)
+
+
+class MoreFields(unittest.TestCase):
+    def test_normalisation(self):
+        v = validate_contact(FULL)
+        self.assertEqual(v["website"], "https://example.com/about")
+        self.assertEqual(v["linkedin"], "https://www.linkedin.com/in/aminul")
+        self.assertEqual(v["facebook"], "https://www.facebook.com/aminul")
+        self.assertEqual(v["instagram"], "https://www.instagram.com/aminul.i")
+        self.assertEqual(v["x"], "https://x.com/aminul")
+        self.assertEqual(v["youtube"], "https://www.youtube.com/@aminulchannel")
+        self.assertEqual(v["tiktok"], "https://tiktok.com/@aminul")
+        self.assertEqual(v["github"], "https://github.com/aminul")
+        self.assertEqual(v["note"], "Think big;\n\nact local, start now.")
+        self.assertEqual(validate_contact(v), v)   # idempotent: the browser sends normalised values
+
+    def test_invalid_extra_fields(self):
+        cases = [("website", "not a url"), ("website", "javascript:alert(1)"), ("linkedin", "two words"),
+                 ("birthday", "1985-02-30"), ("birthday", "2999-01-01"), ("birthday", "23/04/1985"),
+                 ("phone_work", "123"), ("email2", "x@"), ("note", "x" * 501), ("postal_code", "1" * 21),
+                 ("nickname", "a\u202eb")]
+        for key, value in cases:
+            with self.assertRaises(ValidationError, msg=key) as ctx:
+                validate_contact(dict(contact(), **{key: value}))
+            self.assertEqual(ctx.exception.field, key)
+
+    def test_full_vcard(self):
+        text = vc.build_vcard(validate_contact(FULL), "u", None)
+        unfolded = text.replace("\r\n ", "")
+        for line in ("N:Islam;Md Aminul;;Dr.;PhD", "FN:Md Aminul Islam", "NICKNAME:Amin",
+                     "ORG:Marico Business Services\\; Sdn Bhd;Consulting\\, Strategy", "TITLE:Director",
+                     "TEL;TYPE=CELL:+60 12-345 6789", "TEL;TYPE=WORK,VOICE:+60 3 1234 5678",
+                     "TEL;TYPE=HOME,VOICE:+60 3 8765 4321", "TEL;TYPE=WORK,FAX:+60 3 1111 2222",
+                     "EMAIL;TYPE=INTERNET:amin@example.com", "EMAIL;TYPE=INTERNET,HOME:amin.home@example.org",
+                     "ADR;TYPE=WORK:;;Level 5\\, 1 Jalan Ampang;Kuala Lumpur;WP;50450;Malaysia",
+                     "URL:https://example.com/about", "item1.URL:https://www.linkedin.com/in/aminul",
+                     "item1.X-ABLabel:LinkedIn", "item7.X-ABLabel:GitHub", "BDAY:1985-04-23",
+                     "NOTE:Think big\\;\\n\\nact local\\, start now."):
+            self.assertIn("\r\n" + line + "\r\n", unfolded, line)
+        for line in text.split("\r\n"):
+            self.assertLessEqual(len(line.encode("utf-8")), 75)
+
+    def test_read_back(self):
+        v = validate_contact(FULL)
+        card = vc.read_vcard(vc.build_vcard(v, "u", None))
+        self.assertEqual((card["prefix"], card["suffix"], card["nickname"]), ("Dr.", "PhD", "Amin"))
+        self.assertEqual((card["org"], card["department"]), ("Marico Business Services; Sdn Bhd", "Consulting, Strategy"))
+        self.assertEqual([p[0] for p in card["phones"]], ["Mobile", "Work", "Home", "Fax"])
+        self.assertEqual(len(card["emails"]), 2)
+        self.assertEqual(card["urls"][0], ("Website", "https://example.com/about"))
+        self.assertIn(("LinkedIn", "https://www.linkedin.com/in/aminul"), card["urls"])
+        self.assertEqual(len(card["urls"]), 8)
+        self.assertEqual(card["address"], ["Level 5, 1 Jalan Ampang", "Kuala Lumpur", "WP", "50450", "Malaysia"])
+        self.assertEqual(card["birthday"], "23 April 1985")
+        self.assertEqual(card["note"], "Think big;\n\nact local, start now.")
 
 
 class Photos(unittest.TestCase):
@@ -239,6 +306,21 @@ class AppTests(unittest.TestCase):
         stored = Path(self.tmp) / "contacts" / (cid + ".vcf")
         self.assertEqual(stored.read_bytes(), dl.data)
 
+    def test_all_fields_end_to_end(self):
+        r = self.client.post("/api/contacts", json=dict(FULL, photo=jpeg_b64(), consent=True))
+        self.assertEqual(r.status_code, 201, r.json)
+        cid = r.json["id"]
+        text = self.client.get("/c/" + cid, headers={"User-Agent": IPHONE_UA}).data.decode()
+        self.assertIn("item1.X-ABLabel:LinkedIn", text)
+        self.assertIn("BDAY:1985-04-23", text)
+        html = self.client.get("/c/" + cid, headers={"User-Agent": ANDROID_UA}).data.decode()
+        for snippet in ("Dr. Md Aminul Islam, PhD", "Amin", "Director · Consulting, Strategy · Marico Business Services; Sdn Bhd",
+                        'href="tel:+6031234', "Fax", "amin.home@example.org",
+                        'href="https://www.linkedin.com/in/aminul"', "linkedin.com/in/aminul", "Kuala Lumpur", "23 April 1985",
+                        "Think big;", "ismail-hossain.dev", "xitoss.com"):
+            self.assertIn(snippet, html, snippet)
+        self.assertIn('rel="noopener noreferrer nofollow"', html)
+
     def test_html_is_escaped(self):
         cid = self.create(name="<script>alert(1)</script>", org='"><img src=x>').json["id"]
         html = self.client.get("/c/" + cid, headers={"User-Agent": ANDROID_UA}).data.decode()
@@ -265,7 +347,7 @@ class AppTests(unittest.TestCase):
             self.assertEqual(r.status_code, 400, override)
             self.assertEqual(r.json.get("field"), field)
         self.assertEqual(self.client.post("/api/contacts", data="nope").status_code, 400)
-        self.assertEqual(self.create(website="http://spam").status_code, 400)   # honeypot
+        self.assertEqual(self.create(homepage="http://spam").status_code, 400)  # honeypot
         self.assertEqual(len(list((Path(self.tmp) / "contacts").iterdir())), 0)
 
     def test_body_size_limit(self):

@@ -124,7 +124,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return api_error("Invalid request.", 400)
-        if data.get("website"):                      # honeypot field, invisible to people
+        if data.get("homepage"):                     # honeypot field, invisible to people
             return api_error("Invalid request.", 400)
         if data.get("consent") is not True:
             return api_error("Please confirm that these details may be published.", 400, "consent")
@@ -196,7 +196,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             card["photo"] = ""
         resp = Response(render_template(
             "card.html", card=card, cid=cid,
-            role=" · ".join(x for x in (card["title"], card["org"]) if x),
+            role=" · ".join(x for x in (card["title"], card["department"], card["org"]) if x),
             initials="".join(w[0] for w in card["name"].split()[:2]).upper() or "?",
         ))
         resp.headers["Content-Security-Policy"] = CSP_CARD

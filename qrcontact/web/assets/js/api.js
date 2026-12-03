@@ -38,18 +38,14 @@
     return data;
   }
 
-  /** Create a contact. Returns {id, url, vcf_url, delete_token}. */
+  /** Create a contact from validated values. Returns {id, url, vcf_url, delete_token}. */
   function createContact(values, photoBase64, honeypot) {
-    return request('POST', '/api/contacts', {
-      name: values.name,
-      phone: values.phone,
-      email: values.email || '',
-      org: values.org || '',
-      title: values.title || '',
-      photo: photoBase64 || '',
-      consent: true,
-      website: honeypot || ''
-    });
+    var body = {};
+    Object.keys(values).forEach(function (k) { body[k] = values[k] || ''; });
+    body.photo = photoBase64 || '';
+    body.consent = true;
+    body.homepage = honeypot || '';
+    return request('POST', '/api/contacts', body);
   }
 
   function deleteContact(id, token) {
