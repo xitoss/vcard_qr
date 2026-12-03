@@ -439,7 +439,8 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .editor-nav a .lock { margin-left: auto; width: 13px; height: 13px; color: var(--gold); }
 .editor-nav .nav-qr { margin-top: 20px; padding: 14px; text-align: center; }
 .editor-nav .nav-qr .qr-box { background: #fff; border-radius: 10px; border: 1px solid var(--line); padding: 8px; margin-bottom: 10px; }
-.editor-nav .nav-qr svg { width: 100%; height: auto; display: block; }
+.editor-nav .nav-qr .qr-box svg { width: 100%; height: auto; display: block; }
+.editor-nav .nav-qr .btn-row { flex-wrap: nowrap; }
 .editor-sections { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .esec { scroll-margin-top: calc(var(--header-h) + 92px); }
 .esec-head { display: flex; align-items: flex-start; gap: 14px; padding: 20px 24px; border-bottom: 1px solid var(--line); }

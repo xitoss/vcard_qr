@@ -130,10 +130,10 @@
         </div>
       </div>
       <div class="grid-2">
-        {{ field("name", "Full name", maxlength=100, autocomplete="name", required=True, placeholder="Alex Morgan") }}
-        {{ field("title", "Job title", maxlength=100, autocomplete="organization-title", placeholder="Senior Product Designer") }}
-        {{ field("org", "Company", maxlength=100, autocomplete="organization", placeholder="Northwind Ltd.") }}
-        {{ field("department", "Department", maxlength=100, placeholder="Design & Research") }}
+        {{ field("name", "Full name", maxlength=100, autocomplete="name", required=True, placeholder="Ismail Hossain") }}
+        {{ field("title", "Job title", maxlength=100, autocomplete="organization-title", placeholder="Founder") }}
+        {{ field("org", "Company", maxlength=100, autocomplete="organization", placeholder="Xitoss") }}
+        {{ field("department", "Department", maxlength=100, placeholder="Management") }}
       </div>
       {{ textarea("bio", "Short bio", 300, placeholder="One or two sentences about what you do.", help="Shown under your name and saved as the contact's note.", rows=3) }}
       <div class="field">
@@ -145,11 +145,11 @@
 
     {% call section("contact", "phone", "Contact", "How people reach you. These details go into the saved contact.") %}
       <div class="grid-2">
-        {{ field("phone", "Mobile number", type="tel", maxlength=30, autocomplete="tel", inputmode="tel", placeholder="+1 415 555 0134", help="Include the country code.") }}
-        {{ field("email", "Email", type="email", maxlength=254, autocomplete="email", placeholder="alex@company.com") }}
+        {{ field("phone", "Mobile number", type="tel", maxlength=30, autocomplete="tel", inputmode="tel", placeholder="+880 1XXX XXXXXX", help="Include the country code.") }}
+        {{ field("email", "Email", type="email", maxlength=254, autocomplete="email", placeholder="you@company.com") }}
         {{ field("website", "Website", type="url", maxlength=300, autocomplete="url", inputmode="url", placeholder="www.company.com", cls="span-2") }}
-        {{ field("city", "City", maxlength=100, autocomplete="address-level2", placeholder="San Francisco") }}
-        {{ field("country", "Country", maxlength=100, autocomplete="country-name", placeholder="United States") }}
+        {{ field("city", "City", maxlength=100, autocomplete="address-level2", placeholder="Noakhali") }}
+        {{ field("country", "Country", maxlength=100, autocomplete="country-name", placeholder="Bangladesh") }}
       </div>
     {% endcall %}
 
@@ -178,11 +178,11 @@
           {{ field("pronouns", "Pronouns", maxlength=30, placeholder="she/her") }}
         </div>
         <div class="grid-2">
-          {{ field("phone_work", "Work phone", type="tel", maxlength=30, inputmode="tel", placeholder="+1 415 555 0100") }}
-          {{ field("email2", "Second email", type="email", maxlength=254, placeholder="alex@personal.com") }}
-          {{ field("street", "Street address", maxlength=200, autocomplete="street-address", cls="span-2", placeholder="500 Market Street, Suite 12") }}
-          {{ field("region", "State / region", maxlength=100, autocomplete="address-level1", placeholder="CA") }}
-          {{ field("postal_code", "Postal code", maxlength=20, autocomplete="postal-code", placeholder="94105") }}
+          {{ field("phone_work", "Work phone", type="tel", maxlength=30, inputmode="tel", placeholder="+880 2 XXXX XXXX") }}
+          {{ field("email2", "Second email", type="email", maxlength=254, placeholder="you@personal.com") }}
+          {{ field("street", "Street address", maxlength=200, autocomplete="street-address", cls="span-2", placeholder="House 12, Road 3") }}
+          {{ field("region", "State / region", maxlength=100, autocomplete="address-level1", placeholder="Chattogram") }}
+          {{ field("postal_code", "Postal code", maxlength=20, autocomplete="postal-code", placeholder="3800") }}
         </div>
         <p class="help">The street address is shown on your profile with a map link, and saved in the contact.</p>
       {% endcall %}
@@ -235,12 +235,12 @@
 <template id="tpl-experience">
   <div class="item">{{ item_head("New position") }}
     <div class="item-body">
-      {{ ifield("title", "Job title", 100, "Product Designer", required=True) }}
-      {{ ifield("company", "Company", 100, "Northwind Ltd.", required=True) }}
+      {{ ifield("title", "Job title", 100, "Founder", required=True) }}
+      {{ ifield("company", "Company", 100, "Xitoss", required=True) }}
       {{ iperiod("start", "Start date") }}
       {{ iperiod("end", "End date") }}
       <label class="check full"><input type="checkbox" data-key="current"> I currently work here</label>
-      {{ ifield("location", "Location", 100, "San Francisco, CA", cls="full") }}
+      {{ ifield("location", "Location", 100, "Noakhali, Bangladesh", cls="full") }}
       <div class="field full">
         <label data-for="description">Description</label>
         <textarea class="textarea" data-key="description" maxlength="1000" rows="3" placeholder="Responsibilities and achievements."></textarea>
@@ -307,7 +307,7 @@
   <div class="item">{{ item_head("New link") }}
     <div class="item-body">
       {{ ifield("label", "Label", 40, "Portfolio", required=True) }}
-      {{ ifield("url", "Link", 300, "www.alexmorgan.design", type="url", required=True) }}
+      {{ ifield("url", "Link", 300, "xitoss.com", type="url", required=True) }}
     </div>
   </div>
 </template>

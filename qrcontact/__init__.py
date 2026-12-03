@@ -13,6 +13,7 @@ cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
 import datetime as dt
+import hashlib
 import logging
 import os
 import secrets
@@ -94,11 +95,23 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     # ------------------------------------------------------------ templates
 
+    fingerprints = {}
+
+    def asset(path: str) -> str:
+        """URL of a static file with a content fingerprint: any change to the
+        file changes the URL, so browsers never keep a stale CSS/JS copy."""
+        if path not in fingerprints:
+            try:
+                with open(os.path.join(WEB_DIR, "assets", path), "rb") as handle:
+                    fingerprints[path] = hashlib.sha256(handle.read()).hexdigest()[:12]
+            except OSError:
+                fingerprints[path] = app.config["APP_VERSION"]
+        return "/assets/%s?v=%s" % (path, fingerprints[path])
+
     @app.context_processor
     def template_globals():
-        version = app.config["APP_VERSION"]
         return {
-            "asset": lambda path: "/assets/%s?v=%s" % (path, version),
+            "asset": asset,
             "current_user": auth.current_user,
             "accents": ACCENTS,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
