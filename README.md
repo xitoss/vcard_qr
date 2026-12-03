@@ -1,160 +1,153 @@
 # QR Contact
 
-**Digital business cards with a printable QR code: [qrcontact.top](https://qrcontact.top)**
+**Professional profiles and contact cards behind a printable QR code: [qrcontact.top](https://qrcontact.top)**
 
-Anyone can enter their contact details and photo, and get:
+QR Contact is for professionals who put a QR code on their visiting card, flyer or email signature. There are two ways to use it:
 
-- a permanent card link, `https://qrcontact.top/c/<id>`;
-- a QR code for that link (SVG for print, or PNG);
-- the vCard file (`.vcf`), with the photo embedded.
+| | **Quick vCard QR** (`/vcard`) | **Dynamic profile** (account) |
+|---|---|---|
+| What the QR code contains | The contact itself (vCard 3.0) | A short link, `https://qrcontact.top/p/<id>` |
+| Account | Not needed | Email + password |
+| Stored on the server | Nothing: built entirely in the browser | Profile in PostgreSQL |
+| Change details after printing | No (make a new code) | Yes: edit at any time, same QR code |
+| What a scan shows | The phone's "add contact" screen | A professional profile page with **Save contact** |
+| Downloads | SVG, PNG, `.vcf` | SVG, PNG, profile link; vCard generated from the profile |
 
-Scanning the QR code saves the contact, photo included, on iPhone and Android. No account, cookies or tracking.
+## Plans
 
----
+Every account starts on **Basic**. **Premium** is switched on by an administrator (see [Administration](#administration)); there is no payment integration yet.
 
-## What happens when someone scans the QR code
+| | Basic | Premium |
+|---|---|---|
+| Profiles | 3 (`FREE_MAX_PROFILES`) | 25 (`PREMIUM_MAX_PROFILES`) |
+| Photo, name, job title, company, department | ✓ | ✓ |
+| Mobile, email, website, city, country, short bio | ✓ | ✓ |
+| LinkedIn | ✓ | ✓ |
+| Prefix, suffix, pronouns, work phone, second email, full address | | ✓ |
+| X, GitHub, Instagram, Facebook, YouTube, TikTok | | ✓ |
+| About, experience, education, skills, projects, certifications, languages, custom links | | ✓ |
+| Colour themes for the profile page | | ✓ |
 
-The QR code holds only the short card link. The server looks at the device and answers in the way that works best for it:
+The server enforces the plan. When a Basic account saves a profile, any premium content it already has is kept but not shown. After an upgrade it appears again, so a downgrade loses nothing.
 
-| Device | Result |
-|--------|--------|
-| **iPhone / iPad (Camera → Safari)** | The **contact card opens directly**, with photo, name, phone, email, company and position. One tap on **Create New Contact** saves it. |
-| **Android (Camera / Google Lens → Chrome, Samsung Internet, …)** | A contact page opens with the photo and all details, and a **Save to contacts** button. Android browsers always *download* contact files and never open them in place (this is how Android works, and no server can change it). So: tap **Save to contacts**, then **Open** on the download, and the Contacts app imports everything, photo included. |
-| **In-app browsers, desktop** | The same contact page, with the save button. |
+## The profile page
 
-The `.vcf` file is standard vCard 3.0 with the photo embedded as a Base64 JPEG (500 × 500 px). Google Contacts, Samsung Contacts, iOS/macOS Contacts and Outlook import it with the photo.
+`/p/<id>` shows **only the profile**: no site header, footer or links back to QR Contact. It has:
 
-## Features
+- the photo, name, role and company, location and bio;
+- a **Save contact** button, plus Call, Email and Share;
+- the sections the plan allows.
 
-- A form with live card preview and validation. Only **full name** and **mobile number** are required. Email, organization, job title and photo are on the main form, and everything else sits in collapsible **More details** sections:
+**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. iPhone opens it as a contact card. On Android it downloads, and a hint explains the single **Open** tap that imports it.
 
-  | Section | Fields | vCard property |
-  |---|---|---|
-  | Name details | Prefix, suffix, nickname | `N`, `NICKNAME` |
-  | Work | Department | `ORG` (second part) |
-  | More phones & email | Work phone, home phone, fax, second email | `TEL` (work/home/fax), `EMAIL` |
-  | Website & social | Website, LinkedIn, Facebook, Instagram, X, YouTube, TikTok, GitHub (link or just a username) | `URL`, plus `itemN.URL` with an `X-ABLabel` label |
-  | Address | Street, city, state/region, postal code, country | `ADR` |
-  | Personal | Birthday, note / motto / short bio (multi-line) | `BDAY`, `NOTE` |
-
-  Properties that phone contact apps don't display (`GEO`, `TZ`, `CATEGORIES`, `GENDER`, …) are deliberately left out.
-- **Photos:**
-  - JPG/PNG/WebP up to 5 MB, with the real content checked, not just the extension.
-  - Cropped to a square, resized to 500 × 500 px and compressed to JPEG in the browser.
-  - Verified and re-encoded on the server, which strips EXIF/GPS metadata.
-- vCard 3.0 with correct escaping, UTF-8 for every language, and line folding at 75 octets.
-- QR codes with error-correction level Q, suitable for print. Download as SVG or PNG, or copy the link.
-- A private **delete link** for every card. Only a hash of it is stored.
-- **Abuse protection:** per-IP rate limit, hidden bot-trap field, size limits, a cap on total cards, and strict input validation.
-- **Security headers:** strict Content-Security-Policy, HSTS (via Caddy), `nosniff`, no framing.
-- No cookies, analytics or third-party requests. The QR library is bundled locally.
+Profile IDs are random 8-character strings. Profile pages are `noindex`, and the owner's own visits are not added to the view counter.
 
 ## Architecture
 
 ```
-Browser ──HTTPS──▶ Caddy (TLS, qrcontact.top) ──▶ app: Flask + Gunicorn (Docker)
-                                                     └── /data/contacts/<id>.vcf
+Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker) ──▶ PostgreSQL 17 (Docker)
+                                         └── /data/contacts/*.vcf  (cards from QR Contact 1.x)
 ```
 
 | Path | Purpose |
 |------|---------|
-| `qrcontact/` | the Python application (`__init__.py`: routes; `validation.py`, `vcard.py`, `photo.py`, `storage.py`, `ratelimit.py`) |
-| `qrcontact/web/` | the single-page front end (HTML, CSS, vanilla JS, vendored QR library) |
-| `qrcontact/templates/` | the contact page `/c/<id>` and error page |
-| `tests/` | unit and HTTP tests (`test_app.py`), container smoke test (`smoke_test.py`), browser tests |
-| `Dockerfile`, `requirements.txt`, `VERSION` | the image |
-| `.github/workflows/ci-cd.yml` | test → build → smoke test → publish image + release |
-| `infra/` | **everything for the VPS**: Compose, Caddy, install/deploy/backup scripts ([infra/README.md](infra/README.md)) |
+| `qrcontact/__init__.py` | app factory, security headers, CSRF guard, landing and `/vcard` pages |
+| `qrcontact/auth.py` | registration, login, sessions, account settings |
+| `qrcontact/profiles.py` | dashboard, editor, profile JSON API, public profile, vCard and photo |
+| `qrcontact/profile_schema.py` | profile fields, validation, plan gating, presentation, vCard mapping |
+| `qrcontact/plans.py` | Basic and Premium limits |
+| `qrcontact/db.py`, `qrcontact/migrations/` | connection pool and versioned SQL migrations, applied at start-up |
+| `qrcontact/repo.py` | all SQL; owner queries are always scoped by `user_id` |
+| `qrcontact/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
+| `qrcontact/manage.py` | admin CLI (users, plans) |
+| `qrcontact/templates/`, `qrcontact/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
+| `tests/` | unit and HTTP tests (`test_app.py`), end-to-end smoke test (`smoke_test.py`) |
+| `infra/` | **everything for the VPS**: Compose, Caddy, install, deploy and backup scripts ([infra/README.md](infra/README.md)) |
 
-### HTTP API
+### Routes
 
 | Method & path | Description |
-|---------------|-------------|
-| `POST /api/contacts` | JSON with the contact fields (`name`, `phone` required; optional `prefix`, `suffix`, `nickname`, `org`, `department`, `title`, `phone_work`, `phone_home`, `fax`, `email`, `email2`, `website`, `linkedin`, `facebook`, `instagram`, `x`, `youtube`, `tiktok`, `github`, `street`, `city`, `region`, `postal_code`, `country`, `birthday` as `YYYY-MM-DD`, `note`), `photo` (Base64 JPEG) and `consent: true` → `201 {id, url, vcf_url, delete_token}` |
-| `DELETE /api/contacts/<id>` | JSON `{token}` → deletes the card |
-| `GET /c/<id>` | what the QR code opens (vCard for iPhone Safari, contact page otherwise) |
-| `GET /c/<id>.vcf` | the vCard (`?download=1` = download with a readable file name) |
-| `GET /healthz` | health check + running version |
+|---|---|
+| `GET /`, `/vcard`, `/login`, `/register` | public pages |
+| `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
+| `POST /api/auth/register` · `/login` · `/logout` | `{email, password}` |
+| `POST /api/account/password` · `DELETE /api/account` | change password (logs out other devices) · delete the account |
+| `POST /api/profiles` · `PUT/DELETE /api/profiles/<id>` | `{label, data, photo}`; on update, omit `photo` to keep it, or send `remove_photo: true` |
+| `GET /p/<id>` · `/p/<id>.vcf` (`?download=1`) · `/p/<id>/photo.jpg` | public profile, vCard, photo |
+| `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
+| `GET /healthz` | health check, including the database, plus the running version |
+
+Validation errors come back as `{"error": "...", "field": "experience.2.title"}`. The editor uses the field path to place the message under the right input.
+
+### Security
+
+- Passwords are hashed with scrypt. Sessions are signed, `HttpOnly` and `SameSite=Lax` cookies (`Secure` over HTTPS) that last 30 days. Changing the password invalidates every other session.
+- API writes must be same-origin `application/json` requests, with the `Origin` header checked.
+- Rate limits apply per IP to registration and login. Failed logins never reveal whether an email exists.
+- Every page has a strict CSP with no inline scripts or styles, and there are no third-party requests. Profile pages also block `connect-src`.
+- Photos are decoded and re-encoded by the server, which strips EXIF and GPS data.
 
 ### Configuration (environment variables)
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `PUBLIC_BASE_URL` | request host | Base of the generated links, e.g. `https://qrcontact.top` |
-| `DATA_DIR` | `/data` | Holds `contacts/` and `meta/` |
-| `RATE_LIMIT_PER_HOUR` | `10` | New cards per client IP per hour (`0` = off) |
-| `MAX_CONTACTS` | `100000` | Refuse new cards above this number |
-| `TRUST_PROXY` | `1` | Trust one reverse proxy's `X-Forwarded-*` headers (Caddy) |
+| `DATABASE_URL` | (required) | `postgresql://user:password@host:5432/db` |
+| `SECRET_KEY` | (required) | signs session cookies |
+| `PUBLIC_BASE_URL` | request host | base of profile links, e.g. `https://qrcontact.top` (`https://` also makes cookies `Secure`) |
+| `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
+| `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |
+| `REGISTER_RATE_PER_HOUR` / `LOGIN_RATE_PER_15MIN` | `10` / `20` | per-IP limits |
+| `DATA_DIR` | `/data` | 1.x cards |
+| `TRUST_PROXY` | `1` | trust one reverse proxy's `X-Forwarded-*` headers (Caddy) |
+
+## Administration
+
+```bash
+cd /opt/qrcontact/infra
+sudo docker compose exec app python -m qrcontact.manage users
+sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium
+sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free
+```
 
 ## CI/CD and versioning
 
 Every push to `main` runs `.github/workflows/ci-cd.yml`:
 
-1. **Test:** Python unit and HTTP tests, plus a JavaScript syntax check.
-2. **Build:** the Docker image is built, started, and checked with `tests/smoke_test.py`:
-   - create a card;
-   - the iPhone user agent receives the vCard with its photo;
-   - the Android user agent receives the contact page;
-   - the vCard downloads;
-   - the card deletes.
-3. **Publish** (only if everything passed): a multi-arch image (amd64 + arm64) goes to **`ghcr.io/xitoss/qr-contact`**, and a GitHub release `v<version>` is created.
+1. **Test:** unit tests and HTTP tests against a PostgreSQL service, plus a JavaScript syntax check.
+2. **Build:** builds the image, starts it next to PostgreSQL and runs `tests/smoke_test.py`. The smoke test registers an account, creates a profile, checks the page, vCard and photo, edits the profile, and deletes the account.
+3. **Publish** (only if everything passed): pushes a multi-arch image to **`ghcr.io/xitoss/qr-contact`** and creates a GitHub release `v<version>`.
 
-**Version numbers** are `MAJOR.MINOR.BUILD`:
-
-- `MAJOR.MINOR` comes from the `VERSION` file (currently `1.1`).
-- `BUILD` is the workflow run number, so every release gets a new, increasing version (`1.0.1`, `1.0.2`, …).
-- Tags: `1.0.<build>`, `1.0`, `1`, `latest`, `sha-<commit>`.
-
-Pull requests run steps 1 and 2 only.
+Version numbers are `MAJOR.MINOR.BUILD`. `MAJOR.MINOR` comes from `VERSION` (now `2.0`) and `BUILD` is the workflow run number. Pull requests run steps 1 and 2 only.
 
 ## Deploying on the VPS
 
-See **[infra/README.md](infra/README.md)**. In short:
-
-```bash
-sudo git clone --depth 1 --filter=blob:none --no-checkout https://github.com/xitoss/vcard_qr.git /opt/qrcontact
-cd /opt/qrcontact && sudo git sparse-checkout set --no-cone /infra/ && sudo git checkout main
-cd infra && sudo ./install.sh && sudo nano .env && sudo ./deploy.sh
-```
+See **[infra/README.md](infra/README.md)**, including **upgrading an existing 1.x server**. In short: `cd /opt/qrcontact && sudo git pull && cd infra && sudo ./deploy.sh <version>`. The deploy script generates the database password and session secret on its first run.
 
 ## Local development
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+docker run -d --name qrc-db -p 5432:5432 -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=qrcontact postgres:17-alpine
+python3 -m venv .venv && . .venv/bin/activate        # Python 3.12
 pip install -r requirements.txt
-python -m qrcontact                      # http://127.0.0.1:8000 (cards are stored in ./data)
+python -m qrcontact                                   # http://127.0.0.1:8000
+python -m qrcontact.manage set-plan you@example.com premium   # with DATABASE_URL set, to try Premium
 ```
 
 Tests:
 
 ```bash
-python -m unittest discover -s tests -v              # unit + HTTP tests
-python tests/smoke_test.py http://127.0.0.1:8000     # end-to-end against a running server
-python -m http.server 8080                           # then open http://localhost:8080/tests/browser-tests.html
+docker run -d --name qrc-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test postgres:17-alpine
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres python -m unittest discover -s tests -v
+python tests/smoke_test.py http://127.0.0.1:8000      # end-to-end against a running server
 ```
 
-Container:
+The HTTP tests wipe the database they are given. Without `TEST_DATABASE_URL`, only the unit tests run.
 
-```bash
-docker build -t qr-contact .
-docker run --rm -p 8000:8000 -e TRUST_PROXY=0 -v "$PWD/data:/data" qr-contact
-```
+## Roadmap
 
-(`data/` must be writable by UID 10001: `sudo chown -R 10001 data`.)
-
-## Privacy
-
-- Cards are public to anyone who has the link or QR code. The form says so clearly and needs a consent tick.
-- Card pages are marked `noindex`, and IDs are random 8-character strings that can't be guessed.
-- Only the submitted fields and photo are stored. The delete link is shown once, and only its SHA-256 hash is kept.
-- The app sets no cookies and uses no analytics or third-party services. The web server's access logs (Docker, rotated at 30 MB) contain IP addresses for operational purposes.
-
-## Known limitations
-
-- **Android always downloads `.vcf` files.** Importing needs one extra tap (**Open**) after **Save to contacts**. iPhone opens the contact directly.
-- **Name splitting.** The vCard `N` field treats the last word as the family name. The displayed full name (`FN`) is always exactly what was entered.
-- **ASCII email addresses only.** Internationalised email addresses are rejected.
-- **No editing.** Cards are immutable: delete the card and create a new one. The new card has a new link and QR code.
+- Email verification with a one-time code. The `users.email_verified_at` column is already reserved for it.
+- Payments for Premium. Until then, `UPGRADE_URL` and the admin CLI cover upgrades.
+- Optional custom profile addresses for Premium, such as `/p/jane-doe`.
 
 ## Credits
 
@@ -162,4 +155,4 @@ Developed by [Ismail Hossain](https://ismail-hossain.dev/) · Credit: [xitoss](h
 
 ## License
 
-[MIT](LICENSE). The bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) is MIT-licensed, © Kazuhiko Arase. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+[MIT](LICENSE). The bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) is MIT-licensed, © Kazuhiko Arase. The icons are adapted from [Lucide](https://lucide.dev) (ISC). "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.

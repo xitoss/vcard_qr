@@ -1,18 +1,48 @@
-# QR Contact - production stack: the app + Caddy (automatic HTTPS).
-# Data lives in ./data on the host:
-#   ./data/contacts/<id>.vcf   one vCard per contact
-#   ./data/meta/<id>.json      creation time + hash of the private delete token
+# QR Contact - production stack: the app, PostgreSQL and Caddy (automatic HTTPS).
+# Data on the host:
+#   ./data/contacts/, ./data/meta/   cards created with QR Contact 1.x (read-only now)
+#   ./pgdata/                        PostgreSQL: accounts and profiles
+# Secrets (SECRET_KEY, POSTGRES_PASSWORD) are generated into .env by deploy.sh.
 
 name: qrcontact
 
 services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qrcontact
+      POSTGRES_USER: qrcontact
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy.sh to generate POSTGRES_PASSWORD}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qrcontact -d qrcontact"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    shm_size: 128mb
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   app:
     image: ${APP_IMAGE:-ghcr.io/xitoss/qr-contact}:${APP_VERSION:-latest}
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       PUBLIC_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
-      RATE_LIMIT_PER_HOUR: ${RATE_LIMIT_PER_HOUR:-10}
-      MAX_CONTACTS: ${MAX_CONTACTS:-100000}
+      DATABASE_URL: postgresql://qrcontact:${POSTGRES_PASSWORD}@db:5432/qrcontact
+      SECRET_KEY: ${SECRET_KEY:?run deploy.sh to generate SECRET_KEY}
+      UPGRADE_URL: ${UPGRADE_URL:-}
+      FREE_MAX_PROFILES: ${FREE_MAX_PROFILES:-3}
+      PREMIUM_MAX_PROFILES: ${PREMIUM_MAX_PROFILES:-25}
+      REGISTER_RATE_PER_HOUR: ${REGISTER_RATE_PER_HOUR:-10}
+      LOGIN_RATE_PER_15MIN: ${LOGIN_RATE_PER_15MIN:-20}
       TRUST_PROXY: "1"
     volumes:
       - ./data:/data

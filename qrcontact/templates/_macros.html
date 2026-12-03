@@ -1,0 +1,29 @@
+{% macro icon(name, cls="") -%}
+<svg class="i {{ cls }}" aria-hidden="true" focusable="false"><use href="/assets/images/icons.svg#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{# A text input bound to a profile field: data-field="<key>". #}
+{% macro field(key, label, type="text", maxlength=100, placeholder="", help="", autocomplete="off", required=False, cls="", inputmode="") -%}
+<div class="field {{ cls }}">
+  <label for="f-{{ key }}">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  <input class="input" id="f-{{ key }}" data-field="{{ key }}" type="{{ type }}" maxlength="{{ maxlength }}"
+         autocomplete="{{ autocomplete }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if required %} required{% endif %}{% if inputmode %} inputmode="{{ inputmode }}"{% endif %}
+         aria-describedby="{% if help %}h-{{ key }} {% endif %}e-{{ key }}">
+  {% if help %}<p class="help" id="h-{{ key }}">{{ help }}</p>{% endif %}
+  <p class="field-error" id="e-{{ key }}" hidden></p>
+</div>
+{%- endmacro %}
+
+{% macro textarea(key, label, maxlength, placeholder="", help="", rows=4, cls="") -%}
+<div class="field {{ cls }}">
+  <div class="label-row"><label for="f-{{ key }}">{{ label }}</label><span class="counter" data-counter-for="f-{{ key }}"></span></div>
+  <textarea class="textarea" id="f-{{ key }}" data-field="{{ key }}" maxlength="{{ maxlength }}" rows="{{ rows }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}
+            aria-describedby="{% if help %}h-{{ key }} {% endif %}e-{{ key }}"></textarea>
+  {% if help %}<p class="help" id="h-{{ key }}">{{ help }}</p>{% endif %}
+  <p class="field-error" id="e-{{ key }}" hidden></p>
+</div>
+{%- endmacro %}
+
+{% macro logo_link() -%}
+<a class="brand" href="/" aria-label="QR Contact home"><img src="/assets/images/favicon.svg" alt="" width="32" height="32"><span>QR Contact</span></a>
+{%- endmacro %}

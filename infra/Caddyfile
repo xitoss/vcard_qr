@@ -7,7 +7,7 @@
 	encode zstd gzip
 
 	request_body {
-		max_size 1MB
+		max_size 2MB
 	}
 
 	header {

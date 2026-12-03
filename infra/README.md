@@ -5,13 +5,14 @@ This folder is everything the server needs. You clone **only this folder** to th
 ```
 infra/
 ├── .env.example        settings template → copy to .env
-├── docker-compose.yml  app + Caddy (automatic HTTPS)
+├── docker-compose.yml  app + PostgreSQL + Caddy (automatic HTTPS)
 ├── Caddyfile           web server / TLS for qrcontact.top
 ├── install.sh          one-time server setup
 ├── deploy.sh           deploy, update or roll back
-├── backup.sh           backup of data/ (runs daily)
-└── data/               created on the server, never in Git
-    ├── contacts/       ← one .vcf file per card
+├── backup.sh           database dump + data/ archive (runs daily)
+├── pgdata/             created on the server, never in Git: PostgreSQL (accounts, profiles)
+└── data/               created on the server, never in Git: cards from QR Contact 1.x
+    ├── contacts/       ← one .vcf file per 1.x card
     └── meta/           ← creation time + hash of each card's delete token
 ```
 
@@ -79,8 +80,10 @@ Set at least:
 ```ini
 DOMAIN=qrcontact.top
 ACME_EMAIL=your-real-email@example.com   # Let's Encrypt certificate notices
-APP_VERSION=1.0.1                        # a release number from GitHub, or "latest"
+APP_VERSION=2.0.1                        # a release number from GitHub, or "latest"
 ```
+
+Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
 
 ### 5. Deploy
 
@@ -96,25 +99,47 @@ To check from any machine (this creates one test card and deletes it again):
 python3 tests/smoke_test.py https://qrcontact.top   # run from a full clone of the repository
 ```
 
+## Upgrading a 1.x server to 2.x
+
+Version 2 adds PostgreSQL, accounts and dynamic profiles. Existing 1.x cards (`/c/<id>`) keep working unchanged, so printed QR codes stay valid. New anonymous cards can no longer be created: visitors use the Quick vCard page or an account instead.
+
+```bash
+cd /opt/qrcontact && sudo git pull          # new docker-compose.yml, scripts, .env.example
+cd infra
+sudo ./backup.sh || sudo tar -czf backups/before-2.0.tar.gz data   # safety copy of the 1.x cards
+sudo ./deploy.sh 2.0.<build>                # generates SECRET_KEY + POSTGRES_PASSWORD, starts PostgreSQL
+```
+
+`deploy.sh` appends the two secrets to your existing `.env`. Nothing else needs to change. The app creates its tables on first start.
+
+## Administration
+
+| Task | Command |
+|------|---------|
+| List accounts | `sudo docker compose exec app python -m qrcontact.manage users` |
+| Give an account Premium | `sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium` |
+| Back to Basic | `sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free` |
+| Database shell | `sudo docker compose exec db psql -U qrcontact qrcontact` |
+
 ## Everyday operations
 
 All commands are run in `/opt/qrcontact/infra`.
 
 | Task | Command |
 |------|---------|
-| Deploy a new release | `sudo ./deploy.sh 1.0.8` (version from the GitHub *Releases* page) |
+| Deploy a new release | `sudo ./deploy.sh 2.0.8` (version from the GitHub *Releases* page) |
 | Always follow the newest build | `sudo ./deploy.sh latest` (later: `sudo ./deploy.sh` pulls the newest `latest`) |
-| Roll back | `sudo ./deploy.sh 1.0.7` |
+| Roll back | `sudo ./deploy.sh 2.0.7` |
 | Status | `sudo docker compose ps` |
 | Logs | `sudo docker compose logs -f app` · `sudo docker compose logs -f caddy` |
 | Running version | `curl -s https://qrcontact.top/healthz` |
 | Restart | `sudo docker compose restart` |
 | Stop | `sudo docker compose down` (data in `data/` is kept) |
 | Update these infra files | `cd /opt/qrcontact && sudo git pull` |
-| Manual backup | `sudo ./backup.sh` → `backups/qrcontact-data-*.tar.gz` |
-| Restore a backup | `sudo docker compose down && sudo tar -xzf backups/qrcontact-data-XXXX.tar.gz && sudo ./deploy.sh` |
-| Remove a card (admin) | `sudo rm data/contacts/<id>.vcf data/meta/<id>.json` |
-| Count cards | `ls data/contacts | wc -l` |
+| Manual backup | `sudo ./backup.sh` → `backups/qrcontact-db-*.dump` and `backups/qrcontact-data-*.tar.gz` |
+| Restore the database | `sudo docker compose exec -T db pg_restore -U qrcontact -d qrcontact --clean --if-exists < backups/qrcontact-db-XXXX.dump` |
+| Restore 1.x cards | `sudo tar -xzf backups/qrcontact-data-XXXX.tar.gz` |
+| Remove a 1.x card (admin) | `sudo rm data/contacts/<id>.vcf data/meta/<id>.json` |
 
 Copy `backups/` off the server regularly (for example with `rsync` or your provider's snapshots).
 
@@ -122,15 +147,15 @@ Copy `backups/` off the server regularly (for example with `rsync` or your provi
 
 1. Push to `main`. GitHub Actions runs the unit tests, builds the image, starts it and runs a smoke test.
 2. If everything passes, it publishes `ghcr.io/xitoss/qr-contact` with these tags:
-   - `1.0.<build>` (for example `1.0.8`)
-   - `1.0` and `1` (follow that line)
+   - `2.0.<build>` (for example `2.0.8`)
+   - `2.0` and `2` (follow that line)
    - `latest`
    - `sha-<commit>`
 
-   It also creates a GitHub release `v1.0.<build>`.
-3. On the VPS: `sudo ./deploy.sh 1.0.<build>`.
+   It also creates a GitHub release `v2.0.<build>`.
+3. On the VPS: `sudo ./deploy.sh 2.0.<build>`.
 
-To start a new version line, change the `VERSION` file in the repository, for example to `1.1` or `2.0`.
+To start a new version line, change the `VERSION` file in the repository, for example to `2.1` or `3.0`.
 
 ## Moving cards from the old GitHub Pages version
 
@@ -149,9 +174,10 @@ They're then available at `https://qrcontact.top/c/9ed767eef9`. Old printed QR c
 ## Security notes
 
 - The app container runs as an unprivileged user, with a read-only filesystem, all Linux capabilities dropped and `no-new-privileges`. Only Caddy is reachable from the internet.
-- Caddy terminates HTTPS (HSTS enabled) and limits request bodies to 1 MB. The app limits each visitor IP to `RATE_LIMIT_PER_HOUR` new cards and rejects bot submissions caught by a hidden form field.
+- Caddy terminates HTTPS (HSTS enabled) and limits request bodies to 2 MB (the app itself accepts at most 1 MB). The app rate-limits registrations and logins per visitor IP.
+- PostgreSQL is not published on any port. Only the app reaches it, over the private Compose network. `.env` (with the generated secrets) is `chmod 600`.
 - Every submission is validated, and every photo is decoded and re-encoded on the server. Re-encoding removes EXIF/GPS metadata. File names are random and files are never overwritten.
-- `.env`, `data/` and `backups/` are ignored by Git, so `git pull` never touches them.
+- `.env`, `data/`, `pgdata/` and `backups/` are ignored by Git, so `git pull` never touches them.
 
 ## Troubleshooting
 
@@ -162,4 +188,5 @@ They're then available at `https://qrcontact.top/c/9ed767eef9`. Old printed QR c
 | Site not reachable / certificate errors | Check DNS (`dig +short qrcontact.top` must show the VPS IP), that ports 80/443 are open in the provider firewall, and `sudo docker compose logs caddy`. |
 | "port is already allocated" | Another web server (nginx/Apache) uses ports 80/443. Stop it (`sudo systemctl disable --now nginx`), or remove the `caddy` service from `docker-compose.yml`, publish the app port (`ports: ["127.0.0.1:8000:8000"]`) and proxy `qrcontact.top` to it from your existing server. |
 | App unhealthy after deploy | `sudo docker compose logs app`. A common cause is wrong ownership of `data/`: `sudo chown -R 10001:10001 data`. |
-| "Too many cards created from your network" | The rate limit was reached. Raise `RATE_LIMIT_PER_HOUR` in `.env` and redeploy. |
+| "Too many new accounts / login attempts" | The per-IP rate limit was reached. Raise `REGISTER_RATE_PER_HOUR` or `LOGIN_RATE_PER_15MIN` in `.env` and redeploy. |
+| App unhealthy, logs mention the database | `sudo docker compose logs db`. If `POSTGRES_PASSWORD` was changed in `.env` after the database was created, put the original value back: PostgreSQL only reads it on first start. |

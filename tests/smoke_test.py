@@ -3,10 +3,13 @@
 
 Used by CI against the freshly built Docker image, and usable against any
 deployment:  python3 tests/smoke_test.py https://qrcontact.top
-(It creates one test card and deletes it again.)
+It registers a throw-away account, creates a profile, checks the public page,
+vCard and photo, and then deletes the account again.
 """
 
+import http.cookiejar
 import json
+import secrets
 import sys
 import time
 import urllib.error
@@ -23,76 +26,83 @@ PHOTO = (
     "hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlKKKK8g/Z"
     "QooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//Z"
 )
-IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
-             "(KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1")
 ANDROID_UA = ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
 
 
-def call(method, url, body=None, ua="qrcontact-smoke-test"):
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={
-        "User-Agent": ua, "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.status, dict(resp.headers), resp.read()
-    except urllib.error.HTTPError as err:
-        return err.code, dict(err.headers), err.read()
+class Client:
+    def __init__(self, base):
+        self.base = base
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def call(self, method, path, body=None, ua="qrcontact-smoke-test"):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers={
+            "User-Agent": ua, "Content-Type": "application/json", "Accept": "application/json"})
+        try:
+            with self.opener.open(req, timeout=15) as resp:
+                return resp.status, dict(resp.headers), resp.read()
+        except urllib.error.HTTPError as err:
+            return err.code, dict(err.headers), err.read()
 
 
-def check(cond, message):
-    print(("  ok    " if cond else "  FAIL  ") + message)
-    if not cond:
+def check(condition, message):
+    if not condition:
+        print("FAIL:", message)
         sys.exit(1)
+    print("ok  ", message)
 
 
 def main(base):
     base = base.rstrip("/")
-    for _ in range(30):
+    c = Client(base)
+
+    for _ in range(30):                     # wait for the container to become ready
         try:
-            status, _, body = call("GET", base + "/healthz")
+            status, _, body = c.call("GET", "/healthz")
             if status == 200:
                 break
-        except OSError:
+        except (urllib.error.URLError, ConnectionError, OSError):
             pass
         time.sleep(1)
     else:
-        check(False, "server became healthy")
-    print("version:", json.loads(body)["version"])
+        check(False, "server is healthy")
+    health = json.loads(body)
+    check(health["database"] is True, "health check reaches PostgreSQL (version %s)" % health["version"])
 
-    status, _, body = call("GET", base + "/")
-    check(status == 200 and b"QR Contact" in body, "home page")
+    for path in ("/", "/vcard", "/login", "/register"):
+        status, headers, _ = c.call("GET", path)
+        check(status == 200 and "Content-Security-Policy" in headers, "page %s" % path)
 
-    status, _, body = call("POST", base + "/api/contacts", {
-        "name": "Smoke Test Ångström", "phone": "+60 12 345 6789", "email": "smoke@example.com",
-        "org": "QR Contact CI", "title": "Robot", "website": "example.com", "linkedin": "qrcontact",
-        "city": "Kuala Lumpur", "birthday": "1990-01-31", "note": "Line one\nLine two",
-        "photo": PHOTO, "consent": True})
-    check(status == 201, "create contact (HTTP %s %s)" % (status, body[:200]))
+    email = "smoke-%s@example.com" % secrets.token_hex(6)
+    password = secrets.token_urlsafe(16)
+    status, _, body = c.call("POST", "/api/auth/register", {"email": email, "password": password})
+    check(status == 201, "register a test account (%s)" % status)
+    check(c.call("GET", "/dashboard")[0] == 200, "dashboard after login")
+
+    profile = {"name": "Smoke Test", "title": "QA", "org": "QR Contact", "phone": "+60 12 345 6789",
+               "email": "smoke@example.com", "linkedin": "smoketest"}
+    status, _, body = c.call("POST", "/api/profiles", {"label": "Smoke", "data": profile, "photo": PHOTO})
+    check(status == 201, "create a profile (%s %s)" % (status, body[:200]))
     created = json.loads(body)
-    cid = created["id"]
-    path = "/c/" + cid
+    slug = created["slug"]
 
-    status, headers, body = call("GET", base + path, ua=IPHONE_UA)
-    check(status == 200 and headers.get("Content-Type", "").startswith("text/x-vcard"), "iPhone gets the vCard")
-    text = body.decode("utf-8")
-    check("FN:Smoke Test Ångström" in text and "PHOTO;ENCODING=b;TYPE=JPEG:" in text and "\r\n" in text,
-          "vCard has name, photo and CRLF line endings")
-    check("URL:https://example.com" in text and "item1.X-ABLabel:LinkedIn" in text and "BDAY:1990-01-31" in text
-          and "NOTE:Line one\\nLine two" in text, "vCard has website, social profile, birthday and note")
+    anon = Client(base)
+    status, headers, page = anon.call("GET", "/p/" + slug, ua=ANDROID_UA)
+    check(status == 200 and b"Smoke Test" in page and ("/p/%s.vcf" % slug).encode() in page, "public profile page")
+    status, headers, vcf = anon.call("GET", "/p/%s.vcf?download=1" % slug)
+    check(status == 200 and headers.get("Content-Type", "").startswith("text/x-vcard")
+          and b"FN:Smoke Test" in vcf and b"PHOTO;ENCODING=b;TYPE=JPEG:" in vcf, "vCard download with photo")
+    status, headers, _ = anon.call("GET", created["photo"])
+    check(status == 200 and headers.get("Content-Type") == "image/jpeg", "profile photo")
 
-    status, headers, body = call("GET", base + path, ua=ANDROID_UA)
-    check(status == 200 and "text/html" in headers.get("Content-Type", "") and b"data:image/jpeg;base64," in body,
-          "Android gets the contact page with photo")
+    status, _, _ = c.call("PUT", "/api/profiles/" + slug, {"label": "Smoke", "data": dict(profile, title="Lead QA")})
+    check(status == 200 and b"Lead QA" in anon.call("GET", "/p/" + slug)[2], "edit the profile, same link")
 
-    status, headers, _ = call("GET", base + path + ".vcf?download=1")
-    check(status == 200 and headers.get("Content-Disposition", "").startswith("attachment"), "vCard download")
-
-    status, _, _ = call("DELETE", base + "/api/contacts/" + cid, {"token": created["delete_token"]})
-    check(status == 200, "delete with token")
-    status, _, _ = call("GET", base + path)
-    check(status == 404, "deleted card is gone")
-    print("smoke test passed")
+    status, _, _ = c.call("DELETE", "/api/account", {"password": password})
+    check(status == 200, "delete the test account")
+    check(anon.call("GET", "/p/" + slug)[0] == 404, "profile is gone with the account")
+    print("All smoke tests passed against", base)
 
 
 if __name__ == "__main__":

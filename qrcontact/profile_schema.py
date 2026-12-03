@@ -1,0 +1,387 @@
+"""Profile content: schema, validation, plan gating, presentation and vCard.
+
+A profile is stored as one JSON document (profiles.data). Every key is listed
+here; anything else sent by a client is ignored.
+
+Plans: keys in PREMIUM_KEYS are only accepted from Premium accounts and only
+shown while the owner is on Premium. When a Basic account saves a profile,
+its stored premium content is kept untouched (nothing is lost on a downgrade,
+and it reappears after an upgrade).
+"""
+
+import base64
+import datetime as dt
+import re
+import uuid
+from typing import Any, Dict, List, Optional
+from urllib.parse import quote
+
+from .validation import (SOCIAL_FIELDS, ValidationError, check_text, normalize_text, validate_email,
+                         validate_multiline, validate_phone, validate_social, validate_url)
+from .vcard import build_vcard
+
+# Profile colour themes: key -> name shown in the editor.
+ACCENTS = {
+    "teal": "Teal", "blue": "Ocean", "indigo": "Indigo", "violet": "Violet",
+    "rose": "Rose", "amber": "Amber", "emerald": "Emerald", "slate": "Graphite",
+}
+DEFAULT_ACCENT = "teal"
+LANGUAGE_LEVELS = ("Native", "Fluent", "Professional", "Intermediate", "Basic")
+
+# key -> (label, max length, premium)
+TEXT_FIELDS = {
+    "name": ("Full name", 100, False),
+    "prefix": ("Prefix", 30, True),
+    "suffix": ("Suffix", 30, True),
+    "pronouns": ("Pronouns", 30, True),
+    "title": ("Job title", 100, False),
+    "org": ("Company", 100, False),
+    "department": ("Department", 100, False),
+    "street": ("Street address", 200, True),
+    "city": ("City", 100, False),
+    "region": ("State / region", 100, True),
+    "postal_code": ("Postal code", 20, True),
+    "country": ("Country", 100, False),
+}
+PHONE_FIELDS = {"phone": ("Mobile number", False), "phone_work": ("Work phone", True)}
+EMAIL_FIELDS = {"email": ("Email", False), "email2": ("Second email", True)}
+FREE_SOCIALS = ("linkedin",)
+# key -> (label, max length, premium)
+MULTILINE_FIELDS = {"bio": ("Short bio", 300, False), "about": ("About", 3000, True)}
+
+SKILLS_MAX, SKILL_LIMIT = 30, 40
+
+# Repeatable sections. Field spec: (kind, label, limit, required)
+LISTS = {
+    "experience": {
+        "item": "Position", "max": 20,
+        "fields": {
+            "title": ("text", "Job title", 100, True),
+            "company": ("text", "Company", 100, True),
+            "location": ("text", "Location", 100, False),
+            "start": ("period", "Start date", 0, False),
+            "end": ("period", "End date", 0, False),
+            "current": ("bool", "Current position", 0, False),
+            "description": ("multiline", "Description", 1000, False),
+        },
+    },
+    "education": {
+        "item": "Education", "max": 10,
+        "fields": {
+            "school": ("text", "School", 150, True),
+            "degree": ("text", "Degree", 100, False),
+            "field": ("text", "Field of study", 100, False),
+            "start": ("year", "Start year", 0, False),
+            "end": ("year", "End year", 0, False),
+            "description": ("multiline", "Description", 500, False),
+        },
+    },
+    "projects": {
+        "item": "Project", "max": 15,
+        "fields": {
+            "name": ("text", "Project name", 100, True),
+            "url": ("url", "Link", 0, False),
+            "description": ("multiline", "Description", 500, False),
+        },
+    },
+    "certifications": {
+        "item": "Certification", "max": 20,
+        "fields": {
+            "name": ("text", "Name", 150, True),
+            "issuer": ("text", "Issuer", 100, False),
+            "year": ("year", "Year", 0, False),
+            "url": ("url", "Credential link", 0, False),
+        },
+    },
+    "languages": {
+        "item": "Language", "max": 10,
+        "fields": {
+            "name": ("text", "Language", 50, True),
+            "level": ("choice", "Level", 0, False),
+        },
+    },
+    "links": {
+        "item": "Link", "max": 10,
+        "fields": {
+            "label": ("text", "Label", 40, True),
+            "url": ("url", "Link", 0, True),
+        },
+    },
+}
+
+PREMIUM_KEYS = frozenset(
+    [k for k, v in TEXT_FIELDS.items() if v[2]]
+    + [k for k, v in PHONE_FIELDS.items() if v[1]]
+    + [k for k, v in EMAIL_FIELDS.items() if v[1]]
+    + [k for k in SOCIAL_FIELDS if k not in FREE_SOCIALS]
+    + [k for k, v in MULTILINE_FIELDS.items() if v[2]]
+    + list(LISTS) + ["skills", "accent"]
+)
+
+PERIOD_RE = re.compile(r"^([0-9]{4})(?:-(0[1-9]|1[0-2]))?$")
+YEAR_RE = re.compile(r"^[0-9]{4}$")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+# ---------------------------------------------------------------- defaults
+
+def _default(key: str) -> Any:
+    if key in LISTS or key == "skills":
+        return []
+    if key == "accent":
+        return DEFAULT_ACCENT
+    return ""
+
+
+ALL_KEYS = tuple(list(TEXT_FIELDS) + list(PHONE_FIELDS) + list(EMAIL_FIELDS) + ["website"]
+                 + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "skills"] + list(LISTS))
+
+
+def blank_profile() -> Dict[str, Any]:
+    return {key: _default(key) for key in ALL_KEYS}
+
+
+# -------------------------------------------------------------- validation
+
+def _check_year(path: str, label: str, value: str) -> str:
+    if not value:
+        return ""
+    if not YEAR_RE.match(value) or not 1900 <= int(value) <= dt.date.today().year + 10:
+        raise ValidationError("%s must be a year, for example 2021." % label, path)
+    return value
+
+
+def _check_period(path: str, label: str, value: str) -> str:
+    if not value:
+        return ""
+    m = PERIOD_RE.match(value)
+    if not m:
+        raise ValidationError("%s is not a valid date." % label, path)
+    _check_year(path, label, m.group(1))
+    return value
+
+
+def _validate_item(section: str, index: int, spec: Dict, raw: Any) -> Optional[Dict[str, Any]]:
+    """Validate one list entry. Returns None for an entirely empty entry."""
+    if not isinstance(raw, dict):
+        raise ValidationError("%s %d is not valid." % (spec["item"], index + 1), "%s.%d" % (section, index))
+    item: Dict[str, Any] = {}
+    for key, (kind, label, limit, required) in spec["fields"].items():
+        path = "%s.%d.%s" % (section, index, key)
+        value = raw.get(key)
+        if kind == "bool":
+            item[key] = value is True
+        elif kind == "multiline":
+            item[key] = validate_multiline(path, label, value, limit)
+        else:
+            item[key] = normalize_text(value)
+    if not any(v for k, v in item.items() if spec["fields"][k][0] != "bool"):
+        return None
+
+    prefix = "%s %d: " % (spec["item"], index + 1)
+    try:
+        for key, (kind, label, limit, required) in spec["fields"].items():
+            path = "%s.%d.%s" % (section, index, key)
+            if kind == "text":
+                item[key] = check_text(path, label, item[key], limit, required)
+            elif kind == "url":
+                item[key] = validate_url(path, label, item[key], required)
+            elif kind == "period":
+                item[key] = _check_period(path, label, item[key])
+            elif kind == "year":
+                item[key] = _check_year(path, label, item[key])
+            elif kind == "choice" and item[key] and item[key] not in LANGUAGE_LEVELS:
+                raise ValidationError("Choose a level from the list.", path)
+    except ValidationError as exc:
+        raise ValidationError(prefix + exc.message, exc.field)
+
+    if item.get("current"):
+        item["end"] = ""
+    start, end = item.get("start", ""), item.get("end", "")
+    if start and end and end < start:
+        raise ValidationError(prefix + "the end date is before the start date.", "%s.%d.end" % (section, index))
+    return item
+
+
+def _validate_list(section: str, raw: Any) -> List[Dict[str, Any]]:
+    spec = LISTS[section]
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list):
+        raise ValidationError("%s is not valid." % section.capitalize(), section)
+    items = [it for it in (_validate_item(section, i, spec, r) for i, r in enumerate(raw)) if it]
+    if len(items) > spec["max"]:
+        raise ValidationError("You can add at most %d entries to %s." % (spec["max"], section), section)
+    return items
+
+
+def _validate_skills(raw: Any) -> List[str]:
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list):
+        raise ValidationError("Skills are not valid.", "skills")
+    skills: List[str] = []
+    seen = set()
+    for value in raw:
+        skill = check_text("skills", "A skill", normalize_text(value), SKILL_LIMIT, False)
+        if skill and skill.lower() not in seen:
+            seen.add(skill.lower())
+            skills.append(skill)
+    if len(skills) > SKILLS_MAX:
+        raise ValidationError("You can add at most %d skills." % SKILLS_MAX, "skills")
+    return skills
+
+
+def validate_profile(raw: Any, premium: bool, previous: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Validate and normalise profile content for an owner on the given plan.
+
+    For Basic owners, premium keys in `raw` are ignored and the values stored
+    in `previous` are kept instead.
+    """
+    if not isinstance(raw, dict):
+        raise ValidationError("Invalid profile data.")
+    out: Dict[str, Any] = {}
+    allowed = lambda key: premium or key not in PREMIUM_KEYS  # noqa: E731
+
+    for key, (label, limit, _) in TEXT_FIELDS.items():
+        if allowed(key):
+            out[key] = check_text(key, label, normalize_text(raw.get(key)), limit, key == "name")
+    for key, (label, _) in PHONE_FIELDS.items():
+        if allowed(key):
+            out[key] = validate_phone(key, label, normalize_text(raw.get(key)), False)
+    for key, (label, _) in EMAIL_FIELDS.items():
+        if allowed(key):
+            out[key] = validate_email(key, label, normalize_text(raw.get(key)))
+    out["website"] = validate_url("website", "Website", normalize_text(raw.get("website")))
+    for key in SOCIAL_FIELDS:
+        if allowed(key):
+            out[key] = validate_social(key, normalize_text(raw.get(key)))
+    for key, (label, limit, _) in MULTILINE_FIELDS.items():
+        if allowed(key):
+            out[key] = validate_multiline(key, label, raw.get(key), limit)
+
+    if premium:
+        accent = raw.get("accent") or DEFAULT_ACCENT
+        if accent not in ACCENTS:
+            raise ValidationError("Choose a colour theme from the list.", "accent")
+        out["accent"] = accent
+        out["skills"] = _validate_skills(raw.get("skills"))
+        for section in LISTS:
+            out[section] = _validate_list(section, raw.get(section))
+    else:
+        previous = previous or {}
+        for key in PREMIUM_KEYS:
+            out[key] = previous.get(key, _default(key))
+    return out
+
+
+def visible_profile(data: Dict[str, Any], premium: bool) -> Dict[str, Any]:
+    """The content shown publicly: premium keys are hidden for Basic owners."""
+    out = blank_profile()
+    for key in ALL_KEYS:
+        if key in data and (premium or key not in PREMIUM_KEYS):
+            out[key] = data[key]
+    if out["accent"] not in ACCENTS:
+        out["accent"] = DEFAULT_ACCENT
+    return out
+
+
+# ------------------------------------------------------------ presentation
+
+def initials(name: str) -> str:
+    parts = [p for p in (name or "").split() if p]
+    if not parts:
+        return "?"
+    return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
+
+
+def display_url(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?", "", url or "", flags=re.I).rstrip("/")
+
+
+def format_period(value: str) -> str:
+    m = PERIOD_RE.match(value or "")
+    if not m:
+        return value or ""
+    return "%s %s" % (MONTHS[int(m.group(2)) - 1], m.group(1)) if m.group(2) else m.group(1)
+
+
+def _range(start: str, end: str, current: bool = False) -> str:
+    a, b = format_period(start), ("Present" if current else format_period(end))
+    if a and b:
+        return a if a == b else "%s – %s" % (a, b)
+    return a or b
+
+
+def _paragraphs(text: str) -> List[str]:
+    return [p for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+
+
+def full_address(d: Dict[str, Any]) -> str:
+    return ", ".join(x for x in (d.get("street"), d.get("city"), d.get("region"),
+                                  d.get("postal_code"), d.get("country")) if x)
+
+
+def present(d: Dict[str, Any]) -> Dict[str, Any]:
+    """A display-ready view of visible profile content (for the profile page)."""
+    contacts = []
+    if d["phone"]:
+        contacts.append({"icon": "phone", "label": "Mobile", "value": d["phone"],
+                         "href": "tel:" + re.sub(r"[^0-9+]", "", d["phone"])})
+    if d["phone_work"]:
+        contacts.append({"icon": "phone", "label": "Work", "value": d["phone_work"],
+                         "href": "tel:" + re.sub(r"[^0-9+]", "", d["phone_work"])})
+    for key, label in (("email", "Email"), ("email2", "Email")):
+        if d[key]:
+            contacts.append({"icon": "mail", "label": label, "value": d[key], "href": "mailto:" + d[key]})
+    if d["website"]:
+        contacts.append({"icon": "globe", "label": "Website", "value": display_url(d["website"]),
+                         "href": d["website"], "external": True})
+    address = full_address(d)
+    if address and (d["street"] or d["postal_code"]):
+        contacts.append({"icon": "map-pin", "label": "Address", "value": address, "external": True,
+                         "href": "https://www.google.com/maps/search/?api=1&query=" + quote(address)})
+
+    location = ", ".join(x for x in (d["city"], d["region"], d["country"]) if x)
+    name = d["name"]
+    display_name = " ".join(x for x in (d["prefix"], name) if x) + (", " + d["suffix"] if d["suffix"] else "")
+    company = " · ".join(x for x in (d["org"], d["department"]) if x)
+
+    return {
+        "name": name,
+        "display_name": display_name,
+        "initials": initials(name),
+        "pronouns": d["pronouns"],
+        "title": d["title"],
+        "company": company,
+        "location": location,
+        "bio": d["bio"],
+        "about": _paragraphs(d["about"]),
+        "accent": d["accent"],
+        "contacts": contacts,
+        "phone_href": contacts[0]["href"] if contacts and contacts[0]["icon"] == "phone" else "",
+        "email_href": next((c["href"] for c in contacts if c["icon"] == "mail"), ""),
+        "socials": [{"key": k, "label": label, "url": d[k], "handle": display_url(d[k])}
+                    for k, (label, _, _) in SOCIAL_FIELDS.items() if d.get(k)],
+        "experience": [dict(e, period=_range(e["start"], e["end"], e["current"]),
+                            paragraphs=_paragraphs(e["description"])) for e in d["experience"]],
+        "education": [dict(e, period=_range(e["start"], e["end"]),
+                           subtitle=", ".join(x for x in (e["degree"], e["field"]) if x)) for e in d["education"]],
+        "skills": d["skills"],
+        "projects": [dict(p, host=display_url(p["url"])) for p in d["projects"]],
+        "certifications": d["certifications"],
+        "languages": d["languages"],
+        "links": [dict(link, host=display_url(link["url"])) for link in d["links"]],
+    }
+
+
+# ------------------------------------------------------------------- vCard
+
+def profile_vcard(d: Dict[str, Any], photo: Optional[bytes], profile_url: str) -> str:
+    """vCard 3.0 for visible profile content, with the profile link included."""
+    contact = {k: d.get(k) or "" for k in ALL_KEYS if isinstance(d.get(k), str)}
+    contact["note"] = d.get("bio") or ""
+    extra = [("Profile", profile_url)] + [(link["label"], link["url"]) for link in d.get("links", [])]
+    uid = str(uuid.uuid5(uuid.NAMESPACE_URL, profile_url))
+    photo_b64 = base64.b64encode(photo).decode("ascii") if photo else None
+    return build_vcard(contact, uid, photo_b64, extra)

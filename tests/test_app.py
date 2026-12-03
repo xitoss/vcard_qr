@@ -3,11 +3,17 @@
 Run from the repository root:
     python -m pip install -r requirements.txt
     python -m unittest discover -s tests -v
+
+The HTTP tests need an empty PostgreSQL database they may wipe:
+    docker run -d --name qrc-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test postgres:17-alpine
+    TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres python -m unittest discover -s tests -v
+Without TEST_DATABASE_URL they are skipped.
 """
 
 import base64
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -21,6 +27,7 @@ from PIL import Image  # noqa: E402
 
 from qrcontact import create_app  # noqa: E402
 from qrcontact import photo as photo_mod  # noqa: E402
+from qrcontact import profile_schema as ps  # noqa: E402
 from qrcontact import vcard as vc  # noqa: E402
 from qrcontact.ratelimit import RateLimiter  # noqa: E402
 from qrcontact.storage import Storage, valid_id  # noqa: E402
@@ -244,142 +251,348 @@ class StorageTests(unittest.TestCase):
         self.assertTrue(rl.allow("other"))
 
 
+# ------------------------------------------------------------------ profile schema
+
+PROFILE = {
+    "name": "Ada Lovelace", "title": "Engineer", "org": "Analytical Engines", "phone": "+44 20 7946 0958",
+    "email": "ada@example.com", "website": "ada.example.com", "linkedin": "adalovelace", "bio": "First programmer.",
+    "city": "London", "country": "United Kingdom",
+    # premium
+    "pronouns": "she/her", "github": "ada", "about": "Para one.\n\n\n\nPara two.", "accent": "indigo",
+    "skills": ["Maths", "maths", " Algorithms "],
+    "experience": [{"title": "Analyst", "company": "AE", "start": "2019-03", "end": "2018", "current": True},
+                   {"title": "", "company": "", "description": "  "}],
+    "links": [{"label": "Portfolio", "url": "ada.example.com/work"}],
+}
+
+
+class ProfileSchema(unittest.TestCase):
+    def test_premium_accepts_everything(self):
+        d = ps.validate_profile(PROFILE, premium=True)
+        self.assertEqual(d["website"], "https://ada.example.com")
+        self.assertEqual(d["linkedin"], "https://www.linkedin.com/in/adalovelace")
+        self.assertEqual(d["skills"], ["Maths", "Algorithms"])               # de-duplicated, trimmed
+        self.assertEqual(len(d["experience"]), 1)                            # empty entry dropped
+        self.assertEqual(d["experience"][0]["end"], "")                      # current -> no end
+        self.assertEqual(d["about"], "Para one.\n\nPara two.")
+        self.assertEqual(d["links"][0]["url"], "https://ada.example.com/work")
+        self.assertEqual(d["accent"], "indigo")
+
+    def test_basic_ignores_premium_and_keeps_previous(self):
+        d = ps.validate_profile(PROFILE, premium=False)
+        self.assertEqual(d["github"], "")
+        self.assertEqual(d["experience"], [])
+        self.assertEqual(d["accent"], "teal")
+        self.assertEqual(d["linkedin"], "https://www.linkedin.com/in/adalovelace")
+        previous = ps.validate_profile(PROFILE, premium=True)
+        kept = ps.validate_profile(dict(PROFILE, github="someone-else", experience=[]), premium=False, previous=previous)
+        self.assertEqual(kept["github"], previous["github"])
+        self.assertEqual(kept["experience"], previous["experience"])
+
+    def test_visible_profile_hides_premium_for_basic(self):
+        d = ps.validate_profile(PROFILE, premium=True)
+        shown = ps.visible_profile(d, premium=False)
+        self.assertEqual(shown["experience"], [])
+        self.assertEqual(shown["pronouns"], "")
+        self.assertEqual(shown["accent"], "teal")
+        self.assertEqual(shown["name"], "Ada Lovelace")
+
+    def test_errors_carry_field_paths(self):
+        cases = [
+            ({"name": ""}, "name"),
+            ({"email": "bad@"}, "email"),
+            ({"accent": "neon"}, "accent"),
+            ({"experience": [{"title": "x", "company": ""}]}, "experience.0.company"),
+            ({"experience": [{"title": "x", "company": "y", "start": "2020", "end": "2019"}]}, "experience.0.end"),
+            ({"experience": [{"title": "x", "company": "y", "start": "13/2020"}]}, "experience.0.start"),
+            ({"education": [{"school": "S", "start": "1850"}]}, "education.0.start"),
+            ({"languages": [{"name": "English", "level": "Godlike"}]}, "languages.0.level"),
+            ({"links": [{"label": "x", "url": ""}]}, "links.0.url"),
+            ({"skills": ["x" * 41]}, "skills"),
+            ({"experience": [{"title": "t", "company": "c"}] * 21}, "experience"),
+        ]
+        for override, field in cases:
+            with self.assertRaises(ValidationError, msg=override) as ctx:
+                ps.validate_profile(dict(PROFILE, **override), premium=True)
+            self.assertEqual(ctx.exception.field, field, override)
+
+    def test_present_and_vcard(self):
+        d = ps.visible_profile(ps.validate_profile(PROFILE, premium=True), premium=True)
+        view = ps.present(d)
+        self.assertEqual(view["experience"][0]["period"], "Mar 2019 – Present")
+        self.assertEqual(view["location"], "London, United Kingdom")
+        self.assertEqual(view["initials"], "AL")
+        text = ps.profile_vcard(d, None, "https://qrcontact.top/p/abcdefgh")
+        self.assertIn("FN:Ada Lovelace", text)
+        self.assertIn("NOTE:First programmer.", text)
+        self.assertIn("URL:https://ada.example.com", text)
+        self.assertIn("X-ABLabel:Profile", text)
+        self.assertIn("X-ABLabel:Portfolio", text)
+        self.assertIn("UID:urn:uuid:", text)
+        self.assertNotIn("PHOTO", text)
+
+
 # ---------------------------------------------------------------------------- HTTP
 
-class AppTests(unittest.TestCase):
+TEST_DB = os.environ.get("TEST_DATABASE_URL", "")
+
+
+@unittest.skipUnless(TEST_DB, "set TEST_DATABASE_URL to run the HTTP tests")
+class HttpTestCase(unittest.TestCase):
+    """Each test gets an empty database (the public schema is recreated)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import psycopg
+        with psycopg.connect(TEST_DB, autocommit=True) as conn:
+            conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+
     def setUp(self):
+        import psycopg
+        with psycopg.connect(TEST_DB, autocommit=True) as conn:
+            exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
+            if exists:
+                conn.execute("TRUNCATE users RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
-        self.app = create_app({"DATA_DIR": self.tmp, "PUBLIC_BASE_URL": "https://qrcontact.top",
-                               "RATE_LIMIT_PER_HOUR": 50, "TRUST_PROXY": False, "TESTING": True})
+        self.app = self.make_app()
         self.client = self.app.test_client()
+
+    def make_app(self, **config):
+        base = {"DATA_DIR": self.tmp, "PUBLIC_BASE_URL": "https://qrcontact.top", "TRUST_PROXY": False,
+                "TESTING": True, "SECRET_KEY": "test-secret", "DATABASE_URL": TEST_DB}
+        base.update(config)
+        app = create_app(base)
+        self.addCleanup(app.extensions["qrcontact.db"].close)
+        return app
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def create(self, **overrides):
-        body = dict(contact(), photo=jpeg_b64(), consent=True)
-        body.update(overrides)
-        return self.client.post("/api/contacts", json=body)
+    def register(self, client=None, email="ada@example.com", password="correct horse battery"):
+        return (client or self.client).post("/api/auth/register", json={"email": email, "password": password})
 
-    def test_index_and_health(self):
-        r = self.client.get("/")
-        self.assertEqual(r.status_code, 200)
-        self.assertIn(b"QR Contact", r.data)
-        self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
-        self.assertEqual(self.client.get("/healthz").json["status"], "ok")
-        self.assertEqual(self.client.get("/assets/js/app.js").status_code, 200)
+    def set_plan(self, email, plan):
+        from qrcontact import repo
+        repo.set_plan(self.app.extensions["qrcontact.db"], email, plan)
 
-    def test_create_and_serve_per_platform(self):
-        r = self.create(name="Zoë Ångström")
+    def create_profile(self, client=None, **data):
+        body = {"label": "Work", "data": dict(PROFILE, **data), "photo": jpeg_b64()}
+        return (client or self.client).post("/api/profiles", json=body)
+
+
+class PagesTests(HttpTestCase):
+    def test_public_pages_and_health(self):
+        for path in ("/", "/vcard", "/login", "/register"):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+        health = self.client.get("/healthz").json
+        self.assertEqual((health["status"], health["database"]), ("ok", True))
+        self.assertEqual(self.client.get("/assets/js/editor.js").status_code, 200)
+        self.assertIn(b"Disallow: /p/", self.client.get("/robots.txt").data)
+
+    def test_private_pages_redirect_to_login(self):
+        for path in ("/dashboard", "/dashboard/new", "/account"):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 302, path)
+            self.assertIn("/login?next=", r.headers["Location"])
+        self.assertEqual(self.client.post("/api/profiles", json={}).status_code, 401)
+
+    def test_unknown_profile_is_404(self):
+        for path in ("/p/abcdefgh", "/p/abcdefgh.vcf", "/p/abcdefgh/photo.jpg", "/p/../x", "/p/ABC"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+
+
+class AuthTests(HttpTestCase):
+    def test_register_login_logout(self):
+        r = self.register(email="  Ada@Example.COM ")
         self.assertEqual(r.status_code, 201, r.json)
-        data = r.json
-        cid = data["id"]
-        self.assertEqual(data["url"], "https://qrcontact.top/c/" + cid)
-        self.assertEqual(data["vcf_url"], "https://qrcontact.top/c/%s.vcf" % cid)
-        self.assertTrue(data["delete_token"])
-        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        cookie = r.headers["Set-Cookie"]
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Lax", cookie)
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        self.assertEqual(self.register().status_code, 409)              # same email, any case
+        self.client.post("/api/auth/logout", json={})
+        self.assertEqual(self.client.get("/dashboard").status_code, 302)
 
-        # iPhone Safari: the QR link returns the vCard itself (contact card with photo).
-        ios = self.client.get("/c/" + cid, headers={"User-Agent": IPHONE_UA})
-        self.assertEqual(ios.headers["Content-Type"], "text/x-vcard; charset=utf-8")
-        self.assertTrue(ios.headers["Content-Disposition"].startswith("inline"))
-        text = ios.data.decode("utf-8")
-        self.assertIn("FN:Zoë Ångström", text)
+        bad = self.client.post("/api/auth/login", json={"email": "ada@example.com", "password": "wrong password"})
+        self.assertEqual(bad.status_code, 401)
+        unknown = self.client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "whatever1"})
+        self.assertEqual(unknown.json["error"], bad.json["error"])      # no account enumeration
+        ok = self.client.post("/api/auth/login", json={"email": "ADA@example.com", "password": "correct horse battery",
+                                                       "next": "//evil.example"})
+        self.assertEqual(ok.json["redirect"], "/dashboard")             # open redirect refused
+
+    def test_registration_validation(self):
+        for body, field in (({"email": "nope", "password": "longenough"}, "email"),
+                            ({"email": "a@b.co", "password": "short"}, "password"),
+                            ({"email": "abc@example.com", "password": "abc@example.com"}, "password")):
+            r = self.client.post("/api/auth/register", json=body)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), body)
+
+    def test_password_change_logs_out_other_sessions(self):
+        self.register()
+        other = self.app.test_client()
+        other.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        self.assertEqual(other.get("/dashboard").status_code, 200)
+        r = self.client.post("/api/account/password", json={"current_password": "correct horse battery",
+                                                            "new_password": "an even better phrase"})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)   # this device stays logged in
+        self.assertEqual(other.get("/dashboard").status_code, 302)         # the other one is logged out
+
+    def test_delete_account(self):
+        self.register()
+        slug = self.create_profile().json["slug"]
+        self.assertEqual(self.client.delete("/api/account", json={"password": "wrong"}).status_code, 400)
+        self.assertEqual(self.client.delete("/api/account", json={"password": "correct horse battery"}).status_code, 200)
+        self.assertEqual(self.client.get("/p/" + slug).status_code, 404)
+        self.assertEqual(self.client.get("/dashboard").status_code, 302)
+
+    def test_csrf_guard(self):
+        self.register()
+        self.assertEqual(self.client.post("/api/profiles", data="label=x").status_code, 415)
+        r = self.client.post("/api/profiles", json={}, headers={"Origin": "https://evil.example"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_login_rate_limit(self):
+        app = self.make_app(LOGIN_RATE_PER_15MIN=2)
+        client = app.test_client()
+        codes = [client.post("/api/auth/login", json={"email": "x@example.com", "password": "nope"}).status_code
+                 for _ in range(3)]
+        self.assertEqual(codes, [401, 401, 429])
+
+
+class ProfileTests(HttpTestCase):
+    def setUp(self):
+        super().setUp()
+        self.register()
+
+    def test_create_and_view_basic_profile(self):
+        r = self.create_profile()
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        self.assertEqual(r.json["url"], "https://qrcontact.top/p/" + slug)
+        self.assertTrue(r.json["has_photo"])
+
+        anon = self.app.test_client()
+        page = anon.get("/p/" + slug)
+        self.assertEqual(page.status_code, 200)
+        html = page.data.decode()
+        self.assertIn("Ada Lovelace", html)
+        self.assertIn('href="/p/%s.vcf"' % slug, html)
+        self.assertNotIn("Analyst", html)                  # premium content hidden on Basic
+        self.assertNotIn("she/her", html)
+        self.assertNotIn("site-header", html)              # nothing but the profile
+        self.assertIn("connect-src 'none'", page.headers["Content-Security-Policy"])
+        self.assertIn('name="robots" content="noindex', html)
+
+        vcf = anon.get("/p/%s.vcf?download=1" % slug)
+        self.assertEqual(vcf.headers["Content-Type"], "text/x-vcard; charset=utf-8")
+        self.assertIn('attachment; filename="Ada-Lovelace.vcf"', vcf.headers["Content-Disposition"])
+        text = vcf.data.decode()
         self.assertIn("PHOTO;ENCODING=b;TYPE=JPEG:", text)
-        self.assertEqual(ios.headers["Vary"], "User-Agent")
+        self.assertIn("https://qrcontact.top/p/" + slug, text)
+        self.assertNotIn("github", text)
 
-        # Android / desktop / in-app iOS browsers: contact page with photo and save button.
-        for ua in (ANDROID_UA, IPHONE_CHROME_UA, ""):
-            page = self.client.get("/c/" + cid, headers={"User-Agent": ua})
-            self.assertEqual(page.mimetype, "text/html")
-            html = page.data.decode("utf-8")
-            self.assertIn("Zoë Ångström", html)
-            self.assertIn('src="data:image/jpeg;base64,', html)
-            self.assertIn('href="/c/%s.vcf"' % cid, html)
-            self.assertIn("default-src 'none'", page.headers["Content-Security-Policy"])
+        photo = anon.get(r.json["photo"])
+        self.assertEqual(photo.mimetype, "image/jpeg")
+        self.assertIn("immutable", photo.headers["Cache-Control"])
+        self.assertEqual(anon.get(r.json["photo"], headers={"If-None-Match": photo.headers["ETag"]}).status_code, 304)
 
-        dl = self.client.get("/c/%s.vcf?download=1" % cid)
-        self.assertEqual(dl.headers["Content-Type"], "text/x-vcard; charset=utf-8")
-        self.assertIn('attachment; filename="Zoe-Angstrom.vcf"', dl.headers["Content-Disposition"])
-        self.assertTrue(self.client.get("/c/%s.vcf" % cid).headers["Content-Disposition"].startswith("inline"))
+        dash = self.client.get("/dashboard").data.decode()
+        self.assertIn("1 view", dash)                       # the owner's own visits are not counted
+        self.client.get("/p/" + slug)
+        self.assertIn("1 view", self.client.get("/dashboard").data.decode())
 
-        stored = Path(self.tmp) / "contacts" / (cid + ".vcf")
-        self.assertEqual(stored.read_bytes(), dl.data)
-
-    def test_all_fields_end_to_end(self):
-        r = self.client.post("/api/contacts", json=dict(FULL, photo=jpeg_b64(), consent=True))
-        self.assertEqual(r.status_code, 201, r.json)
-        cid = r.json["id"]
-        text = self.client.get("/c/" + cid, headers={"User-Agent": IPHONE_UA}).data.decode()
-        self.assertIn("item1.X-ABLabel:LinkedIn", text)
-        self.assertIn("BDAY:1985-04-23", text)
-        html = self.client.get("/c/" + cid, headers={"User-Agent": ANDROID_UA}).data.decode()
-        for snippet in ("Dr. Md Aminul Islam, PhD", "Amin", "Director · Consulting, Strategy · Marico Business Services; Sdn Bhd",
-                        'href="tel:+6031234', "Fax", "amin.home@example.org",
-                        'href="https://www.linkedin.com/in/aminul"', "linkedin.com/in/aminul", "Kuala Lumpur", "23 April 1985",
-                        "Think big;", "ismail-hossain.dev", "xitoss.com"):
+    def test_premium_profile(self):
+        self.set_plan("ada@example.com", "premium")
+        slug = self.create_profile().json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        for snippet in ("she/her", "Analyst", "Mar 2019 – Present", "Algorithms", "accent-indigo", "Para two.", "Portfolio"):
             self.assertIn(snippet, html, snippet)
-        self.assertIn('rel="noopener noreferrer nofollow"', html)
+        # Downgrade: premium content is hidden but kept, and shown again after an upgrade.
+        self.set_plan("ada@example.com", "free")
+        self.assertNotIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, experience=[])})
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
 
-    def test_html_is_escaped(self):
-        cid = self.create(name="<script>alert(1)</script>", org='"><img src=x>').json["id"]
-        html = self.client.get("/c/" + cid, headers={"User-Agent": ANDROID_UA}).data.decode()
+    def test_update_photo_and_delete(self):
+        slug = self.create_profile().json["slug"]
+        r = self.client.put("/api/profiles/" + slug, json={"label": "Main", "data": dict(PROFILE, title="CTO")})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertTrue(r.json["has_photo"])                                  # photo kept
+        self.assertIn("CTO", self.client.get("/p/" + slug).data.decode())
+        r = self.client.put("/api/profiles/" + slug, json={"label": "Main", "data": PROFILE, "remove_photo": True})
+        self.assertFalse(r.json["has_photo"])
+        self.assertEqual(self.client.get("/p/%s/photo.jpg" % slug).status_code, 404)
+        self.assertEqual(self.client.delete("/api/profiles/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.client.get("/p/" + slug).status_code, 404)
+
+    def test_owner_isolation(self):
+        slug = self.create_profile().json["slug"]
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(mallory.put("/api/profiles/" + slug, json={"data": PROFILE}).status_code, 404)
+        self.assertEqual(mallory.delete("/api/profiles/" + slug, json={}).status_code, 404)
+        self.assertEqual(mallory.get("/dashboard/p/" + slug).status_code, 404)
+        self.assertEqual(self.client.get("/p/" + slug).status_code, 200)
+
+    def test_plan_limit(self):
+        os.environ["FREE_MAX_PROFILES"] = "2"
+        try:
+            codes = [self.create_profile().status_code for _ in range(3)]
+        finally:
+            del os.environ["FREE_MAX_PROFILES"]
+        self.assertEqual(codes, [201, 201, 403])
+        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # default limit is 3 again
+
+    def test_validation_errors_and_escaping(self):
+        r = self.create_profile(name="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "name"))
+        r = self.client.post("/api/profiles", json={"data": PROFILE, "photo": "!!!"})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "photo"))
+        slug = self.create_profile(name="<script>alert(1)</script>", bio='"><img src=x>').json["slug"]
+        html = self.client.get("/p/" + slug).data.decode()
         self.assertNotIn("<script>alert", html)
-        self.assertIn("&lt;script&gt;", html)
         self.assertNotIn('"><img src=x>', html)
 
-    def test_without_photo(self):
-        r = self.create(photo="")
-        self.assertEqual(r.status_code, 201)
-        text = self.client.get("/c/%s.vcf" % r.json["id"]).data.decode()
-        self.assertNotIn("PHOTO", text)
-
-    def test_validation_errors(self):
-        cases = [
-            ({"phone": "abc"}, "phone"),
-            ({"email": "bad@"}, "email"),
-            ({"name": ""}, "name"),
-            ({"photo": "!!!"}, "photo"),
-            ({"consent": False}, "consent"),
-        ]
-        for override, field in cases:
-            r = self.create(**override)
-            self.assertEqual(r.status_code, 400, override)
-            self.assertEqual(r.json.get("field"), field)
-        self.assertEqual(self.client.post("/api/contacts", data="nope").status_code, 400)
-        self.assertEqual(self.create(homepage="http://spam").status_code, 400)  # honeypot
-        self.assertEqual(len(list((Path(self.tmp) / "contacts").iterdir())), 0)
-
     def test_body_size_limit(self):
-        r = self.client.post("/api/contacts", data="x" * (600 * 1024), content_type="application/json")
+        r = self.client.post("/api/profiles", data="x" * (1100 * 1024), content_type="application/json")
         self.assertEqual(r.status_code, 413)
-        self.assertIn("error", r.json)
 
-    def test_rate_limit(self):
-        app = create_app({"DATA_DIR": self.tmp, "RATE_LIMIT_PER_HOUR": 2, "TRUST_PROXY": False})
-        client = app.test_client()
-        body = dict(contact(), consent=True)
-        codes = [client.post("/api/contacts", json=body).status_code for _ in range(3)]
-        self.assertEqual(codes, [201, 201, 429])
 
-    def test_delete(self):
-        data = self.create().json
-        cid = data["id"]
-        self.assertEqual(self.client.delete("/api/contacts/" + cid, json={"token": "nope"}).status_code, 404)
-        self.assertEqual(self.client.delete("/api/contacts/" + cid, json={"token": data["delete_token"]}).status_code, 200)
-        self.assertEqual(self.client.get("/c/" + cid).status_code, 404)
-        self.assertEqual(self.client.get("/c/%s.vcf" % cid).status_code, 404)
+class LegacyCardTests(HttpTestCase):
+    """Cards from QR Contact 1.x keep working at /c/<id>."""
 
-    def test_unknown_and_bad_ids(self):
+    def setUp(self):
+        super().setUp()
+        store = Storage(self.tmp)
+        vcf = vc.build_vcard(validate_contact(contact(name="Zoë Ångström")), "u", jpeg_b64())
+        self.cid, self.token = store.create(vcf)
+
+    def test_serve_per_platform(self):
+        ios = self.client.get("/c/" + self.cid, headers={"User-Agent": IPHONE_UA})
+        self.assertEqual(ios.headers["Content-Type"], "text/x-vcard; charset=utf-8")
+        self.assertIn("FN:Zoë Ångström", ios.data.decode())
+        for ua in (ANDROID_UA, IPHONE_CHROME_UA, ""):
+            page = self.client.get("/c/" + self.cid, headers={"User-Agent": ua})
+            self.assertEqual(page.mimetype, "text/html")
+            self.assertIn("Zoë Ångström", page.data.decode())
+            self.assertIn('href="/c/%s.vcf"' % self.cid, page.data.decode())
+        dl = self.client.get("/c/%s.vcf?download=1" % self.cid)
+        self.assertIn('attachment; filename="Zoe-Angstrom.vcf"', dl.headers["Content-Disposition"])
+
+    def test_delete_and_creation_removed(self):
+        self.assertEqual(self.client.post("/api/contacts", json=contact()).status_code, 404)   # creation removed
+        self.assertEqual(self.client.delete("/api/contacts/" + self.cid, json={"token": "x"}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/contacts/" + self.cid, json={"token": self.token}).status_code, 200)
+        self.assertEqual(self.client.get("/c/" + self.cid).status_code, 404)
+
+    def test_bad_ids(self):
         for path in ("/c/abcdefgh", "/c/..%2F..%2Fetc%2Fpasswd", "/c/ABC", "/c/abcdefgh.vcf"):
-            r = self.client.get(path)
-            self.assertEqual(r.status_code, 404, path)
-        self.assertIn(b"Card not found", self.client.get("/c/abcdefgh").data)
-
-    def test_migrated_github_id_is_served(self):
-        (Path(self.tmp) / "contacts" / "9ed767eef9.vcf").write_text(
-            vc.build_vcard(validate_contact(contact()), "u", None), encoding="utf-8")
-        self.assertEqual(self.client.get("/c/9ed767eef9.vcf").status_code, 200)
+            self.assertEqual(self.client.get(path).status_code, 404, path)
 
 
 if __name__ == "__main__":

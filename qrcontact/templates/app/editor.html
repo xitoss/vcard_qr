@@ -1,0 +1,325 @@
+{% from "_macros.html" import icon, field, textarea %}
+{% extends "base.html" %}
+{% block title %}{{ "Edit profile" if profile else "New profile" }} · QR Contact{% endblock %}
+{% block footer %}{% endblock %}
+
+{% set premium = config.premium %}
+
+{% macro section(id, ico, title, desc, locked=False, premium_badge=False) -%}
+<section class="card esec{{ ' locked' if locked }}" id="sec-{{ id }}" aria-labelledby="sec-{{ id }}-title">
+  <div class="esec-head">
+    <div class="esec-icon">{{ icon(ico) }}</div>
+    <div><h2 id="sec-{{ id }}-title">{{ title }}</h2><p>{{ desc }}</p></div>
+    {% if premium_badge %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% endif %}
+  </div>
+  {% if locked %}
+  <div class="locked-panel">
+    {{ icon("lock", "i-lg") }}
+    <p><strong>Available with Premium.</strong> {{ caller() }}</p>
+    <a class="btn btn-sm btn-dark" href="/account#plan">Upgrade</a>
+  </div>
+  {% else %}
+  <div class="esec-body">{{ caller() }}</div>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{% macro list_section(key, ico, title, desc, add_label, locked_text) -%}
+{% if premium %}
+  {% call section(key, ico, title, desc, premium_badge=True) %}
+    <div class="items" data-list="{{ key }}"></div>
+    <div class="btn-row">
+      <button type="button" class="btn add-btn" data-add="{{ key }}">{{ icon("plus") }} {{ add_label }}</button>
+      <span class="list-count" data-count-for="{{ key }}"></span>
+    </div>
+    <p class="field-error" id="e-{{ key }}" hidden></p>
+  {% endcall %}
+{% else %}
+  {% call section(key, ico, title, desc, locked=True) %}{{ locked_text }}{% endcall %}
+{% endif %}
+{%- endmacro %}
+
+{% macro item_head(placeholder) -%}
+<div class="item-head">
+  <span class="item-title placeholder" data-item-title>{{ placeholder }}</span>
+  <button type="button" class="btn btn-ghost btn-icon btn-sm" data-move="-1" aria-label="Move up">{{ icon("chevron-up", "i-sm") }}</button>
+  <button type="button" class="btn btn-ghost btn-icon btn-sm" data-move="1" aria-label="Move down">{{ icon("chevron-down", "i-sm") }}</button>
+  <button type="button" class="btn btn-danger-ghost btn-icon btn-sm" data-remove aria-label="Remove">{{ icon("trash", "i-sm") }}</button>
+</div>
+{%- endmacro %}
+
+{% macro ifield(key, label, maxlength=100, placeholder="", cls="", type="text", required=False) -%}
+<div class="field {{ cls }}">
+  <label data-for="{{ key }}">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  <input class="input" data-key="{{ key }}" type="{{ type }}" maxlength="{{ maxlength }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if type == "url" %} inputmode="url"{% endif %}>
+  <p class="field-error" data-error-for="{{ key }}" hidden></p>
+</div>
+{%- endmacro %}
+
+{% macro iperiod(key, label, cls="") -%}
+<div class="field {{ cls }}">
+  <label data-for="{{ key }}_month">{{ label }}</label>
+  <div class="period">
+    <select class="select" data-key="{{ key }}_month" aria-label="{{ label }} month">
+      <option value="">Month</option>
+      {% for m in ["January","February","March","April","May","June","July","August","September","October","November","December"] %}<option value="{{ '%02d'|format(loop.index) }}">{{ m }}</option>{% endfor %}
+    </select>
+    <input class="input" data-key="{{ key }}_year" type="text" inputmode="numeric" maxlength="4" placeholder="Year" aria-label="{{ label }} year">
+  </div>
+  <p class="field-error" data-error-for="{{ key }}" hidden></p>
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="editor-bar">
+  <div class="container">
+    <a class="btn btn-ghost btn-icon" href="/dashboard" aria-label="Back to my profiles" title="Back to my profiles">{{ icon("chevron-left") }}</a>
+    <div>
+      <h1>{{ "Edit profile" if profile else "New profile" }}</h1>
+      <span class="status" id="save-status">{{ "All changes saved" if profile else "Not saved yet" }}</span>
+    </div>
+    <div class="actions">
+      {% if profile %}<a class="btn" href="{{ profile.path }}" target="_blank" rel="noopener">{{ icon("external") }} <span>View</span></a>{% endif %}
+      <button type="button" class="btn btn-primary" id="save-btn">{{ icon("check") }} <span>{{ "Save changes" if profile else "Save and get QR code" }}</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="container editor">
+  <nav class="editor-nav" aria-label="Profile sections">
+    <a href="#sec-basics">{{ icon("id-card") }} Basics</a>
+    <a href="#sec-contact">{{ icon("phone") }} Contact</a>
+    <a href="#sec-social">{{ icon("at-sign") }} Social profiles</a>
+    <a href="#sec-details">{{ icon("user") }} More details{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-about">{{ icon("file-text") }} About{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-experience">{{ icon("briefcase") }} Experience{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-education">{{ icon("graduation") }} Education{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-skills">{{ icon("tag") }} Skills{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-projects">{{ icon("folder") }} Projects{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-certifications">{{ icon("award") }} Certifications{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-languages">{{ icon("languages") }} Languages{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-links">{{ icon("link") }} Links{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-appearance">{{ icon("droplet") }} Appearance{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    {% if profile %}
+    <div class="card nav-qr">
+      <div class="qr-box"><span data-qr="{{ profile.url }}"></span></div>
+      <div class="btn-row"><button type="button" class="btn btn-sm btn-block" data-qr-download="svg">{{ icon("download", "i-sm") }} SVG</button></div>
+      <div class="btn-row mt-1"><button type="button" class="btn btn-sm btn-block btn-ghost" data-qr-download="png">PNG</button></div>
+    </div>
+    {% endif %}
+  </nav>
+
+  <div class="editor-sections">
+    <div class="alert alert-error" id="form-error" role="alert" tabindex="-1" hidden></div>
+
+    {% call section("basics", "id-card", "Basics", "Who you are. Only your name is required.") %}
+      <div class="photo-row">
+        <div class="avatar avatar-lg photo-drop" id="photo-drop">
+          <img id="photo-img" alt="Profile photo" hidden>
+          <span id="photo-initials">{{ icon("user", "i-lg") }}</span>
+        </div>
+        <div class="photo-actions">
+          <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="visually-hidden" aria-describedby="photo-help e-photo">
+          <div class="btn-row">
+            <label for="photo-input" class="btn btn-sm">{{ icon("image", "i-sm") }} <span id="photo-choose-label">Upload photo</span></label>
+            <button type="button" class="btn btn-sm btn-ghost" id="photo-remove" hidden>Remove</button>
+            <span class="spinner" id="photo-spinner" hidden></span>
+          </div>
+          <p class="help" id="photo-help">A square, professional headshot works best. JPG, PNG or WebP up to 5 MB, or drop it on the circle.</p>
+          <p class="field-error" id="e-photo" role="alert" hidden></p>
+        </div>
+      </div>
+      <div class="grid-2">
+        {{ field("name", "Full name", maxlength=100, autocomplete="name", required=True, placeholder="Alex Morgan") }}
+        {{ field("title", "Job title", maxlength=100, autocomplete="organization-title", placeholder="Senior Product Designer") }}
+        {{ field("org", "Company", maxlength=100, autocomplete="organization", placeholder="Northwind Ltd.") }}
+        {{ field("department", "Department", maxlength=100, placeholder="Design & Research") }}
+      </div>
+      {{ textarea("bio", "Short bio", 300, placeholder="One or two sentences about what you do.", help="Shown under your name and saved as the contact's note.", rows=3) }}
+      <div class="field">
+        <label for="f-label">Profile name <span class="optional">(only you see this)</span></label>
+        <input class="input" id="f-label" type="text" maxlength="60" placeholder="e.g. Work card, Conference, Freelance" aria-describedby="e-label">
+        <p class="field-error" id="e-label" hidden></p>
+      </div>
+    {% endcall %}
+
+    {% call section("contact", "phone", "Contact", "How people reach you. These details go into the saved contact.") %}
+      <div class="grid-2">
+        {{ field("phone", "Mobile number", type="tel", maxlength=30, autocomplete="tel", inputmode="tel", placeholder="+1 415 555 0134", help="Include the country code.") }}
+        {{ field("email", "Email", type="email", maxlength=254, autocomplete="email", placeholder="alex@company.com") }}
+        {{ field("website", "Website", type="url", maxlength=300, autocomplete="url", inputmode="url", placeholder="www.company.com", cls="span-2") }}
+        {{ field("city", "City", maxlength=100, autocomplete="address-level2", placeholder="San Francisco") }}
+        {{ field("country", "Country", maxlength=100, autocomplete="country-name", placeholder="United States") }}
+      </div>
+    {% endcall %}
+
+    {% call section("social", "at-sign", "Social profiles", "Enter a full link or just your username.") %}
+      <div class="grid-2">
+        {{ field("linkedin", "LinkedIn", maxlength=300, placeholder="linkedin.com/in/username") }}
+        {% if premium %}
+          {{ field("x", "X (Twitter)", maxlength=300, placeholder="@username") }}
+          {{ field("github", "GitHub", maxlength=300, placeholder="username") }}
+          {{ field("instagram", "Instagram", maxlength=300, placeholder="@username") }}
+          {{ field("facebook", "Facebook", maxlength=300, placeholder="username") }}
+          {{ field("youtube", "YouTube", maxlength=300, placeholder="@channel") }}
+          {{ field("tiktok", "TikTok", maxlength=300, placeholder="@username") }}
+        {% endif %}
+      </div>
+      {% if not premium %}
+      <div class="note-box">{{ icon("lock") }}<span>X, GitHub, Instagram, Facebook, YouTube and TikTok are available with <a href="/account#plan">Premium</a>.</span></div>
+      {% endif %}
+    {% endcall %}
+
+    {% if premium %}
+      {% call section("details", "user", "More details", "Name details, extra contact options and your full address.", premium_badge=True) %}
+        <div class="grid-3">
+          {{ field("prefix", "Prefix", maxlength=30, autocomplete="honorific-prefix", placeholder="Dr.") }}
+          {{ field("suffix", "Suffix", maxlength=30, autocomplete="honorific-suffix", placeholder="PhD") }}
+          {{ field("pronouns", "Pronouns", maxlength=30, placeholder="she/her") }}
+        </div>
+        <div class="grid-2">
+          {{ field("phone_work", "Work phone", type="tel", maxlength=30, inputmode="tel", placeholder="+1 415 555 0100") }}
+          {{ field("email2", "Second email", type="email", maxlength=254, placeholder="alex@personal.com") }}
+          {{ field("street", "Street address", maxlength=200, autocomplete="street-address", cls="span-2", placeholder="500 Market Street, Suite 12") }}
+          {{ field("region", "State / region", maxlength=100, autocomplete="address-level1", placeholder="CA") }}
+          {{ field("postal_code", "Postal code", maxlength=20, autocomplete="postal-code", placeholder="94105") }}
+        </div>
+        <p class="help">The street address is shown on your profile with a map link, and saved in the contact.</p>
+      {% endcall %}
+    {% else %}
+      {% call section("details", "user", "More details", "Name details, extra contact options and your full address.", locked=True) %}Add a prefix, pronouns, a work phone, a second email and your full office address.{% endcall %}
+    {% endif %}
+
+    {% if premium %}
+      {% call section("about", "file-text", "About", "Your professional summary, in your own words.", premium_badge=True) %}
+        {{ textarea("about", "About you", 3000, placeholder="What you do, what you are good at, and what you are looking for.", help="Separate paragraphs with an empty line.", rows=7) }}
+      {% endcall %}
+    {% else %}
+      {% call section("about", "file-text", "About", "Your professional summary, in your own words.", locked=True) %}Tell your story in a longer About section.{% endcall %}
+    {% endif %}
+
+    {{ list_section("experience", "briefcase", "Experience", "Your current and past positions, most recent first.", "Add position", "Show your career history with roles, companies and dates.") }}
+    {{ list_section("education", "graduation", "Education", "Degrees, schools and courses.", "Add education", "List your degrees and schools.") }}
+
+    {% if premium %}
+      {% call section("skills", "tag", "Skills", "Press Enter or comma after each skill.", premium_badge=True) %}
+        <div class="tags" id="skills-box">
+          <input type="text" id="skills-input" maxlength="{{ config.skills.limit }}" placeholder="e.g. Product strategy" aria-label="Add a skill" aria-describedby="e-skills">
+        </div>
+        <div class="label-row"><p class="field-error" id="e-skills" hidden></p><span class="counter" id="skills-count"></span></div>
+      {% endcall %}
+    {% else %}
+      {% call section("skills", "tag", "Skills", "Your key skills, shown as tags.", locked=True) %}Highlight your strengths as skill tags.{% endcall %}
+    {% endif %}
+
+    {{ list_section("projects", "folder", "Projects", "Work you are proud of, with links.", "Add project", "Showcase projects with descriptions and links.") }}
+    {{ list_section("certifications", "award", "Certifications & awards", "Certificates, licences and awards.", "Add certification", "Add certifications, licences and awards.") }}
+    {{ list_section("languages", "languages", "Languages", "Languages you speak.", "Add language", "List the languages you speak.") }}
+    {{ list_section("links", "link", "Links", "Portfolio, booking page, publications: any link with a label.", "Add link", "Add custom links such as your portfolio or a booking page.") }}
+
+    {% if premium %}
+      {% call section("appearance", "droplet", "Appearance", "The colour of your profile page.", premium_badge=True) %}
+        <div class="swatches" role="radiogroup" aria-label="Colour theme">
+          {% for key, name in accents.items() %}
+          <label class="swatch"><input type="radio" name="accent" value="{{ key }}" data-accent><span class="chip chip-{{ key }}">{{ icon("check") }}</span>{{ name }}</label>
+          {% endfor %}
+        </div>
+      {% endcall %}
+    {% else %}
+      {% call section("appearance", "droplet", "Appearance", "The colour of your profile page.", locked=True) %}Choose from {{ accents|length }} colour themes to match your brand.{% endcall %}
+    {% endif %}
+  </div>
+</div>
+
+{# ------------------------------------------------------------ list item templates #}
+<template id="tpl-experience">
+  <div class="item">{{ item_head("New position") }}
+    <div class="item-body">
+      {{ ifield("title", "Job title", 100, "Product Designer", required=True) }}
+      {{ ifield("company", "Company", 100, "Northwind Ltd.", required=True) }}
+      {{ iperiod("start", "Start date") }}
+      {{ iperiod("end", "End date") }}
+      <label class="check full"><input type="checkbox" data-key="current"> I currently work here</label>
+      {{ ifield("location", "Location", 100, "San Francisco, CA", cls="full") }}
+      <div class="field full">
+        <label data-for="description">Description</label>
+        <textarea class="textarea" data-key="description" maxlength="1000" rows="3" placeholder="Responsibilities and achievements."></textarea>
+        <p class="field-error" data-error-for="description" hidden></p>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="tpl-education">
+  <div class="item">{{ item_head("New education") }}
+    <div class="item-body">
+      {{ ifield("school", "School", 150, "University of Washington", cls="full", required=True) }}
+      {{ ifield("degree", "Degree", 100, "BSc") }}
+      {{ ifield("field", "Field of study", 100, "Computer Science") }}
+      {{ ifield("start", "Start year", 4, "2015") }}
+      {{ ifield("end", "End year", 4, "2019") }}
+      <div class="field full">
+        <label data-for="description">Description</label>
+        <textarea class="textarea" data-key="description" maxlength="500" rows="2" placeholder="Honours, activities, thesis."></textarea>
+        <p class="field-error" data-error-for="description" hidden></p>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="tpl-projects">
+  <div class="item">{{ item_head("New project") }}
+    <div class="item-body">
+      {{ ifield("name", "Project name", 100, "Design system 2.0", required=True) }}
+      {{ ifield("url", "Link", 300, "github.com/you/project", type="url") }}
+      <div class="field full">
+        <label data-for="description">Description</label>
+        <textarea class="textarea" data-key="description" maxlength="500" rows="2" placeholder="What it is and your role."></textarea>
+        <p class="field-error" data-error-for="description" hidden></p>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="tpl-certifications">
+  <div class="item">{{ item_head("New certification") }}
+    <div class="item-body">
+      {{ ifield("name", "Name", 150, "AWS Certified Solutions Architect", cls="full", required=True) }}
+      {{ ifield("issuer", "Issuer", 100, "Amazon Web Services") }}
+      {{ ifield("year", "Year", 4, "2024") }}
+      {{ ifield("url", "Credential link", 300, "credly.com/badges/…", cls="full", type="url") }}
+    </div>
+  </div>
+</template>
+<template id="tpl-languages">
+  <div class="item">{{ item_head("New language") }}
+    <div class="item-body">
+      {{ ifield("name", "Language", 50, "English", required=True) }}
+      <div class="field">
+        <label data-for="level">Level</label>
+        <select class="select" data-key="level">
+          <option value="">Not specified</option>
+          {% for level in levels %}<option>{{ level }}</option>{% endfor %}
+        </select>
+        <p class="field-error" data-error-for="level" hidden></p>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="tpl-links">
+  <div class="item">{{ item_head("New link") }}
+    <div class="item-body">
+      {{ ifield("label", "Label", 40, "Portfolio", required=True) }}
+      {{ ifield("url", "Link", 300, "www.alexmorgan.design", type="url", required=True) }}
+    </div>
+  </div>
+</template>
+<template id="tpl-tag">
+  <span class="tag"><span data-tag-text></span><button type="button" aria-label="Remove skill">{{ icon("x") }}</button></span>
+</template>
+
+<script type="application/json" id="editor-data">{{ config|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/image.js') }}"></script>
+<script src="{{ asset('js/editor.js') }}"></script>
+{% endblock %}

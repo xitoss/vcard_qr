@@ -1,0 +1,167 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}QR Contact · Your professional profile, one scan away{% endblock %}
+{% block content %}
+{% set user = current_user() %}
+<section class="hero">
+  <div class="container hero-grid">
+    <div>
+      <span class="eyebrow">{{ icon("qr", "i-sm") }} Digital business cards for professionals</span>
+      <h1>Your professional profile, <span class="accent">one scan away.</span></h1>
+      <p class="lead">Build a polished profile with your contact details, experience and links, and print a QR code on your visiting card or flyer. Anyone who scans it sees your profile and saves your contact with one tap.</p>
+      <div class="btn-row">
+        {% if user %}
+          <a class="btn btn-primary btn-lg" href="/dashboard">Go to my profiles {{ icon("arrow-right") }}</a>
+        {% else %}
+          <a class="btn btn-primary btn-lg" href="/register">Create your profile {{ icon("arrow-right") }}</a>
+        {% endif %}
+        <a class="btn btn-lg" href="/vcard">{{ icon("qr") }} Quick vCard QR</a>
+      </div>
+      <ul class="hero-points">
+        <li>{{ icon("check") }} Edit anytime, no reprinting</li>
+        <li>{{ icon("check") }} Print-ready SVG</li>
+        <li>{{ icon("check") }} Works on iPhone and Android</li>
+      </ul>
+    </div>
+
+    <div class="mock" aria-hidden="true">
+      <div class="mock-phone">
+        <div class="mock-screen">
+          <div class="mock-cover"></div>
+          <div class="mock-body">
+            <div class="mock-avatar">AM</div>
+            <div class="mock-name">Alex Morgan</div>
+            <div class="mock-role">Senior Product Designer · Northwind</div>
+            <div class="mock-btn">{{ icon("user-plus", "i-sm") }} Save contact</div>
+            <div class="mock-actions"><span>{{ icon("phone", "i-sm") }}</span><span>{{ icon("mail", "i-sm") }}</span><span>{{ icon("share", "i-sm") }}</span></div>
+            <div class="mock-section">
+              <b>Contact</b>
+              <div class="mock-line"><span class="dot">{{ icon("phone") }}</span> +1 415 555 0134</div>
+              <div class="mock-line"><span class="dot">{{ icon("mail") }}</span> alex@northwind.example</div>
+              <div class="mock-line"><span class="dot">{{ icon("linkedin") }}</span> linkedin.com/in/alexmorgan</div>
+            </div>
+            <div class="mock-section">
+              <b>Experience</b>
+              <div class="mock-bar"></div><div class="mock-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mock-qr"><div data-qr="https://qrcontact.top/p/demo2026"></div><span>Scan to connect</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="paths">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Two ways to share</span>
+      <h2>Pick what fits your card</h2>
+      <p>Need a QR code for your contact details right now? Make one in seconds. Want a profile you can keep up to date? Create a free account.</p>
+    </div>
+    <div class="paths">
+      <article class="path">
+        <div class="path-icon">{{ icon("qr", "i-lg") }}</div>
+        <h3>Quick vCard QR</h3>
+        <p>Your contact details are stored inside the QR code itself. Scanning it adds you to the phone's contacts.</p>
+        <ul class="ticks">
+          <li>{{ icon("check") }} No account needed</li>
+          <li>{{ icon("check") }} Nothing is uploaded or stored: it is all made in your browser</li>
+          <li>{{ icon("check") }} Download as SVG for print, or PNG</li>
+          <li class="no">{{ icon("x") }} Fixed details: to change them, you need a new code</li>
+        </ul>
+        <a class="btn btn-lg btn-block" href="/vcard">Make a vCard QR</a>
+      </article>
+      <article class="path path-featured">
+        <span class="badge badge-brand tag">Recommended</span>
+        <div class="path-icon">{{ icon("id-card", "i-lg") }}</div>
+        <h3>Dynamic profile</h3>
+        <p>The QR code opens your online profile. Update it whenever your job, number or links change, and the printed code keeps working.</p>
+        <ul class="ticks">
+          <li>{{ icon("check") }} A professional page with a one-tap "Save contact" button</li>
+          <li>{{ icon("check") }} Edit at any time without reprinting</li>
+          <li>{{ icon("check") }} Several profiles, for example work and freelance</li>
+          <li>{{ icon("check") }} Experience, education, skills and projects with Premium</li>
+        </ul>
+        <a class="btn btn-primary btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open my profiles' if user else 'Create free account' }}</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="how">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">How it works</span>
+      <h2>From sign-up to printed card in minutes</h2>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Build your profile</h3><p>Add your photo, role, company and contact details. Premium adds your experience, education, skills and projects.</p></div>
+      <div class="step"><h3>Download your QR code</h3><p>Get a print-ready SVG for your designer or printer, a PNG for slides and signatures, or just the link.</p></div>
+      <div class="step"><h3>Get saved in one tap</h3><p>People scan the code, see your profile and add you to their contacts, photo included, on iPhone and Android.</p></div>
+    </div>
+
+    <div class="features mt-4">
+      <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Always up to date</h3><p>New role or phone number? Edit your profile and every printed card shows the change.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("printer") }}</div><h3>Made for print</h3><p>Vector SVG with high error correction stays sharp at any size and scans reliably on matte or glossy cards.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Distraction-free page</h3><p>Your profile page shows only you. No ads, no banners, no sign-up prompts for your contacts.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("user-plus") }}</div><h3>Real contact files</h3><p>Standard vCard with your photo, phones, emails, address and links, ready for any contacts app.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Private by design</h3><p>Profile links are random and not indexed by search engines. No tracking or third-party scripts.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("chart") }}</div><h3>See it working</h3><p>A simple view counter shows how often your profile has been opened.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="pricing">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Plans</span>
+      <h2>Start free. Upgrade for a full portfolio.</h2>
+      <p>Every account starts on Basic. Premium turns your profile into a complete professional portfolio.</p>
+    </div>
+    <div class="pricing">
+      <div class="plan">
+        <h3>Basic</h3>
+        <p class="price">Free</p>
+        <p class="price-note">The essentials of a digital business card.</p>
+        <ul class="ticks">
+          <li>{{ icon("check") }} Up to {{ plans.free.max_profiles }} profiles with their own QR codes</li>
+          <li>{{ icon("check") }} Photo, name, job title, company and department</li>
+          <li>{{ icon("check") }} Mobile, email, website and LinkedIn</li>
+          <li>{{ icon("check") }} City, country and a short bio</li>
+          <li>{{ icon("check") }} Save-contact button and vCard download</li>
+        </ul>
+        <a class="btn btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open dashboard' if user else 'Get started' }}</a>
+      </div>
+      <div class="plan plan-premium">
+        <h3>Premium <span class="badge badge-premium">{{ icon("star") }} Pro</span></h3>
+        <p class="price">Full portfolio</p>
+        <p class="price-note">For professionals who want to stand out.</p>
+        <ul class="ticks">
+          <li>{{ icon("check") }} Everything in Basic, with up to {{ plans.premium.max_profiles }} profiles</li>
+          <li>{{ icon("check") }} About section, experience and education</li>
+          <li>{{ icon("check") }} Skills, projects, certifications and languages</li>
+          <li>{{ icon("check") }} All social networks and custom links</li>
+          <li>{{ icon("check") }} Work phone, second email and full address</li>
+          <li>{{ icon("check") }} Colour themes for your profile page</li>
+        </ul>
+        <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{{ 'Upgrade' if user else 'Start with Basic' }}</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section pt-0">
+  <div class="container">
+    <div class="cta-band">
+      <h2>Make your next business card smarter</h2>
+      <p>Create your profile in a few minutes and download a QR code that is ready for print.</p>
+      <a class="btn btn-lg" href="{{ '/dashboard' if user else '/register' }}">{{ 'Go to my profiles' if user else 'Create free account' }} {{ icon("arrow-right") }}</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+{% endblock %}

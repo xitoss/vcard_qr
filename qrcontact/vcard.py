@@ -7,11 +7,19 @@ written. Social profiles use grouped URL properties with an Apple
 
 import datetime as dt
 import re
-from typing import Dict, List, Optional, Tuple
+import unicodedata
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from .validation import SOCIAL_FIELDS
 
 PRODID = "-//QR Contact//EN"
+
+
+def file_slug(name: str) -> str:
+    """An ASCII file name stem for a downloaded vCard."""
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", ascii_name).strip("-")[:60]
+    return slug or "contact"
 
 
 def escape_text(value: str) -> str:
@@ -55,7 +63,10 @@ def fold_line(line: str) -> str:
     return "\r\n ".join(out)
 
 
-def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str]) -> str:
+def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str],
+                extra_urls: Iterable[Tuple[str, str]] = ()) -> str:
+    """Build a vCard 3.0. `extra_urls` are (label, url) pairs written after the
+    social profiles, e.g. the public profile link or custom links."""
     get = lambda key: c.get(key) or ""  # noqa: E731
     given, family = split_name(c["name"])
     lines = [
@@ -75,7 +86,8 @@ def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str]) -> str:
         lines.append("ORG:" + org)
     if get("title"):
         lines.append("TITLE:" + escape_text(get("title")))
-    lines.append("TEL;TYPE=CELL:" + c["phone"])
+    if get("phone"):
+        lines.append("TEL;TYPE=CELL:" + get("phone"))
     if get("phone_work"):
         lines.append("TEL;TYPE=WORK,VOICE:" + get("phone_work"))
     if get("phone_home"):
@@ -97,6 +109,10 @@ def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str]) -> str:
             item += 1
             lines.append("item%d.URL:%s" % (item, get(key)))
             lines.append("item%d.X-ABLabel:%s" % (item, escape_text(label)))
+    for label, url in extra_urls:
+        item += 1
+        lines.append("item%d.URL:%s" % (item, url))
+        lines.append("item%d.X-ABLabel:%s" % (item, escape_text(label)))
     if get("birthday"):
         lines.append("BDAY:" + get("birthday"))
     if get("note"):

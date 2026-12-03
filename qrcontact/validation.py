@@ -1,7 +1,6 @@
-"""Contact field validation.
-
-The same rules are applied in the browser (web/assets/js/validation.js) for
-instant feedback; this module is the authority. Keep both in sync.
+"""Field validation primitives, shared by profiles (profile_schema.py) and
+the legacy anonymous cards (validate_contact). The server is the authority:
+the browser only adds maxlength/required hints for instant feedback.
 """
 
 import datetime as dt
@@ -138,6 +137,32 @@ def validate_website(value: str) -> str:
     return _finish_url("website", "Website", value)
 
 
+def validate_url(field: str, label: str, value: str, required: bool = False) -> str:
+    """A web address; "example.com" becomes "https://example.com"."""
+    value = check_text(field, label, value, URL_LIMIT, required)
+    if not value:
+        return ""
+    if not re.match(r"^https?://", value, re.I):
+        value = "https://" + value
+    return _finish_url(field, label, value)
+
+
+def validate_multiline(field: str, label: str, value, limit: int, required: bool = False) -> str:
+    """Multi-line text: spaces collapsed per line, at most one blank line in a row."""
+    text = _str(value).replace("\r\n", "\n").replace("\r", "\n")
+    lines = [INLINE_SPACE_RE.sub(" ", line).strip() for line in text.split("\n")]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    if not text:
+        if required:
+            raise ValidationError("%s is required." % label, field)
+        return ""
+    if FORBIDDEN_RE.search(text.replace("\n", " ")):
+        raise ValidationError("%s contains characters that are not allowed." % label, field)
+    if len(text) > limit:
+        raise ValidationError("%s must be at most %d characters." % (label, limit), field)
+    return text
+
+
 def validate_social(field: str, value: str) -> str:
     label, prefix, host = SOCIAL_FIELDS[field]
     value = check_text(field, label, value, URL_LIMIT, False)
@@ -171,16 +196,7 @@ def validate_birthday(value: str) -> str:
 
 
 def validate_note(value) -> str:
-    text = _str(value).replace("\r\n", "\n").replace("\r", "\n")
-    lines = [INLINE_SPACE_RE.sub(" ", line).strip() for line in text.split("\n")]
-    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-    if not text:
-        return ""
-    if FORBIDDEN_RE.search(text.replace("\n", " ")):
-        raise ValidationError("Note contains characters that are not allowed.", "note")
-    if len(text) > NOTE_LIMIT:
-        raise ValidationError("Note must be at most %d characters." % NOTE_LIMIT, "note")
-    return text
+    return validate_multiline("note", "Note", value, NOTE_LIMIT)
 
 
 def validate_contact(data: Dict) -> Dict[str, str]:

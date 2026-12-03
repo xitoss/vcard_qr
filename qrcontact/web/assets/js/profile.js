@@ -1,0 +1,49 @@
+/*
+ * QR Contact - public profile (/p/<slug>) and 1.x card (/c/<id>) pages.
+ *
+ * "Save contact" links to the vCard. iPhone/iPad Safari opens it in place as
+ * a contact card. Android browsers always download vCard files, so the link
+ * asks for a named download and a hint explains the single "Open" tap.
+ * On 1.x cards, iPadOS Safari (which reports a Mac user agent) is sent to the
+ * vCard directly, as iPhone Safari is by the server.
+ */
+(function () {
+  'use strict';
+  var main = document.querySelector('[data-vcf]');
+  if (!main) return;
+  var vcf = main.getAttribute('data-vcf');
+  var ua = navigator.userAgent;
+  var isIPadOS = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 && !/CriOS|FxiOS|EdgiOS/.test(ua);
+  var isAndroid = /Android/i.test(ua);
+
+  if (isIPadOS && main.hasAttribute('data-legacy')) {
+    window.location.replace(vcf);
+    return;
+  }
+  if (isAndroid) {
+    document.getElementById('save-btn').href = vcf + '?download=1';
+    document.getElementById('android-hint').hidden = false;
+  }
+
+  var share = document.getElementById('share-btn');
+  var toast = document.getElementById('toast');
+  function say(text) {
+    if (!toast) return;
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(say.t);
+    say.t = setTimeout(function () { toast.hidden = true; }, 2600);
+  }
+  if (share) {
+    var url = main.getAttribute('data-url') || window.location.href;
+    share.addEventListener('click', function () {
+      if (navigator.share) {
+        navigator.share({ title: main.getAttribute('data-name') || document.title, url: url }).catch(function () {});
+      } else if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(url).then(function () { say('Link copied'); }, function () { say(url); });
+      } else {
+        say(url);
+      }
+    });
+  }
+})();

@@ -1,0 +1,192 @@
+{% from "_macros.html" import icon %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  {% set theme = {"teal": "#0f766e", "blue": "#1d4ed8", "indigo": "#4338ca", "violet": "#6d28d9", "rose": "#be123c", "amber": "#b45309", "emerald": "#047857", "slate": "#0f172a"} %}
+  <meta name="theme-color" content="{{ theme[p.accent] }}">
+  {% set summary = [p.title, p.company]|select|join(" · ") %}
+  <title>{{ p.name }}{% if summary %} · {{ summary }}{% endif %}</title>
+  <meta name="description" content="{{ p.bio or summary or p.name }}">
+  <meta property="og:type" content="profile">
+  <meta property="og:title" content="{{ p.name }}">
+  <meta property="og:description" content="{{ summary or p.bio }}">
+  <meta property="og:url" content="{{ links.url }}">
+  {% if photo_abs %}<meta property="og:image" content="{{ photo_abs }}">{% endif %}
+  <link rel="icon" href="{{ links.photo or '/assets/images/favicon.svg' }}">
+  <link rel="stylesheet" href="{{ asset('css/profile.css') }}">
+</head>
+<body class="accent-{{ p.accent }}">
+<main class="profile" data-vcf="{{ links.vcf }}" data-name="{{ p.name }}" data-url="{{ links.url }}">
+
+  <header class="p-card p-hero">
+    <div class="p-cover" aria-hidden="true"></div>
+    <div class="p-id">
+      <div class="p-avatar">
+        {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="132" height="132">{% else %}<span>{{ p.initials }}</span>{% endif %}
+      </div>
+      <h1>{{ p.display_name }}{% if p.pronouns %} <span class="p-pronouns">({{ p.pronouns }})</span>{% endif %}</h1>
+      {% if p.title %}<p class="p-title">{{ p.title }}</p>{% endif %}
+      {% if p.company or p.location %}
+      <p class="p-meta">
+        {% if p.company %}<span>{{ icon("building") }} {{ p.company }}</span>{% endif %}
+        {% if p.location %}<span>{{ icon("map-pin") }} {{ p.location }}</span>{% endif %}
+      </p>
+      {% endif %}
+      {% if p.bio %}<p class="p-bio">{{ p.bio }}</p>{% endif %}
+    </div>
+    <div class="p-actions">
+      <a class="p-btn p-btn-primary" id="save-btn" href="{{ links.vcf }}">{{ icon("user-plus") }} Save contact</a>
+      <div class="p-quick">
+        {% if p.phone_href %}<a class="p-btn" href="{{ p.phone_href }}">{{ icon("phone") }} Call</a>{% endif %}
+        {% if p.email_href %}<a class="p-btn" href="{{ p.email_href }}">{{ icon("mail") }} Email</a>{% endif %}
+        <button class="p-btn" type="button" id="share-btn">{{ icon("share") }} <span>Share</span></button>
+      </div>
+      <p class="p-hint" id="android-hint" hidden>Your phone downloads the contact. Tap <strong>Open</strong> in the download notice and choose <strong>Contacts</strong> to add it, photo included.</p>
+    </div>
+  </header>
+
+  {% if p.contacts %}
+  <section class="p-card" aria-labelledby="h-contact">
+    <h2 id="h-contact">Contact</h2>
+    <ul class="p-rows">
+      {% for c in p.contacts %}
+      <li><a href="{{ c.href }}"{% if c.external %} target="_blank" rel="noopener noreferrer nofollow"{% endif %}>
+        <span class="p-ico">{{ icon(c.icon) }}</span>
+        <span class="p-row-text"><small>{{ c.label }}</small><span>{{ c.value }}</span></span>
+      </a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if p.socials %}
+  <section class="p-card" aria-labelledby="h-social">
+    <h2 id="h-social">Social</h2>
+    <div class="p-socials">
+      {% for s in p.socials %}
+      <a class="p-social s-{{ s.key }}" href="{{ s.url }}" target="_blank" rel="noopener noreferrer nofollow">
+        <span class="p-social-ico">{{ icon("x-social" if s.key == "x" else s.key) }}</span>
+        <span class="p-row-text"><span>{{ s.label }}</span><small>{{ s.handle }}</small></span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if p.about %}
+  <section class="p-card" aria-labelledby="h-about">
+    <h2 id="h-about">About</h2>
+    <div class="p-prose">{% for para in p.about %}<p>{{ para }}</p>{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if p.experience %}
+  <section class="p-card" aria-labelledby="h-exp">
+    <h2 id="h-exp">Experience</h2>
+    <ol class="p-timeline">
+      {% for e in p.experience %}
+      <li>
+        <h3>{{ e.title }}</h3>
+        <p class="p-sub">{{ e.company }}{% if e.location %} · {{ e.location }}{% endif %}</p>
+        {% if e.period %}<p class="p-period">{{ e.period }}</p>{% endif %}
+        {% if e.paragraphs %}<div class="p-desc">{% for para in e.paragraphs %}<p>{{ para }}</p>{% endfor %}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if p.education %}
+  <section class="p-card" aria-labelledby="h-edu">
+    <h2 id="h-edu">Education</h2>
+    <ul class="p-list">
+      {% for e in p.education %}
+      <li>
+        <span class="p-ico">{{ icon("graduation") }}</span>
+        <div>
+          <h3>{{ e.school }}</h3>
+          {% if e.subtitle %}<p class="p-sub">{{ e.subtitle }}</p>{% endif %}
+          {% if e.period %}<p class="p-period">{{ e.period }}</p>{% endif %}
+          {% if e.description %}<p class="p-desc">{{ e.description }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if p.skills %}
+  <section class="p-card" aria-labelledby="h-skills">
+    <h2 id="h-skills">Skills</h2>
+    <ul class="p-chips">{% for s in p.skills %}<li>{{ s }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if p.projects %}
+  <section class="p-card" aria-labelledby="h-projects">
+    <h2 id="h-projects">Projects</h2>
+    <ul class="p-list">
+      {% for pr in p.projects %}
+      <li>
+        <span class="p-ico">{{ icon("folder") }}</span>
+        <div>
+          <h3>{% if pr.url %}<a href="{{ pr.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ pr.name }} {{ icon("external", "i-xs") }}</a>{% else %}{{ pr.name }}{% endif %}</h3>
+          {% if pr.host %}<p class="p-period">{{ pr.host }}</p>{% endif %}
+          {% if pr.description %}<p class="p-desc">{{ pr.description }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if p.certifications %}
+  <section class="p-card" aria-labelledby="h-certs">
+    <h2 id="h-certs">Certifications &amp; awards</h2>
+    <ul class="p-list">
+      {% for c in p.certifications %}
+      <li>
+        <span class="p-ico">{{ icon("award") }}</span>
+        <div>
+          <h3>{{ c.name }}</h3>
+          {% set sub = [c.issuer, c.year]|select|join(" · ") %}
+          {% if sub %}<p class="p-sub">{{ sub }}</p>{% endif %}
+          {% if c.url %}<p><a class="p-link" href="{{ c.url }}" target="_blank" rel="noopener noreferrer nofollow">View credential {{ icon("external", "i-xs") }}</a></p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if p.languages %}
+  <section class="p-card" aria-labelledby="h-langs">
+    <h2 id="h-langs">Languages</h2>
+    <ul class="p-langs">
+      {% for l in p.languages %}<li><strong>{{ l.name }}</strong>{% if l.level %}<span>{{ l.level }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if p.links %}
+  <section class="p-card" aria-labelledby="h-links">
+    <h2 id="h-links">Links</h2>
+    <ul class="p-rows">
+      {% for l in p.links %}
+      <li><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer nofollow">
+        <span class="p-ico">{{ icon("link") }}</span>
+        <span class="p-row-text"><span>{{ l.label }}</span><small>{{ l.host }}</small></span>
+        {{ icon("external", "p-row-end") }}
+      </a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+</main>
+<div class="p-toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="{{ asset('js/profile.js') }}"></script>
+</body>
+</html>

@@ -25,6 +25,24 @@ if [[ $# -ge 1 ]]; then
   fi
 fi
 
+# Generate secrets that are missing or empty in .env (first deployment, or an
+# upgrade from 1.x). They are written once and then kept.
+ensure_secret() {
+  local name="$1" value
+  if ! grep -qE "^${name}=.+" .env; then
+    value="$(openssl rand -hex 32 2>/dev/null || tr -dc 'a-f0-9' < /dev/urandom | head -c 64)"
+    if grep -q "^${name}=" .env; then
+      sed -i.bak "s/^${name}=.*/${name}=${value}/" .env && rm -f .env.bak
+    else
+      printf '\n%s=%s\n' "$name" "$value" >> .env
+    fi
+    echo "==> Generated $name in .env"
+  fi
+}
+ensure_secret SECRET_KEY
+ensure_secret POSTGRES_PASSWORD
+chmod 600 .env
+
 set -a; source .env; set +a
 for var in DOMAIN ACME_EMAIL; do
   if [[ -z "${!var:-}" || "${!var}" == "you@example.com" ]]; then
@@ -33,14 +51,14 @@ for var in DOMAIN ACME_EMAIL; do
   fi
 done
 
-mkdir -p data/contacts data/meta
+mkdir -p data/contacts data/meta pgdata
 if [[ $EUID -eq 0 ]]; then chown -R 10001:10001 data; fi
 
 echo "==> Deploying ${APP_IMAGE:-ghcr.io/xitoss/qr-contact}:${APP_VERSION:-latest} on https://$DOMAIN"
 docker compose pull
 docker compose up -d --remove-orphans
 
-echo "==> Waiting for the app to become healthy"
+echo "==> Waiting for the app to become healthy (it applies database migrations on start)"
 container="$(docker compose ps -q app)"
 for _ in $(seq 1 60); do
   status="$(docker inspect -f '{{.State.Health.Status}}' "$container" 2>/dev/null || echo starting)"

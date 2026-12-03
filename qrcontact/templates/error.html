@@ -4,15 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>{{ code }} {{ title }} · QR Contact</title>
+  <title>{% if code == 404 %}Not found{% else %}{{ code }} {{ title }}{% endif %} · QR Contact</title>
   <link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="card-page">
-  <main class="contact-card">
-    <h1 class="contact-name">{% if code == 404 %}Card not found{% else %}{{ code }} {{ title }}{% endif %}</h1>
-    <p class="contact-role">{% if code == 404 %}This contact card does not exist or has been removed by its owner.{% else %}Something went wrong. Please try again.{% endif %}</p>
-    <a class="btn btn-primary btn-block" href="/">Go to QR Contact</a>
+<body>
+  <main class="error-page">
+    <div>
+      <p class="code">ERROR {{ code }}</p>
+      <h1>{% if code == 404 %}This page doesn't exist{% else %}{{ title }}{% endif %}</h1>
+      <p>{% if code == 404 %}The profile or page may have been removed by its owner, or the link is incomplete.{% else %}Something went wrong. Please try again in a moment.{% endif %}</p>
+      <a class="btn btn-primary" href="/">Go to QR Contact</a>
+    </div>
   </main>
 </body>
 </html>

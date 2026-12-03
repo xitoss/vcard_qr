@@ -29,9 +29,23 @@ env:
 
 jobs:
   test:
-    name: Unit tests
+    name: Unit and HTTP tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v5
 
@@ -91,10 +105,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/qrdata && sudo chown 10001:10001 /tmp/qrdata
-          docker run -d --name qr -p 8000:8000 -v /tmp/qrdata:/data \
-            -e TRUST_PROXY=0 -e PUBLIC_BASE_URL=http://127.0.0.1:8000 qr-contact:test
+          docker network create qrnet
+          docker run -d --name qrdb --network qrnet -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=qrcontact postgres:17-alpine
+          for i in $(seq 1 30); do docker exec qrdb pg_isready -U postgres -d qrcontact && break; sleep 1; done
+          docker run -d --name qr --network qrnet -p 8000:8000 -v /tmp/qrdata:/data \
+            -e TRUST_PROXY=0 -e PUBLIC_BASE_URL=http://127.0.0.1:8000 -e SECRET_KEY=ci-smoke-test-secret \
+            -e DATABASE_URL=postgresql://postgres:smoke@qrdb:5432/qrcontact qr-contact:test
           python3 tests/smoke_test.py http://127.0.0.1:8000 || { docker logs qr; exit 1; }
-          docker rm -f qr
+          docker rm -f qr qrdb
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

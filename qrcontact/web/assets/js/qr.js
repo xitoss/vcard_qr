@@ -46,14 +46,19 @@
     return d.join('');
   }
 
-  /** Standalone SVG document (for download and print). */
+  /**
+   * SVG for the QR code. By default a standalone document (for download and
+   * print); with options.inline, markup for embedding in a page (no XML
+   * prolog, no fixed size).
+   */
   function toSvg(qr, options) {
     options = options || {};
     var size = qr.getModuleCount() + QUIET_ZONE * 2;
     var px = options.pixelsPerModule || 10;
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    return (options.inline ? '' : '<?xml version="1.0" encoding="UTF-8"?>\n') +
       '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 ' + size + ' ' + size + '"' +
-      ' width="' + size * px + '" height="' + size * px + '" shape-rendering="crispEdges">' +
+      (options.inline ? ' role="img" aria-label="QR code"' : ' width="' + size * px + '" height="' + size * px + '"') +
+      ' shape-rendering="crispEdges">' +
       (options.title ? '<title>' + escapeXml(options.title) + '</title>' : '') +
       '<rect width="' + size + '" height="' + size + '" fill="#ffffff"/>' +
       '<path fill="#000000" d="' + pathData(qr) + '"/>' +
