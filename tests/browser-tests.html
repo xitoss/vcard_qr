@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vCard Studio - browser tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+    .pass { color: #047857; } .fail { color: #b42318; font-weight: 600; }
+    pre { white-space: pre-wrap; background: #f6f6f6; padding: 8px; }
+  </style>
+</head>
+<body>
+  <h1>vCard Studio - browser tests</h1>
+  <p>Serve the repository root (for example <code>python3 -m http.server 8000</code>) and open
+     <code>http://localhost:8000/tests/browser-tests.html</code>.</p>
+  <p id="summary">Running…</p>
+  <ol id="results"></ol>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/vendor/qrcode-generator/qrcode.js"></script>
+  <script src="../assets/js/validation.js"></script>
+  <script src="../assets/js/vcard.js"></script>
+  <script src="../assets/js/image.js"></script>
+  <script src="../assets/js/qr.js"></script>
+  <script src="../assets/js/publish.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    var VS = window.VCardStudio;
+    var results = [];
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed'); }
+    function eq(a, b, msg) { if (a !== b) throw new Error((msg || 'not equal') + '\nexpected: ' + JSON.stringify(b) + '\nactual:   ' + JSON.stringify(a)); }
+    async function test(name, fn) {
+      try { await fn(); results.push({ name: name, ok: true }); }
+      catch (e) { results.push({ name: name, ok: false, error: e.message }); }
+    }
+    function canvasBlob(w, h, type, draw) {
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var ctx = c.getContext('2d');
+      (draw || function () {
+        var g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#ff6b6b'); g.addColorStop(1, '#4dabf7');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        for (var i = 0; i < 400; i++) { ctx.fillStyle = 'hsl(' + (i * 37 % 360) + ',70%,50%)'; ctx.fillRect((i * 97) % w, (i * 53) % h, 40, 40); }
+      })(ctx);
+      return new Promise(function (r) { c.toBlob(r, type, 0.95); });
+    }
+    function file(blob, name, type) { return new File([blob], name, { type: type }); }
+
+    // ---------------------------------------------------------------- validation
+    await test('validation: required fields', function () {
+      var r = VS.validation.validateContact({ name: '  ', phone: '' });
+      assert(!r.valid); assert(r.errors.name); assert(r.errors.phone);
+    });
+    await test('validation: phone rules match the Python publisher', function () {
+      ['+44 20 7946 0958', '(555) 123-4567', '+8801711000000', '030.1234.5678'].forEach(function (p) {
+        eq(VS.validation.checkPhone(p), null, p);
+      });
+      ['12345', '+1 234 567 890 123 456', 'call me', '12+3456789', '+1;234567'].forEach(function (p) {
+        assert(VS.validation.checkPhone(p), 'should reject ' + p);
+      });
+    });
+    await test('validation: email rules', function () {
+      eq(VS.validation.checkEmail(''), null);
+      eq(VS.validation.checkEmail('first.last+tag@sub.example.co.uk'), null);
+      ['plain', 'a@b', 'a@-b.com', 'a b@c.com', 'a@b.com;x'].forEach(function (e) { assert(VS.validation.checkEmail(e), e); });
+    });
+    await test('validation: unicode normalisation and forbidden characters', function () {
+      var r = VS.validation.validateContact({ name: '  Jose\u0301 \t Mari\u0301a ', phone: '+1 555 123 4567' });
+      assert(r.valid); eq(r.values.name, 'José María');
+      assert(!VS.validation.validateContact({ name: 'Eve\u202eliam', phone: '+1 555 123 4567' }).valid);
+      assert(VS.validation.validateContact({ name: '😀'.repeat(100), phone: '+1 555 123 4567' }).valid, '100 emoji = 100 chars');
+    });
+
+    // --------------------------------------------------------------------- vCard
+    await test('vcard: JS builder output is byte-identical to the Python fixture', async function () {
+      var spec = await (await fetch('fixtures/contact.json', { cache: 'no-store' })).json();
+      var expected = await (await fetch('fixtures/expected.vcf', { cache: 'no-store' })).text();
+      var v = VS.validation.validateContact(spec.payload);
+      assert(v.valid, JSON.stringify(v.errors));
+      eq(VS.vcard.buildVCard(v.values, { uid: spec.uid, photoBase64: spec.photo }), expected);
+    });
+    await test('vcard: folding keeps lines <= 75 octets and never splits characters', function () {
+      var line = 'NOTE:' + 'é漢😀'.repeat(60);
+      var folded = VS.vcard.foldLine(line);
+      var enc = new TextEncoder();
+      folded.split('\r\n').forEach(function (part, i) {
+        assert(enc.encode(part).length <= 75, 'line too long');
+        if (i) assert(part[0] === ' ');
+        assert(!/[\uD800-\uDBFF]$/.test(part), 'split surrogate pair');
+      });
+      eq(folded.replace(/\r\n /g, ''), line);
+    });
+    await test('vcard: escaping and parse round-trip', function () {
+      var text = VS.vcard.buildVCard({ name: 'A, B; C\\D', phone: '+1 555 123 4567', email: '', org: '', title: '' }, { uid: 'x' });
+      var props = VS.vcard.parseVCard(text);
+      eq(VS.vcard.unescapeText(VS.vcard.getProperty(props, 'FN').value), 'A, B; C\\D');
+      eq(VS.vcard.getProperty(props, 'TEL').params, 'TYPE=CELL');
+      assert(!VS.vcard.getProperty(props, 'EMAIL'));
+      assert(/^BEGIN:VCARD\r\nVERSION:3\.0\r\n/.test(text) && /END:VCARD\r\n$/.test(text));
+    });
+
+    // --------------------------------------------------------------------- photo
+    await test('photo: large PNG is cropped to 500x500 JPEG within the size budget', async function () {
+      var blob = await canvasBlob(2400, 1600, 'image/png');
+      assert(blob.size < 5 * 1024 * 1024, 'fixture too large: ' + blob.size);
+      var r = await VS.image.processPhoto(file(blob, 'big.png', 'image/png'));
+      eq(r.size, 500);
+      assert(r.bytes <= VS.image.TARGET_BYTES, 'too big: ' + r.bytes);
+      assert(r.base64.slice(0, 4) === '/9j/', 'not JPEG');
+      var img = new Image(); img.src = r.dataUrl; await img.decode();
+      eq(img.naturalWidth, 500); eq(img.naturalHeight, 500);
+    });
+    await test('photo: JPEG and WebP accepted; small image is not upscaled', async function () {
+      var j = await VS.image.processPhoto(file(await canvasBlob(800, 1200, 'image/jpeg'), 'a.jpg', 'image/jpeg'));
+      eq(j.size, 500);
+      var w = await VS.image.processPhoto(file(await canvasBlob(300, 300, 'image/webp'), 'a.webp', 'image/webp'));
+      eq(w.size, 300);
+    });
+    await test('photo: rejects oversized, unsupported, spoofed and tiny files', async function () {
+      async function rejects(f, re) {
+        try { await VS.image.processPhoto(f); } catch (e) { assert(re.test(e.message), e.message); return; }
+        throw new Error('accepted ' + f.name);
+      }
+      await rejects(file(new Uint8Array(5 * 1024 * 1024 + 1), 'huge.jpg', 'image/jpeg'), /5 MB/);
+      await rejects(file(new Blob(['GIF89a']), 'anim.gif', 'image/gif'), /Unsupported/);
+      await rejects(file(new Blob(['<html>not an image</html>']), 'fake.jpg', 'image/jpeg'), /not a valid/);
+      await rejects(file(new Blob([]), 'empty.png', 'image/png'), /empty/);
+      await rejects(file(await canvasBlob(40, 40, 'image/png'), 'tiny.png', 'image/png'), /too small/);
+    });
+
+    // ------------------------------------------------------------------------ QR
+    await test('qr: SVG has quiet zone, single path, level Q', function () {
+      var url = 'https://octo.github.io/vcard-studio/contacts/0123456789.vcf';
+      var qr = VS.qr.create(url);
+      var n = qr.getModuleCount();
+      var svg = VS.qr.toSvg(qr, { title: 'A & B' });
+      assert(svg.indexOf('viewBox="0 0 ' + (n + 8) + ' ' + (n + 8) + '"') > 0, 'quiet zone');
+      assert(svg.indexOf('<title>A &amp; B</title>') > 0, 'title escaped');
+      eq((svg.match(/<path /g) || []).length, 1);
+      var doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      assert(!doc.querySelector('parsererror'), 'SVG is not well-formed');
+    });
+    await test('qr: PNG export', async function () {
+      var blob = await VS.qr.toPngBlob(VS.qr.create('https://example.com/x.vcf'), 1200);
+      eq(blob.type, 'image/png');
+      var bmp = await createImageBitmap(blob);
+      assert(bmp.width >= 1200 && bmp.width === bmp.height);
+    });
+
+    // ------------------------------------------------------------------ publish
+    await test('publish: repository detection from github.io URLs and config', function () {
+      var d = VS.publish.detectRepository;
+      eq(d({ hostname: 'octo.github.io', pathname: '/vcard-studio/' }).slug, 'octo/vcard-studio');
+      eq(d({ hostname: 'octo.github.io', pathname: '/vcard-studio/index.html' }).slug, 'octo/vcard-studio');
+      eq(d({ hostname: 'octo.github.io', pathname: '/' }).slug, 'octo/octo.github.io');
+      eq(d({ hostname: 'octo.github.io', pathname: '/index.html' }).slug, 'octo/octo.github.io');
+      var cfg = window.VCARD_STUDIO_CONFIG;
+      if (!cfg.owner) eq(d({ hostname: 'localhost', pathname: '/' }), null);
+    });
+    await test('publish: submission code is ASCII-only JSON between markers', function () {
+      var s = VS.publish.createSubmission({ name: 'Zoë 東京 😀', phone: '+1 555 123 4567' }, '');
+      assert(/^[a-f0-9]{32}$/.test(s.nonce));
+      assert(/^[\x00-\x7f]*$/.test(s.code), 'non-ASCII in code');
+      var lines = s.code.split('\n');
+      eq(lines[0], '-----BEGIN VCARD STUDIO SUBMISSION-----');
+      eq(lines[2], '-----END VCARD STUDIO SUBMISSION-----');
+      var p = JSON.parse(lines[1]);
+      eq(p.name, 'Zoë 東京 😀'); eq(p.v, 1); eq(p.consent, true);
+    });
+    await test('publish: issue URL prefilled only when short', function () {
+      var repo = { url: 'https://github.com/octo/vcard-studio' };
+      var short = VS.publish.issueUrl(repo, { nonce: 'a'.repeat(32), code: 'x' });
+      assert(short.prefilled && short.url.indexOf('&payload=') > 0 && short.url.indexOf('template=publish-contact.yml') > 0);
+      var long = VS.publish.issueUrl(repo, { nonce: 'a'.repeat(32), code: 'x'.repeat(20000) });
+      assert(!long.prefilled && long.url.indexOf('payload=') < 0);
+    });
+    await test('publish: issue status summary prefers success over duplicates', function () {
+      var s = VS.publish.summariseIssues;
+      eq(s([]).state, 'not-found');
+      eq(s([{ labels: ['contact-rejected'] }, { labels: ['contact-published'] }]).state, 'published');
+      eq(s([{ labels: ['awaiting-approval'] }]).state, 'awaiting-approval');
+      eq(s([{ labels: [] }]).state, 'processing');
+      eq(s([{ labels: ['publish-failed'] }]).state, 'failed');
+      eq(s([{ labels: ['contact-rejected'] }]).state, 'rejected');
+    });
+
+    // ------------------------------------------------------------------ report
+    var failed = results.filter(function (r) { return !r.ok; });
+    var list = document.getElementById('results');
+    results.forEach(function (r) {
+      var li = document.createElement('li');
+      li.className = r.ok ? 'pass' : 'fail';
+      li.textContent = (r.ok ? '✓ ' : '✗ ') + r.name;
+      if (!r.ok) { var pre = document.createElement('pre'); pre.textContent = r.error; li.appendChild(pre); }
+      list.appendChild(li);
+    });
+    document.getElementById('summary').textContent = (results.length - failed.length) + ' / ' + results.length + ' passed';
+    document.getElementById('summary').className = failed.length ? 'fail' : 'pass';
+    window.__TEST_RESULTS__ = results;
+  })();
+  </script>
+</body>
+</html>

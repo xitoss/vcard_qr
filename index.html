@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://*.github.io; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="Create a digital business card: a vCard with your photo and a printable QR code. Free, open source, no sign-up.">
+  <meta name="theme-color" content="#3730a3">
+  <title>vCard Studio</title>
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./" aria-label="vCard Studio home">
+        <img src="assets/images/favicon.svg" alt="" width="36" height="36">
+        <span>vCard Studio</span>
+      </a>
+      <p class="tagline">Create your digital business card.</p>
+      <span class="badge">No login needed</span>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <noscript>
+      <div class="alert alert-error">vCard Studio needs JavaScript to process photos and create your card.</div>
+    </noscript>
+
+    <div id="resume-banner" class="alert alert-info" role="status" hidden>
+      Welcome back. We're still tracking your earlier submission.
+    </div>
+
+    <!-- ================================================================ FORM -->
+    <section id="view-form" class="view" aria-labelledby="form-title">
+      <div class="layout">
+        <form id="contact-form" class="panel" novalidate>
+          <h1 id="form-title" class="panel-title">Your contact details</h1>
+          <p class="muted">Fill in what you want on the card. Fields marked <span class="req" aria-hidden="true">*</span> are required.</p>
+
+          <div id="form-error" class="alert alert-error" role="alert" tabindex="-1" hidden></div>
+
+          <fieldset class="photo-field">
+            <legend>Profile photo <span class="optional">(optional)</span></legend>
+            <div id="drop-zone" class="photo-row">
+              <div class="avatar avatar-lg" id="photo-preview" aria-live="polite">
+                <svg class="avatar-placeholder" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2.25c-4.14 0-7.5 2.35-7.5 5.25V21h15v-1.5c0-2.9-3.36-5.25-7.5-5.25Z"/></svg>
+                <img id="photo-img" alt="Profile photo preview" hidden>
+                <span class="spinner" id="photo-spinner" hidden></span>
+              </div>
+              <div class="photo-actions">
+                <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="visually-hidden" aria-describedby="photo-help photo-error">
+                <div class="btn-row">
+                  <label for="photo-input" class="btn btn-secondary" id="photo-choose">Choose photo</label>
+                  <button type="button" class="btn btn-ghost" id="photo-remove" hidden>Remove</button>
+                </div>
+                <p class="help" id="photo-help">JPG, PNG or WebP, up to 5 MB. You can also drop an image here. It is cropped to a square and optimised in your browser.</p>
+                <p class="help success-text" id="photo-status" hidden></p>
+                <p class="field-error" id="photo-error" role="alert" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="f-name">Full name <span class="req" aria-hidden="true">*</span></label>
+            <input id="f-name" name="name" type="text" autocomplete="name" maxlength="100" required aria-describedby="err-name">
+            <p class="field-error" id="err-name" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="f-phone">Contact number <span class="req" aria-hidden="true">*</span></label>
+            <input id="f-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="+44 20 7946 0958" required aria-describedby="help-phone err-phone">
+            <p class="help" id="help-phone">Include the country code (for example +44) so the number works anywhere.</p>
+            <p class="field-error" id="err-phone" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="f-email">Email address <span class="optional">(optional)</span></label>
+            <input id="f-email" name="email" type="email" autocomplete="email" maxlength="254" aria-describedby="err-email">
+            <p class="field-error" id="err-email" hidden></p>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="f-org">Organization / Company <span class="optional">(optional)</span></label>
+              <input id="f-org" name="org" type="text" autocomplete="organization" maxlength="100" aria-describedby="err-org">
+              <p class="field-error" id="err-org" hidden></p>
+            </div>
+            <div class="field">
+              <label for="f-title">Position / Job title <span class="optional">(optional)</span></label>
+              <input id="f-title" name="title" type="text" autocomplete="organization-title" maxlength="100" aria-describedby="err-title">
+              <p class="field-error" id="err-title" hidden></p>
+            </div>
+          </div>
+
+          <div class="notice" id="privacy-notice">
+            <h2 class="notice-title">Your card will be public</h2>
+            <ul>
+              <li>Publishing puts the details above, including the photo, in a <strong>public</strong> file at a permanent web address. Anyone with the address or QR code can see it.</li>
+              <li>The last step happens on GitHub. You need a free GitHub account for it, and the submission is shown as a public issue under your GitHub username.</li>
+              <li>You can remove the card later by commenting <code>/delete</code> on that issue.</li>
+              <li>This site uses no cookies, analytics or tracking. Your photo is processed in your browser and goes nowhere else.</li>
+            </ul>
+          </div>
+
+          <div class="field checkbox-field">
+            <input id="f-consent" name="consent" type="checkbox" aria-describedby="err-consent">
+            <label for="f-consent">I understand that these details will be published publicly, and I have the right to publish them.</label>
+          </div>
+          <p class="field-error" id="err-consent" hidden></p>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-lg" id="submit-btn">
+              <span class="btn-label">Generate &amp; publish</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="download-only-btn">Download .vcf only</button>
+          </div>
+          <p class="help">"Download .vcf only" saves the card to your device without publishing it. No QR code is created.</p>
+        </form>
+
+        <aside class="side" aria-label="Card preview">
+          <div class="biz-card" id="card-preview">
+            <div class="avatar avatar-md" id="card-avatar"><span id="card-initials">?</span><img id="card-img" alt="" hidden></div>
+            <div class="biz-card-text">
+              <p class="biz-name" id="card-name">Your name</p>
+              <p class="biz-role" id="card-role">Position · Organization</p>
+            </div>
+            <dl class="biz-details">
+              <div><dt>Phone</dt><dd id="card-phone">–</dd></div>
+              <div><dt>Email</dt><dd id="card-email">–</dd></div>
+            </dl>
+          </div>
+          <div class="panel how">
+            <h2 class="panel-subtitle">How it works</h2>
+            <ol>
+              <li><strong>Create.</strong> Your vCard is generated in your browser, with the photo embedded.</li>
+              <li><strong>Publish.</strong> Submit it through a GitHub form. A GitHub Actions workflow checks it and saves it to <code>contacts/</code>.</li>
+              <li><strong>Share.</strong> Download a QR code that points to your permanent vCard link. Scanning it adds you to a phone's contacts.</li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================= PUBLISH -->
+    <section id="view-publish" class="view" aria-labelledby="publish-title" hidden>
+      <div class="panel narrow">
+        <h1 id="publish-title" class="panel-title" tabindex="-1">Publishing <span id="pub-name"></span></h1>
+        <p class="muted">Keep this tab open. It updates automatically. If you close it, come back to this page later and it will continue.</p>
+
+        <ol class="steps" id="steps">
+          <li class="step" data-step="generate">
+            <span class="step-icon" aria-hidden="true"></span>
+            <div class="step-body">
+              <p class="step-title">vCard generated in your browser</p>
+              <p class="step-text" id="gen-text"></p>
+              <a class="link-btn" id="local-vcf-link" href="#" download>Download local copy (.vcf)</a>
+            </div>
+          </li>
+          <li class="step" data-step="submit">
+            <span class="step-icon" aria-hidden="true"></span>
+            <div class="step-body">
+              <p class="step-title">Submit on GitHub</p>
+              <div id="submit-instructions">
+                <p class="step-text">GitHub Pages is a static host, so the publishing step runs on GitHub itself. You need a free GitHub account for this one step (<a href="https://github.com/signup" target="_blank" rel="noopener noreferrer">create one</a>).</p>
+                <div id="submit-copy-flow">
+                  <ol class="substeps">
+                    <li><button type="button" class="btn btn-secondary" id="copy-code-btn">Copy submission code</button> <span class="inline-status" id="copy-status" role="status"></span></li>
+                    <li><a class="btn btn-primary" id="open-github-btn" href="#" target="_blank" rel="noopener noreferrer">Open the GitHub form</a></li>
+                    <li>Paste the code into <strong>Submission code</strong>, tick the consent box and click <strong>Create</strong>.</li>
+                  </ol>
+                </div>
+                <div id="submit-prefill-flow" hidden>
+                  <ol class="substeps">
+                    <li><a class="btn btn-primary" id="open-github-prefilled-btn" href="#" target="_blank" rel="noopener noreferrer">Open the GitHub form</a></li>
+                    <li>The code is already filled in. Tick the consent box and click <strong>Create</strong>.</li>
+                  </ol>
+                </div>
+                <details class="code-details">
+                  <summary>Show submission code</summary>
+                  <textarea id="code-box" readonly rows="5" spellcheck="false" aria-label="Submission code"></textarea>
+                </details>
+              </div>
+              <p class="step-text" id="submit-done-text" hidden></p>
+            </div>
+          </li>
+          <li class="step" data-step="workflow">
+            <span class="step-icon" aria-hidden="true"></span>
+            <div class="step-body">
+              <p class="step-title">GitHub Actions publishes the contact</p>
+              <p class="step-text" id="workflow-text">Starts automatically after you submit the form.</p>
+            </div>
+          </li>
+          <li class="step" data-step="verify">
+            <span class="step-icon" aria-hidden="true"></span>
+            <div class="step-body">
+              <p class="step-title">Verify the public link</p>
+              <p class="step-text" id="verify-text">The QR code is created only after the public file has been checked.</p>
+            </div>
+          </li>
+        </ol>
+
+        <p class="inline-warning" id="network-warning" role="status" hidden>Connection problem. Retrying automatically…</p>
+        <div id="publish-error" class="alert alert-error" role="alert" tabindex="-1" hidden>
+          <p id="publish-error-text"></p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="check-again-btn" hidden>Check again</button>
+            <a class="btn btn-secondary" id="error-issue-link" href="#" target="_blank" rel="noopener noreferrer" hidden>View on GitHub</a>
+          </div>
+        </div>
+
+        <div class="btn-row spaced">
+          <button type="button" class="btn btn-ghost" id="edit-btn">Edit details and start over</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================= SUCCESS -->
+    <section id="view-success" class="view" aria-labelledby="success-title" hidden>
+      <div class="panel narrow success">
+        <p class="success-kicker">Published and verified</p>
+        <h1 id="success-title" class="panel-title" tabindex="-1">Your digital business card is ready</h1>
+
+        <div class="success-grid">
+          <div class="success-person">
+            <div class="avatar avatar-xl" id="s-avatar"><span id="s-initials"></span><img id="s-img" alt="" hidden></div>
+            <p class="biz-name" id="s-name"></p>
+            <p class="biz-role" id="s-role"></p>
+          </div>
+          <figure class="qr-figure">
+            <div class="qr-box" id="qr-box" role="img" aria-label="QR code linking to the published vCard"></div>
+            <figcaption>Scan with a phone camera to add this contact.</figcaption>
+          </figure>
+        </div>
+
+        <div class="field">
+          <label for="s-url">Public vCard URL</label>
+          <div class="input-group">
+            <input id="s-url" type="url" readonly>
+            <button type="button" class="btn btn-secondary" id="copy-url-btn">Copy URL</button>
+          </div>
+          <p class="inline-status" id="copy-url-status" role="status"></p>
+        </div>
+
+        <div class="btn-grid">
+          <button type="button" class="btn btn-primary" id="dl-svg-btn">Download QR (SVG)</button>
+          <button type="button" class="btn btn-secondary" id="dl-png-btn">Download QR (PNG)</button>
+          <a class="btn btn-secondary" id="dl-vcf-link" href="#" download>Download vCard</a>
+          <button type="button" class="btn btn-ghost" id="another-btn">Start another contact</button>
+        </div>
+        <p class="field-error" id="success-error" role="alert" hidden></p>
+
+        <div class="notice subtle">
+          <h2 class="notice-title">Printing tips</h2>
+          <ul>
+            <li>Use the SVG for print: it stays sharp at any size.</li>
+            <li>Print the code at least 2 × 2 cm (0.8 in) and keep the white border around it.</li>
+            <li>Test-scan a printed proof with both an iPhone and an Android phone.</li>
+            <li id="s-delete-tip">To remove this card later, comment <code>/delete</code> on your GitHub issue.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>vCard Studio is open source under the MIT License. QR codes are generated with <a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noopener noreferrer">qrcode-generator</a> (MIT) by Kazuhiko Arase. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.</p>
+      <p id="repo-footer" hidden>Source code: <a id="repo-link" href="#" rel="noopener noreferrer"></a></p>
+    </div>
+  </footer>
+
+  <script src="assets/js/config.js" defer></script>
+  <script src="assets/vendor/qrcode-generator/qrcode.js" defer></script>
+  <script src="assets/js/validation.js" defer></script>
+  <script src="assets/js/vcard.js" defer></script>
+  <script src="assets/js/image.js" defer></script>
+  <script src="assets/js/qr.js" defer></script>
+  <script src="assets/js/publish.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>

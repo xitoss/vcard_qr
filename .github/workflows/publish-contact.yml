@@ -1,0 +1,166 @@
+# Publishes contacts submitted through the "Publish my contact" issue form,
+# and removes them again when the submitter comments "/delete".
+#
+# Security notes
+# - Issue and comment events always run the workflow file and scripts from the
+#   default branch, so submitters cannot change the code that runs.
+# - No user-controlled value is ever interpolated into a shell command. The
+#   Python script reads the event payload from $GITHUB_EVENT_PATH as data, and
+#   only validated hex IDs are passed between steps (via env variables).
+# - The script generates the file name, validates and rebuilds the vCard,
+#   re-encodes the photo, and creates files with exclusive-create (no overwrite).
+# - Tokens are the short-lived, repository-scoped GITHUB_TOKEN; no personal
+#   access token exists anywhere in this project.
+
+name: Publish contact
+
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  VCARD_DAILY_LIMIT: ${{ vars.VCARD_DAILY_LIMIT }}
+  VCARD_MIN_ACCOUNT_AGE_DAYS: ${{ vars.VCARD_MIN_ACCOUNT_AGE_DAYS }}
+  VCARD_REQUIRE_APPROVAL: ${{ vars.VCARD_REQUIRE_APPROVAL }}
+  VCARD_PUBLISHING_ENABLED: ${{ vars.VCARD_PUBLISHING_ENABLED }}
+  VCARD_SITE_URL: ${{ vars.VCARD_SITE_URL }}
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'issues' &&
+      contains(github.event.issue.body, '-----BEGIN VCARD STUDIO SUBMISSION-----')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pages: read
+    outputs:
+      status: ${{ steps.publish.outputs.status }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check --no-input -r scripts/requirements.txt
+
+      - name: Validate submission and write contact file
+        id: publish
+        run: python scripts/vcard_publisher.py publish
+
+      - name: Commit and push
+        if: steps.publish.outputs.status == 'published'
+        env:
+          CONTACT_ID: ${{ steps.publish.outputs.id }}
+          NONCE: ${{ steps.publish.outputs.nonce }}
+        run: |
+          set -euo pipefail
+          [[ "$CONTACT_ID" =~ ^[a-f0-9]{10}$ && "$NONCE" =~ ^[a-f0-9]{32}$ ]] || exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "contacts/${CONTACT_ID}.vcf" "receipts/${NONCE}.json"
+          if git diff --cached --quiet; then
+            echo "Files already committed (re-run)."
+            exit 0
+          fi
+          git commit -q -m "Publish contact ${CONTACT_ID}"
+          for attempt in 1 2 3 4 5 6; do
+            if git push -q origin "HEAD:${DEFAULT_BRANCH}"; then exit 0; fi
+            echo "Push rejected (attempt ${attempt}); rebasing on the latest ${DEFAULT_BRANCH}."
+            sleep $((attempt * 3))
+            git pull -q --rebase origin "${DEFAULT_BRANCH}" || { git rebase --abort || true; exit 1; }
+          done
+          exit 1
+
+      - name: Notify submitter
+        if: steps.publish.outputs.status == 'published'
+        env:
+          CONTACT_ID: ${{ steps.publish.outputs.id }}
+          NONCE: ${{ steps.publish.outputs.nonce }}
+          CONTACT_URL: ${{ steps.publish.outputs.url }}
+        run: python scripts/vcard_publisher.py finalize --contact-id "$CONTACT_ID" --nonce "$NONCE" --url "$CONTACT_URL"
+
+      - name: Report failure on the issue
+        if: failure()
+        run: python scripts/vcard_publisher.py fail
+
+  deploy-after-publish:
+    needs: publish
+    if: needs.publish.outputs.status == 'published'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
+
+  delete:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/delete')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      status: ${{ steps.delete.outputs.status }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Remove contact files
+        id: delete
+        run: python scripts/vcard_publisher.py delete
+
+      - name: Commit and push
+        if: steps.delete.outputs.status == 'deleted'
+        env:
+          CONTACT_ID: ${{ steps.delete.outputs.id }}
+        run: |
+          set -euo pipefail
+          [[ "$CONTACT_ID" =~ ^[a-f0-9]{10}$ ]] || exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- contacts receipts
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "Remove contact ${CONTACT_ID}"
+          for attempt in 1 2 3 4 5 6; do
+            if git push -q origin "HEAD:${DEFAULT_BRANCH}"; then exit 0; fi
+            sleep $((attempt * 3))
+            git pull -q --rebase origin "${DEFAULT_BRANCH}" || { git rebase --abort || true; exit 1; }
+          done
+          exit 1
+
+      - name: Notify submitter
+        if: steps.delete.outputs.status == 'deleted'
+        run: python scripts/vcard_publisher.py finalize-delete
+
+  deploy-after-delete:
+    needs: delete
+    if: needs.delete.outputs.status == 'deleted'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml

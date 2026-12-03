@@ -1,0 +1,55 @@
+# Builds and deploys the static site (including contacts/ and receipts/) to
+# GitHub Pages. Runs on every push to the default branch, on demand, and is
+# called by publish-contact.yml right after a contact is committed (pushes made
+# with GITHUB_TOKEN do not trigger other workflows, so the publisher calls this
+# one explicitly).
+#
+# Repository setting required: Settings -> Pages -> Source: "GitHub Actions".
+
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One deployment at a time. A queued deployment is superseded by a newer
+    # one, which is fine: every run checks out the latest default branch.
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+          mkdir _site
+          cp -R index.html assets contacts receipts LICENSE .nojekyll _site/
+          find _site -name '.gitkeep' -delete
+          echo "Contacts: $(find _site/contacts -name '*.vcf' | wc -l)"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
