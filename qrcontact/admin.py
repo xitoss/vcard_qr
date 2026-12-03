@@ -10,10 +10,13 @@ Security:
     signed with a key derived from SECRET_KEY, so a site session can never be
     used as an admin session;
   * classic HTML forms with a per-session CSRF token and an Origin check;
+  * roles, checked on the server for every action (ROLES below); the admin
+    created by deploy.sh or create-admin.sh is a manager, and the last
+    manager can never be demoted or removed;
   * login rate limit per IP; changing a password logs out every other session;
-  * the first admin is created from ADMIN_EMAIL / ADMIN_PASSWORD only while
-    there is no admin at all. After that the variables are ignored: change the
-    password in the panel and remove ADMIN_PASSWORD from the .env file.
+  * admin credentials are never configured in files or environment variables:
+    the first admin is created interactively (infra/deploy.sh asks for it, or
+    "python -m qrcontact.manage create-admin"), the others in the panel.
 """
 
 import datetime as dt
@@ -45,6 +48,14 @@ CSP_ADMIN = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src '
 PAGE_SIZE = 50
 ADMIN_PASSWORD_MIN = 10
 
+# Each role can do everything the roles below it can.
+ROLES = {
+    "viewer": {"level": 1, "name": "Viewer", "about": "Sees users, profiles and statistics. Cannot change anything."},
+    "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users."},
+    "manager": {"level": 3, "name": "Manager", "about": "Also adds admins, changes their roles and removes them."},
+}
+ROLE_ORDER = ("manager", "editor", "viewer")
+
 
 def host_only(value: str) -> str:
     """'Admin.Example.com:443' -> 'admin.example.com'."""
@@ -71,21 +82,12 @@ class HostDispatcher:
         return self.site(environ, start_response)
 
 
-def bootstrap_first_admin(db: Database, email: str, password: str) -> None:
-    """Create the first admin from the environment if there is none yet."""
-    if repo.count_admins(db):
-        return
-    if not email or not password:
-        log.warning("no admin account exists: set ADMIN_EMAIL and ADMIN_PASSWORD to create the first one")
-        return
-    try:
-        email = clean_email(email)
-        check_new_password(password, email)
-    except ValidationError as exc:
-        log.error("ADMIN_EMAIL / ADMIN_PASSWORD rejected: %s", exc.message)
-        return
-    if repo.create_admin(db, email, generate_password_hash(password)):
-        log.info("created the first admin account (%s) from ADMIN_EMAIL", email)
+def check_admin_password(value: Any, email: str) -> str:
+    """Admin passwords: the account rules, plus a longer minimum."""
+    password = check_new_password(value, email)
+    if len(password) < ADMIN_PASSWORD_MIN:
+        raise ValidationError("Admin passwords need at least %d characters." % ADMIN_PASSWORD_MIN, "password")
+    return password
 
 
 def create_admin_app(site_config, db: Database) -> Flask:
@@ -96,7 +98,6 @@ def create_admin_app(site_config, db: Database) -> Flask:
         SECRET_KEY=hmac.new(site_config["SECRET_KEY"].encode(), b"qrcontact-admin-session", hashlib.sha256).hexdigest(),
         PUBLIC_BASE_URL=site_config["PUBLIC_BASE_URL"],
         APP_VERSION=site_config["APP_VERSION"],
-        ADMIN_PASSWORD_SET=bool(site_config.get("ADMIN_PASSWORD")),
         MAX_CONTENT_LENGTH=64 * 1024,
         SEND_FILE_MAX_AGE_DEFAULT=3600,
         SESSION_COOKIE_NAME="qrc_admin",
@@ -106,7 +107,9 @@ def create_admin_app(site_config, db: Database) -> Flask:
         PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=12),
     )
     login_limiter = RateLimiter(site_config.get("ADMIN_LOGIN_RATE_PER_15MIN", 10), 900)
-    bootstrap_first_admin(db, site_config.get("ADMIN_EMAIL", ""), site_config.get("ADMIN_PASSWORD", ""))
+    if not repo.count_admins(db):
+        log.warning("no admin account exists yet: run infra/deploy.sh, or "
+                    "python -m qrcontact.manage create-admin, to create the first one")
 
     # ----------------------------------------------------------- sessions
 
@@ -135,14 +138,27 @@ def create_admin_app(site_config, db: Database) -> Flask:
             session["csrf"] = secrets.token_urlsafe(24)
         return session["csrf"]
 
-    def login_required(view):
+    def can(role: str) -> bool:
+        """Does the logged-in admin have at least this role?"""
+        admin = current_admin()
+        return bool(admin) and ROLES[admin["role"]]["level"] >= ROLES[role]["level"]
+
+    def login_required(view, role: str = "viewer"):
         @functools.wraps(view)
         def wrapper(*args, **kwargs):
             if not current_admin():
                 target = request.full_path.rstrip("?") if request.method == "GET" else "/"
                 return redirect(url_for("login", next=target))
+            if not can(role):
+                abort(403)
             return view(*args, **kwargs)
         return wrapper
+
+    def editor_required(view):
+        return login_required(view, "editor")
+
+    def manager_required(view):
+        return login_required(view, "manager")
 
     def safe_next(target: Optional[str]) -> str:
         if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
@@ -193,7 +209,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
 
     @app.context_processor
     def template_globals():
-        return {"asset": asset, "admin": current_admin(), "csrf_token": csrf_token,
+        return {"asset": asset, "admin": current_admin(), "csrf_token": csrf_token, "can": can,
+                "roles": ROLES, "role_order": ROLE_ORDER,
                 "plan_info": plan_info, "year": dt.date.today().year}
 
     @app.template_filter("date")
@@ -289,7 +306,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
                                profiles=repo.list_profiles(db, user_id), site=site_url())
 
     @app.post("/users/<int:user_id>/plan")
-    @login_required
+    @editor_required
     def user_plan(user_id: int):
         user = load_user(user_id)
         plan = request.form.get("plan", "")
@@ -306,7 +323,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         return redirect(url_for("user_detail", user_id=user_id))
 
     @app.post("/users/<int:user_id>/status")
-    @login_required
+    @editor_required
     def user_status(user_id: int):
         user = load_user(user_id)
         suspend = request.form.get("action") == "suspend"
@@ -317,7 +334,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         return redirect(url_for("user_detail", user_id=user_id))
 
     @app.post("/users/<int:user_id>/delete")
-    @login_required
+    @editor_required
     def user_delete(user_id: int):
         user = load_user(user_id)
         if request.form.get("confirm_email", "").strip().lower() != user["email"]:
@@ -332,44 +349,66 @@ def create_admin_app(site_config, db: Database) -> Flask:
     # -------------------------------------------------------------- admins
 
     @app.route("/admins", methods=["GET", "POST"])
-    @login_required
+    @manager_required
     def admins():
-        form = {}
+        form = {"role": "viewer"}
         if request.method == "POST":
-            form = {"email": request.form.get("email", "")}
+            form = {"email": request.form.get("email", ""), "role": request.form.get("role", "")}
             try:
+                if form["role"] not in ROLES:
+                    raise ValidationError("Choose a role for the new admin.", "role")
                 email = clean_email(form["email"])
                 password = check_admin_password(request.form.get("password"), email)
             except ValidationError as exc:
                 flash(exc.message, "error")
             else:
-                created = repo.create_admin(db, email, generate_password_hash(password), current_admin()["id"])
+                created = repo.create_admin(db, email, generate_password_hash(password), form["role"],
+                                            current_admin()["id"])
                 if created:
-                    log.info("admin %s added admin %s", current_admin()["id"], created["id"])
-                    flash("%s can now log in to the admin panel." % email, "ok")
+                    log.info("admin %s added admin %s as %s", current_admin()["id"], created["id"], form["role"])
+                    flash("%s can now log in to the admin panel as %s." % (email, ROLES[form["role"]]["name"]), "ok")
                     return redirect(url_for("admins"))
                 flash("%s is already an admin." % email, "error")
         return render_template("admin/admins.html", admins=repo.list_admins(db), form=form)
 
+    LAST_MANAGER = "There must always be at least one manager. Make another admin a manager first."
+
+    @app.post("/admins/<int:admin_id>/role")
+    @manager_required
+    def admin_role(admin_id: int):
+        role = request.form.get("role", "")
+        if role not in ROLES:
+            abort(400)
+        if admin_id == current_admin()["id"]:
+            flash("You cannot change your own role. Ask another manager.", "error")
+            return redirect(url_for("admins"))
+        result = repo.set_admin_role(db, admin_id, role)
+        if result == "missing":
+            abort(404)
+        if result == "last_manager":
+            flash(LAST_MANAGER, "error")
+        else:
+            log.info("admin %s set admin %s to %s", current_admin()["id"], admin_id, role)
+            flash("Role changed to %s." % ROLES[role]["name"], "ok")
+        return redirect(url_for("admins"))
+
     @app.post("/admins/<int:admin_id>/delete")
-    @login_required
+    @manager_required
     def admin_delete(admin_id: int):
         if admin_id == current_admin()["id"]:
             flash("You cannot remove your own admin account.", "error")
-        elif repo.delete_admin(db, admin_id):
+            return redirect(url_for("admins"))
+        result = repo.delete_admin(db, admin_id)
+        if result == "missing":
+            abort(404)
+        if result == "last_manager":
+            flash(LAST_MANAGER, "error")
+        else:
             log.info("admin %s removed admin %s", current_admin()["id"], admin_id)
             flash("The admin was removed.", "ok")
-        else:
-            flash("The last admin cannot be removed.", "error")
         return redirect(url_for("admins"))
 
     # ------------------------------------------------------------- account
-
-    def check_admin_password(value: Any, email: str) -> str:
-        password = check_new_password(value, email)
-        if len(password) < ADMIN_PASSWORD_MIN:
-            raise ValidationError("Admin passwords need at least %d characters." % ADMIN_PASSWORD_MIN, "password")
-        return password
 
     @app.route("/account", methods=["GET", "POST"])
     @login_required
@@ -391,7 +430,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
                     log.info("admin %s changed their password", me["id"])
                     flash("Your password was changed. Other sessions were logged out.", "ok")
                     return redirect(url_for("account"))
-        return render_template("admin/account.html", env_password=app.config["ADMIN_PASSWORD_SET"])
+        return render_template("admin/account.html")
 
     # -------------------------------------------------------------- errors
 

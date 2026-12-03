@@ -65,6 +65,7 @@
     </div>
 
     <div class="stack">
+{% if can('editor') %}
       <section class="card">
         <div class="card-head"><h2>Plan</h2></div>
         <div class="card-body stack">
@@ -114,6 +115,15 @@
           </form>
         </div>
       </section>
+      {% else %}
+      <section class="card">
+        <div class="card-head"><h2>Plan</h2></div>
+        <div class="card-body stack">
+          <p><strong>{{ plan.name }}</strong> · up to {{ plan.max_profiles }} profiles</p>
+          <div class="note-box">{{ icon("eye") }}<span>You have view-only access. An editor or manager can change this account.</span></div>
+        </div>
+      </section>
+      {% endif %}
     </div>
   </div>
 </div>

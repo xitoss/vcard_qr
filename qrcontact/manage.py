@@ -5,12 +5,16 @@ On the VPS (from the infra directory):
   docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium
   docker compose exec app python -m qrcontact.manage set-plan someone@company.com free
   docker compose exec app python -m qrcontact.manage admins
-  docker compose exec -it app python -m qrcontact.manage create-admin you@company.com
-  docker compose exec -it app python -m qrcontact.manage admin-password you@company.com
+  docker compose exec app python -m qrcontact.manage create-admin
+  docker compose exec app python -m qrcontact.manage admin-password you@company.com
 
-create-admin and admin-password ask for the password (it is never passed on the
-command line, so it does not end up in your shell history). Use admin-password
-if you are locked out of the admin panel.
+create-admin creates a manager (full access, including other admins). It asks
+for the email (unless given) and the password; admin-password
+asks for a new password. Passwords are typed at a hidden prompt, so they never
+appear on the command line, in shell history or in any file. Use
+admin-password if you are locked out of the admin panel.
+deploy.sh runs create-admin by itself when no admin exists yet
+("has-admin" exits with 0 if there is at least one admin, 1 if there is none).
 """
 
 import getpass
@@ -20,15 +24,16 @@ import sys
 from werkzeug.security import generate_password_hash
 
 from . import repo
-from .auth import check_new_password
+from .admin import check_admin_password
+from .auth import clean_email
 from .db import Database
 from .plans import PLANS
 from .validation import ValidationError
 
 
 def ask_password(email: str) -> str:
-    first = getpass.getpass("New password for %s: " % email)
-    check_new_password(first, email)
+    first = getpass.getpass("Password for %s (at least 10 characters, hidden while typing): " % email)
+    check_admin_password(first, email)
     if getpass.getpass("Repeat the password: ") != first:
         raise ValidationError("The passwords do not match.")
     return first
@@ -61,10 +66,16 @@ def main(argv) -> int:
             return 1
         if command == "admins":
             for a in repo.list_admins(db):
-                print("%-6s %s" % (a["id"], a["email"]))
+                print("%-6s %-8s %s" % (a["id"], a["role"], a["email"]))
             return 0
-        if command in ("create-admin", "admin-password") and len(args) == 1:
-            email = args[0].strip().lower()
+        if command == "has-admin":
+            return 0 if repo.count_admins(db) else 1
+        if (command == "create-admin" and len(args) <= 1) or (command == "admin-password" and len(args) == 1):
+            try:
+                email = clean_email(args[0] if args else input("Admin email: "))
+            except ValidationError as exc:
+                print(exc.message, file=sys.stderr)
+                return 1
             admin = repo.get_admin_by_email(db, email)
             if command == "create-admin" and admin:
                 print("%s is already an admin." % email, file=sys.stderr)
@@ -72,17 +83,22 @@ def main(argv) -> int:
             if command == "admin-password" and not admin:
                 print("No admin with the email %s." % email, file=sys.stderr)
                 return 1
-            try:
-                password_hash = generate_password_hash(ask_password(email))
-            except ValidationError as exc:
-                print(exc.message, file=sys.stderr)
+            for attempt in range(3):
+                try:
+                    password_hash = generate_password_hash(ask_password(email))
+                    break
+                except ValidationError as exc:
+                    print(exc.message + (" Try again." if attempt < 2 else ""), file=sys.stderr)
+            else:
                 return 1
             if admin:
                 repo.set_admin_password(db, admin["id"], password_hash)
                 print("Password changed for %s. Their other sessions were logged out." % email)
             else:
-                repo.create_admin(db, email, password_hash)
-                print("%s can now log in to the admin panel." % email)
+                if not repo.create_admin(db, email, password_hash, "manager"):
+                    print("%s is already an admin." % email, file=sys.stderr)
+                    return 1
+                print("Admin account created: %s can now log in to the admin panel." % email)
             return 0
         print(__doc__, file=sys.stderr)
         return 2

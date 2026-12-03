@@ -83,3 +83,22 @@ a.stat:hover { text-decoration: none; color: var(--ink-3); box-shadow: var(--sha
 
 .admin .kv { margin: 0; }
 .table td:first-child { min-width: 180px; }
+
+/* ----------------------------------------------------------------- roles */
+
+.role-chip { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; line-height: 1.2; vertical-align: middle; }
+.role-manager { background: #ede9fe; color: #5b21b6; }
+.role-editor { background: var(--brand-50); color: var(--brand-800); box-shadow: inset 0 0 0 1px var(--brand-100); }
+.role-viewer { background: var(--bg-2); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line); }
+.admin-header .role-chip { margin-left: 2px; }
+.role-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.role-card { padding: 14px 16px; }
+.role-card p { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+.role-form { display: flex !important; gap: 6px; align-items: center; }
+.select-sm { min-height: 32px; padding: 4px 30px 4px 10px; font-size: 13.5px; width: auto; border-radius: 8px; }
+.role-pick { border: 0; padding: 0; margin: 0; gap: 8px; }
+.role-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.role-option:has(input:checked) { border-color: var(--brand-600); background: var(--brand-50); }
+.role-option input { margin-top: 4px; accent-color: var(--brand-700); }
+.role-option > span { display: flex; flex-direction: column; font-size: 14px; color: var(--ink); }
+.table td.muted { white-space: nowrap; }

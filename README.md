@@ -105,14 +105,13 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `DATA_DIR` | `/data` | 1.x cards |
 | `TRUST_PROXY` | `1` | trust one reverse proxy's `X-Forwarded-*` headers (Caddy) |
 | `ADMIN_HOST` | `admin.` + host of `PUBLIC_BASE_URL` | host name the admin panel answers on |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | empty | create the first admin when none exists; ignored afterwards |
 | `ADMIN_LOGIN_RATE_PER_15MIN` | `10` | per-IP admin login limit |
 
 ## Administration
 
-Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. You can also add and remove admins and change your own password.
+Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Admins have roles: **manager** (everything, including other admins), **editor** (manage users) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
 
-The first admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `infra/.env` and is created only while no admin exists. After the first login, change the password under **My account** and delete the `ADMIN_PASSWORD` line.
+No admin credentials are stored in configuration. On the first deployment, `infra/deploy.sh` asks in the terminal for the first admin's email and password (hidden input, at least 10 characters) and stores only the password hash in the database. Once an admin exists, the question is skipped. Further admins are added in the panel.
 
 The same tasks from the command line:
 
@@ -121,7 +120,8 @@ cd /opt/qrcontact/infra
 sudo docker compose exec app python -m qrcontact.manage users
 sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium
 sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free
-sudo docker compose exec -it app python -m qrcontact.manage admin-password you@company.com   # locked out
+sudo ./create-admin.sh                                                                  # add an admin (e.g. forgot password)
+sudo docker compose exec app python -m qrcontact.manage admin-password you@company.com   # locked out
 ```
 
 ## CI/CD and versioning

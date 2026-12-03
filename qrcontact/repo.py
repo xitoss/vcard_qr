@@ -16,7 +16,7 @@ USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_a
                 "disabled_at")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
                    "p.photo IS NOT NULL AS has_photo")
-ADMIN_COLUMNS = "id, email, password_hash, session_epoch, created_by, created_at, last_login_at"
+ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
 class LimitReached(Exception):
@@ -230,11 +230,12 @@ def count_admins(db: Database) -> int:
     return db.one("SELECT count(*) AS n FROM admins")["n"]
 
 
-def create_admin(db: Database, email: str, password_hash: str,
+def create_admin(db: Database, email: str, password_hash: str, role: str,
                  created_by: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """Returns None if the email is already an admin."""
     try:
-        return db.one("INSERT INTO admins (email, password_hash, created_by) VALUES (%s, %s, %s) "
-                      "RETURNING " + ADMIN_COLUMNS, (email, password_hash, created_by))
+        return db.one("INSERT INTO admins (email, password_hash, role, created_by) VALUES (%s, %s, %s, %s) "
+                      "RETURNING " + ADMIN_COLUMNS, (email, password_hash, role, created_by))
     except UniqueViolation:
         return None
 
@@ -248,7 +249,7 @@ def get_admin_by_email(db: Database, email: str) -> Optional[Dict[str, Any]]:
 
 
 def list_admins(db: Database) -> List[Dict[str, Any]]:
-    return db.all("SELECT a.id, a.email, a.created_at, a.last_login_at, c.email AS created_by_email "
+    return db.all("SELECT a.id, a.email, a.role, a.created_at, a.last_login_at, c.email AS created_by_email "
                   "FROM admins a LEFT JOIN admins c ON c.id = a.created_by ORDER BY a.id")
 
 
@@ -261,10 +262,30 @@ def set_admin_password(db: Database, admin_id: int, password_hash: str) -> Optio
                   "RETURNING " + ADMIN_COLUMNS, (password_hash, admin_id))
 
 
-def delete_admin(db: Database, admin_id: int) -> bool:
-    """Delete an admin, but never the last one."""
+def _change_admin(db: Database, admin_id: int, sql: str, params: tuple, demotes_manager) -> str:
+    """Run a change to one admin unless it would leave no manager.
+
+    Returns "ok", "missing" or "last_manager". The table lock makes two
+    managers demoting or removing each other at the same moment safe.
+    """
     with db.transaction() as conn:
         conn.execute("LOCK TABLE admins IN SHARE ROW EXCLUSIVE MODE")
-        if conn.execute("SELECT count(*) AS n FROM admins").fetchone()["n"] <= 1:
-            return False
-        return conn.execute("DELETE FROM admins WHERE id = %s", (admin_id,)).rowcount == 1
+        target = conn.execute("SELECT role FROM admins WHERE id = %s", (admin_id,)).fetchone()
+        if not target:
+            return "missing"
+        if target["role"] == "manager" and demotes_manager:
+            managers = conn.execute("SELECT count(*) AS n FROM admins WHERE role = 'manager'").fetchone()["n"]
+            if managers <= 1:
+                return "last_manager"
+        conn.execute(sql, params)
+        return "ok"
+
+
+def set_admin_role(db: Database, admin_id: int, role: str) -> str:
+    return _change_admin(db, admin_id, "UPDATE admins SET role = %s WHERE id = %s", (role, admin_id),
+                         demotes_manager=role != "manager")
+
+
+def delete_admin(db: Database, admin_id: int) -> str:
+    """Delete an admin, but never the last manager."""
+    return _change_admin(db, admin_id, "DELETE FROM admins WHERE id = %s", (admin_id,), demotes_manager=True)

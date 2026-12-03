@@ -77,8 +77,6 @@ def create_app(config: Optional[dict] = None) -> Flask:
         SESSION_COOKIE_SECURE=public_base.startswith("https://"),
         PERMANENT_SESSION_LIFETIME=dt.timedelta(days=30),
         ADMIN_HOST=os.environ.get("ADMIN_HOST", ""),
-        ADMIN_EMAIL=os.environ.get("ADMIN_EMAIL", ""),
-        ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", ""),
         ADMIN_LOGIN_RATE_PER_15MIN=_env_int("ADMIN_LOGIN_RATE_PER_15MIN", 10),
     )
     if config:

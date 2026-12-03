@@ -84,9 +84,23 @@ else
   echo "    https://$DOMAIN is not reachable yet. Check DNS (A record -> this server) and ports 80/443;"
   echo "    the first certificate can take a minute. Logs: docker compose logs caddy"
 fi
-echo "==> Admin panel: https://admin.$DOMAIN (needs a DNS A record for admin.$DOMAIN)"
-if grep -q '^ADMIN_PASSWORD=..*' .env; then
-  echo "    After your first admin login and password change, remove ADMIN_PASSWORD from .env."
+
+# First deployment: create the first admin interactively. The password is typed
+# at a hidden prompt and only its hash is stored, in the database; it is never
+# written to .env or any other file. Later deployments skip this step.
+if docker compose exec -T app python -m qrcontact.manage has-admin; then
+  :
+elif [[ -t 0 && -t 1 ]]; then
+  echo
+  echo "==> No admin account yet. Create the first one for https://admin.$DOMAIN"
+  until docker compose exec app python -m qrcontact.manage create-admin; do
+    read -r -p "    Admin account not created. Try again? [Y/n] " answer
+    [[ "$answer" =~ ^[Nn] ]] && break
+  done
+else
+  echo "==> No admin account yet. Create one with (in $(pwd)):"
+  echo "    sudo docker compose exec app python -m qrcontact.manage create-admin"
 fi
+echo "==> Admin panel: https://admin.$DOMAIN (needs a DNS A record for admin.$DOMAIN)"
 
 docker image prune -f >/dev/null

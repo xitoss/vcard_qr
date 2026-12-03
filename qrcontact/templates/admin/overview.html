@@ -9,9 +9,6 @@
     </div>
   </div>
 
-  {% if config.ADMIN_PASSWORD_SET %}
-  <div class="alert alert-warn mb-3">{{ icon("alert") }}<span><code>ADMIN_PASSWORD</code> is still set on the server. Once you have <a href="/account">changed your password</a>, remove it from the <code>.env</code> file. It is only used while no admin exists.</span></div>
-  {% endif %}
 
   <div class="stats">
     <a class="stat card" href="/users">

@@ -4,24 +4,43 @@
 <div class="container admin-main">
   <div class="page-head">
     <h1>Admins</h1>
-    <p>People who can log in to this panel. Every admin has full access.</p>
+    <p>People who can log in to this panel, and what each of them may do.</p>
   </div>
 
-  <div class="admin-cols">
+  <div class="role-legend">
+    {% for key in role_order %}
+      <div class="card role-card"><span class="role-chip role-{{ key }}">{{ roles[key].name }}</span><p>{{ roles[key].about }}</p></div>
+    {% endfor %}
+  </div>
+
+  <div class="admin-cols mt-3">
     <section class="card">
       <div class="card-head"><h2>Admin accounts</h2><span class="badge">{{ admins|length }}</span></div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Email</th><th>Added</th><th>Last login</th><th></th></tr></thead>
+          <thead><tr><th>Email</th><th>Role</th><th>Last login</th><th></th></tr></thead>
           <tbody>
           {% for a in admins %}
             <tr>
               <td><strong>{{ a.email }}</strong>{% if a.id == admin.id %} <span class="badge badge-brand">You</span>{% endif %}
-                <div class="muted small">{% if a.created_by_email %}Added by {{ a.created_by_email }}{% elif loop.first %}First admin{% endif %}</div></td>
-              <td class="muted">{{ a.created_at|date }}</td>
+                <div class="muted small">{% if a.created_by_email %}Added by {{ a.created_by_email }}{% else %}Created on the server{% endif %} · {{ a.created_at|date }}</div></td>
+              <td>
+                {% if a.id == admin.id %}
+                  <span class="role-chip role-{{ a.role }}">{{ roles[a.role].name }}</span>
+                {% else %}
+                <form method="post" action="/admins/{{ a.id }}/role" class="role-form">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <label class="visually-hidden" for="role-{{ a.id }}">Role of {{ a.email }}</label>
+                  <select class="select select-sm" id="role-{{ a.id }}" name="role">
+                    {% for key in role_order %}<option value="{{ key }}" {{ 'selected' if a.role == key }}>{{ roles[key].name }}</option>{% endfor %}
+                  </select>
+                  <button class="btn btn-sm" type="submit">Save</button>
+                </form>
+                {% endif %}
+              </td>
               <td class="muted">{{ a.last_login_at|ago }}</td>
               <td class="num">
-                {% if a.id != admin.id and admins|length > 1 %}
+                {% if a.id != admin.id %}
                 <form method="post" action="/admins/{{ a.id }}/delete">
                   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                   <button class="btn btn-sm btn-danger-ghost" type="submit" data-confirm="Remove {{ a.email }} as an admin?">{{ icon("trash", "i-sm") }} Remove</button>
@@ -49,6 +68,15 @@
             <input class="input" id="new-password" name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
             <p class="help">At least 10 characters. Share it securely; they can change it under My account.</p>
           </div>
+          <fieldset class="field role-pick">
+            <legend class="label">Role</legend>
+            {% for key in role_order|reverse %}
+            <label class="role-option">
+              <input type="radio" name="role" value="{{ key }}" {{ 'checked' if form.role == key }} required>
+              <span><strong>{{ roles[key].name }}</strong><span class="help">{{ roles[key].about }}</span></span>
+            </label>
+            {% endfor %}
+          </fieldset>
           <div><button class="btn btn-dark" type="submit">{{ icon("user-plus") }} Add admin</button></div>
         </form>
       </div>

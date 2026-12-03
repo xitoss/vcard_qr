@@ -608,13 +608,37 @@ class LegacyCardTests(HttpTestCase):
             self.assertEqual(self.client.get(path).status_code, 404, path)
 
 
+class ManageTests(HttpTestCase):
+    def run_manage(self, *args, inputs=()):
+        from unittest import mock
+        from qrcontact import manage
+        answers = iter(inputs)
+        with mock.patch.dict(os.environ, {"DATABASE_URL": TEST_DB}),                 mock.patch("builtins.input", lambda prompt="": next(answers)),                 mock.patch("getpass.getpass", lambda prompt="": next(answers)):
+            return manage.main(list(args))
+
+    def test_first_admin_from_prompt(self):
+        self.assertEqual(self.run_manage("has-admin"), 1)
+        # Too short three times: nothing is created.
+        self.assertEqual(self.run_manage("create-admin", inputs=["Boss@Example.com"] + ["short"] * 3), 1)
+        self.assertEqual(self.run_manage("has-admin"), 1)
+        self.assertEqual(self.run_manage("create-admin", inputs=[
+            "Boss@Example.com", "long enough password", "different password",   # mismatch, retried
+            "long enough password", "long enough password"]), 0)
+        self.assertEqual(self.run_manage("has-admin"), 0)
+        self.assertEqual(self.run_manage("create-admin", "boss@example.com"), 1)  # already exists
+        self.assertEqual(self.run_manage("admin-password", "boss@example.com",
+                                         inputs=["another long password", "another long password"]), 0)
+
+
 class AdminTests(HttpTestCase):
     ADMIN = "https://admin.qrcontact.top"
 
     def setUp(self):
         super().setUp()
-        self.app = self.make_app(ADMIN_EMAIL="Boss@Example.com", ADMIN_PASSWORD="first admin password")
-        self.client = self.app.test_client()
+        from werkzeug.security import generate_password_hash
+        from qrcontact import repo
+        repo.create_admin(self.app.extensions["qrcontact.db"], "boss@example.com",
+                          generate_password_hash("first admin password"), "manager")
         self.admin = self.app.test_client()
 
     def get(self, path, client=None):
@@ -647,19 +671,13 @@ class AdminTests(HttpTestCase):
         self.assertEqual(self.get("/dashboard").status_code, 404)
         self.assertEqual(self.get("/vcard").status_code, 404)
 
-    def test_bootstrap_login_and_logout(self):
+    def test_login_and_logout(self):
         self.assertEqual(self.login(password="wrong password").status_code, 401)
         r = self.login()
         self.assertEqual(r.status_code, 302)
         self.assertIn("qrc_admin=", r.headers["Set-Cookie"])
         self.assertIn("SameSite=Strict", r.headers["Set-Cookie"])
-        page = self.get("/").data.decode()
-        self.assertIn("Overview", page)
-        self.assertIn("ADMIN_PASSWORD", page)                  # reminder to remove it from .env
-        # The env credentials only create the first admin: a restart does not reset anything.
-        self.make_app(ADMIN_EMAIL="other@example.com", ADMIN_PASSWORD="another password")
-        self.assertEqual(self.login(self.app.test_client(), email="other@example.com",
-                                    password="another password").status_code, 401)
+        self.assertIn("Overview", self.get("/").data.decode())
         self.post("/logout")
         self.assertEqual(self.get("/").status_code, 302)
 
@@ -714,9 +732,9 @@ class AdminTests(HttpTestCase):
 
     def test_admins_and_password(self):
         self.login()
-        r = self.post("/admins", {"email": "new@example.com", "password": "short pw"})
+        r = self.post("/admins", {"email": "new@example.com", "password": "short pw", "role": "viewer"})
         self.assertIn("at least 10 characters", r.data.decode())
-        r = self.post("/admins", {"email": "New@Example.com", "password": "second admin password"})
+        r = self.post("/admins", {"email": "New@Example.com", "password": "second admin password", "role": "manager"})
         self.assertEqual(r.status_code, 302)
         self.assertIn("new@example.com", self.get("/admins").data.decode())
         second = self.app.test_client()
@@ -736,11 +754,61 @@ class AdminTests(HttpTestCase):
         self.assertEqual(self.login(self.app.test_client()).status_code, 401)
         self.assertEqual(self.login(self.app.test_client(), password="a brand new password").status_code, 302)
 
-        self.post("/admins/1/delete", client=second)          # the second admin removes the first
+        self.post("/admins/1/delete", client=second)          # the second manager removes the first
         self.assertEqual(self.get("/").status_code, 302)
         from qrcontact import repo
-        self.assertFalse(repo.delete_admin(self.app.extensions["qrcontact.db"], 2))   # never the last one
+        self.assertEqual(repo.delete_admin(self.app.extensions["qrcontact.db"], 2), "last_manager")
         self.assertIn("new@example.com", self.get("/admins", second).data.decode())
+
+    def add_admin(self, email, role):
+        r = self.post("/admins", {"email": email, "password": "long enough password", "role": role})
+        self.assertEqual(r.status_code, 302, r.data)
+        client = self.app.test_client()
+        self.assertEqual(self.login(client, email, "long enough password").status_code, 302)
+        return client
+
+    def test_roles(self):
+        self.register()
+        self.login()
+        viewer = self.add_admin("viewer@example.com", "viewer")
+        editor = self.add_admin("editor@example.com", "editor")
+
+        # Viewer: reads everything about users, changes nothing, no admin pages.
+        self.assertIn("ada@example.com", self.get("/users", viewer).data.decode())
+        page = self.get("/users/1", viewer).data.decode()
+        self.assertIn("view-only access", page)
+        self.assertNotIn('action="/users/1/plan"', page)
+        self.assertNotIn('href="/admins"', page)
+        for path, data in (("/users/1/plan", {"plan": "premium"}), ("/users/1/status", {"action": "suspend"}),
+                           ("/users/1/delete", {"confirm_email": "ada@example.com"}),
+                           ("/admins", {"email": "x@example.com", "password": "long enough password", "role": "manager"}),
+                           ("/admins/3/role", {"role": "manager"}), ("/admins/1/delete", {})):
+            self.assertEqual(self.post(path, data, viewer).status_code, 403, path)
+        self.assertEqual(self.get("/admins", viewer).status_code, 403)
+        self.assertIn('class="plan-opt', self.get("/users/1").data.decode())       # but the manager sees controls
+
+        # Editor: manages users, not admins.
+        self.assertEqual(self.post("/users/1/plan", {"plan": "premium"}, editor).status_code, 302)
+        self.assertIn("ada@example.com", self.get("/users?plan=premium").data.decode())
+        self.assertEqual(self.get("/admins", editor).status_code, 403)
+        self.assertEqual(self.post("/admins/2/role", {"role": "manager"}, editor).status_code, 403)
+
+        # Manager: changes roles; effective on the next request, no new login needed.
+        self.post("/admins/2/role", {"role": "editor"})
+        self.assertEqual(self.post("/users/1/status", {"action": "suspend"}, viewer).status_code, 302)
+        self.post("/admins/3/role", {"role": "viewer"})
+        self.assertEqual(self.post("/users/1/status", {"action": "activate"}, editor).status_code, 403)
+        self.assertEqual(self.post("/admins/1/role", {"role": "viewer"}).status_code, 302)   # not your own role
+        self.assertIn("cannot change your own role", self.get("/admins").data.decode())
+        self.assertEqual(self.post("/admins/2/role", {"role": "boss"}).status_code, 400)
+
+        # Never zero managers, even through the database functions.
+        from qrcontact import repo
+        db = self.app.extensions["qrcontact.db"]
+        self.assertEqual(repo.set_admin_role(db, 1, "editor"), "last_manager")
+        self.post("/admins/2/role", {"role": "manager"})
+        self.assertEqual(repo.set_admin_role(db, 1, "editor"), "ok")
+        self.assertEqual(self.get("/admins").status_code, 403)                     # boss is an editor now
 
 
 if __name__ == "__main__":
