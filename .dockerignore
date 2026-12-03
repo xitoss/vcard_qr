@@ -1,0 +1,10 @@
+.git
+.github
+infra
+tests
+data
+**/__pycache__
+**/*.pyc
+*.md
+.gitignore
+.dockerignore

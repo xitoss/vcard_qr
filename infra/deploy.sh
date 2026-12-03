@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# QR Contact - deploy or update.  Run as root (or a user in the docker group).
+#
+#   ./deploy.sh            deploy the version set in .env (APP_VERSION)
+#   ./deploy.sh 1.0.7      deploy (or roll back to) a specific release, and save it in .env
+#   ./deploy.sh latest     follow the newest image
+set -euo pipefail
+
+cd "$(dirname "$(readlink -f "$0")")"
+
+if [[ ! -f .env ]]; then
+  echo "Missing .env. Run: cp .env.example .env && nano .env" >&2
+  exit 1
+fi
+
+if [[ $# -ge 1 ]]; then
+  if [[ ! "$1" =~ ^([0-9]+(\.[0-9]+){0,2}|latest)$ ]]; then
+    echo "Invalid version '$1' (expected e.g. 1.0.7 or latest)" >&2
+    exit 1
+  fi
+  if grep -q '^APP_VERSION=' .env; then
+    sed -i.bak "s/^APP_VERSION=.*/APP_VERSION=$1/" .env && rm -f .env.bak
+  else
+    echo "APP_VERSION=$1" >> .env
+  fi
+fi
+
+set -a; source .env; set +a
+for var in DOMAIN ACME_EMAIL; do
+  if [[ -z "${!var:-}" || "${!var}" == "you@example.com" ]]; then
+    echo "Please set $var in .env" >&2
+    exit 1
+  fi
+done
+
+mkdir -p data/contacts data/meta
+if [[ $EUID -eq 0 ]]; then chown -R 10001:10001 data; fi
+
+echo "==> Deploying ${APP_IMAGE:-ghcr.io/xitoss/qr-contact}:${APP_VERSION:-latest} on https://$DOMAIN"
+docker compose pull
+docker compose up -d --remove-orphans
+
+echo "==> Waiting for the app to become healthy"
+container="$(docker compose ps -q app)"
+for _ in $(seq 1 60); do
+  status="$(docker inspect -f '{{.State.Health.Status}}' "$container" 2>/dev/null || echo starting)"
+  [[ "$status" == "healthy" ]] && break
+  sleep 2
+done
+if [[ "$status" != "healthy" ]]; then
+  echo "App did not become healthy. Logs:" >&2
+  docker compose logs --tail 50 app >&2
+  exit 1
+fi
+
+running="$(docker compose exec -T app python -c "import os; print(os.environ.get('APP_VERSION', '?'))")"
+echo "==> Running version $running"
+if curl -fsS --max-time 10 "https://$DOMAIN/healthz" >/dev/null 2>&1; then
+  echo "==> https://$DOMAIN is up"
+else
+  echo "    https://$DOMAIN is not reachable yet. Check DNS (A record -> this server) and ports 80/443;"
+  echo "    the first certificate can take a minute. Logs: docker compose logs caddy"
+fi
+
+docker image prune -f >/dev/null

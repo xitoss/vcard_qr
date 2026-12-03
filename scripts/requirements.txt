@@ -1,2 +1,0 @@
-# Runtime dependency of scripts/vcard_publisher.py (pinned).
-pillow==11.1.0

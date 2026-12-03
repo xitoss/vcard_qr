@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>vCard Studio - browser tests</title>
+  <title>QR Contact - browser tests</title>
   <style>
     body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
     .pass { color: #047857; } .fail { color: #b42318; font-weight: 600; }
@@ -10,23 +10,20 @@
   </style>
 </head>
 <body>
-  <h1>vCard Studio - browser tests</h1>
-  <p>Serve the repository root (for example <code>python3 -m http.server 8000</code>) and open
-     <code>http://localhost:8000/tests/browser-tests.html</code>.</p>
+  <h1>QR Contact - browser tests</h1>
+  <p>Serve the repository root (for example <code>python3 -m http.server 8080</code>) and open
+     <code>http://localhost:8080/tests/browser-tests.html</code>.</p>
   <p id="summary">Running…</p>
   <ol id="results"></ol>
 
-  <script src="../assets/js/config.js"></script>
-  <script src="../assets/vendor/qrcode-generator/qrcode.js"></script>
-  <script src="../assets/js/validation.js"></script>
-  <script src="../assets/js/vcard.js"></script>
-  <script src="../assets/js/image.js"></script>
-  <script src="../assets/js/qr.js"></script>
-  <script src="../assets/js/publish.js"></script>
+  <script src="../qrcontact/web/assets/vendor/qrcode-generator/qrcode.js"></script>
+  <script src="../qrcontact/web/assets/js/validation.js"></script>
+  <script src="../qrcontact/web/assets/js/image.js"></script>
+  <script src="../qrcontact/web/assets/js/qr.js"></script>
   <script>
   (async function () {
     'use strict';
-    var VS = window.VCardStudio;
+    var VS = window.QRContact;
     var results = [];
     function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed'); }
     function eq(a, b, msg) { if (a !== b) throw new Error((msg || 'not equal') + '\nexpected: ' + JSON.stringify(b) + '\nactual:   ' + JSON.stringify(a)); }
@@ -70,51 +67,6 @@
       assert(r.valid); eq(r.values.name, 'José María');
       assert(!VS.validation.validateContact({ name: 'Eve\u202eliam', phone: '+1 555 123 4567' }).valid);
       assert(VS.validation.validateContact({ name: '😀'.repeat(100), phone: '+1 555 123 4567' }).valid, '100 emoji = 100 chars');
-    });
-
-    // --------------------------------------------------------------------- vCard
-    await test('vcard: JS builder output is byte-identical to the Python fixture', async function () {
-      var spec = await (await fetch('fixtures/contact.json', { cache: 'no-store' })).json();
-      var expected = await (await fetch('fixtures/expected.vcf', { cache: 'no-store' })).text();
-      var v = VS.validation.validateContact(spec.payload);
-      assert(v.valid, JSON.stringify(v.errors));
-      eq(VS.vcard.buildVCard(v.values, { uid: spec.uid, photoBase64: spec.photo }), expected);
-    });
-    await test('vcard: folding keeps lines <= 75 octets and never splits characters', function () {
-      var line = 'NOTE:' + 'é漢😀'.repeat(60);
-      var folded = VS.vcard.foldLine(line);
-      var enc = new TextEncoder();
-      folded.split('\r\n').forEach(function (part, i) {
-        assert(enc.encode(part).length <= 75, 'line too long');
-        if (i) assert(part[0] === ' ');
-        assert(!/[\uD800-\uDBFF]$/.test(part), 'split surrogate pair');
-      });
-      eq(folded.replace(/\r\n /g, ''), line);
-    });
-    await test('vcard: escaping and parse round-trip', function () {
-      var text = VS.vcard.buildVCard({ name: 'A, B; C\\D', phone: '+1 555 123 4567', email: '', org: '', title: '' }, { uid: 'x' });
-      var props = VS.vcard.parseVCard(text);
-      eq(VS.vcard.unescapeText(VS.vcard.getProperty(props, 'FN').value), 'A, B; C\\D');
-      eq(VS.vcard.getProperty(props, 'TEL').params, 'TYPE=CELL');
-      assert(!VS.vcard.getProperty(props, 'EMAIL'));
-      assert(/^BEGIN:VCARD\r\nVERSION:3\.0\r\n/.test(text) && /END:VCARD\r\n$/.test(text));
-    });
-
-    await test('vcard: compact QR vCard has no photo/UID, escapes text and fits a QR code', function () {
-      var c = { name: 'Zoë O\'Brien', phone: '+44 20 7946 0958', email: 'zoe@example.com', org: 'A; B, C', title: 'CEO' };
-      var text = VS.vcard.buildQrVCard(c);
-      eq(text, 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:O\'Brien;Zoë;;;\r\nFN:Zoë O\'Brien\r\nORG:A\\; B\\, C\r\n' +
-        'TITLE:CEO\r\nTEL;TYPE=CELL:+44 20 7946 0958\r\nEMAIL:zoe@example.com\r\nEND:VCARD');
-      var max = { name: 'x'.repeat(100), phone: '+'.concat('1'.repeat(15)), email: 'a'.repeat(60) + '@example.com', org: 'o'.repeat(100), title: 't'.repeat(100) };
-      assert(VS.qr.create(VS.vcard.buildQrVCard(max), 'M').getModuleCount() <= 177, 'longest card still encodes');
-    });
-    await test('vcard: readContact reads a published card back', async function () {
-      var spec = await (await fetch('fixtures/contact.json', { cache: 'no-store' })).json();
-      var expected = await (await fetch('fixtures/expected.vcf', { cache: 'no-store' })).text();
-      var v = VS.validation.validateContact(spec.payload).values;
-      var c = VS.vcard.readContact(expected);
-      eq(c.name, v.name); eq(c.phone, v.phone); eq(c.email, v.email); eq(c.org, v.org); eq(c.title, v.title);
-      eq(c.photoBase64, spec.photo);
     });
 
     // --------------------------------------------------------------------- photo
@@ -163,44 +115,6 @@
       eq(blob.type, 'image/png');
       var bmp = await createImageBitmap(blob);
       assert(bmp.width >= 1200 && bmp.width === bmp.height);
-    });
-
-    // ------------------------------------------------------------------ publish
-    await test('publish: repository detection from github.io URLs and config', function () {
-      var d = VS.publish.detectRepository;
-      if (window.VCARD_STUDIO_CONFIG.owner) return; // explicit config overrides detection
-      eq(d({ hostname: 'octo.github.io', pathname: '/vcard-studio/' }).slug, 'octo/vcard-studio');
-      eq(d({ hostname: 'octo.github.io', pathname: '/vcard-studio/index.html' }).slug, 'octo/vcard-studio');
-      eq(d({ hostname: 'octo.github.io', pathname: '/' }).slug, 'octo/octo.github.io');
-      eq(d({ hostname: 'octo.github.io', pathname: '/index.html' }).slug, 'octo/octo.github.io');
-      var cfg = window.VCARD_STUDIO_CONFIG;
-      if (!cfg.owner) eq(d({ hostname: 'localhost', pathname: '/' }), null);
-    });
-    await test('publish: submission code is ASCII-only JSON between markers', function () {
-      var s = VS.publish.createSubmission({ name: 'Zoë 東京 😀', phone: '+1 555 123 4567' }, '');
-      assert(/^[a-f0-9]{32}$/.test(s.nonce));
-      assert(/^[\x00-\x7f]*$/.test(s.code), 'non-ASCII in code');
-      var lines = s.code.split('\n');
-      eq(lines[0], '-----BEGIN VCARD STUDIO SUBMISSION-----');
-      eq(lines[2], '-----END VCARD STUDIO SUBMISSION-----');
-      var p = JSON.parse(lines[1]);
-      eq(p.name, 'Zoë 東京 😀'); eq(p.v, 1); eq(p.consent, true);
-    });
-    await test('publish: issue URL prefilled only when short', function () {
-      var repo = { url: 'https://github.com/octo/vcard-studio' };
-      var short = VS.publish.issueUrl(repo, { nonce: 'a'.repeat(32), code: 'x' });
-      assert(short.prefilled && short.url.indexOf('&payload=') > 0 && short.url.indexOf('template=publish-contact.yml') > 0);
-      var long = VS.publish.issueUrl(repo, { nonce: 'a'.repeat(32), code: 'x'.repeat(20000) });
-      assert(!long.prefilled && long.url.indexOf('payload=') < 0);
-    });
-    await test('publish: issue status summary prefers success over duplicates', function () {
-      var s = VS.publish.summariseIssues;
-      eq(s([]).state, 'not-found');
-      eq(s([{ labels: ['contact-rejected'] }, { labels: ['contact-published'] }]).state, 'published');
-      eq(s([{ labels: ['awaiting-approval'] }]).state, 'awaiting-approval');
-      eq(s([{ labels: [] }]).state, 'processing');
-      eq(s([{ labels: ['publish-failed'] }]).state, 'failed');
-      eq(s([{ labels: ['contact-rejected'] }]).state, 'rejected');
     });
 
     // ------------------------------------------------------------------ report

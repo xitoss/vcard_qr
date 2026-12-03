@@ -1,0 +1,59 @@
+# QR Contact - production stack: the app + Caddy (automatic HTTPS).
+# Data lives in ./data on the host:
+#   ./data/contacts/<id>.vcf   one vCard per contact
+#   ./data/meta/<id>.json      creation time + hash of the private delete token
+
+name: qrcontact
+
+services:
+  app:
+    image: ${APP_IMAGE:-ghcr.io/xitoss/qr-contact}:${APP_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      PUBLIC_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      RATE_LIMIT_PER_HOUR: ${RATE_LIMIT_PER_HOUR:-10}
+      MAX_CONTACTS: ${MAX_CONTACTS:-100000}
+      TRUST_PROXY: "1"
+    volumes:
+      - ./data:/data
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

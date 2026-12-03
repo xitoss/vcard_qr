@@ -10,6 +10,8 @@ __pycache__/
 .venv/
 venv/
 
-# Local build / test output
-_site/
-tests/output/
+# Local data (development) and infra secrets/data on the VPS
+/data/
+infra/.env
+infra/data/
+infra/backups/

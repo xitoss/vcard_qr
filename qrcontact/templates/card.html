@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#3730a3">
+  <title>{{ card.name }} · QR Contact</title>
+  <link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body class="card-page">
+  <main class="contact-card" data-vcf="/c/{{ cid }}.vcf">
+    <div class="avatar avatar-xxl">
+      {% if card.photo %}
+      <img src="data:image/jpeg;base64,{{ card.photo }}" alt="Photo of {{ card.name }}">
+      {% else %}
+      <span>{{ initials }}</span>
+      {% endif %}
+    </div>
+    <h1 class="contact-name">{{ card.name }}</h1>
+    {% if role %}<p class="contact-role">{{ role }}</p>{% endif %}
+
+    <a class="btn btn-primary btn-lg btn-block" id="save-btn" href="/c/{{ cid }}.vcf">Save to contacts</a>
+    <p class="save-hint" id="android-hint" hidden>Your phone downloads the contact. Tap <strong>Open</strong> in the download message (or open it from <em>Downloads</em>) and choose <strong>Contacts</strong>. The photo is included.</p>
+
+    <ul class="contact-lines">
+      <li><span>Mobile</span><a href="tel:{{ card.phone | replace(' ', '') }}">{{ card.phone }}</a></li>
+      {% if card.email %}<li><span>Email</span><a href="mailto:{{ card.email }}">{{ card.email }}</a></li>{% endif %}
+      {% if card.org %}<li><span>Company</span><strong>{{ card.org }}</strong></li>{% endif %}
+      {% if card.title %}<li><span>Position</span><strong>{{ card.title }}</strong></li>{% endif %}
+    </ul>
+  </main>
+  <footer class="card-footer"><a href="/">Create your own card with QR Contact</a></footer>
+  <script src="/assets/js/card.js"></script>
+</body>
+</html>
