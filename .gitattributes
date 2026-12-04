@@ -1,0 +1,2 @@
+# vCards use CRLF line endings; the fixture is compared byte for byte.
+tests/fixtures/*.vcf -text

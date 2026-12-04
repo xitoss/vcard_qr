@@ -1,12 +1,12 @@
-# QR Contact
+# Softcard
 
-**Professional profiles and contact cards behind a printable QR code: [qrcontact.top](https://qrcontact.top)**
+**Professional profiles and contact cards behind a printable QR code: [softcard.online](https://softcard.online)**
 
-QR Contact is for professionals who put a QR code on their visiting card, flyer or email signature. There are two ways to use it:
+Softcard is for professionals who put a QR code on their visiting card, flyer or email signature. There are two ways to use it:
 
 | | **Quick vCard QR** (`/vcard`) | **Dynamic profile** (account) |
 |---|---|---|
-| What the QR code contains | The contact itself (vCard 3.0) | A short link, `https://qrcontact.top/p/<id>` |
+| What the QR code contains | The contact itself (vCard 3.0) | A short link, `https://softcard.online/p/<id>` |
 | Account | Not needed | Email + password |
 | Stored on the server | Nothing: built entirely in the browser | Profile in PostgreSQL |
 | Change details after printing | No (make a new code) | Yes: edit at any time, same QR code |
@@ -32,7 +32,7 @@ The server enforces the plan, and the plan is stored **per profile**. Upgrading 
 
 ## The profile page
 
-`/p/<id>` shows **only the profile**: no site header, footer or links back to QR Contact. It has:
+`/p/<id>` shows **only the profile**: no site header, footer or links back to Softcard. It has:
 
 - the photo, name, role and company, location and bio;
 - a **Save contact** button, plus Call, Email and Share;
@@ -51,17 +51,17 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Path | Purpose |
 |------|---------|
-| `qrcontact/__init__.py` | app factory, security headers, CSRF guard, landing and `/vcard` pages |
-| `qrcontact/auth.py` | registration, login, sessions, account settings |
-| `qrcontact/profiles.py` | dashboard, editor, profile JSON API, public profile, vCard and photo |
-| `qrcontact/profile_schema.py` | profile fields, validation, plan gating, presentation, vCard mapping |
-| `qrcontact/plans.py` | Basic and Premium limits |
-| `qrcontact/db.py`, `qrcontact/migrations/` | connection pool and versioned SQL migrations, applied at start-up |
-| `qrcontact/repo.py` | all SQL; owner queries are always scoped by `user_id` |
-| `qrcontact/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
-| `qrcontact/admin.py` | admin panel, a separate app served only on the admin host |
-| `qrcontact/manage.py` | admin CLI (users, plans, admin accounts) |
-| `qrcontact/templates/`, `qrcontact/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
+| `softcard/__init__.py` | app factory, security headers, CSRF guard, landing and `/vcard` pages |
+| `softcard/auth.py` | registration, login, sessions, account settings |
+| `softcard/profiles.py` | dashboard, editor, profile JSON API, public profile, vCard and photo |
+| `softcard/profile_schema.py` | profile fields, validation, plan gating, presentation, vCard mapping |
+| `softcard/plans.py` | Basic and Premium limits |
+| `softcard/db.py`, `softcard/migrations/` | connection pool and versioned SQL migrations, applied at start-up |
+| `softcard/repo.py` | all SQL; owner queries are always scoped by `user_id` |
+| `softcard/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
+| `softcard/admin.py` | admin panel, a separate app served only on the admin host |
+| `softcard/manage.py` | admin CLI (users, plans, admin accounts) |
+| `softcard/templates/`, `softcard/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
 | `tests/` | unit and HTTP tests (`test_app.py`), end-to-end smoke test (`smoke_test.py`) |
 | `infra/` | **everything for the VPS**: Compose, Caddy, install, deploy and backup scripts ([infra/README.md](infra/README.md)) |
 
@@ -69,7 +69,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Method & path | Description |
 |---|---|
-| `GET /`, `/vcard`, `/login`, `/register` | public pages |
+| `GET /`, `/vcard`, `/login`, `/register`, `/privacy`, `/terms` | public pages |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
 | `POST /api/auth/register` · `/login` · `/logout` | `{email, password}` |
 | `POST /api/account/password` · `DELETE /api/account` | change password (logs out other devices) · delete the account |
@@ -78,7 +78,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
 | `GET /healthz` | health check, including the database, plus the running version |
 
-The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/admins`, `/account`. The main site has no admin routes and no link to it.
+The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/blocked`, `/admins`, `/account`. The main site has no admin routes and no link to it.
 
 Validation errors come back as `{"error": "...", "field": "experience.2.title"}`. The editor uses the field path to place the message under the right input.
 
@@ -91,6 +91,7 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 - Photos are decoded and re-encoded by the server, which strips EXIF and GPS data.
 - The admin panel has its own cookie (`qrc_admin`, `SameSite=Strict`, 12 hours) signed with a key derived from `SECRET_KEY`, so a site session never works there. Its forms carry a CSRF token, logins are rate limited, and every page is `noindex`.
 - Suspended accounts cannot log in, and their profiles answer 404 until reactivated.
+- Registration requires accepting the Terms of Use and Privacy Policy (the time is stored in `users.terms_accepted_at`) and is refused for emails on the block list (`blocked_emails`).
 
 ### Configuration (environment variables)
 
@@ -98,7 +99,8 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 |----------|---------|---------|
 | `DATABASE_URL` | (required) | `postgresql://user:password@host:5432/db` |
 | `SECRET_KEY` | (required) | signs session cookies |
-| `PUBLIC_BASE_URL` | request host | base of profile links, e.g. `https://qrcontact.top` (`https://` also makes cookies `Secure`) |
+| `PUBLIC_BASE_URL` | request host | base of profile links, e.g. `https://softcard.online` (`https://` also makes cookies `Secure`) |
+| `SUPPORT_EMAIL` | `support@softcard.online` | contact address in the footer, Privacy Policy, Terms of Use and suspension messages |
 | `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
 | `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |
 | `REGISTER_RATE_PER_HOUR` / `LOGIN_RATE_PER_15MIN` | `10` / `20` | per-IP limits |
@@ -109,7 +111,7 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 
 ## Administration
 
-Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Admins have roles: **manager** (everything, including other admins), **editor** (manage users) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
+Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Deleting offers to put the email on the **block list** so it cannot register again; **Blocked** lists those addresses, and lets editors block an address in advance or unblock one. Admins have roles: **manager** (everything, including other admins), **editor** (manage users) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
 
 No admin credentials are stored in configuration. On the first deployment, `infra/deploy.sh` asks in the terminal for the first admin's email and password (hidden input, at least 10 characters) and stores only the password hash in the database. Once an admin exists, the question is skipped. Further admins are added in the panel.
 
@@ -117,11 +119,11 @@ The same tasks from the command line:
 
 ```bash
 cd /opt/qrcontact/infra
-sudo docker compose exec app python -m qrcontact.manage users
-sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium
-sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free
+sudo docker compose exec app python -m softcard.manage users
+sudo docker compose exec app python -m softcard.manage set-plan someone@company.com premium
+sudo docker compose exec app python -m softcard.manage set-plan someone@company.com free
 sudo ./create-admin.sh                                                                  # add an admin (e.g. forgot password)
-sudo docker compose exec app python -m qrcontact.manage admin-password you@company.com   # locked out
+sudo docker compose exec app python -m softcard.manage admin-password you@company.com   # locked out
 ```
 
 ## CI/CD and versioning
@@ -148,8 +150,8 @@ Without Docker for the app (Python 3.12):
 docker run -d --name qrc-db -p 5432:5432 -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=qrcontact postgres:17-alpine
 python3 -m venv .venv && . .venv/bin/activate        # Python 3.12
 pip install -r requirements.txt
-python -m qrcontact                                   # http://127.0.0.1:8000
-python -m qrcontact.manage set-plan you@example.com premium   # with DATABASE_URL set, to try Premium
+python -m softcard                                   # http://127.0.0.1:8000
+python -m softcard.manage set-plan you@example.com premium   # with DATABASE_URL set, to try Premium
 ```
 
 Tests:

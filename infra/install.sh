@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QR Contact - one-time VPS setup (Ubuntu / Debian). Run as root:  sudo ./install.sh
+# Softcard - one-time VPS setup (Ubuntu / Debian). Run as root:  sudo ./install.sh
 #
 #  - installs Docker Engine + Compose plugin (if missing)
 #  - opens the firewall for SSH, HTTP and HTTPS (if ufw is installed)

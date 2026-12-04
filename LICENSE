@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 QR Contact contributors
+Copyright (c) 2026 Softcard contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -23,7 +23,7 @@ SOFTWARE.
 -------------------------------------------------------------------------------
 Third-party software
 
-qrcontact/web/assets/vendor/qrcode-generator/qrcode.js
+softcard/web/assets/vendor/qrcode-generator/qrcode.js
   QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase.
-  MIT License - see qrcontact/web/assets/vendor/qrcode-generator/LICENSE.
+  MIT License - see softcard/web/assets/vendor/qrcode-generator/LICENSE.
   "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.

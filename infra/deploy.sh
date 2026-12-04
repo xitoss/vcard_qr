@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QR Contact - deploy or update.  Run as root (or a user in the docker group).
+# Softcard - deploy or update.  Run as root (or a user in the docker group).
 #
 #   ./deploy.sh            deploy the version set in .env (APP_VERSION)
 #   ./deploy.sh 1.0.7      deploy (or roll back to) a specific release, and save it in .env
@@ -88,18 +88,18 @@ fi
 # First deployment: create the first admin interactively. The password is typed
 # at a hidden prompt and only its hash is stored, in the database; it is never
 # written to .env or any other file. Later deployments skip this step.
-if docker compose exec -T app python -m qrcontact.manage has-admin; then
+if docker compose exec -T app python -m softcard.manage has-admin; then
   :
 elif [[ -t 0 && -t 1 ]]; then
   echo
   echo "==> No admin account yet. Create the first one for https://admin.$DOMAIN"
-  until docker compose exec app python -m qrcontact.manage create-admin; do
+  until docker compose exec app python -m softcard.manage create-admin; do
     read -r -p "    Admin account not created. Try again? [Y/n] " answer
     [[ "$answer" =~ ^[Nn] ]] && break
   done
 else
   echo "==> No admin account yet. Create one with (in $(pwd)):"
-  echo "    sudo docker compose exec app python -m qrcontact.manage create-admin"
+  echo "    sudo docker compose exec app python -m softcard.manage create-admin"
 fi
 echo "==> Admin panel: https://admin.$DOMAIN (needs a DNS A record for admin.$DOMAIN)"
 

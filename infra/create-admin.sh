@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QR Contact - create an admin account from the terminal.
+# Softcard - create an admin account from the terminal.
 #
 #   sudo ./create-admin.sh
 #
@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
 if [[ ! -f .env ]]; then
-  echo "Missing .env. Run this in the infra folder of an installed QR Contact." >&2
+  echo "Missing .env. Run this in the infra folder of an installed Softcard." >&2
   exit 1
 fi
 if [[ ! -t 0 ]]; then
@@ -27,10 +27,10 @@ if [[ -z "$(docker compose ps -q --status running app 2>/dev/null)" ]]; then
 fi
 
 echo "==> Current admins:"
-docker compose exec -T app python -m qrcontact.manage admins | sed 's/^/    /' || true
+docker compose exec -T app python -m softcard.manage admins | sed 's/^/    /' || true
 echo
 echo "==> New admin account (role: manager)"
-docker compose exec app python -m qrcontact.manage create-admin
+docker compose exec app python -m softcard.manage create-admin
 
 domain="$(grep -E '^DOMAIN=' .env | cut -d= -f2- || true)"
 if [[ -n "$domain" ]]; then

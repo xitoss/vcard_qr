@@ -1,4 +1,4 @@
-# QR Contact - local development stack (your PC). Not used on the VPS.
+# Softcard - local development stack (your PC). Not used on the VPS.
 #
 # Setup once (in the infra folder):   copy .env.local.example .env
 # Then:                                docker compose up -d     -> http://localhost:18000
@@ -45,9 +45,10 @@ services:
       SECRET_KEY: local-dev-secret-not-for-production
       TRUST_PROXY: "0"
       # Admin panel: http://admin.localhost:18000
-      # First admin: docker compose exec app python -m qrcontact.manage create-admin
+      # First admin: docker compose exec app python -m softcard.manage create-admin
       ADMIN_HOST: admin.localhost
       UPGRADE_URL: ${UPGRADE_URL:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@softcard.online}
       FREE_MAX_PROFILES: ${FREE_MAX_PROFILES:-3}
       PREMIUM_MAX_PROFILES: ${PREMIUM_MAX_PROFILES:-25}
       REGISTER_RATE_PER_HOUR: ${REGISTER_RATE_PER_HOUR:-100}

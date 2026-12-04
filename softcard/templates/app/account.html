@@ -1,0 +1,101 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Account · Softcard{% endblock %}
+{% block content %}
+{% set plan = user.plan_info %}
+<div class="container app-main">
+  <div class="page-head">
+    <h1>Account</h1>
+    <p>Your sign-in details and plan.</p>
+  </div>
+
+  <div class="account-grid">
+    <section class="card">
+      <div class="card-head"><h2>Overview</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Email</dt><dd>{{ user.email }}</dd>
+          <dt>Member since</dt><dd>{{ user.created_at|date }}</dd>
+          <dt>Profiles</dt><dd>{{ profile_count }} of {{ plan.max_profiles }}</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="card" id="plan">
+      <div class="card-head">
+        <h2>Plan</h2>
+        {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+      </div>
+      <div class="card-body">
+        {% if plan.premium %}
+          <p>You have every feature: the full portfolio sections, all social networks, colour themes and up to {{ plan.max_profiles }} profiles.</p>
+        {% else %}
+          <p>Basic covers the contact essentials. <strong>Premium</strong> turns your profiles into complete portfolios:</p>
+          <ul class="ticks">
+            <li>{{ icon("check") }} About section, experience, education and skills</li>
+            <li>{{ icon("check") }} Projects, certifications, languages and custom links</li>
+            <li>{{ icon("check") }} All social networks, work phone, second email and full address</li>
+            <li>{{ icon("check") }} Colour themes, and more profiles</li>
+          </ul>
+          {% if upgrade_url %}
+            <a class="btn btn-primary" href="{{ upgrade_url }}" rel="noopener">{{ icon("star") }} Upgrade to Premium</a>
+          {% else %}
+            <div class="note-box">{{ icon("info") }}<span>Premium is activated by the Softcard team. Contact the site administrator with your account email, <strong>{{ user.email }}</strong>, to upgrade.</span></div>
+          {% endif %}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Change password</h2></div>
+      <div class="card-body">
+        <form id="password-form" class="stack" method="post" novalidate>
+          <div class="alert alert-error" id="password-error" role="alert" hidden></div>
+          <input type="email" autocomplete="username" value="{{ user.email }}" hidden readonly>
+          <div class="grid-2">
+            <div class="field">
+              <label for="current_password">Current password</label>
+              <input class="input" id="current_password" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="e-current_password">
+              <p class="field-error" id="e-current_password" hidden></p>
+            </div>
+            <div class="field">
+              <label for="new_password">New password</label>
+              <input class="input" id="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="e-new_password">
+              <p class="field-error" id="e-new_password" hidden></p>
+            </div>
+          </div>
+          <p class="help">Changing your password logs you out on every other device.</p>
+          <div><button class="btn btn-primary" type="submit">Update password</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card danger">
+      <div class="card-head"><h2>Delete account</h2></div>
+      <div class="card-body">
+        <p>Deletes your account and all {{ profile_count }} profile{{ '' if profile_count == 1 else 's' }}. Their QR codes stop working, including on printed cards. This cannot be undone.</p>
+        <button class="btn btn-danger mt-2" type="button" id="delete-account">{{ icon("trash") }} Delete account</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog class="modal" id="delete-account-dialog" aria-labelledby="del-acc-title">
+  <form id="delete-account-form" method="post" novalidate>
+    <div class="modal-head"><h2 id="del-acc-title">Delete your account?</h2></div>
+    <div class="modal-body stack">
+      <p>All your profiles and QR codes will be deleted permanently. Enter your password to confirm.</p>
+      <div class="field">
+        <label for="delete_password">Password</label>
+        <input class="input" id="delete_password" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="e-delete_password">
+        <p class="field-error" id="e-delete_password" hidden></p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-danger">Delete everything</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/account.js') }}"></script>{% endblock %}

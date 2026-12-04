@@ -1,4 +1,4 @@
-# QR Contact - test, build and publish.
+# Softcard - test, build and publish.
 #
 #   pull request  -> unit tests, build image, smoke-test the container
 #   push to main  -> the same, then publish the image to GitHub Container Registry
@@ -62,7 +62,7 @@ jobs:
 
       - name: JavaScript syntax check
         run: |
-          for f in qrcontact/web/assets/js/*.js; do node --check "$f"; done
+          for f in softcard/web/assets/js/*.js; do node --check "$f"; done
 
   build:
     name: Build, smoke-test and publish image
@@ -152,7 +152,7 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "Release v$VERSION already exists (re-run)."; exit 0
           fi
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "QR Contact $VERSION" \
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Softcard $VERSION" \
             --generate-notes \
             --notes "Docker image: \`${IMAGE}:${VERSION}\`
 
@@ -162,7 +162,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           {
-            echo "### Published QR Contact ${{ steps.version.outputs.version }}"
+            echo "### Published Softcard ${{ steps.version.outputs.version }}"
             echo ""
             echo "\`${{ env.IMAGE }}:${{ steps.version.outputs.version }}\`"
             echo ""

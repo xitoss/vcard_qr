@@ -1,0 +1,94 @@
+{% from "_macros.html" import icon, logo_link, favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b3d3a">
+  <meta name="description" content="{% block description %}Create a professional digital profile and share it with a QR code on your business card, flyer or email signature.{% endblock %}">
+  {% block meta %}{% endblock %}
+  <title>{% block title %}Softcard{% endblock %}</title>
+  {{ favicon_links(manifest=True) }}
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% set user = current_user() %}
+  {% block header %}
+  <header class="site-header">
+    <div class="container header-inner">
+      {{ logo_link() }}
+      <button class="btn btn-ghost btn-icon nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+        {{ icon("menu") }}<span class="visually-hidden">Menu</span>
+      </button>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        {% set path = request.path %}
+        {% if user %}
+          <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') }}">{{ icon("qr", "i-sm") }} My profiles</a>
+          <a href="/vcard" class="{{ 'active' if path == '/vcard' }}">Quick vCard</a>
+          <a href="/account" class="{{ 'active' if path == '/account' }}">{{ icon("user", "i-sm") }} Account</a>
+          <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
+        {% else %}
+          <a href="/#how">How it works</a>
+          <a href="/#pricing">Pricing</a>
+          <a href="/vcard" class="{{ 'active' if path == '/vcard' }}">Quick vCard</a>
+          <a href="/login" class="{{ 'active' if path == '/login' }}">Log in</a>
+          <a class="btn btn-primary btn-sm" href="/register">Create free account</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  {% endblock %}
+
+  <main id="main">{% block content %}{% endblock %}</main>
+
+  {% block footer %}
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="/" aria-label="Softcard home"><img src="/assets/images/brand/logo-light.svg" alt="" width="125" height="32"></a>
+          <p>Professional profiles and contact cards behind a printable QR code. Update your details anytime; the QR code on your card stays the same.</p>
+          <a class="footer-mail" href="mailto:{{ support_email }}">{{ icon("mail", "i-sm") }} {{ support_email }}</a>
+        </div>
+        <nav class="footer-col" aria-labelledby="f-product">
+          <h2 id="f-product">Product</h2>
+          <ul>
+            <li><a href="/#how">How it works</a></li>
+            <li><a href="/#pricing">Pricing</a></li>
+            <li><a href="/vcard">Quick vCard QR</a></li>
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-labelledby="f-account">
+          <h2 id="f-account">Account</h2>
+          <ul>
+            {% if user %}
+            <li><a href="/dashboard">My profiles</a></li>
+            <li><a href="/account">Account settings</a></li>
+            {% else %}
+            <li><a href="/register">Create free account</a></li>
+            <li><a href="/login">Log in</a></li>
+            {% endif %}
+          </ul>
+        </nav>
+        <nav class="footer-col" aria-labelledby="f-legal">
+          <h2 id="f-legal">Legal</h2>
+          <ul>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms of Use</a></li>
+            <li><a href="mailto:{{ support_email }}">Contact us</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>© {{ year }} Softcard. All rights reserved.</span>
+        <span>Softcard is a product of <a href="https://xitoss.com/" rel="noopener">xitoss</a>.</span>
+      </div>
+    </div>
+  </footer>
+  {% endblock %}
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script src="{{ asset('js/common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

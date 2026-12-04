@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QR Contact - back up the database (accounts + profiles) and data/ (1.x cards)
+# Softcard - back up the database (accounts + profiles) and data/ (1.x cards)
 # to backups/, keeping 30 days. Installed as a daily cron job by install.sh.
 #
 # Restore the database (from the infra directory):

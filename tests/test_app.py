@@ -1,4 +1,4 @@
-"""Tests for QR Contact.
+"""Tests for Softcard.
 
 Run from the repository root:
     python -m pip install -r requirements.txt
@@ -26,13 +26,13 @@ sys.path.insert(0, str(ROOT))
 
 from PIL import Image  # noqa: E402
 
-from qrcontact import create_app  # noqa: E402
-from qrcontact import photo as photo_mod  # noqa: E402
-from qrcontact import profile_schema as ps  # noqa: E402
-from qrcontact import vcard as vc  # noqa: E402
-from qrcontact.ratelimit import RateLimiter  # noqa: E402
-from qrcontact.storage import Storage, valid_id  # noqa: E402
-from qrcontact.validation import ValidationError, check_text, normalize_text, validate_contact  # noqa: E402
+from softcard import create_app  # noqa: E402
+from softcard import photo as photo_mod  # noqa: E402
+from softcard import profile_schema as ps  # noqa: E402
+from softcard import vcard as vc  # noqa: E402
+from softcard.ratelimit import RateLimiter  # noqa: E402
+from softcard.storage import Storage, valid_id  # noqa: E402
+from softcard.validation import ValidationError, check_text, normalize_text, validate_contact  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
 IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
@@ -323,7 +323,7 @@ class ProfileSchema(unittest.TestCase):
         self.assertEqual(view["experience"][0]["period"], "Mar 2019 – Present")
         self.assertEqual(view["location"], "London, United Kingdom")
         self.assertEqual(view["initials"], "AL")
-        text = ps.profile_vcard(d, None, "https://qrcontact.top/p/abcdefgh")
+        text = ps.profile_vcard(d, None, "https://softcard.online/p/abcdefgh")
         self.assertIn("FN:Ada Lovelace", text)
         self.assertIn("NOTE:First programmer.", text)
         self.assertIn("URL:https://ada.example.com", text)
@@ -359,22 +359,23 @@ class HttpTestCase(unittest.TestCase):
         self.client = self.app.test_client()
 
     def make_app(self, **config):
-        base = {"DATA_DIR": self.tmp, "PUBLIC_BASE_URL": "https://qrcontact.top", "TRUST_PROXY": False,
+        base = {"DATA_DIR": self.tmp, "PUBLIC_BASE_URL": "https://softcard.online", "TRUST_PROXY": False,
                 "TESTING": True, "SECRET_KEY": "test-secret", "DATABASE_URL": TEST_DB}
         base.update(config)
         app = create_app(base)
-        self.addCleanup(app.extensions["qrcontact.db"].close)
+        self.addCleanup(app.extensions["softcard.db"].close)
         return app
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
     def register(self, client=None, email="ada@example.com", password="correct horse battery"):
-        return (client or self.client).post("/api/auth/register", json={"email": email, "password": password})
+        return (client or self.client).post("/api/auth/register",
+                                            json={"email": email, "password": password, "accept_terms": True})
 
     def set_plan(self, email, plan):
-        from qrcontact import repo
-        repo.set_plan_by_email(self.app.extensions["qrcontact.db"], email, plan)
+        from softcard import repo
+        repo.set_plan_by_email(self.app.extensions["softcard.db"], email, plan)
 
     def create_profile(self, client=None, **data):
         body = {"label": "Work", "data": dict(PROFILE, **data), "photo": jpeg_b64()}
@@ -391,6 +392,36 @@ class PagesTests(HttpTestCase):
         self.assertEqual((health["status"], health["database"]), ("ok", True))
         self.assertEqual(self.client.get("/assets/js/editor.js").status_code, 200)
         self.assertIn(b"Disallow: /p/", self.client.get("/robots.txt").data)
+
+    def test_legal_pages_and_footer(self):
+        for path in ("/privacy", "/terms"):
+            html = self.client.get(path).get_data(as_text=True)
+            self.assertIn("support@softcard.online", html, path)
+            self.assertIn("xitoss", html, path)
+        footer = self.client.get("/").get_data(as_text=True)
+        for text in ('href="/privacy"', 'href="/terms"', "a product of", "mailto:support@softcard.online"):
+            self.assertIn(text, footer)
+        self.assertIn('id="accept_terms"', self.client.get("/register").get_data(as_text=True))
+
+    def test_terms_acceptance_recorded(self):
+        from softcard import repo
+        self.register()
+        user = self.app.extensions["softcard.db"].one(
+            "SELECT terms_accepted_at FROM users WHERE email = %s", ("ada@example.com",))
+        self.assertIsNotNone(user["terms_accepted_at"])
+        self.assertFalse(repo.is_email_blocked(self.app.extensions["softcard.db"], "ada@example.com"))
+
+    def test_brand_assets(self):
+        html = self.client.get("/").get_data(as_text=True)
+        for path in ("/assets/images/brand/logo-light.svg", "/assets/images/favicon.svg", "/site.webmanifest"):
+            self.assertIn(path, html)
+        for path in ("/favicon.ico", "/assets/images/brand/logo-light.svg", "/assets/images/apple-touch-icon.png"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        manifest = self.client.get("/site.webmanifest")
+        self.assertEqual(manifest.mimetype, "application/manifest+json")
+        self.assertEqual(manifest.json["name"], "Softcard")
+        for icon in manifest.json["icons"]:
+            self.assertEqual(self.client.get(icon["src"]).status_code, 200, icon["src"])
 
     def test_private_pages_redirect_to_login(self):
         for path in ("/dashboard", "/dashboard/new", "/account"):
@@ -425,9 +456,12 @@ class AuthTests(HttpTestCase):
         self.assertEqual(ok.json["redirect"], "/dashboard")             # open redirect refused
 
     def test_registration_validation(self):
-        for body, field in (({"email": "nope", "password": "longenough"}, "email"),
-                            ({"email": "a@b.co", "password": "short"}, "password"),
-                            ({"email": "abc@example.com", "password": "abc@example.com"}, "password")):
+        for body, field in (({"email": "nope", "password": "longenough", "accept_terms": True}, "email"),
+                            ({"email": "a@b.co", "password": "short", "accept_terms": True}, "password"),
+                            ({"email": "abc@example.com", "password": "abc@example.com", "accept_terms": True}, "password"),
+                            ({"email": "abc@example.com", "password": "long enough pw"}, "accept_terms"),
+                            ({"email": "abc@example.com", "password": "long enough pw", "accept_terms": "yes"},
+                             "accept_terms")):
             r = self.client.post("/api/auth/register", json=body)
             self.assertEqual((r.status_code, r.json.get("field")), (400, field), body)
 
@@ -473,7 +507,7 @@ class ProfileTests(HttpTestCase):
         r = self.create_profile()
         self.assertEqual(r.status_code, 201, r.json)
         slug = r.json["slug"]
-        self.assertEqual(r.json["url"], "https://qrcontact.top/p/" + slug)
+        self.assertEqual(r.json["url"], "https://softcard.online/p/" + slug)
         self.assertTrue(r.json["has_photo"])
 
         anon = self.app.test_client()
@@ -493,7 +527,7 @@ class ProfileTests(HttpTestCase):
         self.assertIn('attachment; filename="Ada-Lovelace.vcf"', vcf.headers["Content-Disposition"])
         text = vcf.data.decode()
         self.assertIn("PHOTO;ENCODING=b;TYPE=JPEG:", text)
-        self.assertIn("https://qrcontact.top/p/" + slug, text)
+        self.assertIn("https://softcard.online/p/" + slug, text)
         self.assertNotIn("github", text)
 
         photo = anon.get(r.json["photo"])
@@ -611,7 +645,7 @@ class LegacyCardTests(HttpTestCase):
 class ManageTests(HttpTestCase):
     def run_manage(self, *args, inputs=()):
         from unittest import mock
-        from qrcontact import manage
+        from softcard import manage
         answers = iter(inputs)
         with mock.patch.dict(os.environ, {"DATABASE_URL": TEST_DB}),                 mock.patch("builtins.input", lambda prompt="": next(answers)),                 mock.patch("getpass.getpass", lambda prompt="": next(answers)):
             return manage.main(list(args))
@@ -631,13 +665,13 @@ class ManageTests(HttpTestCase):
 
 
 class AdminTests(HttpTestCase):
-    ADMIN = "https://admin.qrcontact.top"
+    ADMIN = "https://admin.softcard.online"
 
     def setUp(self):
         super().setUp()
         from werkzeug.security import generate_password_hash
-        from qrcontact import repo
-        repo.create_admin(self.app.extensions["qrcontact.db"], "boss@example.com",
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com",
                           generate_password_hash("first admin password"), "manager")
         self.admin = self.app.test_client()
 
@@ -689,7 +723,7 @@ class AdminTests(HttpTestCase):
         self.register()
         cookie = self.client.get_cookie("qrc_session")
         intruder = self.app.test_client()
-        intruder.set_cookie("qrc_admin", cookie.value, domain="admin.qrcontact.top")
+        intruder.set_cookie("qrc_admin", cookie.value, domain="admin.softcard.online")
         self.assertEqual(self.get("/", intruder).status_code, 302)
 
     def test_manage_users(self):
@@ -729,6 +763,36 @@ class AdminTests(HttpTestCase):
         self.post("/users/1/delete", {"confirm_email": "ada@example.com"})
         self.assertEqual(self.get("/users/1").status_code, 404)
         self.assertEqual(self.app.test_client().get("/p/" + slug).status_code, 404)
+        # Deleted without "block": the email may register again.
+        self.assertEqual(self.register(self.app.test_client()).status_code, 201)
+
+    def test_delete_and_block(self):
+        self.register()
+        self.login()
+        self.assertIn('name="block" value="1" checked', self.get("/users/1").data.decode())
+        self.post("/users/1/delete", {"confirm_email": "ada@example.com", "block": "1", "reason": "Vulgar photo"})
+        self.assertEqual(self.get("/users/1").status_code, 404)
+        page = self.get("/blocked").data.decode()
+        self.assertIn("ada@example.com", page)
+        self.assertIn("Vulgar photo", page)
+        r = self.register(self.app.test_client(), email="ADA@example.com")
+        self.assertEqual((r.status_code, r.json["field"]), (403, "email"))
+        self.assertIn("support@softcard.online", r.json["error"])
+        # Unblocked: can register again.
+        self.post("/blocked/remove", {"email": "ada@example.com"})
+        self.assertIn("No email is blocked.", self.get("/blocked").data.decode())
+        self.assertEqual(self.register(self.app.test_client()).status_code, 201)
+
+    def test_block_list_page(self):
+        self.login()
+        self.assertEqual(self.post("/blocked", {"email": "spam@example.com", "reason": "Spam"}).status_code, 302)
+        self.assertIn("spam@example.com", self.get("/blocked?q=SPAM").data.decode())
+        self.assertNotIn("spam@example.com", self.get("/blocked?q=other").data.decode())
+        self.assertEqual(self.register(email="spam@example.com").status_code, 403)
+        # An address with an account must be deleted from the user page instead.
+        self.register(self.app.test_client(), email="real@example.com")
+        self.assertEqual(self.post("/blocked", {"email": "real@example.com"}).status_code, 400)
+        self.assertEqual(self.post("/blocked", {"email": "not an email"}).status_code, 400)
 
     def test_admins_and_password(self):
         self.login()
@@ -756,8 +820,8 @@ class AdminTests(HttpTestCase):
 
         self.post("/admins/1/delete", client=second)          # the second manager removes the first
         self.assertEqual(self.get("/").status_code, 302)
-        from qrcontact import repo
-        self.assertEqual(repo.delete_admin(self.app.extensions["qrcontact.db"], 2), "last_manager")
+        from softcard import repo
+        self.assertEqual(repo.delete_admin(self.app.extensions["softcard.db"], 2), "last_manager")
         self.assertIn("new@example.com", self.get("/admins", second).data.decode())
 
     def add_admin(self, email, role):
@@ -782,9 +846,11 @@ class AdminTests(HttpTestCase):
         for path, data in (("/users/1/plan", {"plan": "premium"}), ("/users/1/status", {"action": "suspend"}),
                            ("/users/1/delete", {"confirm_email": "ada@example.com"}),
                            ("/admins", {"email": "x@example.com", "password": "long enough password", "role": "manager"}),
-                           ("/admins/3/role", {"role": "manager"}), ("/admins/1/delete", {})):
+                           ("/admins/3/role", {"role": "manager"}), ("/admins/1/delete", {}),
+                           ("/blocked", {"email": "x@example.com"}), ("/blocked/remove", {"email": "x@example.com"})):
             self.assertEqual(self.post(path, data, viewer).status_code, 403, path)
         self.assertEqual(self.get("/admins", viewer).status_code, 403)
+        self.assertEqual(self.get("/blocked", viewer).status_code, 200)
         self.assertIn('class="plan-opt', self.get("/users/1").data.decode())       # but the manager sees controls
 
         # Editor: manages users, not admins.
@@ -803,8 +869,8 @@ class AdminTests(HttpTestCase):
         self.assertEqual(self.post("/admins/2/role", {"role": "boss"}).status_code, 400)
 
         # Never zero managers, even through the database functions.
-        from qrcontact import repo
-        db = self.app.extensions["qrcontact.db"]
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
         self.assertEqual(repo.set_admin_role(db, 1, "editor"), "last_manager")
         self.post("/admins/2/role", {"role": "manager"})
         self.assertEqual(repo.set_admin_role(db, 1, "editor"), "ok")

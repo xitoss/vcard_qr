@@ -1,0 +1,52 @@
+{% from "_macros.html" import icon, favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0f766e">
+  <title>{{ card.name }}</title>
+  {{ favicon_links() }}
+  <link rel="stylesheet" href="{{ asset('css/profile.css') }}">
+</head>
+<body class="accent-teal">
+<main class="profile" data-vcf="/c/{{ cid }}.vcf" data-legacy>
+  <header class="p-card p-hero">
+    <div class="p-cover" aria-hidden="true"></div>
+    <div class="p-id">
+      <div class="p-avatar">
+        {% if card.photo %}<img src="data:image/jpeg;base64,{{ card.photo }}" alt="{{ card.name }}" width="132" height="132">{% else %}<span>{{ initials }}</span>{% endif %}
+      </div>
+      <h1>{% if card.prefix %}{{ card.prefix }} {% endif %}{{ card.name }}{% if card.suffix %}, {{ card.suffix }}{% endif %}</h1>
+      {% if card.nickname %}<p class="p-meta"><span>“{{ card.nickname }}”</span></p>{% endif %}
+      {% if role %}<p class="p-title">{{ role }}</p>{% endif %}
+      {% if card.note %}<p class="p-bio">{{ card.note }}</p>{% endif %}
+    </div>
+    <div class="p-actions">
+      <a class="p-btn p-btn-primary" id="save-btn" href="/c/{{ cid }}.vcf">{{ icon("user-plus") }} Save contact</a>
+      <p class="p-hint" id="android-hint" hidden>Your phone downloads the contact. Tap <strong>Open</strong> in the download notice and choose <strong>Contacts</strong> to add it, photo included.</p>
+    </div>
+  </header>
+
+  <section class="p-card" aria-labelledby="h-contact">
+    <h2 id="h-contact">Contact</h2>
+    <ul class="p-rows">
+      {% for label, number in card.phones %}
+      <li>{% if label == 'Fax' %}<div class="p-row-static">{% else %}<a href="tel:{{ number | replace(' ', '') }}">{% endif %}
+        <span class="p-ico">{{ icon("phone") }}</span><span class="p-row-text"><small>{{ label }}</small><span>{{ number }}</span></span>
+      {% if label == 'Fax' %}</div>{% else %}</a>{% endif %}</li>
+      {% endfor %}
+      {% for label, address in card.emails %}
+      <li><a href="mailto:{{ address }}"><span class="p-ico">{{ icon("mail") }}</span><span class="p-row-text"><small>{{ label }}</small><span>{{ address }}</span></span></a></li>
+      {% endfor %}
+      {% for label, url in card.urls %}
+      <li><a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow"><span class="p-ico">{{ icon("globe") }}</span><span class="p-row-text"><small>{{ label }}</small><span>{{ url | replace('https://', '') | replace('http://', '') | replace('www.', '') }}</span></span></a></li>
+      {% endfor %}
+      {% if card.address %}<li><div class="p-row-static"><span class="p-ico">{{ icon("map-pin") }}</span><span class="p-row-text"><small>Address</small><span>{{ card.address | join(', ') }}</span></span></div></li>{% endif %}
+      {% if card.birthday %}<li><div class="p-row-static"><span class="p-ico">{{ icon("info") }}</span><span class="p-row-text"><small>Birthday</small><span>{{ card.birthday }}</span></span></div></li>{% endif %}
+    </ul>
+  </section>
+</main>
+<script src="{{ asset('js/profile.js') }}"></script>
+</body>
+</html>

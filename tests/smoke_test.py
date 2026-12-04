@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""End-to-end smoke test against a running QR Contact server (standard library only).
+"""End-to-end smoke test against a running Softcard server (standard library only).
 
 Used by CI against the freshly built Docker image, and usable against any
-deployment:  python3 tests/smoke_test.py https://qrcontact.top
+deployment:  python3 tests/smoke_test.py https://softcard.online
 It registers a throw-away account, creates a profile, checks the public page,
 vCard and photo, and then deletes the account again.
 """
@@ -35,7 +35,7 @@ class Client:
         self.base = base
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def call(self, method, path, body=None, ua="qrcontact-smoke-test"):
+    def call(self, method, path, body=None, ua="softcard-smoke-test"):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method, headers={
             "User-Agent": ua, "Content-Type": "application/json", "Accept": "application/json"})
@@ -76,11 +76,11 @@ def main(base):
 
     email = "smoke-%s@example.com" % secrets.token_hex(6)
     password = secrets.token_urlsafe(16)
-    status, _, body = c.call("POST", "/api/auth/register", {"email": email, "password": password})
+    status, _, body = c.call("POST", "/api/auth/register", {"email": email, "password": password, "accept_terms": True})
     check(status == 201, "register a test account (%s)" % status)
     check(c.call("GET", "/dashboard")[0] == 200, "dashboard after login")
 
-    profile = {"name": "Smoke Test", "title": "QA", "org": "QR Contact", "phone": "+60 12 345 6789",
+    profile = {"name": "Smoke Test", "title": "QA", "org": "Softcard", "phone": "+60 12 345 6789",
                "email": "smoke@example.com", "linkedin": "smoketest"}
     status, _, body = c.call("POST", "/api/profiles", {"label": "Smoke", "data": profile, "photo": PHOTO})
     check(status == 201, "create a profile (%s %s)" % (status, body[:200]))

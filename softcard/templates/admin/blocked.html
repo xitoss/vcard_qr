@@ -1,0 +1,71 @@
+{% extends "admin/base.html" %}
+{% block title %}Blocked emails{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Blocked emails</h1>
+    <p>These addresses cannot be used to create an account. Accounts deleted with “Block this email” ticked are added here automatically.</p>
+  </div>
+
+  <div class="admin-cols">
+    <section class="card">
+      <div class="card-head"><h2>Block list</h2><span class="badge">{{ rows|length }}{% if rows|length == 500 %}+{% endif %}</span></div>
+      <form class="card-body filter-bar-inline" method="get" action="/blocked" role="search">
+        <label class="visually-hidden" for="q">Search email</label>
+        <input class="input" id="q" name="q" type="search" value="{{ q }}" placeholder="Search email" maxlength="254">
+        <button class="btn btn-dark" type="submit">Search</button>
+        {% if q %}<a class="btn btn-ghost" href="/blocked">Clear</a>{% endif %}
+      </form>
+      {% if rows %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Email</th><th>Reason</th><th>Blocked</th>{% if can('editor') %}<th></th>{% endif %}</tr></thead>
+          <tbody>
+          {% for b in rows %}
+            <tr>
+              <td><strong>{{ b.email }}</strong></td>
+              <td>{{ b.reason or '—' }}</td>
+              <td class="muted">{{ b.created_at|date }}{% if b.blocked_by_email %}<div class="small">by {{ b.blocked_by_email }}</div>{% endif %}</td>
+              {% if can('editor') %}
+              <td class="num">
+                <form method="post" action="/blocked/remove">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="email" value="{{ b.email }}">
+                  <button class="btn btn-sm" type="submit" data-confirm="Unblock {{ b.email }}? It can then be used to create a new account.">{{ icon("check", "i-sm") }} Unblock</button>
+                </form>
+              </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="card-body muted">{% if q %}No blocked email matches “{{ q }}”.{% else %}No email is blocked.{% endif %}</div>
+      {% endif %}
+    </section>
+
+    {% if can('editor') %}
+    <section class="card">
+      <div class="card-head"><h2>Block an email</h2></div>
+      <div class="card-body">
+        <form method="post" action="/blocked" class="stack" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          {% if error %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+          <div class="field">
+            <label for="email">Email</label>
+            <input class="input" id="email" name="email" type="email" maxlength="254" value="{{ form.email or '' }}" required>
+          </div>
+          <div class="field">
+            <label for="reason">Reason <span class="muted">(optional, only admins see it)</span></label>
+            <input class="input" id="reason" name="reason" type="text" maxlength="{{ reason_max }}" value="{{ form.reason or '' }}">
+          </div>
+          <p class="help">For an address that has no account yet. To remove an existing user, delete the account on their page with “Block this email” ticked.</p>
+          <div><button class="btn btn-danger" type="submit">{{ icon("lock") }} Block email</button></div>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

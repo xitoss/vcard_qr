@@ -1,0 +1,229 @@
+"""Softcard - professional profiles and contact cards behind a printable QR code.
+
+Two ways to use it:
+  /vcard        Quick vCard QR, built entirely in the browser. Nothing is sent
+                to the server; the QR code contains the contact itself.
+  /register     An account with dynamic profiles (PostgreSQL). The QR code
+                contains the profile link (/p/<slug>), so the profile can be
+                edited at any time without reprinting the code.
+
+The admin panel (admin.py) is a separate Flask app served only on the admin
+host (ADMIN_HOST, by default admin.<domain of PUBLIC_BASE_URL>); the main site
+has no link to it and no admin routes.
+
+Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
+public profile), profile_schema.py (content, plans, vCard), admin.py (admin
+panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
+"""
+
+import datetime as dt
+import logging
+import os
+import secrets
+from typing import Optional
+from urllib.parse import urlsplit
+
+from flask import Flask, Response, jsonify, render_template, request
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from . import admin, auth, legacy, profiles
+from .db import Database
+from .plans import plan_info
+from .profile_schema import ACCENTS
+from .ratelimit import RateLimiter
+from .storage import Storage
+from .webassets import asset_url_builder
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB_DIR = os.path.join(HERE, "web")
+
+CSP_APP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+           "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+LEGAL_UPDATED = "5 December 2026"     # "Last updated" of the Privacy Policy and Terms of Use
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+def default_admin_host(public_base: str) -> str:
+    host = urlsplit(public_base).hostname if public_base else ""
+    return "admin." + host if host else "admin.localhost"
+
+
+def create_app(config: Optional[dict] = None) -> Flask:
+    app = Flask(__name__, static_folder=os.path.join(WEB_DIR, "assets"), static_url_path="/assets",
+                template_folder="templates")
+    public_base = os.environ.get("PUBLIC_BASE_URL", "")
+    app.config.update(
+        SECRET_KEY=os.environ.get("SECRET_KEY", ""),
+        DATABASE_URL=os.environ.get("DATABASE_URL", ""),
+        DATA_DIR=os.environ.get("DATA_DIR", "/data"),
+        PUBLIC_BASE_URL=public_base,
+        UPGRADE_URL=os.environ.get("UPGRADE_URL", ""),
+        SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL", "") or "support@softcard.online",
+        REGISTER_RATE_PER_HOUR=_env_int("REGISTER_RATE_PER_HOUR", 10),
+        LOGIN_RATE_PER_15MIN=_env_int("LOGIN_RATE_PER_15MIN", 20),
+        TRUST_PROXY=os.environ.get("TRUST_PROXY", "1") == "1",
+        APP_VERSION=os.environ.get("APP_VERSION", "dev"),
+        MAX_CONTENT_LENGTH=1024 * 1024,
+        SEND_FILE_MAX_AGE_DEFAULT=3600,
+        SESSION_COOKIE_NAME="qrc_session",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=public_base.startswith("https://"),
+        PERMANENT_SESSION_LIFETIME=dt.timedelta(days=30),
+        ADMIN_HOST=os.environ.get("ADMIN_HOST", ""),
+        ADMIN_LOGIN_RATE_PER_15MIN=_env_int("ADMIN_LOGIN_RATE_PER_15MIN", 10),
+    )
+    if config:
+        app.config.update(config)
+    if not app.config["ADMIN_HOST"]:
+        app.config["ADMIN_HOST"] = default_admin_host(app.config["PUBLIC_BASE_URL"])
+    if not app.config["SECRET_KEY"]:
+        raise RuntimeError("SECRET_KEY is not set (a long random string; see infra/.env.example).")
+    if not app.config["DATABASE_URL"]:
+        raise RuntimeError("DATABASE_URL is not set, e.g. postgresql://user:password@host:5432/qrcontact")
+    app.logger.setLevel(logging.INFO)
+
+    db = Database(app.config["DATABASE_URL"])
+    applied = db.migrate()
+    if applied:
+        app.logger.info("applied migrations: %s", ", ".join(applied))
+    app.extensions["softcard.db"] = db
+    app.extensions["softcard.storage"] = Storage(app.config["DATA_DIR"])
+    app.extensions["softcard.limits"] = {
+        "register": RateLimiter(app.config["REGISTER_RATE_PER_HOUR"]),
+        "login": RateLimiter(app.config["LOGIN_RATE_PER_15MIN"], 900),
+    }
+
+    app.register_blueprint(auth.bp)
+    app.register_blueprint(profiles.bp)
+    app.register_blueprint(legacy.bp)
+
+    # Requests for the admin host go to the admin panel, everything else to the site.
+    admin_app = admin.create_admin_app(app.config, db)
+    app.extensions["softcard.admin"] = admin_app
+    app.wsgi_app = admin.HostDispatcher(app.wsgi_app, admin_app, app.config["ADMIN_HOST"])
+    if app.config["TRUST_PROXY"]:
+        # Behind exactly one reverse proxy (Caddy): trust its X-Forwarded-* headers.
+        # Outermost, so the admin host check sees the real host and scheme.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    # ------------------------------------------------------------ templates
+
+    asset = asset_url_builder(app.config["APP_VERSION"])
+
+    @app.context_processor
+    def template_globals():
+        return {
+            "asset": asset,
+            "current_user": auth.current_user,
+            "accents": ACCENTS,
+            "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
+            "year": dt.date.today().year,
+            "support_email": app.config["SUPPORT_EMAIL"],
+        }
+
+    @app.template_filter("date")
+    def format_date(value) -> str:
+        return "%d %s" % (value.day, value.strftime("%b %Y")) if value else ""
+
+    # ---------------------------------------------------- request hardening
+
+    @app.before_request
+    def csrf_guard():
+        """State-changing API calls must be same-origin JSON requests.
+
+        Browsers cannot send application/json cross-site without a CORS
+        preflight (which this app never grants), and session cookies are
+        SameSite=Lax; the Origin check is a further layer.
+        """
+        if request.method in SAFE_METHODS or not request.path.startswith("/api/"):
+            return None
+        if request.mimetype != "application/json":
+            return auth.api_error("Requests must be sent as JSON.", 415)
+        origin = request.headers.get("Origin")
+        allowed = {request.host_url.rstrip("/"), app.config["PUBLIC_BASE_URL"].rstrip("/")}
+        if origin and origin.rstrip("/") not in allowed:
+            return auth.api_error("Cross-site requests are not allowed.", 403)
+        return None
+
+    @app.after_request
+    def security_headers(resp: Response) -> Response:
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if resp.mimetype == "text/html" and "Content-Security-Policy" not in resp.headers:
+            resp.headers["Content-Security-Policy"] = CSP_APP
+        if request.path.startswith("/api/") or request.path.startswith("/dashboard") or request.path == "/account":
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    # --------------------------------------------------------------- pages
+
+    @app.get("/")
+    def landing():
+        return render_template("landing.html")
+
+    @app.get("/vcard")
+    def quick_vcard():
+        return render_template("vcard.html")
+
+    @app.get("/privacy")
+    def privacy():
+        return render_template("legal/privacy.html", updated=LEGAL_UPDATED)
+
+    @app.get("/terms")
+    def terms():
+        return render_template("legal/terms.html", updated=LEGAL_UPDATED)
+
+    @app.get("/robots.txt")
+    def robots():
+        body = "User-agent: *\nDisallow: /p/\nDisallow: /c/\nDisallow: /dashboard\nDisallow: /account\nDisallow: /api/\n"
+        return Response(body, mimetype="text/plain")
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return app.send_static_file("images/favicon.ico")
+
+    @app.get("/site.webmanifest")
+    def webmanifest():
+        resp = jsonify(
+            name="Softcard", short_name="Softcard", start_url="/", display="standalone",
+            background_color="#ffffff", theme_color="#0b3d3a",
+            icons=[{"src": "/assets/images/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                   {"src": "/assets/images/icon-512.png", "sizes": "512x512", "type": "image/png"}])
+        resp.mimetype = "application/manifest+json"
+        return resp
+
+    @app.get("/healthz")
+    def healthz():
+        ok = db.ping()
+        return jsonify(status="ok" if ok else "degraded", database=ok,
+                       version=app.config["APP_VERSION"]), (200 if ok else 503)
+
+    @app.get("/version")
+    def version():
+        return jsonify(version=app.config["APP_VERSION"])
+
+    @app.errorhandler(HTTPException)
+    def http_error(exc: HTTPException):
+        if request.path.startswith("/api/"):
+            message = "The request is too large." if exc.code == 413 else (exc.description or "Error")
+            return auth.api_error(message, exc.code or 500)
+        resp = Response(render_template("error.html", code=exc.code, title=exc.name), status=exc.code)
+        resp.headers["Content-Security-Policy"] = legacy.CSP_CARD
+        return resp
+
+    return app
+
+
+def dev_secret() -> str:
+    return secrets.token_urlsafe(32)

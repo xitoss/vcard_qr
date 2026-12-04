@@ -1,9 +1,10 @@
-# QR Contact - production stack: the app, PostgreSQL and Caddy (automatic HTTPS).
+# Softcard - production stack: the app, PostgreSQL and Caddy (automatic HTTPS).
 # Data on the host:
 #   ./data/contacts/, ./data/meta/   cards created with QR Contact 1.x (read-only now)
 #   ./pgdata/                        PostgreSQL: accounts and profiles
 # Secrets (SECRET_KEY, POSTGRES_PASSWORD) are generated into .env by deploy.sh.
 
+# The project, database and user keep the pre-rename name "qrcontact" so existing servers keep their data.
 name: qrcontact
 
 services:
@@ -39,6 +40,7 @@ services:
       DATABASE_URL: postgresql://qrcontact:${POSTGRES_PASSWORD}@db:5432/qrcontact
       SECRET_KEY: ${SECRET_KEY:?run deploy.sh to generate SECRET_KEY}
       UPGRADE_URL: ${UPGRADE_URL:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@softcard.online}
       FREE_MAX_PROFILES: ${FREE_MAX_PROFILES:-3}
       PREMIUM_MAX_PROFILES: ${PREMIUM_MAX_PROFILES:-25}
       REGISTER_RATE_PER_HOUR: ${REGISTER_RATE_PER_HOUR:-10}

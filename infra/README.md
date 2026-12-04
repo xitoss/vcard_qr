@@ -1,4 +1,4 @@
-# QR Contact: VPS deployment
+# Softcard: VPS deployment
 
 This folder is everything the server needs, and it also runs the app on your PC (see [Running on your PC](#running-on-your-pc-windows-macos-linux)). You clone **only this folder** to the VPS. The application itself arrives as a ready-made Docker image from GitHub Container Registry, built and tested by GitHub Actions on every push to `main`.
 
@@ -7,7 +7,7 @@ infra/
 ├── .env.example        settings template → copy to .env
 ├── docker-compose.yml  app + PostgreSQL + Caddy (automatic HTTPS): the VPS
 ├── docker-compose.local.yml + .env.local.example   the same app on your PC (see below)
-├── Caddyfile           web server / TLS for qrcontact.top
+├── Caddyfile           web server / TLS for softcard.online
 ├── install.sh          one-time server setup
 ├── deploy.sh           deploy, update or roll back
 ├── backup.sh           database dump + data/ archive (runs daily)
@@ -32,11 +32,11 @@ Then, at any time:
 |------|---------|
 | Start (rebuilds from the current code) | `docker compose up -d` → **http://localhost:18000** |
 | Admin panel | **http://admin.localhost:18000** |
-| Create the first local admin (once) | `docker compose exec app python -m qrcontact.manage create-admin` |
+| Create the first local admin (once) | `docker compose exec app python -m softcard.manage create-admin` |
 | Stop | `docker compose down` (your test accounts and profiles are kept) |
 | Stop and wipe all local data | `docker compose down -v` |
 | Logs | `docker compose logs -f app` |
-| Give a test account Premium | `docker compose exec app python -m qrcontact.manage set-plan you@example.com premium` |
+| Give a test account Premium | `docker compose exec app python -m softcard.manage set-plan you@example.com premium` |
 
 The local `.env` contains `COMPOSE_FILE=docker-compose.local.yml`, which makes plain `docker compose` use the local stack. That stack has PostgreSQL and the app, with no Caddy, domain or real secrets. The VPS has its own `.env` from `.env.example`, so it always uses `docker-compose.yml`. `deploy.sh` refuses to run with the local `.env`.
 
@@ -45,7 +45,7 @@ To test with a real phone on the same Wi-Fi, open `http://<your PC's IPv4 from i
 ## Requirements
 
 - A VPS running Ubuntu 22.04/24.04 or Debian 12, x86-64 or ARM64, with at least 512 MB RAM and root/sudo access.
-- The domain `qrcontact.top` with DNS records pointing to the VPS:
+- The domain `softcard.online` with DNS records pointing to the VPS:
 
   | Type | Name | Value |
   |------|------|-------|
@@ -104,14 +104,14 @@ sudo nano .env
 Set at least:
 
 ```ini
-DOMAIN=qrcontact.top
+DOMAIN=softcard.online
 ACME_EMAIL=your-real-email@example.com   # Let's Encrypt certificate notices
 APP_VERSION=2.0.1                        # a release number from GitHub, or "latest"
 ```
 
-Also add a DNS **A record for `admin`** (admin.qrcontact.top) pointing to the server, for the admin panel. Caddy gets its certificate automatically. Admin credentials do not go in `.env`.
+Also add a DNS **A record for `admin`** (admin.softcard.online) pointing to the server, for the admin panel. Caddy gets its certificate automatically. Admin credentials do not go in `.env`.
 
-Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
+Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Set `SUPPORT_EMAIL` to the address users write to for support, privacy requests and appeals. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
 
 ### 5. Deploy
 
@@ -119,12 +119,12 @@ Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong r
 sudo ./deploy.sh
 ```
 
-Caddy obtains the HTTPS certificate automatically. On the first deployment the script then asks for the **first admin's email and password** (the password is hidden while you type, and at least 10 characters). It is stored only as a hash in the database. Later deployments see that an admin exists and skip the question. When the script finishes, **https://qrcontact.top** is live.
+Caddy obtains the HTTPS certificate automatically. On the first deployment the script then asks for the **first admin's email and password** (the password is hidden while you type, and at least 10 characters). It is stored only as a hash in the database. Later deployments see that an admin exists and skip the question. When the script finishes, **https://softcard.online** is live.
 
 To check from any machine (this creates one test card and deletes it again):
 
 ```bash
-python3 tests/smoke_test.py https://qrcontact.top   # run from a full clone of the repository
+python3 tests/smoke_test.py https://softcard.online   # run from a full clone of the repository
 ```
 
 ## Upgrading a 1.x server to 2.x
@@ -142,7 +142,7 @@ sudo ./deploy.sh 2.0.<build>                # generates SECRET_KEY + POSTGRES_PA
 
 ## Administration
 
-The admin panel is at **https://admin.qrcontact.top** (admin.&lt;DOMAIN&gt;). There is no link to it on the site; type the address in. Log in with the admin you created during the first `deploy.sh`. Each admin has one of three roles:
+The admin panel is at **https://admin.softcard.online** (admin.&lt;DOMAIN&gt;). There is no link to it on the site; type the address in. Log in with the admin you created during the first `deploy.sh`. Each admin has one of three roles:
 
 | Role | Can |
 |------|-----|
@@ -167,11 +167,11 @@ Command-line equivalents:
 
 | Task | Command |
 |------|---------|
-| List accounts | `sudo docker compose exec app python -m qrcontact.manage users` |
-| Give an account Premium | `sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com premium` |
-| Back to Basic | `sudo docker compose exec app python -m qrcontact.manage set-plan someone@company.com free` |
+| List accounts | `sudo docker compose exec app python -m softcard.manage users` |
+| Give an account Premium | `sudo docker compose exec app python -m softcard.manage set-plan someone@company.com premium` |
+| Back to Basic | `sudo docker compose exec app python -m softcard.manage set-plan someone@company.com free` |
 | Add an admin (also the way back in if you forget your password) | `sudo ./create-admin.sh` |
-| Reset an admin password (locked out) | `sudo docker compose exec app python -m qrcontact.manage admin-password you@company.com` |
+| Reset an admin password (locked out) | `sudo docker compose exec app python -m softcard.manage admin-password you@company.com` |
 | Database shell | `sudo docker compose exec db psql -U qrcontact qrcontact` |
 
 ## Everyday operations
@@ -185,7 +185,7 @@ All commands are run in `/opt/qrcontact/infra`.
 | Roll back | `sudo ./deploy.sh 2.0.7` |
 | Status | `sudo docker compose ps` |
 | Logs | `sudo docker compose logs -f app` · `sudo docker compose logs -f caddy` |
-| Running version | `curl -s https://qrcontact.top/healthz` |
+| Running version | `curl -s https://softcard.online/healthz` |
 | Restart | `sudo docker compose restart` |
 | Stop | `sudo docker compose down` (data in `data/` is kept) |
 | Update these infra files | `cd /opt/qrcontact && sudo git pull` |
@@ -222,7 +222,7 @@ done
 sudo chown 10001:10001 data/contacts/*.vcf
 ```
 
-They're then available at `https://qrcontact.top/c/9ed767eef9`. Old printed QR codes still point to `xitoss.github.io`, so create new QR codes for these links. Imported cards have no delete link, so remove them by hand if needed.
+They're then available at `https://softcard.online/c/9ed767eef9`. Old printed QR codes still point to `xitoss.github.io`, so create new QR codes for these links. Imported cards have no delete link, so remove them by hand if needed.
 
 ## Security notes
 
@@ -238,8 +238,8 @@ They're then available at `https://qrcontact.top/c/9ed767eef9`. Old printed QR c
 |---------|-----|
 | `deploy.sh`: "denied" / "unauthorized" when pulling | The package is private: see setup step 1. |
 | `deploy.sh`: "manifest unknown" | That version doesn't exist. Check the GitHub *Releases* page, or use `latest`. |
-| Site not reachable / certificate errors | Check DNS (`dig +short qrcontact.top` must show the VPS IP), that ports 80/443 are open in the provider firewall, and `sudo docker compose logs caddy`. |
-| "port is already allocated" | Another web server (nginx/Apache) uses ports 80/443. Stop it (`sudo systemctl disable --now nginx`), or remove the `caddy` service from `docker-compose.yml`, publish the app port (`ports: ["127.0.0.1:8000:8000"]`) and proxy `qrcontact.top` to it from your existing server. |
+| Site not reachable / certificate errors | Check DNS (`dig +short softcard.online` must show the VPS IP), that ports 80/443 are open in the provider firewall, and `sudo docker compose logs caddy`. |
+| "port is already allocated" | Another web server (nginx/Apache) uses ports 80/443. Stop it (`sudo systemctl disable --now nginx`), or remove the `caddy` service from `docker-compose.yml`, publish the app port (`ports: ["127.0.0.1:8000:8000"]`) and proxy `softcard.online` to it from your existing server. |
 | App unhealthy after deploy | `sudo docker compose logs app`. A common cause is wrong ownership of `data/`: `sudo chown -R 10001:10001 data`. |
 | "Too many new accounts / login attempts" | The per-IP rate limit was reached. Raise `REGISTER_RATE_PER_HOUR` or `LOGIN_RATE_PER_15MIN` in `.env` and redeploy. |
 | App unhealthy, logs mention the database | `sudo docker compose logs db`. If `POSTGRES_PASSWORD` was changed in `.env` after the database was created, put the original value back: PostgreSQL only reads it on first start. |
