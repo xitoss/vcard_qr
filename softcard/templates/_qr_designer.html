@@ -1,0 +1,57 @@
+{#- QR code designer: colours, shapes and logo. Driven by js/qr-designer.js.
+    locked: shown but not usable (not Premium); lock_html explains how to unlock. -#}
+{% from "_macros.html" import icon %}
+{% macro qr_designer(locked=False, lock_html="") -%}
+<div class="qrd{{ ' qrd-locked' if locked }}" id="qr-designer">
+  <fieldset class="qrd-body" {{ 'disabled' if locked }}>
+    <div class="qrd-group">
+      <p class="qrd-label">Colours</p>
+      <div class="qrd-colours">
+        <label class="qrd-colour"><input type="color" data-qrd="fg" value="#000000"><span>Code</span></label>
+        <label class="qrd-colour"><input type="color" data-qrd="eye" value="#000000"><span>Eyes</span></label>
+        <label class="qrd-colour"><input type="color" data-qrd="bg" value="#ffffff"><span>Background</span></label>
+      </div>
+      <p class="qrd-warning" id="qrd-warning" role="status" hidden></p>
+    </div>
+    <div class="qrd-group">
+      <p class="qrd-label">Body shape</p>
+      <div class="qrd-shapes" data-qrd-shapes="body" role="radiogroup" aria-label="Body shape"></div>
+    </div>
+    <div class="qrd-group">
+      <p class="qrd-label">Eye frame</p>
+      <div class="qrd-shapes" data-qrd-shapes="frame" role="radiogroup" aria-label="Eye frame shape"></div>
+    </div>
+    <div class="qrd-group">
+      <p class="qrd-label">Eye ball</p>
+      <div class="qrd-shapes" data-qrd-shapes="ball" role="radiogroup" aria-label="Eye ball shape"></div>
+    </div>
+    <div class="qrd-group">
+      <p class="qrd-label">Logo in the middle</p>
+      <div class="qrd-logo">
+        <div class="qrd-logo-preview" id="qrd-logo-preview">{{ icon("image") }}</div>
+        <div class="stack-sm">
+          <div class="btn-row">
+            <input type="file" id="qrd-logo-input" class="visually-hidden" accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg">
+            <label for="qrd-logo-input" class="btn btn-sm">{{ icon("upload", "i-sm") }} Upload logo</label>
+            <button type="button" class="btn btn-sm btn-ghost" id="qrd-logo-remove" hidden>Remove</button>
+          </div>
+          <div class="qrd-sizes" role="radiogroup" aria-label="Logo size" id="qrd-logo-sizes" hidden>
+            <label><input type="radio" name="qrd-logo-size" value="s"><span>Small</span></label>
+            <label><input type="radio" name="qrd-logo-size" value="m"><span>Medium</span></label>
+            <label><input type="radio" name="qrd-logo-size" value="l"><span>Large</span></label>
+          </div>
+          <p class="help">PNG, JPG, WebP or SVG up to 2 MB. A square logo on a transparent background looks best.</p>
+          <p class="field-error" id="qrd-logo-error" role="alert" hidden></p>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="btn btn-sm btn-ghost" id="qrd-reset">{{ icon("rotate", "i-sm") }} Reset design</button>
+  </fieldset>
+  {% if locked %}
+  <div class="qrd-lock">
+    <span class="qrd-lock-icon">{{ icon("lock") }}</span>
+    <div>{{ lock_html|safe }}</div>
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}

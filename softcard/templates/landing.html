@@ -15,7 +15,7 @@
         {% else %}
           <a class="btn btn-primary btn-lg" href="/register">Create your profile {{ icon("arrow-right") }}</a>
         {% endif %}
-        <a class="btn btn-lg" href="/vcard">{{ icon("qr") }} Quick vCard QR</a>
+        <a class="btn btn-lg" href="/qr">{{ icon("qr") }} Free QR generator</a>
       </div>
       <ul class="hero-points">
         <li>{{ icon("check") }} Edit anytime, no reprinting</li>
@@ -57,20 +57,20 @@
     <div class="section-head">
       <span class="kicker">Two ways to share</span>
       <h2>Pick what fits your card</h2>
-      <p>Need a QR code for your contact details right now? Make one in seconds. Want a profile you can keep up to date? Create a free account.</p>
+      <p>Need a QR code for your contact details, Wi-Fi or a link right now? Make one in seconds. Want a profile you can keep up to date? Create a free account.</p>
     </div>
     <div class="paths">
       <article class="path">
         <div class="path-icon">{{ icon("qr", "i-lg") }}</div>
-        <h3>Quick vCard QR</h3>
-        <p>Your contact details are stored inside the QR code itself. Scanning it adds you to the phone's contacts.</p>
+        <h3>Static QR code</h3>
+        <p>The content is stored inside the QR code itself: a contact card, link, Wi-Fi login, event, email, SMS, location and more.</p>
         <ul class="ticks">
           <li>{{ icon("check") }} No account needed</li>
           <li>{{ icon("check") }} Nothing is uploaded or stored: it is all made in your browser</li>
           <li>{{ icon("check") }} Download as SVG for print, or PNG</li>
-          <li class="no">{{ icon("x") }} Fixed details: to change them, you need a new code</li>
+          <li class="no">{{ icon("x") }} Fixed content: to change it, you need a new code</li>
         </ul>
-        <a class="btn btn-lg btn-block" href="/vcard">Make a vCard QR</a>
+        <a class="btn btn-lg btn-block" href="/qr">Make a static QR</a>
       </article>
       <article class="path path-featured">
         <span class="badge badge-brand tag">Recommended</span>
@@ -144,6 +144,7 @@
           <li>{{ icon("check") }} All social networks and custom links</li>
           <li>{{ icon("check") }} Work phone, second email and full address</li>
           <li>{{ icon("check") }} Colour themes for your profile page</li>
+          <li>{{ icon("check") }} Custom QR codes: your colours, shapes and logo</li>
         </ul>
         <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{% if checkout_enabled and trial_days %}Start free trial{% else %}{{ 'Upgrade' if user else 'Get Premium' }}{% endif %}</a>
       </div>

@@ -4,18 +4,18 @@
 
 Softcard is for professionals who put a QR code on their visiting card, flyer or email signature. There are two ways to use it:
 
-| | **Quick vCard QR** (`/vcard`) | **Dynamic profile** (account) |
+| | **Static QR** (`/qr`) | **Dynamic profile** (account) |
 |---|---|---|
-| What the QR code contains | The contact itself (vCard 3.0) | A short link, `https://softcard.online/p/<id>` |
+| What the QR code contains | The content itself: URL, text, email, phone, SMS, vCard, MeCard, location, social links, Wi-Fi, event or Bitcoin payment | A short link, `https://softcard.online/p/<id>` |
 | Account | Not needed | Email + password |
 | Stored on the server | Nothing: built entirely in the browser | Profile in PostgreSQL |
 | Change details after printing | No (make a new code) | Yes: edit at any time, same QR code |
 | What a scan shows | The phone's "add contact" screen | A professional profile page with **Save contact** |
-| Downloads | SVG, PNG, `.vcf` | SVG, PNG, profile link; vCard generated from the profile |
+| Downloads | SVG, PNG, `.vcf` / `.ics` | SVG, PNG, profile link; vCard generated from the profile |
 
 ## Plans
 
-Every account starts on **Basic**. **Premium** is switched on by an administrator (see [Administration](#administration)); there is no payment integration yet.
+Every account starts on **Basic**. An account is **Premium** while it has an active Paddle subscription (see [infra/README.md](infra/README.md#payments-paddle-maintenance)), or complimentary Premium granted by an administrator (see [Administration](#administration)).
 
 | | Basic | Premium |
 |---|---|---|
@@ -27,8 +27,9 @@ Every account starts on **Basic**. **Premium** is switched on by an administrato
 | X, GitHub, Instagram, Facebook, YouTube, TikTok | | ✓ |
 | About, experience, education, skills, projects, certifications, languages, custom links | | ✓ |
 | Colour themes for the profile page | | ✓ |
+| Custom QR design (colours, body and eye shapes, logo) for profiles and static codes | | ✓ |
 
-The server enforces the plan, and the plan is stored **per profile**. Upgrading an account gives all its profiles the premium features. Moving an account back to Basic does not touch its existing profiles: they keep their premium content, which stays visible and editable. Only profiles created after the downgrade are Basic.
+The server enforces the plan. `profiles.premium` follows the owner's current Premium status: when Premium ends, premium content and the QR design are kept but hidden (the plain QR code is shown), and they come back when the account is Premium again.
 
 ## The profile page
 
@@ -51,7 +52,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Path | Purpose |
 |------|---------|
-| `softcard/__init__.py` | app factory, security headers, CSRF guard, landing and `/vcard` pages |
+| `softcard/__init__.py` | app factory, security headers, CSRF guard, landing and `/qr` pages (`/vcard` redirects to `/qr`) |
 | `softcard/auth.py` | registration, login, sessions, account settings |
 | `softcard/profiles.py` | dashboard, editor, profile JSON API, public profile, vCard and photo |
 | `softcard/profile_schema.py` | profile fields, validation, plan gating, presentation, vCard mapping |
@@ -69,7 +70,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Method & path | Description |
 |---|---|
-| `GET /`, `/vcard`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
+| `GET /`, `/qr`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |

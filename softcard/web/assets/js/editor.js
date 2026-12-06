@@ -384,7 +384,7 @@
 
   document.querySelectorAll('[data-qr-download]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      QC.downloadQr(profile.url, fields.name.value || 'profile', btn.getAttribute('data-qr-download'))
+      QC.downloadQr(profile.url, fields.name.value || 'profile', btn.getAttribute('data-qr-download'), 'Q', profile.qr_design)
         .catch(function (e) { QC.toast(e.message, 'error'); });
     });
   });

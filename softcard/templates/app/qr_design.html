@@ -1,0 +1,54 @@
+{% from "_macros.html" import icon %}
+{% from "_qr_designer.html" import qr_designer %}
+{% extends "base.html" %}
+{% block title %}QR code design · {{ profile.name or profile.label }} · Softcard{% endblock %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head">
+    <a class="crumbs" href="/dashboard">{{ icon("chevron-left", "i-sm") }} My profiles</a>
+    <h1>QR code design</h1>
+    <p>Choose the colours and shapes of the QR code for {{ profile.name or profile.label }} and add your logo. The design is used on your dashboard, in downloads and on the visiting card. The link inside the code doesn't change, so codes you've already printed keep working.</p>
+  </div>
+
+  <div class="split">
+    <section class="card" aria-labelledby="qd-title">
+      <div class="card-head">
+        <h2 id="qd-title">Design</h2>
+        <span class="badge badge-premium">{{ icon("star") }} Premium</span>
+      </div>
+      <div class="card-body stack">
+        {% if saved_hidden %}
+        <div class="note-box">{{ icon("info") }}<span>Your saved design is kept. It's used again as soon as you're Premium; until then the plain code is shown.</span></div>
+        {% endif %}
+        {% if premium %}
+          {{ qr_designer() }}
+        {% else %}
+          {{ qr_designer(locked=True, lock_html='<strong>Custom QR designs are a Premium feature.</strong> Choose colours and shapes and add your logo. <a href="/account#plan">Upgrade to Premium</a>') }}
+        {% endif %}
+      </div>
+    </section>
+
+    <aside class="card qr-panel sticky" aria-labelledby="qr-title">
+      <h2 id="qr-title" class="visually-hidden">QR code preview</h2>
+      <div class="qr-frame" id="qd-preview"></div>
+      <div class="qr-meta"><span>Opens {{ profile.url|replace("https://", "")|replace("http://", "") }}</span><span id="qd-status"></span></div>
+      {% if premium %}
+      <button class="btn btn-primary btn-block mt-2" type="button" id="qd-save" data-busy-text="Saving…" disabled>{{ icon("check") }} Save design</button>
+      {% endif %}
+      <div class="btn-row mt-1">
+        <button class="btn" type="button" id="qd-png">{{ icon("download") }} PNG</button>
+        <button class="btn" type="button" id="qd-svg">{{ icon("download") }} SVG</button>
+      </div>
+      <p class="help center mt-2">Always test a designed code with a few phones before printing. High contrast and a medium logo scan best.</p>
+    </aside>
+  </div>
+</div>
+<script type="application/json" id="qd-data">{{ config|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/qr-style.js') }}"></script>
+<script src="{{ asset('js/qr-designer.js') }}"></script>
+<script src="{{ asset('js/qr-design-page.js') }}"></script>
+{% endblock %}

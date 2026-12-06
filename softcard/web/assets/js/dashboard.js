@@ -11,7 +11,10 @@
   var active = null;     // the profile card the dialog belongs to
 
   function info(card) {
-    return { slug: card.getAttribute('data-slug'), url: card.getAttribute('data-url'), name: card.getAttribute('data-name') };
+    var design = null;
+    try { design = JSON.parse(card.getAttribute('data-qr-design') || 'null'); } catch (e) { design = null; }
+    return { slug: card.getAttribute('data-slug'), url: card.getAttribute('data-url'), name: card.getAttribute('data-name'),
+             design: design };
   }
 
   async function copyLink(url) {
@@ -20,7 +23,7 @@
   }
 
   function download(p, format) {
-    QC.downloadQr(p.url, p.name, format).catch(function (e) { QC.toast(e.message, 'error'); });
+    QC.downloadQr(p.url, p.name, format, 'Q', p.design).catch(function (e) { QC.toast(e.message, 'error'); });
   }
 
   function showQr(card, created) {
@@ -29,7 +32,7 @@
     $('qr-dialog-sub').textContent = created
       ? 'Download the QR code for your business card. You can edit the profile at any time: the code stays the same.'
       : 'Scanning this code opens the profile. It keeps working when you edit the profile.';
-    $('qr-dialog-code').innerHTML = QC.qrMarkup(active.url);
+    $('qr-dialog-code').innerHTML = QC.qrMarkup(active.url, 'Q', active.design);
     $('qr-dialog-url').textContent = active.url;
     $('qr-dialog-open').href = active.url;
     $('qr-dialog-card').href = card.getAttribute('data-card');

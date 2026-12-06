@@ -418,7 +418,7 @@ class HttpTestCase(unittest.TestCase):
 
 class PagesTests(HttpTestCase):
     def test_public_pages_and_health(self):
-        for path in ("/", "/vcard", "/login", "/register"):
+        for path in ("/", "/qr", "/login", "/register"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
             self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
@@ -456,6 +456,25 @@ class PagesTests(HttpTestCase):
         self.assertEqual(manifest.json["name"], "Softcard")
         for icon in manifest.json["icons"]:
             self.assertEqual(self.client.get(icon["src"]).status_code, 200, icon["src"])
+
+    def test_static_qr_page(self):
+        r = self.client.get("/vcard")
+        self.assertEqual(r.status_code, 301)
+        self.assertTrue(r.headers["Location"].endswith("/qr#vcard"))
+        html = self.client.get("/qr").get_data(as_text=True)
+        for t in ("url", "text", "email", "phone", "sms", "vcard", "mecard", "location", "facebook", "twitter",
+                  "youtube", "wifi", "event", "bitcoin"):
+            self.assertIn('data-type="%s"' % t, html, t)
+            self.assertIn('data-panel="%s"' % t, html, t)
+        self.assertIn("qrd-locked", html)                  # design is Premium only
+        self.assertIn('href="/qr"', html)                  # in the navigation
+        self.assertNotIn("monkey", html.lower())
+        self.register()
+        self.assertIn("qrd-locked", self.client.get("/qr").get_data(as_text=True))
+        self.set_plan("ada@example.com", "premium")
+        html = self.client.get("/qr").get_data(as_text=True)
+        self.assertNotIn("qrd-locked", html)
+        self.assertIn('{"premium": true}', html)
 
     def test_private_pages_redirect_to_login(self):
         for path in ("/dashboard", "/dashboard/new", "/account"):
@@ -814,6 +833,43 @@ class GoogleTokenTests(unittest.TestCase):
             google.verify_claims(dict(good, email_verified=False), "cid", "n")
 
 
+def png_data_url(size=(600, 300), fmt="PNG"):
+    import base64
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGBA" if fmt == "PNG" else "RGB", size, (20, 120, 200, 255)).save(out, fmt)
+    mime = {"PNG": "png", "JPEG": "jpeg"}[fmt]
+    return "data:image/%s;base64,%s" % (mime, base64.b64encode(out.getvalue()).decode())
+
+
+class QrDesignValidation(unittest.TestCase):
+    def test_defaults_are_dropped_and_values_checked(self):
+        from softcard.qr_design import validate_design
+        self.assertEqual(validate_design({}), {})
+        self.assertEqual(validate_design({"fg": "#000000", "body": "square", "logo_size": "m"}), {})
+        d = validate_design({"fg": "#1E40AF", "eye": "#be123c", "bg": "#fffbeb", "body": "dots", "frame": "leaf",
+                             "ball": "circle", "logo_size": "l", "extra": "ignored"})
+        self.assertEqual(d, {"fg": "#1e40af", "eye": "#be123c", "bg": "#fffbeb", "body": "dots", "frame": "leaf",
+                             "ball": "circle", "logo_size": "l"})
+        for bad in ({"fg": "red"}, {"bg": "#fff"}, {"body": "star"}, {"frame": "<svg>"}, {"logo_size": "xl"},
+                    {"logo": "data:image/svg+xml;base64,PHN2Zz4="}, {"logo": "data:image/png;base64,bm90IGFuIGltYWdl"},
+                    {"logo": 5}, []):
+            with self.assertRaises(ValidationError, msg=repr(bad)):
+                validate_design(bad)
+
+    def test_logo_is_reencoded_as_small_png(self):
+        import base64
+        import io
+        from PIL import Image
+        from softcard.qr_design import validate_design
+        for fmt in ("PNG", "JPEG"):
+            logo = validate_design({"logo": png_data_url(fmt=fmt)})["logo"]
+            self.assertTrue(logo.startswith("data:image/png;base64,"))
+            with Image.open(io.BytesIO(base64.b64decode(logo.split(",", 1)[1]))) as img:
+                self.assertEqual((img.format, img.size), ("PNG", (256, 128)))
+
+
 class ProfileTests(HttpTestCase):
     def setUp(self):
         super().setUp()
@@ -855,6 +911,41 @@ class ProfileTests(HttpTestCase):
         self.assertIn("1 view", dash)                       # the owner's own visits are not counted
         self.client.get("/p/" + slug)
         self.assertIn("1 view", self.client.get("/dashboard").data.decode())
+
+    def test_qr_design(self):
+        slug = self.create_profile().json["slug"]
+        design = {"fg": "#1e40af", "eye": "#be123c", "body": "dots", "frame": "rounded", "ball": "circle",
+                  "logo": png_data_url()}
+        url = "/api/profiles/%s/qr-design" % slug
+        # Basic: the page shows the locked designer, and saving is refused.
+        page = self.client.get("/dashboard/p/%s/qr" % slug)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("qrd-locked", page.data.decode())
+        self.assertEqual(self.client.put(url, json=design).status_code, 403)
+        # Premium: saved, and used on the dashboard, editor and visiting card.
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put(url, json={"body": "stars"}).json["field"], "body")
+        r = self.client.put(url, json=design)
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["design"]["body"], "dots")
+        self.assertTrue(r.json["design"]["logo"].startswith("data:image/png;base64,"))
+        self.assertNotIn("qrd-locked", self.client.get("/dashboard/p/%s/qr" % slug).data.decode())
+        for path in ("/dashboard", "/dashboard/p/" + slug, "/dashboard/p/%s/card" % slug):
+            self.assertIn("#1e40af", self.client.get(path).data.decode(), path)
+        # Other users can't change it; unknown profiles are 404.
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.set_plan("bob@example.com", "premium")
+        self.assertEqual(other.put(url, json=design).status_code, 404)
+        self.assertEqual(other.get("/dashboard/p/%s/qr" % slug).status_code, 404)
+        # Back to Basic: the plain code is shown; the design is kept for later.
+        self.set_plan("ada@example.com", "free")
+        self.assertNotIn("#1e40af", self.client.get("/dashboard").data.decode())
+        self.assertIn("Your saved design is kept", self.client.get("/dashboard/p/%s/qr" % slug).data.decode())
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn("#1e40af", self.client.get("/dashboard").data.decode())
+        # Resetting to the default stores an empty design.
+        self.assertEqual(self.client.put(url, json={}).json["design"], {})
 
     def test_premium_profile(self):
         self.set_plan("ada@example.com", "premium")
@@ -1114,7 +1205,7 @@ class AdminTests(HttpTestCase):
         self.assertNotIn("admin", self.client.get("/").data.decode().lower())
         # The site's own pages are not served on the admin host.
         self.assertEqual(self.get("/dashboard").status_code, 404)
-        self.assertEqual(self.get("/vcard").status_code, 404)
+        self.assertEqual(self.get("/qr").status_code, 404)
 
     def test_login_and_logout(self):
         self.assertEqual(self.login(password="wrong password").status_code, 401)

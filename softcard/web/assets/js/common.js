@@ -143,14 +143,24 @@
 
   // ----------------------------------------------------------------- QR
 
-  function qrMarkup(text, level) {
+  // A custom design (colours, shapes, logo) is drawn by qr-style.js when the
+  // page loads it; without a design the plain black-and-white code is used.
+  function styled(design) { return !!(design && QC.qrStyle && !QC.qrStyle.isDefault(design)); }
+
+  function qrMarkup(text, level, design) {
+    if (styled(design)) return QC.qrStyle.svg(text, design, { inline: true, level: level || 'Q' });
     return QC.qr.toSvg(QC.qr.create(text, level || 'Q'), { inline: true });
   }
 
   /** Download the QR code for `text` as SVG (print) or PNG. */
-  async function downloadQr(text, basename, format, level) {
-    var code = QC.qr.create(text, level || 'Q');
+  async function downloadQr(text, basename, format, level, design) {
     var name = 'qr-' + fileSlug(basename);
+    if (styled(design)) {
+      if (format === 'png') downloadBlob(await QC.qrStyle.pngBlob(text, design, { level: level || 'Q', px: 1200 }), name + '.png');
+      else downloadBlob(new Blob([QC.qrStyle.svg(text, design, { level: level || 'Q', title: basename })], { type: 'image/svg+xml' }), name + '.svg');
+      return;
+    }
+    var code = QC.qr.create(text, level || 'Q');
     if (format === 'png') {
       downloadBlob(await QC.qr.toPngBlob(code, 1200), name + '.png');
     } else {
@@ -161,7 +171,9 @@
   function renderQrs(scope) {
     if (!QC.qr) return;
     (scope || document).querySelectorAll('[data-qr]').forEach(function (el) {
-      try { el.innerHTML = qrMarkup(el.getAttribute('data-qr')); } catch (e) { el.textContent = ''; }
+      var design = null;
+      try { design = JSON.parse(el.getAttribute('data-qr-design') || 'null'); } catch (e) { design = null; }
+      try { el.innerHTML = qrMarkup(el.getAttribute('data-qr'), 'Q', design); } catch (e) { el.textContent = ''; }
     });
   }
 

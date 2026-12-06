@@ -4,8 +4,10 @@
   GET    /dashboard/new              editor for a new profile
   GET    /dashboard/p/<slug>         editor for an existing profile
   GET    /dashboard/p/<slug>/card    visiting card designer (PNG drawn in the browser)
+  GET    /dashboard/p/<slug>/qr      QR code designer (Premium)
   POST   /api/profiles               create   {label, data, photo}
   PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo}
+  PUT    /api/profiles/<slug>/qr-design   save the QR design (Premium) {fg, bg, eye, body, frame, ball, logo, logo_size}
   DELETE /api/profiles/<slug>        delete
   GET    /p/<slug>                   the public profile (what the QR code opens)
   GET    /p/<slug>.vcf               the profile's vCard (?download=1 = attachment)
@@ -16,7 +18,8 @@ time without reprinting the code.
 
 profiles.premium follows the owner's current plan (repo._sync_premium): when
 the owner stops being Premium, premium content is kept but hidden, and shown
-again when the owner is Premium again.
+again when the owner is Premium again. The same goes for the QR design
+(qr_design.py): while the profile isn't Premium, the plain code is drawn.
 """
 
 import re
@@ -28,6 +31,7 @@ from flask import Blueprint, Response, abort, current_app, jsonify, redirect, re
 from . import repo
 from .auth import api_error, api_login_required, current_user, db, login_required
 from .photo import process_photo
+from .qr_design import effective_design, validate_design
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT, SKILLS_MAX,
                              blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
                              visible_profile)
@@ -56,6 +60,7 @@ def urls(row: Dict[str, Any]) -> Dict[str, str]:
         "vcf": "/p/%s.vcf" % slug,
         "edit": "/dashboard/p/" + slug,
         "card": "/dashboard/p/%s/card" % slug,
+        "qr": "/dashboard/p/%s/qr" % slug,
         "photo": "/p/%s/photo.jpg?v=%d" % (slug, version) if row["has_photo"] else "",
     }
 
@@ -65,7 +70,8 @@ def card_view(row: Dict[str, Any]) -> Dict[str, Any]:
     data = row["data"]
     return dict(urls(row), slug=row["slug"], label=row["label"], name=data.get("name", ""),
                 title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"], premium=row["premium"],
-                updated=row["updated_at"], initials=present(visible_profile(data, True))["initials"])
+                updated=row["updated_at"], initials=present(visible_profile(data, True))["initials"],
+                qr_design=effective_design(row))
 
 
 def profile_premium(user: Dict[str, Any], row=None) -> bool:
@@ -77,7 +83,8 @@ def editor_config(user: Dict[str, Any], row=None) -> Dict[str, Any]:
     profile = None
     if row:
         profile = dict(urls(row), slug=row["slug"], label=row["label"],
-                       data=dict(blank_profile(), **row["data"]), has_photo=row["has_photo"])
+                       data=dict(blank_profile(), **row["data"]), has_photo=row["has_photo"],
+                       qr_design=effective_design(row))
     return {
         "profile": profile,
         "premium": profile_premium(user, row),
@@ -134,7 +141,7 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
         "website": display_url(d["website"]), "location": location,
         "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"],
-        "file": file_slug(d["name"]),
+        "file": file_slug(d["name"]), "qr_design": effective_design(row),
     }
 
 
@@ -146,6 +153,20 @@ def visiting_card(slug: str):
     if not row:
         abort(404)
     return render_template("app/card.html", user=user, profile=card_view(row), card=card_data(row))
+
+
+@bp.get("/dashboard/p/<slug>/qr")
+@login_required
+def qr_designer(slug: str):
+    user = current_user()
+    row = repo.get_own_profile(db(), user["id"], slug) if SLUG_RE.match(slug) else None
+    if not row:
+        abort(404)
+    premium = profile_premium(user, row)
+    config = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
+              "premium": premium, "design": row["qr_design"] or {}}
+    return render_template("app/qr_design.html", user=user, profile=card_view(row), config=config, premium=premium,
+                           saved_hidden=bool(row["qr_design"]) and not premium)
 
 
 # --------------------------------------------------------------------- API
@@ -208,6 +229,25 @@ def api_update(slug: str):
     if not row:
         return api_error("This profile does not exist.", 404)
     return _saved(row)
+
+
+@bp.put("/api/profiles/<slug>/qr-design")
+@api_login_required
+def api_qr_design(slug: str):
+    user = current_user()
+    existing = repo.get_own_profile(db(), user["id"], slug) if SLUG_RE.match(slug) else None
+    if not existing:
+        return api_error("This profile does not exist.", 404)
+    if not profile_premium(user, existing):
+        return api_error("Custom QR designs are a Premium feature.", 403)
+    try:
+        design = validate_design(request.get_json(silent=True))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    row = repo.set_qr_design(db(), user["id"], slug, design)
+    if not row:
+        return api_error("This profile does not exist.", 404)
+    return jsonify(design=row["qr_design"])
 
 
 @bp.delete("/api/profiles/<slug>")

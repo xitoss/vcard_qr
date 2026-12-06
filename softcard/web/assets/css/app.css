@@ -379,7 +379,7 @@ dialog.modal[open] { animation: pop .18s ease-out; }
   .legal-toc { position: static; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; background: var(--surface); }
 }
 
-/* =========================================================== quick vCard */
+/* ====================================================== tool pages */
 
 .page-head { padding: 40px 0 28px; }
 .page-head h1 { font-size: clamp(26px, 3vw, 32px); font-weight: 800; letter-spacing: -.03em; }
@@ -401,6 +401,56 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .qr-panel .btn-row .btn { flex: 1; }
 .note-box { display: flex; gap: 10px; font-size: 13.5px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
 .note-box .i { color: var(--brand-600); margin-top: 2px; }
+.stack-sm { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* ============================================================ static QR */
+
+.sq-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 24px; }
+.sq-type { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+.sq-type .i { width: 20px; height: 20px; }
+.sq-type:hover { border-color: var(--brand-600); color: var(--ink); }
+.sq-type[aria-pressed="true"] { border-color: var(--brand-600); background: var(--brand-50, #f0fdfa); color: var(--brand-700, #0f766e); box-shadow: inset 0 0 0 1px var(--brand-600); }
+.sq-mode, .qrd-sizes { display: inline-flex; gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; flex-wrap: wrap; }
+.sq-mode label, .qrd-sizes label { position: relative; cursor: pointer; }
+.sq-mode input, .qrd-sizes input { position: absolute; opacity: 0; pointer-events: none; }
+.sq-mode span, .qrd-sizes span { display: block; padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sq-mode input:checked + span, .qrd-sizes input:checked + span { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+.sq-mode input:focus-visible + span, .qrd-sizes input:focus-visible + span { outline: 2px solid var(--brand-600); outline-offset: 1px; }
+@media (max-width: 560px) { .sq-types { grid-template-columns: repeat(3, 1fr); } }
+
+/* ======================================================== QR designer */
+
+.qrd { position: relative; }
+.qrd-body { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; align-items: flex-start; }
+.qrd-group { width: 100%; }
+.qrd-label { font-size: 13px; font-weight: 700; color: var(--ink); margin: 0 0 8px; }
+.qrd-colours { display: flex; gap: 10px; flex-wrap: wrap; }
+.qrd-colour { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.qrd-colour input { width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: none; cursor: pointer; }
+.qrd-colour input::-webkit-color-swatch-wrapper { padding: 2px; }
+.qrd-colour input::-webkit-color-swatch { border: 0; border-radius: 5px; }
+.qrd-warning { margin: 8px 0 0; font-size: 13px; color: var(--gold); background: var(--gold-bg); border-radius: 8px; padding: 8px 10px; }
+.qrd-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
+.qrd-shape { position: relative; cursor: pointer; text-align: center; }
+.qrd-shape input { position: absolute; opacity: 0; pointer-events: none; }
+.qrd-shape-tile { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 10px; transition: border-color .15s; }
+.qrd-shape-tile svg { width: 100%; height: 100%; display: block; }
+.qrd-shape-name { display: block; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.qrd-shape:hover .qrd-shape-tile { border-color: var(--subtle); }
+.qrd-shape input:checked + .qrd-shape-tile { border-color: var(--brand-600); box-shadow: inset 0 0 0 1px var(--brand-600); }
+.qrd-shape input:checked ~ .qrd-shape-name { color: var(--ink); font-weight: 600; }
+.qrd-shape input:focus-visible + .qrd-shape-tile { outline: 2px solid var(--brand-600); outline-offset: 2px; }
+.qrd-logo { display: flex; gap: 14px; align-items: flex-start; }
+.qrd-logo-preview { flex: none; width: 72px; height: 72px; border: 1px dashed var(--line); border-radius: 12px; display: grid; place-items: center; color: var(--subtle);
+  background: var(--bg) center / contain no-repeat; }
+.qrd-logo-preview.has-logo { border-style: solid; background-color: #fff; background-origin: content-box; padding: 8px; }
+.qrd-logo-preview.has-logo .i { display: none; }
+.qrd-locked .qrd-body { opacity: .45; filter: grayscale(.6); pointer-events: none; user-select: none; }
+.qrd-lock { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); width: min(92%, 420px); display: flex; gap: 12px; align-items: flex-start;
+  background: var(--surface); border: 1px solid #fde68a; border-radius: var(--r); box-shadow: var(--shadow-md, 0 10px 30px rgba(15, 23, 42, .12)); padding: 16px; font-size: 14px; color: var(--muted); }
+.qrd-lock strong { color: var(--ink); display: block; margin-bottom: 2px; }
+.qrd-lock-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-bg); color: var(--gold); }
 
 /* ================================================================== auth */
 

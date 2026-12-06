@@ -1,8 +1,9 @@
 """Softcard - professional profiles and contact cards behind a printable QR code.
 
 Two ways to use it:
-  /vcard        Quick vCard QR, built entirely in the browser. Nothing is sent
-                to the server; the QR code contains the contact itself.
+  /qr           Static QR codes (URL, text, vCard, Wi-Fi, event, ...), built
+                entirely in the browser. Nothing is sent to the server; the
+                QR code contains the content itself.
   /register     An account with dynamic profiles (PostgreSQL). The QR code
                 contains the profile link (/p/<slug>), so the profile can be
                 edited at any time without reprinting the code.
@@ -23,7 +24,7 @@ import secrets
 from typing import Optional
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -199,9 +200,13 @@ def create_app(config: Optional[dict] = None) -> Flask:
     def landing():
         return render_template("landing.html")
 
+    @app.get("/qr")
+    def static_qr():
+        return render_template("static_qr.html")
+
     @app.get("/vcard")
-    def quick_vcard():
-        return render_template("vcard.html")
+    def quick_vcard():                       # old address of the vCard tool
+        return redirect("/qr#vcard", code=301)
 
     @app.get("/privacy")
     def privacy():

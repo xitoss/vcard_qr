@@ -36,7 +36,7 @@
   {% if cards %}
   <div class="profiles mt-2" id="profiles">
     {% for c in cards %}
-    <article class="card pcard" data-slug="{{ c.slug }}" data-url="{{ c.url }}" data-name="{{ c.name }}" data-card="{{ c.card }}">
+    <article class="card pcard" data-slug="{{ c.slug }}" data-url="{{ c.url }}" data-name="{{ c.name }}" data-card="{{ c.card }}"{% if c.qr_design %} data-qr-design="{{ c.qr_design|tojson|forceescape }}"{% endif %}>
       <div class="pcard-top">
         <div class="avatar">{% if c.photo %}<img src="{{ c.photo }}" alt="">{% else %}{{ c.initials }}{% endif %}</div>
         <div class="pcard-id">
@@ -46,7 +46,7 @@
         {% if c.label %}<span class="badge">{{ c.label }}</span>{% endif %}
       </div>
       <div class="pcard-mid">
-        <button type="button" class="pcard-qr" data-action="show-qr" aria-label="Show the QR code for {{ c.name }}"><span data-qr="{{ c.url }}"></span></button>
+        <button type="button" class="pcard-qr" data-action="show-qr" aria-label="Show the QR code for {{ c.name }}"><span data-qr="{{ c.url }}"{% if c.qr_design %} data-qr-design="{{ c.qr_design|tojson|forceescape }}"{% endif %}></span></button>
         <div class="pcard-facts">
           <a class="pcard-link" href="{{ c.path }}" target="_blank" rel="noopener">{{ c.url|replace("https://", "")|replace("http://", "") }}</a>
           <span class="fact">{{ icon("eye") }} {{ "{:,}".format(c.views) }} view{{ '' if c.views == 1 else 's' }}</span>
@@ -57,6 +57,7 @@
         <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG</button>
         <button type="button" class="btn btn-sm" data-action="png">{{ icon("download", "i-sm") }} PNG</button>
         <a class="btn btn-sm" href="{{ c.card }}" title="Download a visiting card image">{{ icon("id-card", "i-sm") }} Card</a>
+        <a class="btn btn-sm" href="{{ c.qr }}" title="Colours, shapes and logo of the QR code">{{ icon("droplet", "i-sm") }} QR design</a>
         <button type="button" class="btn btn-sm btn-ghost" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button>
         <span class="spacer"></span>
         <a class="btn btn-sm btn-ghost btn-icon" href="{{ c.path }}" target="_blank" rel="noopener" title="Open profile" aria-label="Open profile">{{ icon("external", "i-sm") }}</a>
@@ -110,5 +111,6 @@
 {% block scripts %}
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/qr-style.js') }}"></script>
 <script src="{{ asset('js/dashboard.js') }}"></script>
 {% endblock %}

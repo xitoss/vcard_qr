@@ -102,10 +102,11 @@
     <a href="#sec-appearance">{{ icon("droplet") }} Appearance{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
     {% if profile %}
     <div class="card nav-qr">
-      <div class="qr-box"><span data-qr="{{ profile.url }}"></span></div>
+      <div class="qr-box"><span data-qr="{{ profile.url }}"{% if profile.qr_design %} data-qr-design="{{ profile.qr_design|tojson|forceescape }}"{% endif %}></span></div>
       <div class="btn-row"><button type="button" class="btn btn-sm btn-block" data-qr-download="svg">{{ icon("download", "i-sm") }} SVG</button></div>
       <div class="btn-row mt-1"><button type="button" class="btn btn-sm btn-block btn-ghost" data-qr-download="png">PNG</button></div>
       <div class="btn-row mt-1"><a class="btn btn-sm btn-block" href="{{ profile.card }}">{{ icon("id-card", "i-sm") }} Visiting card</a></div>
+      <div class="btn-row mt-1"><a class="btn btn-sm btn-block btn-ghost" href="{{ profile.qr }}">{{ icon("droplet", "i-sm") }} QR design{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a></div>
     </div>
     {% endif %}
   </nav>
@@ -330,6 +331,7 @@
 {% block scripts %}
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/qr-style.js') }}"></script>
 <script src="{{ asset('js/image.js') }}"></script>
 <script src="{{ asset('js/editor.js') }}"></script>
 {% endblock %}

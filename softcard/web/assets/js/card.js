@@ -130,6 +130,14 @@
     ctx.restore();
   }
 
+  // The profile's QR design (Premium), and its logo once loaded (see render).
+  var design = card.qr_design && QC.qrStyle && !QC.qrStyle.isDefault(card.qr_design) ? card.qr_design : null;
+  var logo = null;
+  function loadLogo() {
+    if (!design) return Promise.resolve(null);
+    return QC.qrStyle.loadLogo(design).then(function (img) { logo = img; }, function () { logo = null; });
+  }
+
   /** QR code on a white rounded tile; the tile's padding is the quiet zone. */
   function qrTile(ctx, x, y, size, radius) {
     ctx.save();
@@ -137,9 +145,15 @@
     ctx.shadowBlur = 18;
     ctx.shadowOffsetY = 6;
     roundRect(ctx, x, y, size, size, radius);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = design ? QC.qrStyle.normalize(design).bg : '#ffffff';
     ctx.fill();
     ctx.restore();
+    if (design) {
+      // qr-style adds a 4-module quiet zone; shrink a little so it sits like the plain code.
+      var inset = size * 0.04;
+      QC.qrStyle.drawSync(ctx, x + inset, y + inset, size - 2 * inset, card.url, design, { level: 'Q', transparent: true }, logo);
+      return;
+    }
     var qr = QC.qr.create(card.url, 'Q');
     var n = qr.getModuleCount();
     var m = size / (n + 6);            // 3 modules of white on each side, plus the tile
@@ -380,6 +394,7 @@
 
   async function render() {
     var photo = await loadPhoto();
+    await loadLogo();
     var t = themeFor(style);
     side($('card-front'), 'front', t, photo);
     side($('card-back'), 'back', t, photo);
@@ -387,6 +402,7 @@
 
   async function image(which) {
     var photo = await loadPhoto();
+    await loadLogo();
     var t = themeFor(style);
     var canvas = which === 'both' ? combined(t, photo) : side(document.createElement('canvas'), which, t, photo);
     var name = card.file + '-card' + (which === 'both' ? '' : '-' + which) + '.png';

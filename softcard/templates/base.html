@@ -26,13 +26,13 @@
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% elif user %}
           <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') }}">{{ icon("qr", "i-sm") }} My profiles</a>
-          <a href="/vcard" class="{{ 'active' if path == '/vcard' }}">Quick vCard</a>
+          <a href="/qr" class="{{ 'active' if path == '/qr' }}">{{ icon("qr", "i-sm") }} Static QR</a>
           <a href="/account" class="{{ 'active' if path == '/account' }}">{{ icon("user", "i-sm") }} Account</a>
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% else %}
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
-          <a href="/vcard" class="{{ 'active' if path == '/vcard' }}">Quick vCard</a>
+          <a href="/qr" class="{{ 'active' if path == '/qr' }}">Static QR</a>
           <a href="/login" class="{{ 'active' if path == '/login' }}">Log in</a>
           <a class="btn btn-primary btn-sm" href="/register">Create free account</a>
         {% endif %}
@@ -57,7 +57,7 @@
           <ul>
             <li><a href="/#how">How it works</a></li>
             <li><a href="/#pricing">Pricing</a></li>
-            <li><a href="/vcard">Quick vCard QR</a></li>
+            <li><a href="/qr">Static QR generator</a></li>
           </ul>
         </nav>
         <nav class="footer-col" aria-labelledby="f-account">

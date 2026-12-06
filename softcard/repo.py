@@ -15,7 +15,7 @@ SLUG_LENGTH = 8
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
-                   "p.photo IS NOT NULL AS has_photo")
+                   "p.qr_design, p.photo IS NOT NULL AS has_photo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
@@ -269,6 +269,11 @@ def create_profile(db: Database, user_id: int, max_profiles: int, label: str,
 
 
 KEEP_PHOTO = object()
+
+
+def set_qr_design(db: Database, user_id: int, slug: str, design: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    return db.one("UPDATE profiles SET qr_design = %s, updated_at = now() WHERE user_id = %s AND slug = %s "
+                  "RETURNING " + PROFILE_COLUMNS.replace("p.", ""), (Jsonb(design), user_id, slug))
 
 
 def update_profile(db: Database, user_id: int, slug: str, label: str, data: Dict[str, Any],

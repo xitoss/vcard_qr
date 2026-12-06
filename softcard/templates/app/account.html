@@ -43,7 +43,7 @@
               <dt>Renews</dt><dd>{{ sub.current_period_end|date }}</dd>
             {% endif %}
           </dl>
-          <p class="muted small">You have every feature: the full portfolio sections, all social networks, colour themes and up to {{ plan.max_profiles }} profiles.</p>
+          <p class="muted small">You have every feature: the full portfolio sections, all social networks, colour themes, custom QR designs and up to {{ plan.max_profiles }} profiles.</p>
           {% if billing.portal %}
             <div class="btn-row"><button type="button" class="btn" id="billing-portal" data-busy-text="Opening…">{{ icon("external") }} Manage subscription</button></div>
             <p class="help">Change between monthly and yearly, update your card, download invoices or cancel. Billing is handled by Paddle.</p>
@@ -51,13 +51,14 @@
             <p class="help">To change or cancel your subscription, use the link in your receipt email from Paddle.</p>
           {% endif %}
         {% elif plan.premium %}
-          <p>You have complimentary Premium: the full portfolio sections, all social networks, colour themes and up to {{ plan.max_profiles }} profiles.</p>
+          <p>You have complimentary Premium: the full portfolio sections, all social networks, colour themes, custom QR designs and up to {{ plan.max_profiles }} profiles.</p>
         {% else %}
           <p>Basic covers the contact essentials. <strong>Premium</strong> turns your profiles into complete portfolios:</p>
           <ul class="ticks">
             <li>{{ icon("check") }} About section, experience, education and skills</li>
             <li>{{ icon("check") }} Projects, certifications, languages and custom links</li>
             <li>{{ icon("check") }} All social networks, work phone, second email and full address</li>
+            <li>{{ icon("check") }} Custom QR designs with your colours and logo</li>
             <li>{{ icon("check") }} Colour themes, and up to {{ plans.premium.max_profiles }} profiles</li>
           </ul>
           {% if billing.enabled %}

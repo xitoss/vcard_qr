@@ -78,7 +78,7 @@ def main(base):
     health = json.loads(body)
     check(health["database"] is True, "health check reaches PostgreSQL (version %s)" % health["version"])
 
-    for path in ("/", "/vcard", "/login", "/register"):
+    for path in ("/", "/qr", "/login", "/register"):
         status, headers, _ = c.call("GET", path)
         check(status == 200 and "Content-Security-Policy" in headers, "page %s" % path)
 
