@@ -111,7 +111,8 @@ jobs:
           docker run -d --name qr --network qrnet -p 8000:8000 -v /tmp/qrdata:/data \
             -e TRUST_PROXY=0 -e PUBLIC_BASE_URL=http://127.0.0.1:8000 -e SECRET_KEY=ci-smoke-test-secret \
             -e DATABASE_URL=postgresql://postgres:smoke@qrdb:5432/qrcontact qr-contact:test
-          SMOKE_VERIFY_CMD="docker exec qr python -m softcard.manage verify-email {email}" \n            python3 tests/smoke_test.py http://127.0.0.1:8000 || { docker logs qr; exit 1; }
+          export SMOKE_VERIFY_CMD="docker exec qr python -m softcard.manage verify-email {email}"
+          python3 tests/smoke_test.py http://127.0.0.1:8000 || { docker logs qr; exit 1; }
           docker rm -f qr qrdb
 
       - name: Log in to GitHub Container Registry
