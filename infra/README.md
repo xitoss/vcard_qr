@@ -196,6 +196,65 @@ All commands are run in `/opt/qrcontact/infra`.
 
 Copy `backups/` off the server regularly (for example with `rsync` or your provider's snapshots).
 
+## Payments (Paddle) maintenance
+
+Premium is sold through Paddle Billing. Six settings in `.env` connect the site to Paddle. Leave them all empty to switch payments off: the site then shows prices but no checkout.
+
+| Setting | What it is | Where to get it (live dashboard: vendors.paddle.com) | Expires? |
+|---|---|---|---|
+| `PADDLE_ENV` | `production` on the VPS (`sandbox` only for testing on your PC) | | |
+| `PADDLE_CLIENT_TOKEN` | Opens the checkout in the browser. Public, starts with `live_` | Developer tools > Authentication > Client-side tokens | No |
+| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | Developer tools > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
+| `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Developer tools > Notifications > the Softcard destination | No |
+| `PADDLE_PRICE_MONTHLY` / `PADDLE_PRICE_YEARLY` | Which prices the checkout sells (`pri_...`) | Catalog > Products > Softcard Premium | No |
+
+`PREMIUM_PRICE_MONTHLY`, `PREMIUM_PRICE_YEARLY` and `PREMIUM_TRIAL_DAYS` are only what the site *displays*. Keep them the same as the prices in Paddle, in single quotes because of the `$`: `PREMIUM_PRICE_MONTHLY='$1.50'`.
+
+After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` does not reload `.env`).
+
+### Renew the API key (before it expires)
+
+The API key and the webhook secret are independent: replacing the API key does **not** change the webhook secret or the notification destination.
+
+1. Paddle > Developer tools > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**. Copy the `pdl_live_...` key.
+2. On the VPS: `sudo nano .env` and replace the value of `PADDLE_API_KEY=`.
+3. `sudo ./deploy.sh`.
+4. Test: log in with a subscribed account, Account > **Manage subscription** should open Paddle's portal.
+5. Revoke the old key in Paddle.
+
+Set a calendar reminder a week before the key's expiry date. If it expires anyway, checkout, payments and webhooks keep working; only "Manage subscription" fails, and deleting an account that has an active subscription is refused (so nobody is billed for a deleted account) until the key is replaced.
+
+### The webhook destination (one time)
+
+Paddle tells the site about new, renewed, cancelled and failed subscriptions by sending notifications to `https://softcard.online/api/paddle/webhook`. The destination is created **once** and then left alone.
+
+- **Create it:** Developer tools > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`. Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
+- **You only need a new secret** if you delete the destination or rotate its secret in Paddle. Then update `PADDLE_WEBHOOK_SECRET` and run `sudo ./deploy.sh`.
+- **Never delete the destination, the product or its prices** while people are subscribed: renewals and cancellations would stop reaching the site.
+
+If the dashboard has no Notifications page, the destination can be created through the API instead (needs an API key with write access to notification settings). In PowerShell on your PC:
+
+```powershell
+$key = "pdl_live_..."   # paste here, never in chat or Git
+$body = @{ description = "Softcard production"; type = "url"; api_version = 1
+  destination = "https://softcard.online/api/paddle/webhook"
+  subscribed_events = @("subscription.created","subscription.updated","subscription.activated","subscription.trialing",
+                        "subscription.past_due","subscription.paused","subscription.resumed","subscription.canceled") } | ConvertTo-Json
+$r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-settings" `
+  -Headers @{ Authorization = "Bearer $key" } -ContentType "application/json" -Body $body
+"Webhook secret: " + $r.data.endpoint_secret_key
+```
+
+### Checking that payments work
+
+| Symptom | Check |
+|---|---|
+| Checkout says "Something went wrong" | Checkout > Checkout settings > **Default payment link** must be set (`https://softcard.online/account`); the token and price IDs must be from the same environment (all live or all sandbox) |
+| Paid, but the account stays Basic | `sudo docker compose logs app \| grep -i paddle`: no lines means the notification did not arrive (wrong destination URL); "invalid signature" means `PADDLE_WEBHOOK_SECRET` is wrong. Paddle retries failed notifications, and they can be resent from the destination's logs |
+| "Manage subscription" fails | `PADDLE_API_KEY` is missing, expired or lacks the customer portal permission |
+
+A user's subscription (status, monthly/yearly, renewal date, Paddle ID) is shown on their page in the admin panel. **Complimentary** Premium there gives Premium without payment and is independent of subscriptions.
+
 ## Release flow
 
 1. Push to `main`. GitHub Actions runs the unit tests, builds the image, starts it and runs a smoke test.
