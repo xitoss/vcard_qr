@@ -1,0 +1,20 @@
+{#- Building blocks for email bodies. -#}
+{% macro button(url, label) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
+  <tr><td style="border-radius:10px; background:#0f766e;">
+    <a href="{{ url }}" style="display:inline-block; padding:13px 24px; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:10px;">{{ label }}</a>
+  </td></tr>
+</table>
+{%- endmacro %}
+
+{% macro code_box(code) -%}
+<p style="margin:24px 0; padding:18px 0; text-align:center; background:#f0fdfa; border:1px solid #ccfbf1; border-radius:12px; font-family:'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size:32px; font-weight:700; letter-spacing:10px; color:#0b3d3a;">{{ code }}</p>
+{%- endmacro %}
+
+{% macro link_fallback(url) -%}
+<p style="margin:0 0 16px; font-size:13px; color:#64748b;">If the button doesn't work, copy this link into your browser:<br><a href="{{ url }}" style="color:#0f766e; word-break:break-all;">{{ url }}</a></p>
+{%- endmacro %}
+
+{% macro muted(text) -%}
+<p style="margin:16px 0 0; font-size:13.5px; color:#64748b;">{{ text }}</p>
+{%- endmacro %}

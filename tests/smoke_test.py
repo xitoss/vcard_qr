@@ -5,11 +5,19 @@ Used by CI against the freshly built Docker image, and usable against any
 deployment:  python3 tests/smoke_test.py https://softcard.online
 It registers a throw-away account, creates a profile, checks the public page,
 vCard and photo, and then deletes the account again.
+
+A new account must confirm its email before it can create profiles. Set
+SMOKE_VERIFY_CMD to a shell command that does it ({email} is replaced), e.g.
+  SMOKE_VERIFY_CMD="docker exec qr python -m softcard.manage verify-email {email}"
+Without it, the profile checks are skipped.
 """
 
 import http.cookiejar
 import json
+import os
 import secrets
+import shlex
+import subprocess
 import sys
 import time
 import urllib.error
@@ -77,8 +85,20 @@ def main(base):
     email = "smoke-%s@example.com" % secrets.token_hex(6)
     password = secrets.token_urlsafe(16)
     status, _, body = c.call("POST", "/api/auth/register", {"email": email, "password": password, "accept_terms": True})
-    check(status == 201, "register a test account (%s)" % status)
-    check(c.call("GET", "/dashboard")[0] == 200, "dashboard after login")
+    check(status == 201 and json.loads(body).get("redirect") == "/verify-email", "register a test account (%s)" % status)
+    check(c.call("POST", "/api/profiles", {"label": "x", "data": {"name": "x"}})[0] == 403,
+          "unverified account cannot create profiles")
+    for path in ("/forgot-password", "/verify-email"):
+        check(c.call("GET", path)[0] == 200, "page %s" % path)
+
+    verify_cmd = os.environ.get("SMOKE_VERIFY_CMD")
+    if not verify_cmd:
+        status, _, _ = c.call("DELETE", "/api/account", {"password": password})
+        check(status == 200, "delete the unverified test account")
+        print("SMOKE_VERIFY_CMD is not set: skipped the profile checks. Passed against", base)
+        return
+    subprocess.run(shlex.split(verify_cmd.format(email=email)), check=True, stdout=subprocess.DEVNULL)
+    check(c.call("GET", "/dashboard")[0] == 200, "dashboard after verifying the email")
 
     profile = {"name": "Smoke Test", "title": "QA", "org": "Softcard", "phone": "+60 12 345 6789",
                "email": "smoke@example.com", "linkedin": "smoketest"}

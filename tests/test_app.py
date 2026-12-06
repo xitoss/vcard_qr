@@ -360,7 +360,8 @@ class HttpTestCase(unittest.TestCase):
 
     def make_app(self, **config):
         base = {"DATA_DIR": self.tmp, "PUBLIC_BASE_URL": "https://softcard.online", "TRUST_PROXY": False,
-                "TESTING": True, "SECRET_KEY": "test-secret", "DATABASE_URL": TEST_DB}
+                "TESTING": True, "SECRET_KEY": "test-secret", "DATABASE_URL": TEST_DB, "SMTP_HOST": "",
+                "GOOGLE_CLIENT_ID": "test-client.apps.googleusercontent.com", "GOOGLE_CLIENT_SECRET": "test-secret"}
         base.update(config)
         app = create_app(base)
         self.addCleanup(app.extensions["softcard.db"].close)
@@ -369,9 +370,34 @@ class HttpTestCase(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def register(self, client=None, email="ada@example.com", password="correct horse battery"):
-        return (client or self.client).post("/api/auth/register",
-                                            json={"email": email, "password": password, "accept_terms": True})
+    def register(self, client=None, email="ada@example.com", password="correct horse battery", verify=True):
+        """Register; unless verify=False, also confirm the email with the code from the outbox."""
+        client = client or self.client
+        r = client.post("/api/auth/register", json={"email": email, "password": password, "accept_terms": True})
+        if verify and r.status_code == 201:
+            v = client.post("/api/auth/verify", json={"code": self.code_for(email)})
+            assert v.status_code == 200, v.json
+        return r
+
+    @property
+    def outbox(self):
+        return self.app.extensions["softcard.mailer"].outbox
+
+    def last_email(self, to, kind=None):
+        """The newest email to `to` (optionally of one type: matched on the subject)."""
+        from softcard.mailer import EMAILS
+        for msg in reversed(self.outbox):
+            if msg["To"] == to.strip().lower() and (
+                    kind is None or msg["Subject"] == EMAILS[kind].subject.format(code=msg["Subject"][:6])):
+                return msg
+        return None
+
+    def code_for(self, email):
+        return re.match(r"(\d{6}) is your", self.last_email(email, "verify_email")["Subject"]).group(1)
+
+    def link_token(self, email):
+        body = self.last_email(email).get_body(("plain",)).get_content()
+        return re.search(r"/reset-password\?token=([A-Za-z0-9_%-]+)", body).group(1)
 
     def set_plan(self, email, plan):
         from softcard import repo
@@ -496,6 +522,288 @@ class AuthTests(HttpTestCase):
         codes = [client.post("/api/auth/login", json={"email": "x@example.com", "password": "nope"}).status_code
                  for _ in range(3)]
         self.assertEqual(codes, [401, 401, 429])
+
+
+class EmailAuthTests(HttpTestCase):
+    """Email verification, password reset, Google sign-in and the emails they send."""
+
+    def db(self):
+        return self.app.extensions["softcard.db"]
+
+    def user(self, email="ada@example.com"):
+        from softcard import repo
+        return repo.get_user_by_email(self.db(), email)
+
+    def age_tokens(self, seconds=120):
+        self.db().run("UPDATE email_tokens SET created_at = created_at - make_interval(secs => %s)", (seconds,))
+
+    def google_login(self, client=None, sub="g-123", email="ada@example.com", verified=True, follow_state=True):
+        """Run the Google flow with Google's answer faked."""
+        from urllib.parse import parse_qs, urlsplit
+        from softcard import google
+        client = client or self.client
+        r = client.get("/auth/google")
+        self.assertEqual(r.status_code, 302)
+        query = parse_qs(urlsplit(r.headers["Location"]).query)
+        self.assertEqual(query["code_challenge_method"], ["S256"])
+        self.assertEqual(query["redirect_uri"], ["https://softcard.online/auth/google/callback"])
+
+        def fake_fetch(code, flow, client_id, secret, redirect_uri):
+            claims = {"iss": "https://accounts.google.com", "aud": client_id, "exp": 9999999999, "sub": sub,
+                      "email": email, "email_verified": verified, "nonce": flow["nonce"], "name": "Ada L"}
+            return google.verify_claims(claims, client_id, flow["nonce"])
+
+        original = google.fetch_identity
+        google.fetch_identity = fake_fetch
+        try:
+            state = query["state"][0] if follow_state else "forged"
+            return client.get("/auth/google/callback?code=abc&state=" + state)
+        finally:
+            google.fetch_identity = original
+
+    # ------------------------------------------------------------ verify
+
+    def test_verification_required(self):
+        r = self.register(verify=False)
+        self.assertEqual((r.status_code, r.json["redirect"]), (201, "/verify-email"))
+        self.assertTrue(self.client.get("/dashboard").headers["Location"].endswith("/verify-email"))
+        blocked = self.create_profile()
+        self.assertEqual((blocked.status_code, blocked.json["redirect"]), (403, "/verify-email"))
+        page = self.client.get("/verify-email").get_data(as_text=True)
+        self.assertIn("ada@example.com", page)
+
+        msg = self.last_email("ada@example.com", "verify_email")
+        code = self.code_for("ada@example.com")
+        self.assertIn(code, msg.get_body(("plain",)).get_content())
+        self.assertIn(code, msg.get_body(("html",)).get_content())
+        self.assertEqual(msg["Reply-To"], "support@softcard.online")
+
+        wrong = "000000" if code != "000000" else "111111"
+        r = self.client.post("/api/auth/verify", json={"code": wrong})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "code"))
+        self.assertIn("4 attempts left", r.json["error"])
+        r = self.client.post("/api/auth/verify", json={"code": code[:3] + " " + code[3:]})   # spaces are fine
+        self.assertEqual(r.json["redirect"], "/dashboard")
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        self.assertEqual(self.client.get("/verify-email").status_code, 302)
+        self.assertIsNotNone(self.user()["email_verified_at"])
+
+    def test_wrong_codes_and_resend(self):
+        self.register(verify=False)
+        code = self.code_for("ada@example.com")
+        wrong = "000000" if code != "000000" else "111111"
+        for _ in range(5):
+            self.client.post("/api/auth/verify", json={"code": wrong})
+        r = self.client.post("/api/auth/verify", json={"code": code})    # locked after 5 wrong codes
+        self.assertIn("Send a new", r.json["error"])
+        self.assertEqual(self.client.post("/api/auth/verify/resend", json={}).status_code, 429)   # wait a minute
+        self.age_tokens()
+        self.assertEqual(self.client.post("/api/auth/verify/resend", json={}).status_code, 200)
+        new_code = self.code_for("ada@example.com")
+        self.assertEqual(self.client.post("/api/auth/verify", json={"code": new_code}).status_code, 200)
+
+    def test_email_failure_is_shown(self):
+        mailer = self.app.extensions["softcard.mailer"]
+        working = mailer.send
+        mailer.send = lambda *args, **kwargs: False                    # the mail server refuses
+        r = self.register(verify=False)
+        self.assertEqual(r.status_code, 201)                            # the account exists anyway
+        page = self.client.get("/verify-email").get_data(as_text=True)
+        self.assertIn("couldn't send the code", page)
+        self.assertNotIn('id="verify-form"', page)
+        self.assertIn('data-wait="0"', page)                           # may retry at once
+        self.assertEqual(self.client.post("/api/auth/verify/resend", json={}).status_code, 503)
+        mailer.send = working                                           # the mail server is back
+        self.assertEqual(self.client.post("/api/auth/verify/resend", json={}).status_code, 200)
+        page = self.client.get("/verify-email").get_data(as_text=True)
+        self.assertIn('id="send-warning" role="alert" hidden', page)
+        self.assertEqual(self.client.post("/api/auth/verify",
+                                          json={"code": self.code_for("ada@example.com")}).status_code, 200)
+
+    def test_expired_code(self):
+        self.register(verify=False)
+        self.db().run("UPDATE email_tokens SET expires_at = now() - interval '1 second'")
+        r = self.client.post("/api/auth/verify", json={"code": self.code_for("ada@example.com")})
+        self.assertIn("expired", r.json["error"])
+
+    def test_unverified_email_can_be_registered_again(self):
+        self.register(verify=False, password="squatter password")
+        owner = self.app.test_client()
+        self.assertEqual(self.register(owner, password="owner password 1").status_code, 201)
+        self.assertEqual(self.client.get("/verify-email").status_code, 302)        # first session ended
+        bad = self.client.post("/api/auth/login", json={"email": "ada@example.com", "password": "squatter password"})
+        self.assertEqual(bad.status_code, 401)
+        self.assertEqual(self.register(self.app.test_client()).status_code, 409)   # verified now: taken
+
+    def test_login_before_verifying(self):
+        self.register(verify=False)
+        self.client.post("/api/auth/logout", json={})
+        r = self.client.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        self.assertEqual(r.json["redirect"], "/verify-email")
+        # An unverified account can still delete itself.
+        self.assertEqual(self.client.delete("/api/account", json={"password": "correct horse battery"}).status_code, 200)
+
+    # ------------------------------------------------------------- reset
+
+    def test_forgot_and_reset_password(self):
+        self.register()
+        other = self.app.test_client()
+        other.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        before = len(self.outbox)
+        self.assertEqual(self.client.post("/api/auth/forgot", json={"email": "nobody@example.com"}).json, {"ok": True})
+        self.assertEqual(len(self.outbox), before)                     # unknown email: same answer, no email
+        self.assertEqual(self.client.post("/api/auth/forgot", json={"email": "ADA@example.com"}).json, {"ok": True})
+        msg = self.last_email("ada@example.com", "password_reset")
+        self.assertIsNotNone(msg)
+        token = self.link_token("ada@example.com")
+
+        page = self.client.get("/reset-password?token=" + token)
+        self.assertIn("Choose a new password", page.get_data(as_text=True))
+        self.assertEqual(page.headers["Referrer-Policy"], "no-referrer")
+        self.assertIn("This link has expired", self.client.get("/reset-password?token=x" * 3).get_data(as_text=True))
+
+        anon = self.app.test_client()
+        r = anon.post("/api/auth/reset", json={"token": token, "password": "brand new password"})
+        self.assertEqual(r.json["redirect"], "/dashboard")
+        self.assertEqual(anon.get("/dashboard").status_code, 200)        # logged in
+        self.assertEqual(other.get("/dashboard").status_code, 302)       # other sessions ended
+        self.assertIsNotNone(self.last_email("ada@example.com", "password_changed"))
+        again = anon.post("/api/auth/reset", json={"token": token, "password": "another password"})
+        self.assertEqual(again.status_code, 400)                          # single use
+        old = self.client.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        self.assertEqual(old.status_code, 401)
+
+    def test_reset_link_cooldown(self):
+        self.register()
+        self.client.post("/api/auth/forgot", json={"email": "ada@example.com"})
+        count = len(self.outbox)
+        self.client.post("/api/auth/forgot", json={"email": "ada@example.com"})
+        self.assertEqual(len(self.outbox), count)                        # at most one link a minute
+
+    def test_change_password_sends_notice(self):
+        self.register()
+        r = self.client.post("/api/account/password", json={"current_password": "correct horse battery",
+                                                            "new_password": "an even better one"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("was changed", self.last_email("ada@example.com", "password_changed")
+                      .get_body(("plain",)).get_content())
+
+    # ------------------------------------------------------------ Google
+
+    def test_google_sign_up(self):
+        r = self.google_login()
+        self.assertEqual(r.headers["Location"], "/auth/google/finish")
+        self.assertIn("ada@example.com", self.client.get("/auth/google/finish").get_data(as_text=True))
+        r = self.client.post("/api/auth/google/finish", json={})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "accept_terms"))
+        r = self.client.post("/api/auth/google/finish", json={"accept_terms": True})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        user = self.user()
+        self.assertEqual(user["google_sub"], "g-123")
+        self.assertIsNone(user["password_hash"])
+        self.assertIsNotNone(user["email_verified_at"])
+
+        # Next time Google logs straight in.
+        self.client.post("/api/auth/logout", json={})
+        self.assertEqual(self.google_login().headers["Location"], "/dashboard")
+
+        # Password login on a Google-only account points to Google.
+        r = self.client.post("/api/auth/login", json={"email": "ada@example.com", "password": "whatever123"})
+        self.assertIn("Google", r.json["error"])
+
+        # Forgot password: a link to set a first password.
+        self.client.post("/api/auth/forgot", json={"email": "ada@example.com"})
+        msg = self.last_email("ada@example.com", "password_set")
+        self.assertIn("Continue with Google", msg.get_body(("plain",)).get_content())
+        token = self.link_token("ada@example.com")
+        self.assertIn("Set a password", self.client.get("/reset-password?token=" + token).get_data(as_text=True))
+        self.client.post("/api/auth/reset", json={"token": token, "password": "now with a password"})
+        self.assertIsNotNone(self.user()["password_hash"])
+        self.assertEqual(self.user()["google_sub"], "g-123")
+        self.assertIn("was set", self.last_email("ada@example.com", "password_changed")
+                      .get_body(("plain",)).get_content())
+
+    def test_google_links_verified_password_account(self):
+        self.register()
+        self.client.post("/api/auth/logout", json={})
+        anon = self.app.test_client()
+        self.assertEqual(self.google_login(anon).headers["Location"], "/dashboard")
+        user = self.user()
+        self.assertEqual(user["google_sub"], "g-123")
+        self.assertIsNotNone(user["password_hash"])                      # password kept
+        msg = self.last_email("ada@example.com", "google_linked")
+        self.assertIn("Your password still works", msg.get_body(("plain",)).get_content())
+
+    def test_google_takes_over_unverified_account(self):
+        self.register(verify=False, password="squatter password")
+        owner = self.app.test_client()
+        self.assertEqual(self.google_login(owner).headers["Location"], "/dashboard")
+        self.assertIsNone(self.user()["password_hash"])                  # the unproven password is gone
+        self.assertEqual(self.client.get("/verify-email").status_code, 302)   # and its session
+        msg = self.last_email("ada@example.com", "google_linked")
+        self.assertIn("we removed the password", msg.get_body(("plain",)).get_content())
+
+    def test_google_failures(self):
+        self.assertIn("error=google", self.google_login(follow_state=False).headers["Location"])
+        self.assertIn("error=google_unverified", self.google_login(verified=False).headers["Location"])
+        from softcard import repo
+        repo.block_email(self.db(), "bad@example.com", "", None)
+        self.assertIn("error=blocked", self.google_login(email="bad@example.com", sub="g-9").headers["Location"])
+        page = self.client.get("/login?error=blocked").get_data(as_text=True)
+        self.assertIn("can&#39;t be used", page)
+        self.register(email="other@example.com")
+        self.client.post("/api/auth/logout", json={})
+        self.db().run("UPDATE users SET google_sub = 'g-other'")
+        self.assertIn("error=google_other", self.google_login(email="other@example.com", sub="g-new")
+                      .headers["Location"])
+        self.assertEqual(self.client.get("/auth/google/callback?error=access_denied").headers["Location"], "/login")
+
+    def test_google_disabled(self):
+        app = self.make_app(GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="")
+        client = app.test_client()
+        self.assertEqual(client.get("/auth/google").status_code, 404)
+        self.assertNotIn("Continue with Google", client.get("/login").get_data(as_text=True))
+        self.assertIn("Continue with Google", self.client.get("/login").get_data(as_text=True))
+
+    def test_google_only_account_settings(self):
+        self.google_login()
+        self.client.post("/api/auth/google/finish", json={"accept_terms": True})
+        page = self.client.get("/account").get_data(as_text=True)
+        self.assertIn("Email me a link to set a password", page)
+        self.assertNotIn('id="password-form"', page)
+        self.assertEqual(self.client.post("/api/account/password-link", json={}).status_code, 200)
+        self.assertIsNotNone(self.last_email("ada@example.com", "password_set"))
+        self.assertEqual(self.client.post("/api/account/password-link", json={}).status_code, 429)
+        r = self.client.delete("/api/account", json={"confirm_email": "wrong@example.com"})
+        self.assertEqual(r.json["field"], "confirm_email")
+        self.assertEqual(self.client.delete("/api/account", json={"confirm_email": "ADA@example.com"}).status_code, 200)
+
+    def test_every_email_type_renders(self):
+        from softcard.mailer import EMAILS
+        mailer = self.app.extensions["softcard.mailer"]
+        values = dict(code="123456", minutes=15, url="https://softcard.online/reset-password?token=t", when="now",
+                      has_google=True, was_set=False, password_removed=False, base_url="https://softcard.online",
+                      support_email="support@softcard.online")
+        with self.app.test_request_context():
+            for kind in EMAILS:
+                msg = mailer.build("ada@example.com", kind, values)
+                self.assertTrue(msg["Subject"], kind)
+                self.assertIn("Softcard", msg.get_body(("html",)).get_content(), kind)
+                self.assertIn("support@softcard.online", msg.get_body(("plain",)).get_content(), kind)
+
+
+class GoogleTokenTests(unittest.TestCase):
+    def test_claims_checked(self):
+        from softcard import google
+        good = {"iss": "accounts.google.com", "aud": "cid", "exp": 9999999999, "sub": "1", "email": "A@x.com",
+                "email_verified": True, "nonce": "n"}
+        self.assertEqual(google.verify_claims(good, "cid", "n").email, "a@x.com")
+        for change in ({"aud": "other"}, {"iss": "evil"}, {"exp": 1}, {"nonce": "x"}, {"email": None}):
+            with self.assertRaises(google.GoogleError, msg=change):
+                google.verify_claims(dict(good, **change), "cid", "n")
+        with self.assertRaises(google.UnverifiedEmail):
+            google.verify_claims(dict(good, email_verified=False), "cid", "n")
 
 
 class ProfileTests(HttpTestCase):

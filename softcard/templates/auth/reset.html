@@ -1,0 +1,39 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Choose a new password · Softcard{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="auth">
+  {% include "auth/_aside.html" %}
+  <div class="auth-main">
+    <div class="auth-card">
+      {% if account %}
+      <h1>{{ "Choose a new password" if account.password_hash else "Set a password" }}</h1>
+      <p class="sub">For <strong>{{ account.email }}</strong>. {% if account.password_hash %}You'll be logged out on your other devices.{% else %}You can keep signing in with Google too.{% endif %}</p>
+      <div class="alert alert-error" id="form-error" role="alert" tabindex="-1" hidden></div>
+      <form id="reset-form" method="post" novalidate data-token="{{ token }}">
+        <input type="email" autocomplete="username" value="{{ account.email }}" hidden readonly>
+        <div class="field">
+          <label for="password">New password</label>
+          <div class="input-group">
+            <input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required autofocus aria-describedby="h-password e-password">
+            <button class="btn btn-ghost btn-icon btn-sm input-addon" type="button" data-toggle-password="password" aria-label="Show password">{{ icon("eye") }}</button>
+          </div>
+          <p class="help" id="h-password">At least 8 characters.</p>
+          <p class="field-error" id="e-password" hidden></p>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Save password and log in</button>
+      </form>
+      {% else %}
+      <div class="auth-icon">{{ icon("alert") }}</div>
+      <h1>This link has expired</h1>
+      <p class="sub">Password links work for 1 hour and only once. Ask for a new one and use the most recent email.</p>
+      <a class="btn btn-primary btn-lg btn-block" href="/forgot-password">Send a new link</a>
+      {% endif %}
+      <p class="auth-switch"><a href="/login">Back to log in</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/auth.js') }}"></script>{% endblock %}

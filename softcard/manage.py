@@ -7,12 +7,14 @@ On the VPS (from the infra directory):
   docker compose exec app python -m softcard.manage admins
   docker compose exec app python -m softcard.manage create-admin
   docker compose exec app python -m softcard.manage admin-password you@company.com
+  docker compose exec app python -m softcard.manage verify-email someone@company.com
 
 create-admin creates a manager (full access, including other admins). It asks
 for the email (unless given) and the password; admin-password
 asks for a new password. Passwords are typed at a hidden prompt, so they never
 appear on the command line, in shell history or in any file. Use
-admin-password if you are locked out of the admin panel.
+admin-password if you are locked out of the admin panel. verify-email confirms
+a user's email by hand (for someone who can't receive the code).
 deploy.sh runs create-admin by itself when no admin exists yet
 ("has-admin" exits with 0 if there is at least one admin, 1 if there is none).
 """
@@ -64,6 +66,14 @@ def main(argv) -> int:
                 return 0
             print("No account with the email %s." % args[0], file=sys.stderr)
             return 1
+        if command == "verify-email" and len(args) == 1:
+            user = repo.get_user_by_email(db, args[0].strip().lower())
+            if not user:
+                print("No account with the email %s." % args[0], file=sys.stderr)
+                return 1
+            repo.mark_email_verified(db, user["id"])
+            print("%s is verified." % user["email"])
+            return 0
         if command == "admins":
             for a in repo.list_admins(db):
                 print("%-6s %-8s %s" % (a["id"], a["role"], a["email"]))

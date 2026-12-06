@@ -22,7 +22,9 @@
       </button>
       <nav class="nav" id="site-nav" aria-label="Main">
         {% set path = request.path %}
-        {% if user %}
+        {% if user and not user.verified %}
+          <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
+        {% elif user %}
           <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') }}">{{ icon("qr", "i-sm") }} My profiles</a>
           <a href="/vcard" class="{{ 'active' if path == '/vcard' }}">Quick vCard</a>
           <a href="/account" class="{{ 'active' if path == '/account' }}">{{ icon("user", "i-sm") }} Account</a>
@@ -61,7 +63,7 @@
         <nav class="footer-col" aria-labelledby="f-account">
           <h2 id="f-account">Account</h2>
           <ul>
-            {% if user %}
+            {% if user and user.verified %}
             <li><a href="/dashboard">My profiles</a></li>
             <li><a href="/account">Account settings</a></li>
             {% else %}

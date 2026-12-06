@@ -1,0 +1,36 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Confirm your email · Softcard{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="auth">
+  {% include "auth/_aside.html" %}
+  <div class="auth-main">
+    <div class="auth-card">
+      <div class="auth-icon">{{ icon("mail") }}</div>
+      <h1>{{ "Confirm your email" if unsent else "Check your email" }}</h1>
+      <p class="sub">{% if unsent %}Your account is ready, but it needs a confirmed email address.{% else %}We sent a 6-digit code to <strong>{{ email }}</strong>. Enter it below to confirm your address. The code expires in {{ minutes }} minutes.{% endif %}</p>
+      <div class="alert alert-warn" id="send-warning" role="alert" {% if not unsent %}hidden{% endif %}>
+        {{ icon("alert") }}
+        <span>We couldn't send the code to <strong>{{ email }}</strong>. This is usually temporary. Press <strong>Send a new code</strong> to try again. If it keeps failing, write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</span>
+      </div>
+      <div class="alert alert-error" id="form-error" role="alert" tabindex="-1" hidden></div>
+      {% if not unsent %}
+      <form id="verify-form" method="post" novalidate>
+        <div class="field">
+          <label for="code">Verification code</label>
+          <input class="input input-code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="7" placeholder="000000" required autofocus aria-describedby="e-code">
+          <p class="field-error" id="e-code" hidden></p>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Confirm email</button>
+      </form>
+      {% endif %}
+      <div class="auth-switch stack-sm">
+        <p>{% if unsent %}<button type="button" class="btn btn-primary btn-block" id="resend" data-wait="{{ wait }}">Send a new code</button><span id="resend-wait" class="muted"></span>{% else %}Didn't get it? Check your spam folder, or <button type="button" class="link-button" id="resend" data-wait="{{ wait }}">send a new code</button><span id="resend-wait" class="muted"></span>.{% endif %}</p>
+        <p>Wrong email address? <button type="button" class="link-button" id="restart">Sign up again</button></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/auth.js') }}"></script>{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import muted %}
+{% block title %}Google sign-in added{% endblock %}
+{% block preheader %}You can now log in to Softcard with Google.{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">Your Softcard account <strong>{{ to }}</strong> was connected to the Google account with the same email address on {{ when }} (UTC). You can now log in with <strong>Continue with Google</strong>.</p>
+{% if password_removed %}
+<p style="margin:0 0 12px;">Because this email address hadn't been confirmed yet, we removed the password that was set when the account was created, in case it wasn't set by you. To log in with a password again, choose <a href="{{ base_url }}/forgot-password" style="color:#0f766e;">Forgot password</a>.</p>
+{% else %}
+<p style="margin:0 0 12px;">Your password still works too.</p>
+{% endif %}
+<p style="margin:0;"><strong>If this wasn't you</strong>, write to <a href="mailto:{{ support_email }}" style="color:#0f766e;">{{ support_email }}</a> right away.</p>
+{{ muted("This is a security notice. We send it whenever a new sign-in method is added.") }}
+{% endblock %}

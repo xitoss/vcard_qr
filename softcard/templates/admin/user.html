@@ -24,6 +24,8 @@
         <div class="card-body">
           <dl class="kv">
             <dt>Joined</dt><dd>{{ user.created_at|datetime }}</dd>
+            <dt>Email</dt><dd>{% if user.email_verified_at %}Verified {{ user.email_verified_at|datetime }}{% else %}<span class="badge badge-danger">Not verified</span>{% endif %}</dd>
+            <dt>Signs in with</dt><dd>{{ ((["Password"] if user.has_password else []) + (["Google"] if user.has_google else [])) | join(" and ") or "—" }}</dd>
             <dt>Last login</dt><dd>{{ user.last_login_at|datetime }} <span class="muted small">({{ user.last_login_at|ago }})</span></dd>
             <dt>Last profile edit</dt><dd>{{ user.last_edit|datetime }}</dd>
             <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed{% if user.premium_profiles %} · {{ user.premium_profiles }} with premium features{% endif %}</dd>

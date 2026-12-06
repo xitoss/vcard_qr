@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, google_button %}
 {% extends "base.html" %}
 {% block title %}Create your account · Softcard{% endblock %}
 {% block footer %}{% endblock %}
@@ -10,6 +10,7 @@
       <h1>Create your account</h1>
       <p class="sub">Free forever on Basic. Upgrade to Premium when you want a full portfolio.</p>
       <div class="alert alert-error" id="form-error" role="alert" tabindex="-1" hidden></div>
+      {% if google %}{{ google_button() }}{% endif %}
       <form id="register-form" method="post" novalidate>
         <div class="field">
           <label for="email">Work or personal email</label>
@@ -34,6 +35,7 @@
           <p class="field-error" id="e-accept_terms" hidden></p>
         </div>
         <button class="btn btn-primary btn-lg btn-block" type="submit">Create account</button>
+        <p class="help center">We'll email you a 6-digit code to confirm your address.</p>
         <p class="help center">Your profiles are public to anyone with their link or QR code. Your email address is never shown on them.</p>
       </form>
       <p class="auth-switch">Already have an account? <a href="/login">Log in</a></p>

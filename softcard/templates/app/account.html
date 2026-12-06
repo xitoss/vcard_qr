@@ -14,7 +14,7 @@
       <div class="card-head"><h2>Overview</h2></div>
       <div class="card-body">
         <dl class="kv">
-          <dt>Email</dt><dd>{{ user.email }}</dd>
+          <dt>Email</dt><dd>{{ user.email }} <span class="badge badge-ok">{{ icon("check", "i-sm") }} Verified</span></dd>
           <dt>Member since</dt><dd>{{ user.created_at|date }}</dd>
           <dt>Profiles</dt><dd>{{ profile_count }} of {{ plan.max_profiles }}</dd>
         </dl>
@@ -47,9 +47,39 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>Change password</h2></div>
-      <div class="card-body">
+      <div class="card-head"><h2>Sign-in methods</h2></div>
+      <div class="card-body stack">
+        <div class="signin-method">
+          <img src="/assets/images/google-g.svg" alt="" width="20" height="20">
+          <div>
+            <strong>Google</strong>
+            {% if user.has_google %}
+              <p class="muted small">Connected. You can log in with “Continue with Google”.</p>
+            {% elif google %}
+              <p class="muted small">Not connected. To connect it, log out and choose “Continue with Google” with the Google account for {{ user.email }}.</p>
+            {% else %}
+              <p class="muted small">Not available.</p>
+            {% endif %}
+          </div>
+          {% if user.has_google %}<span class="badge badge-ok">{{ icon("check", "i-sm") }} Connected</span>{% endif %}
+        </div>
+
+        <div class="signin-method">
+          {{ icon("lock") }}
+          <div>
+            <strong>Password</strong>
+            {% if user.has_password %}
+              <p class="muted small">You can log in with your email and password.</p>
+            {% else %}
+              <p class="muted small">No password yet. To also log in with your email and a password, we'll email you a link to set one.</p>
+            {% endif %}
+          </div>
+          {% if user.has_password %}<span class="badge badge-ok">{{ icon("check", "i-sm") }} Set</span>{% endif %}
+        </div>
+
+        {% if user.has_password %}
         <form id="password-form" class="stack" method="post" novalidate>
+          <h3 class="h-sub">Change password</h3>
           <div class="alert alert-error" id="password-error" role="alert" hidden></div>
           <input type="email" autocomplete="username" value="{{ user.email }}" hidden readonly>
           <div class="grid-2">
@@ -64,9 +94,12 @@
               <p class="field-error" id="e-new_password" hidden></p>
             </div>
           </div>
-          <p class="help">Changing your password logs you out on every other device.</p>
+          <p class="help">Changing your password logs you out on every other device. Forgot your current password? <button type="button" class="link-button" data-password-link>Email me a reset link</button>.</p>
           <div><button class="btn btn-primary" type="submit">Update password</button></div>
         </form>
+        {% else %}
+        <div><button class="btn" type="button" data-password-link>{{ icon("mail") }} Email me a link to set a password</button></div>
+        {% endif %}
       </div>
     </section>
 
@@ -84,12 +117,21 @@
   <form id="delete-account-form" method="post" novalidate>
     <div class="modal-head"><h2 id="del-acc-title">Delete your account?</h2></div>
     <div class="modal-body stack">
+      {% if user.has_password %}
       <p>All your profiles and QR codes will be deleted permanently. Enter your password to confirm.</p>
       <div class="field">
         <label for="delete_password">Password</label>
         <input class="input" id="delete_password" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="e-delete_password">
         <p class="field-error" id="e-delete_password" hidden></p>
       </div>
+      {% else %}
+      <p>All your profiles and QR codes will be deleted permanently. Type your email address, <strong>{{ user.email }}</strong>, to confirm.</p>
+      <div class="field">
+        <label for="confirm_email">Email address</label>
+        <input class="input" id="confirm_email" type="text" autocomplete="off" maxlength="254" required aria-describedby="e-confirm_email">
+        <p class="field-error" id="e-confirm_email" hidden></p>
+      </div>
+      {% endif %}
     </div>
     <div class="modal-foot">
       <button type="button" class="btn" data-close>Cancel</button>

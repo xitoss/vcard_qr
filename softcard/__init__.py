@@ -29,6 +29,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import admin, auth, legacy, profiles
 from .db import Database
+from .mailer import Mailer
 from .plans import plan_info
 from .profile_schema import ACCENTS
 from .ratelimit import RateLimiter
@@ -41,7 +42,8 @@ WEB_DIR = os.path.join(HERE, "web")
 CSP_APP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
            "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-LEGAL_UPDATED = "5 December 2026"     # "Last updated" of the Privacy Policy and Terms of Use
+NO_STORE_PAGES = ("/account", "/verify-email", "/reset-password", "/forgot-password")
+LEGAL_UPDATED = "6 December 2026"     # "Last updated" of the Privacy Policy and Terms of Use
 
 
 def _env_int(name: str, default: int) -> int:
@@ -67,6 +69,13 @@ def create_app(config: Optional[dict] = None) -> Flask:
         PUBLIC_BASE_URL=public_base,
         UPGRADE_URL=os.environ.get("UPGRADE_URL", ""),
         SUPPORT_EMAIL=os.environ.get("SUPPORT_EMAIL", "") or "support@softcard.online",
+        SMTP_HOST=os.environ.get("SMTP_HOST", ""),
+        SMTP_PORT=_env_int("SMTP_PORT", 587),
+        SMTP_USER=os.environ.get("SMTP_USER", ""),
+        SMTP_PASS=os.environ.get("SMTP_PASS", ""),
+        MAIL_FROM=os.environ.get("MAIL_FROM", ""),
+        GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
+        GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
         REGISTER_RATE_PER_HOUR=_env_int("REGISTER_RATE_PER_HOUR", 10),
         LOGIN_RATE_PER_15MIN=_env_int("LOGIN_RATE_PER_15MIN", 20),
         TRUST_PROXY=os.environ.get("TRUST_PROXY", "1") == "1",
@@ -97,9 +106,14 @@ def create_app(config: Optional[dict] = None) -> Flask:
         app.logger.info("applied migrations: %s", ", ".join(applied))
     app.extensions["softcard.db"] = db
     app.extensions["softcard.storage"] = Storage(app.config["DATA_DIR"])
+    app.extensions["softcard.mailer"] = Mailer(app.config)
+    if not app.config["SMTP_HOST"]:
+        app.logger.warning("SMTP_HOST is not set: emails (verification codes, password links) are only logged")
     app.extensions["softcard.limits"] = {
         "register": RateLimiter(app.config["REGISTER_RATE_PER_HOUR"]),
         "login": RateLimiter(app.config["LOGIN_RATE_PER_15MIN"], 900),
+        "verify": RateLimiter(30, 900),        # code guesses per IP
+        "email": RateLimiter(10, 3600),        # codes and password links per IP and per account
     }
 
     app.register_blueprint(auth.bp)
@@ -162,8 +176,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
         resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if resp.mimetype == "text/html" and "Content-Security-Policy" not in resp.headers:
             resp.headers["Content-Security-Policy"] = CSP_APP
-        if request.path.startswith("/api/") or request.path.startswith("/dashboard") or request.path == "/account":
+        if request.path.startswith(("/api/", "/dashboard", "/auth/")) or request.path in NO_STORE_PAGES:
             resp.headers["Cache-Control"] = "no-store"
+        if request.path == "/reset-password":
+            resp.headers["Referrer-Policy"] = "no-referrer"      # the link token must not leak
         return resp
 
     # --------------------------------------------------------------- pages

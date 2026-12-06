@@ -1,0 +1,11 @@
+{% extends "email/_base.txt" %}
+{% block content %}Confirm your email address
+
+Welcome to Softcard! Enter this code to confirm your email address and finish creating your account:
+
+    {{ code }}
+
+The code expires in {{ minutes }} minutes. For your security, never share it with anyone. Softcard will never ask you for it.
+
+If you didn't create a Softcard account, you can ignore this email. The account won't be activated without this code.{% endblock %}
+{% block reason %}You're receiving this email because someone signed up for Softcard with {{ to }}.{% endblock %}

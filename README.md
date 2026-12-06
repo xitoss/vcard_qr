@@ -69,10 +69,15 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Method & path | Description |
 |---|---|
-| `GET /`, `/vcard`, `/login`, `/register`, `/privacy`, `/terms` | public pages |
+| `GET /`, `/vcard`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
+| `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
+| `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
-| `POST /api/auth/register` · `/login` · `/logout` | `{email, password}` |
-| `POST /api/account/password` · `DELETE /api/account` | change password (logs out other devices) · delete the account |
+| `POST /api/auth/register` · `/login` · `/logout` | `{email, password}` (`accept_terms: true` to register) |
+| `POST /api/auth/verify` · `/verify/resend` | `{code}` · send a new code (once a minute) |
+| `POST /api/auth/forgot` · `/reset` | `{email}` (same answer whether or not the account exists) · `{token, password}` |
+| `POST /api/auth/google/finish` | `{accept_terms: true}`: create the account after a new Google sign-in |
+| `POST /api/account/password` · `/password-link` · `DELETE /api/account` | change password (logs out other devices) · email a link to set/reset it · delete the account |
 | `POST /api/profiles` · `PUT/DELETE /api/profiles/<id>` | `{label, data, photo}`; on update, omit `photo` to keep it, or send `remove_photo: true` |
 | `GET /p/<id>` · `/p/<id>.vcf` (`?download=1`) · `/p/<id>/photo.jpg` | public profile, vCard, photo |
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
@@ -91,6 +96,10 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 - Photos are decoded and re-encoded by the server, which strips EXIF and GPS data.
 - The admin panel has its own cookie (`qrc_admin`, `SameSite=Strict`, 12 hours) signed with a key derived from `SECRET_KEY`, so a site session never works there. Its forms carry a CSRF token, logins are rate limited, and every page is `noindex`.
 - Suspended accounts cannot log in, and their profiles answer 404 until reactivated.
+- **Email verification:** password accounts start unverified and can only use the app after entering a 6-digit code sent by email (15 minutes, 5 attempts, a new code once a minute). Codes are stored as an HMAC keyed with `SECRET_KEY`. Registering again with the email of a never-verified account takes it over, so nobody can reserve an address they don't control. Accounts created before verification existed were marked verified.
+- **Google sign-in** is the OpenID Connect code flow with state, nonce and PKCE, and accepts only emails Google has verified. Accounts are matched by Google's account id, then by email: signing in with Google using the email of an existing account connects Google to it, and if that account was never verified its password is removed (it may have been set by someone else). A security email is sent either way. A Google-only account has no password; a password login tells the user to use Google, and "Forgot password" sends a link to set one.
+- **Password reset** is a single-use link (1 hour, stored as a SHA-256 hash). Using it confirms the email, ends every session and sends a notice. `/api/auth/forgot` answers the same for unknown emails.
+- **Emails** are listed in `softcard/mailer.py` (`EMAILS`), one HTML and one text template each in `softcard/templates/email/`. Without `SMTP_HOST` they are printed in the log instead of sent.
 - Registration requires accepting the Terms of Use and Privacy Policy (the time is stored in `users.terms_accepted_at`) and is refused for emails on the block list (`blocked_emails`).
 
 ### Configuration (environment variables)
@@ -100,6 +109,9 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `DATABASE_URL` | (required) | `postgresql://user:password@host:5432/db` |
 | `SECRET_KEY` | (required) | signs session cookies |
 | `PUBLIC_BASE_URL` | request host | base of profile links, e.g. `https://softcard.online` (`https://` also makes cookies `Secure`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | empty, `587` | outgoing mail server (465 = SSL, otherwise STARTTLS). Empty host: emails are only logged |
+| `MAIL_FROM` | `Softcard <SMTP_USER>` | sender of every email |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | enable "Continue with Google" (redirect URI `<PUBLIC_BASE_URL>/auth/google/callback`) |
 | `SUPPORT_EMAIL` | `support@softcard.online` | contact address in the footer, Privacy Policy, Terms of Use and suspension messages |
 | `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
 | `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |
@@ -166,7 +178,6 @@ The HTTP tests wipe the database they are given. Without `TEST_DATABASE_URL`, on
 
 ## Roadmap
 
-- Email verification with a one-time code. The `users.email_verified_at` column is already reserved for it.
 - Payments for Premium. Until then, `UPGRADE_URL` and the admin CLI cover upgrades.
 - Optional custom profile addresses for Premium, such as `/p/jane-doe`.
 

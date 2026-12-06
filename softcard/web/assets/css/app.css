@@ -144,11 +144,12 @@ code { font-family: var(--mono); font-size: .88em; background: var(--bg-2); padd
 .badge-brand { background: var(--brand-50); color: var(--brand-800); box-shadow: inset 0 0 0 1px var(--brand-100); }
 .badge-premium { background: var(--gold-bg); color: var(--gold); box-shadow: inset 0 0 0 1px #fde68a; }
 .badge-dark { background: var(--ink); color: #fff; }
+.badge-ok { background: var(--ok-bg); color: var(--ok); box-shadow: inset 0 0 0 1px #a7f3d0; }
 
 /* ------------------------------------------------------------------- forms */
 
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field > label, .label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.field > label, .label-row > label, .label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .optional { font-weight: 400; color: var(--subtle); }
 .req { color: var(--err); }
@@ -412,6 +413,18 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .auth-card .sub { color: var(--muted); margin: 8px 0 28px; }
 .auth-card form { display: flex; flex-direction: column; gap: 18px; }
 .auth-switch { margin-top: 24px; text-align: center; font-size: 14px; color: var(--muted); }
+.auth-switch p { margin: 0 0 6px; }
+.btn-google { --btn-bg: #fff; --btn-fg: var(--ink); --btn-bd: var(--line); gap: 10px; }
+.btn-google:hover { background: var(--bg-2); color: var(--ink); text-decoration: none; }
+.btn-google img { width: 18px; height: 18px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; font-size: 13px; color: var(--muted); }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 18px;
+  background: var(--brand-50); color: var(--brand-700); box-shadow: inset 0 0 0 1px var(--brand-100); }
+.input-code { font-family: var(--mono); font-size: 24px; letter-spacing: .4em; text-align: center; padding-left: .4em; }
+.link-button { border: 0; background: none; padding: 0; font: inherit; color: var(--brand-700); cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
+.link-button:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 .pw-meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 2px; }
 .pw-meter span { height: 4px; border-radius: 2px; background: var(--line); transition: background .2s; }
 .pw-meter[data-score="1"] span:nth-child(-n+1) { background: #ef4444; }
@@ -550,6 +563,11 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .kv { display: grid; grid-template-columns: 160px 1fr; gap: 12px 20px; font-size: 14.5px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; color: var(--ink); font-weight: 500; }
+.signin-method { display: flex; align-items: flex-start; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.signin-method > img, .signin-method > .i { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--ink-3); }
+.signin-method > div { flex: 1; min-width: 0; }
+.signin-method p { margin: 2px 0 0; }
+.h-sub { margin: 4px 0 0; font-size: 15px; color: var(--ink); }
 @media (max-width: 560px) { .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 10px; } }
 .danger { border-color: #fecaca; }
 .danger .card-head { border-color: #fecaca; }

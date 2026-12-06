@@ -13,7 +13,7 @@ SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # no look-alike characters
 SLUG_LENGTH = 8
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
-                "disabled_at")
+                "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
                    "p.photo IS NOT NULL AS has_photo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
@@ -29,13 +29,53 @@ def new_slug() -> str:
 
 # ------------------------------------------------------------------- users
 
-def create_user(db: Database, email: str, password_hash: str) -> Optional[Dict[str, Any]]:
-    """Create an account (the user has accepted the terms). Returns None if the email is already registered."""
+def create_user(db: Database, email: str, password_hash: Optional[str],
+                google_sub: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Create an account (the user has accepted the terms). Returns None if the
+    email (or Google account) is already registered.
+
+    Password accounts start unverified; Google accounts are verified by Google."""
     try:
-        return db.one("INSERT INTO users (email, password_hash, last_login_at, terms_accepted_at) "
-                      "VALUES (%s, %s, now(), now()) RETURNING " + USER_COLUMNS, (email, password_hash))
+        return db.one("INSERT INTO users (email, password_hash, google_sub, email_verified_at, last_login_at, "
+                      "terms_accepted_at) VALUES (%s, %s, %s, CASE WHEN %s THEN now() END, now(), now()) "
+                      "RETURNING " + USER_COLUMNS, (email, password_hash, google_sub, google_sub is not None))
     except UniqueViolation:
         return None
+
+
+def restart_unverified(db: Database, user_id: int, password_hash: str) -> Optional[Dict[str, Any]]:
+    """Someone registers again with the email of an account that was never verified:
+    the new registration takes it over (new password, other sessions logged out),
+    so nobody can reserve an email address they don't control."""
+    return db.one("UPDATE users SET password_hash = %s, session_epoch = session_epoch + 1, terms_accepted_at = now(), "
+                  "updated_at = now() WHERE id = %s AND email_verified_at IS NULL RETURNING " + USER_COLUMNS,
+                  (password_hash, user_id))
+
+
+def get_user_by_google_sub(db: Database, sub: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + USER_COLUMNS + " FROM users WHERE google_sub = %s", (sub,))
+
+
+def mark_email_verified(db: Database, user_id: int) -> None:
+    with db.transaction() as conn:
+        conn.execute("UPDATE users SET email_verified_at = coalesce(email_verified_at, now()), updated_at = now() "
+                     "WHERE id = %s", (user_id,))
+        conn.execute("DELETE FROM email_tokens WHERE user_id = %s AND purpose = 'verify'", (user_id,))
+
+
+def link_google(db: Database, user_id: int, sub: str) -> Dict[str, Any]:
+    """Attach a Google account to an existing account with the same email.
+
+    Google has proved the email belongs to this person. If the account was
+    never verified, its password may have been set by someone else to take the
+    account over later ("pre-hijacking"), so it is removed and every session
+    is ended; the owner can set a new password with "Forgot password"."""
+    return db.one("""
+        UPDATE users SET google_sub = %s,
+               password_hash = CASE WHEN email_verified_at IS NULL THEN NULL ELSE password_hash END,
+               session_epoch = session_epoch + CASE WHEN email_verified_at IS NULL THEN 1 ELSE 0 END,
+               email_verified_at = coalesce(email_verified_at, now()), updated_at = now()
+        WHERE id = %s RETURNING """ + USER_COLUMNS, (sub, user_id))
 
 
 def get_user(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
@@ -54,6 +94,48 @@ def set_password(db: Database, user_id: int, password_hash: str) -> Dict[str, An
     """Change the password and invalidate every existing session."""
     return db.one("UPDATE users SET password_hash = %s, session_epoch = session_epoch + 1, updated_at = now() "
                   "WHERE id = %s RETURNING " + USER_COLUMNS, (password_hash, user_id))
+
+
+def reset_password(db: Database, user_id: int, password_hash: str) -> Dict[str, Any]:
+    """Set a password from an emailed link: proves the email too. Ends every session
+    and uses up every outstanding link and code."""
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM email_tokens WHERE user_id = %s", (user_id,))
+        return conn.execute("UPDATE users SET password_hash = %s, session_epoch = session_epoch + 1, "
+                            "email_verified_at = coalesce(email_verified_at, now()), updated_at = now() "
+                            "WHERE id = %s RETURNING " + USER_COLUMNS, (password_hash, user_id)).fetchone()
+
+
+# ------------------------------------------------------------ email tokens
+
+def create_email_token(db: Database, user_id: int, purpose: str, token_hash: str, ttl_seconds: int) -> None:
+    """Store a new code or link; it replaces any earlier one for the same purpose."""
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM email_tokens WHERE user_id = %s AND purpose = %s", (user_id, purpose))
+        conn.execute("INSERT INTO email_tokens (user_id, purpose, token_hash, expires_at) "
+                     "VALUES (%s, %s, %s, now() + make_interval(secs => %s))",
+                     (user_id, purpose, token_hash, ttl_seconds))
+
+
+def get_email_token(db: Database, user_id: int, purpose: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT id, token_hash, attempts, expires_at, created_at, expires_at <= now() AS expired, "
+                  "extract(epoch FROM now() - created_at)::int AS age FROM email_tokens "
+                  "WHERE user_id = %s AND purpose = %s", (user_id, purpose))
+
+
+def delete_email_tokens(db: Database, user_id: int, purpose: str) -> None:
+    db.run("DELETE FROM email_tokens WHERE user_id = %s AND purpose = %s", (user_id, purpose))
+
+
+def count_token_attempt(db: Database, token_id: int) -> None:
+    db.run("UPDATE email_tokens SET attempts = attempts + 1 WHERE id = %s", (token_id,))
+
+
+def user_for_reset_token(db: Database, token_hash: str) -> Optional[Dict[str, Any]]:
+    """The account a valid (unexpired) reset link belongs to."""
+    return db.one("SELECT " + ", ".join("u." + c.strip() for c in USER_COLUMNS.split(",")) +
+                  " FROM email_tokens t JOIN users u ON u.id = t.user_id "
+                  "WHERE t.token_hash = %s AND t.purpose = 'reset' AND t.expires_at > now()", (token_hash,))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -252,7 +334,7 @@ def count_users(db: Database, q: str = "", plan: str = "", status: str = "") -> 
 def user_summary(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
     return db.one("""
         SELECT u.id, u.email, u.plan, u.disabled_at, u.created_at, u.updated_at, u.last_login_at,
-               u.email_verified_at,
+               u.email_verified_at, u.password_hash IS NOT NULL AS has_password, u.google_sub IS NOT NULL AS has_google,
                count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
                coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit
         FROM users u LEFT JOIN profiles p ON p.user_id = u.id

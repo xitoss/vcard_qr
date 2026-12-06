@@ -1,0 +1,12 @@
+{% extends "email/_base.txt" %}
+{% block content %}Google sign-in added
+
+Your Softcard account {{ to }} was connected to the Google account with the same email address on {{ when }} (UTC). You can now log in with "Continue with Google".
+{% if password_removed %}
+Because this email address hadn't been confirmed yet, we removed the password that was set when the account was created, in case it wasn't set by you. To log in with a password again, use "Forgot password" at {{ base_url }}/forgot-password.
+{% else %}
+Your password still works too.
+{% endif %}
+If this wasn't you, write to {{ support_email }} right away.
+
+This is a security notice. We send it whenever a new sign-in method is added.{% endblock %}

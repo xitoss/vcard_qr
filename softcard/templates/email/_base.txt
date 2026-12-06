@@ -1,0 +1,7 @@
+{#- Plain-text layout of every email (shown by clients that don't display HTML). -#}
+{% block content %}{% endblock %}
+
+--
+{% block reason %}You're receiving this email because of activity on your Softcard account ({{ to }}).{% endblock %}
+Questions? Write to {{ support_email }}.
+Softcard is a product of xitoss · {{ base_url }}

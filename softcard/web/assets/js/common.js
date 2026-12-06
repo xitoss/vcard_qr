@@ -33,6 +33,9 @@
     }
     var data = null;
     try { data = await res.json(); } catch (e) { data = null; }
+    if (res.status === 403 && data && data.redirect === '/verify-email') {
+      root.location.assign(data.redirect);       // the account must confirm its email first
+    }
     if (!res.ok) {
       var message = (data && data.error) ||
         (res.status === 413 ? 'This is too large to save. Try a smaller photo.' :
