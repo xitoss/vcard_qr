@@ -1,0 +1,160 @@
+{% from "_macros.html" import icon %}
+{% from "_qr_designer.html" import qr_designer %}
+{% extends "base.html" %}
+{% block title %}Share · {{ profile.name or profile.label }} · Softcard{% endblock %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head">
+    <a class="crumbs" href="/dashboard">{{ icon("chevron-left", "i-sm") }} My profiles</a>
+    <h1>Share {{ profile.name or profile.label }}</h1>
+    <p>Everything you need to hand out this profile: the QR code, a visiting card and an email signature. They all open the same profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>.</p>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Share options">
+    <button type="button" role="tab" class="tab" id="tab-qr" data-tab="qr" aria-controls="panel-qr" aria-selected="true">{{ icon("qr", "i-sm") }} QR code</button>
+    <button type="button" role="tab" class="tab" id="tab-card" data-tab="card" aria-controls="panel-card" aria-selected="false" tabindex="-1">{{ icon("id-card", "i-sm") }} Visiting card</button>
+    <button type="button" role="tab" class="tab" id="tab-signature" data-tab="signature" aria-controls="panel-signature" aria-selected="false" tabindex="-1">{{ icon("mail", "i-sm") }} Email signature</button>
+  </div>
+
+  {# ------------------------------------------------------------ QR code #}
+  <section class="tab-panel" id="panel-qr" role="tabpanel" aria-labelledby="tab-qr">
+    <div class="split">
+      <section class="card" aria-labelledby="qd-title">
+        <div class="card-head">
+          <h2 id="qd-title">Design</h2>
+          <span class="badge badge-premium">{{ icon("star") }} Premium</span>
+        </div>
+        <div class="card-body stack">
+          {% if saved_hidden %}
+          <div class="note-box">{{ icon("info") }}<span>Your saved design is kept. It's used again as soon as you're Premium; until then the plain code is shown.</span></div>
+          {% endif %}
+          {% if premium %}
+            {{ qr_designer() }}
+          {% else %}
+            {{ qr_designer(locked=True, lock_html='<strong>Custom QR designs are a Premium feature.</strong> Choose colours and shapes and add your logo. <a href="/account#plan">Upgrade to Premium</a>') }}
+          {% endif %}
+        </div>
+      </section>
+
+      <aside class="card qr-panel sticky" aria-labelledby="qr-title">
+        <h2 id="qr-title" class="visually-hidden">QR code preview</h2>
+        <div class="qr-frame" id="qd-preview"></div>
+        <div class="qr-meta"><span>Opens {{ profile.url|replace("https://", "")|replace("http://", "") }}</span><span id="qd-status"></span></div>
+        {% if premium %}
+        <button class="btn btn-primary btn-block mt-2" type="button" id="qd-save" data-busy-text="Saving…" disabled>{{ icon("check") }} Save design</button>
+        {% endif %}
+        <div class="btn-row mt-1">
+          <button class="btn" type="button" id="qd-png">{{ icon("download") }} PNG</button>
+          <button class="btn" type="button" id="qd-svg">{{ icon("download") }} SVG</button>
+        </div>
+        <p class="help center mt-2">The design is used on your dashboard, in downloads and on the visiting card. Always test a designed code with a few phones before printing.</p>
+      </aside>
+    </div>
+  </section>
+
+  {# ------------------------------------------------------- visiting card #}
+  <section class="tab-panel" id="panel-card" role="tabpanel" aria-labelledby="tab-card" hidden>
+    <div class="vc-layout">
+      <div class="vc-preview">
+        <figure class="vc-side">
+          <canvas id="card-front" class="vc-canvas" role="img" aria-label="Front of the visiting card"></canvas>
+          <figcaption>Front</figcaption>
+        </figure>
+        <figure class="vc-side">
+          <canvas id="card-back" class="vc-canvas" role="img" aria-label="Back of the visiting card"></canvas>
+          <figcaption>Back</figcaption>
+        </figure>
+      </div>
+
+      <aside class="card vc-panel">
+        <div class="card-body stack">
+          <fieldset class="vc-styles">
+            <legend>Style</legend>
+            <label class="vc-style"><input type="radio" name="card-style" value="classic"><span class="vc-thumb vc-thumb-classic accent-{{ card.accent }}" aria-hidden="true"></span><span><strong>Classic</strong><small>Light, with a colour panel</small></span></label>
+            <label class="vc-style"><input type="radio" name="card-style" value="bold"><span class="vc-thumb vc-thumb-bold accent-{{ card.accent }}" aria-hidden="true"></span><span><strong>Bold</strong><small>Dark, with colour accents</small></span></label>
+          </fieldset>
+
+          <div class="stack vc-actions">
+            <button type="button" class="btn btn-primary btn-block" data-card-download="both" data-busy-text="Preparing…">{{ icon("download") }} Download card (both sides)</button>
+            <div class="grid-2 vc-grid">
+              <button type="button" class="btn btn-block" data-card-download="front" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Front</button>
+              <button type="button" class="btn btn-block" data-card-download="back" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Back</button>
+            </div>
+            <button type="button" class="btn btn-block" id="card-share" data-busy-text="Preparing…" hidden>{{ icon("share") }} Share image</button>
+          </div>
+          <p class="help">PNG, 2100 × 1200 px (3.5 × 2 in at 600 dpi). The card shows the details visible on the public profile{% if not card.logo %}. Add a company logo in the <a href="{{ profile.edit }}">profile editor</a> to show it on the card{% endif %}.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  {# ----------------------------------------------------- email signature #}
+  <section class="tab-panel" id="panel-signature" role="tabpanel" aria-labelledby="tab-signature" hidden>
+    <div class="vc-layout">
+      <div class="card sig-card">
+        <div class="sig-mail" aria-hidden="true">
+          <span class="sig-dot"></span><span class="sig-dot"></span><span class="sig-dot"></span>
+          <span class="sig-mail-title">New message</span>
+        </div>
+        <div class="sig-body">
+          <p class="sig-lines" aria-hidden="true"><span></span><span></span><span class="short"></span></p>
+          <div class="sig-preview" id="sig-preview" aria-label="Signature preview"></div>
+        </div>
+      </div>
+
+      <aside class="card vc-panel">
+        <div class="card-body stack">
+          <fieldset class="vc-styles">
+            <legend>Layout</legend>
+            {% for key, name, desc, paid in [("classic", "Classic", "Photo, details and a profile link", False),
+                                           ("modern", "Modern", "In your profile's colour, with social links", True),
+                                           ("compact", "Compact", "Two lines, no photo", True)] %}
+            <label class="vc-style{{ ' is-locked' if paid and not premium }}">
+              <input type="radio" name="sig-layout" value="{{ key }}"{{ ' disabled' if paid and not premium }}>
+              <span class="sig-thumb sig-thumb-{{ key }}" aria-hidden="true"><i></i><b></b><b></b></span>
+              <span><strong>{{ name }}{% if paid %} <span class="badge badge-premium badge-xs">{{ icon("star") }} Premium</span>{% endif %}</strong><small>{{ desc }}</small></span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          {% if not premium %}<p class="help">More layouts and social links come with <a href="/account#plan">Premium</a>.</p>{% endif %}
+
+          <fieldset class="sig-options">
+            <legend>Show</legend>
+            <label class="check"><input type="checkbox" data-sig-opt="photo"{{ ' checked' if signature.photo else ' disabled' }}><span>Photo{% if not signature.photo %} <small>(none on the profile)</small>{% endif %}</span></label>
+            <label class="check"><input type="checkbox" data-sig-opt="logo"{{ ' checked' if signature.logo else ' disabled' }}><span>Company logo{% if not signature.logo %} <small>(<a href="{{ profile.edit }}">add one</a>)</small>{% endif %}</span></label>
+            <label class="check"><input type="checkbox" data-sig-opt="button" checked><span>"View my profile" button</span></label>
+          </fieldset>
+
+          <div class="stack vc-actions">
+            <button type="button" class="btn btn-primary btn-block" id="sig-copy">{{ icon("copy") }} Copy signature</button>
+            <button type="button" class="btn btn-block" id="sig-copy-html">{{ icon("code", "i-sm") }} Copy HTML code</button>
+          </div>
+
+          <details class="sig-help">
+            <summary>How to add it to your email</summary>
+            <dl>
+              <dt>Gmail</dt><dd>Settings → See all settings → General → Signature → Create new. Paste, then Save changes at the bottom.</dd>
+              <dt>Outlook</dt><dd>Settings → Account → Signatures (or File → Options → Mail → Signatures on Windows). Paste and save.</dd>
+              <dt>Apple Mail</dt><dd>Mail → Settings → Signatures → +. Paste, and untick "Always match my default message font".</dd>
+            </dl>
+            <p class="help">Images are loaded from softcard.online, so they stay sharp and update when you change your photo or logo.</p>
+          </details>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+<script type="application/json" id="card-data">{{ card|tojson }}</script>
+<script type="application/json" id="qd-data">{{ qr|tojson }}</script>
+<script type="application/json" id="sig-data">{{ signature|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/qr-style.js') }}"></script>
+<script src="{{ asset('js/qr-designer.js') }}"></script>
+<script src="{{ asset('js/qr-design-page.js') }}"></script>
+<script src="{{ asset('js/card.js') }}"></script>
+<script src="{{ asset('js/signature.js') }}"></script>
+<script src="{{ asset('js/share.js') }}"></script>
+{% endblock %}

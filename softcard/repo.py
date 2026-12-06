@@ -15,7 +15,7 @@ SLUG_LENGTH = 8
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
-                   "p.qr_design, p.photo IS NOT NULL AS has_photo")
+                   "p.qr_design, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
@@ -247,8 +247,14 @@ def get_photo(db: Database, slug: str) -> Optional[Dict[str, Any]]:
                   "WHERE p.slug = %s AND p.photo IS NOT NULL AND u.disabled_at IS NULL", (slug,))
 
 
+def get_logo(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT p.logo, p.updated_at FROM profiles p JOIN users u ON u.id = p.user_id "
+                  "WHERE p.slug = %s AND p.logo IS NOT NULL AND u.disabled_at IS NULL", (slug,))
+
+
 def create_profile(db: Database, user_id: int, max_profiles: int, label: str,
-                   data: Dict[str, Any], photo: Optional[bytes], premium: bool) -> Dict[str, Any]:
+                   data: Dict[str, Any], photo: Optional[bytes], premium: bool,
+                   logo: Optional[bytes] = None) -> Dict[str, Any]:
     """Insert a profile with a fresh random slug, enforcing the plan's limit."""
     with db.transaction() as conn:
         # Lock the owner's row so two parallel requests cannot both pass the limit check.
@@ -261,9 +267,9 @@ def create_profile(db: Database, user_id: int, max_profiles: int, label: str,
             if conn.execute("SELECT 1 FROM profiles WHERE slug = %s", (slug,)).fetchone():
                 continue
             row = conn.execute(
-                "INSERT INTO profiles (user_id, slug, label, data, photo, premium) VALUES (%s, %s, %s, %s, %s, %s) "
-                "RETURNING " + PROFILE_COLUMNS.replace("p.", ""),
-                (user_id, slug, label, Jsonb(data), photo, premium)).fetchone()
+                "INSERT INTO profiles (user_id, slug, label, data, photo, premium, logo) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING " + PROFILE_COLUMNS.replace("p.", ""),
+                (user_id, slug, label, Jsonb(data), photo, premium, logo)).fetchone()
             return row
     raise RuntimeError("could not allocate a unique profile slug")
 
@@ -277,15 +283,17 @@ def set_qr_design(db: Database, user_id: int, slug: str, design: Dict[str, Any])
 
 
 def update_profile(db: Database, user_id: int, slug: str, label: str, data: Dict[str, Any],
-                   premium: bool, photo: Any = KEEP_PHOTO) -> Optional[Dict[str, Any]]:
-    """Update an owned profile. photo: KEEP_PHOTO, None (remove) or JPEG bytes."""
-    returning = " RETURNING " + PROFILE_COLUMNS.replace("p.", "")
-    if photo is KEEP_PHOTO:
-        return db.one("UPDATE profiles SET label = %s, data = %s, premium = %s, updated_at = now() "
-                      "WHERE user_id = %s AND slug = %s" + returning, (label, Jsonb(data), premium, user_id, slug))
-    return db.one("UPDATE profiles SET label = %s, data = %s, premium = %s, photo = %s, updated_at = now() "
-                  "WHERE user_id = %s AND slug = %s" + returning,
-                  (label, Jsonb(data), premium, photo, user_id, slug))
+                   premium: bool, photo: Any = KEEP_PHOTO, logo: Any = KEEP_PHOTO) -> Optional[Dict[str, Any]]:
+    """Update an owned profile. photo / logo: KEEP_PHOTO, None (remove) or image bytes."""
+    sets, params = ["label = %s", "data = %s", "premium = %s"], [label, Jsonb(data), premium]
+    if photo is not KEEP_PHOTO:
+        sets.append("photo = %s")
+        params.append(photo)
+    if logo is not KEEP_PHOTO:
+        sets.append("logo = %s")
+        params.append(logo)
+    return db.one("UPDATE profiles SET " + ", ".join(sets) + ", updated_at = now() WHERE user_id = %s AND slug = %s "
+                  "RETURNING " + PROFILE_COLUMNS.replace("p.", ""), tuple(params + [user_id, slug]))
 
 
 def delete_profile(db: Database, user_id: int, slug: str) -> bool:
@@ -540,3 +548,86 @@ def apply_subscription_event(db: Database, event_id: str, event_type: str, occur
             _sync_premium(conn, user_id)
     return "ok"
 
+
+
+# ================================================================ SPONSORS
+
+SPONSOR_COLUMNS = ("id, name, website, email, status, hidden, paddle_transaction_id, starts_at, ends_at, "
+                   "manual, created_at, updated_at")
+SPONSOR_LOCK = 7_301_001          # advisory lock: one admin at a time takes the last free spot
+ACTIVE_SPONSOR = "status = 'active' AND NOT hidden AND ends_at > now()"
+
+
+def create_sponsor(db: Database, name: str, website: str, email: str, logo: bytes) -> Dict[str, Any]:
+    """A sponsor waiting for payment. Unpaid ones older than a day are removed here too."""
+    token = secrets.token_urlsafe(24)
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM sponsors WHERE status = 'pending' AND created_at < now() - interval '1 day'")
+        return conn.execute("INSERT INTO sponsors (token, name, website, email, logo) VALUES (%s, %s, %s, %s, %s) "
+                            "RETURNING token, " + SPONSOR_COLUMNS, (token, name, website, email, logo)).fetchone()
+
+
+def add_sponsor(db: Database, name: str, website: str, email: str, logo: bytes, duration: str,
+                admin_id: int, limit: int) -> Optional[Dict[str, Any]]:
+    """A sponsor added by an admin: live at once, for `duration` (a PostgreSQL interval).
+    Returns None when `limit` sponsors are already live (0 = no limit)."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (SPONSOR_LOCK,))
+        if limit and conn.execute("SELECT count(*) AS n FROM sponsors WHERE " + ACTIVE_SPONSOR).fetchone()["n"] >= limit:
+            return None
+        return conn.execute(
+            "INSERT INTO sponsors (token, name, website, email, logo, status, starts_at, ends_at, added_by, manual) "
+            "VALUES (%s, %s, %s, %s, %s, 'active', now(), now() + %s::interval, %s, true) RETURNING " + SPONSOR_COLUMNS,
+            (secrets.token_urlsafe(24), name, website, email, logo, duration, admin_id)).fetchone()
+
+
+def sponsor_by_token(db: Database, token: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + SPONSOR_COLUMNS + " FROM sponsors WHERE token = %s", (token,))
+
+
+def activate_sponsor(db: Database, event_id: str, event_type: str, token: str, transaction_id: str,
+                     duration: str) -> str:
+    """Apply a paid sponsorship. Returns "ok", "duplicate", "already-active" or "unknown-sponsor"."""
+    with db.transaction() as conn:
+        if conn.execute("INSERT INTO paddle_events (event_id, event_type) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                        (event_id, event_type)).rowcount == 0:
+            return "duplicate"
+        row = conn.execute("SELECT id, status FROM sponsors WHERE token = %s FOR UPDATE", (token,)).fetchone()
+        if not row:
+            return "unknown-sponsor"
+        if row["status"] == "active":
+            return "already-active"
+        conn.execute("UPDATE sponsors SET status = 'active', paddle_transaction_id = %s, starts_at = now(), "
+                     "ends_at = now() + %s::interval, updated_at = now() WHERE id = %s",
+                     (transaction_id, duration, row["id"]))
+        return "ok"
+
+
+def active_sponsors(db: Database) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, name, website, updated_at FROM sponsors WHERE " + ACTIVE_SPONSOR +
+                  " ORDER BY starts_at, id")
+
+
+def sponsor_slots(db: Database) -> Dict[str, Any]:
+    """How many sponsors are live, and when the next one ends."""
+    return db.one("SELECT count(*) AS live, min(ends_at) AS next_end FROM sponsors WHERE " + ACTIVE_SPONSOR)
+
+
+def sponsor_logo(db: Database, sponsor_id: int, public: bool = True) -> Optional[Dict[str, Any]]:
+    where = " AND " + ACTIVE_SPONSOR if public else ""
+    return db.one("SELECT logo, updated_at FROM sponsors WHERE id = %s" + where, (sponsor_id,))
+
+
+def list_sponsors(db: Database) -> List[Dict[str, Any]]:
+    """For the admin panel: paid sponsors (newest first), then unpaid ones from the last day."""
+    return db.all("SELECT " + SPONSOR_COLUMNS + ", (" + ACTIVE_SPONSOR + ") AS live, "
+                  "(SELECT a.email FROM admins a WHERE a.id = sponsors.added_by) AS added_by_email FROM sponsors "
+                  "ORDER BY (status = 'active') DESC, coalesce(starts_at, created_at) DESC LIMIT 500")
+
+
+def set_sponsor_hidden(db: Database, sponsor_id: int, hidden: bool) -> bool:
+    return db.run("UPDATE sponsors SET hidden = %s, updated_at = now() WHERE id = %s", (hidden, sponsor_id)) == 1
+
+
+def delete_sponsor(db: Database, sponsor_id: int) -> bool:
+    return db.run("DELETE FROM sponsors WHERE id = %s", (sponsor_id,)) == 1

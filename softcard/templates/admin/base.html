@@ -23,6 +23,7 @@
         {% set path = request.path %}
         <a href="/" class="{{ 'active' if path == '/' }}">{{ icon("chart", "i-sm") }} Overview</a>
         <a href="/users" class="{{ 'active' if path.startswith('/users') }}">{{ icon("user", "i-sm") }} Users</a>
+        <a href="/sponsors" class="{{ 'active' if path == '/sponsors' }}">{{ icon("heart", "i-sm") }} Sponsors</a>
         <a href="/blocked" class="{{ 'active' if path == '/blocked' }}">{{ icon("x", "i-sm") }} Blocked</a>
         {% if can('manager') %}<a href="/admins" class="{{ 'active' if path == '/admins' }}">{{ icon("shield", "i-sm") }} Admins</a>{% endif %}
         <a href="/account" class="{{ 'active' if path == '/account' }}" title="{{ admin.email }} ({{ roles[admin.role].name }})">{{ icon("lock", "i-sm") }} My account <span class="role-chip role-{{ admin.role }}">{{ roles[admin.role].name }}</span></a>

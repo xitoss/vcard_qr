@@ -161,6 +161,23 @@
     </div>
   </div>
 </section>
+
+{% if sponsors %}
+<section class="section pt-0 sponsors" id="sponsors" aria-labelledby="sponsors-title">
+  <div class="container">
+    <p class="sponsors-title" id="sponsors-title">Supported by</p>
+    <ul class="sponsor-logos">
+      {% for s in sponsors %}
+      <li>
+        {% if s.website %}<a href="{{ s.website }}" target="_blank" rel="sponsored noopener" title="{{ s.name }}">{% endif %}
+        <img src="{{ s.logo }}" alt="{{ s.name }}" loading="lazy">
+        {% if s.website %}</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>

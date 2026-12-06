@@ -83,6 +83,10 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 }
 .p-cover-glow { position: absolute; left: -80px; bottom: -160px; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .28), transparent); }
 .p-id { position: relative; padding: 0 26px; margin-top: -74px; }
+.p-logo { position: absolute; top: 16px; right: 16px; z-index: 1; max-width: 132px; height: 48px; padding: 8px 12px; border-radius: 12px;
+  background: rgba(255, 255, 255, .96); box-shadow: 0 6px 18px -6px rgba(11, 18, 32, .35); display: flex; align-items: center; }
+.p-logo img { max-width: 108px; max-height: 32px; width: auto; height: auto; object-fit: contain; display: block; }
+.p-hero { position: relative; }
 .p-avatar {
   width: 148px; height: 148px; margin: 0 auto; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
   padding: 4px; background: linear-gradient(135deg, var(--accent-2), var(--accent) 60%, var(--accent-ink));

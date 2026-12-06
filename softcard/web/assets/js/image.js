@@ -185,8 +185,45 @@
     }
   }
 
+  /**
+   * Validate and process a logo: keeps its shape and transparency, scaled to
+   * at most `maxPx` (default 400) on its longest side, as PNG.
+   * @returns {Promise<{dataUrl, width, height}>}
+   */
+  async function processLogo(file, maxPx) {
+    maxPx = maxPx || 400;
+    await validateFile(file);
+    var source;
+    try {
+      source = await decode(file);
+    } catch (e) {
+      throw e instanceof PhotoError ? e : new PhotoError('The image could not be read. It may be damaged or in an unsupported variant.');
+    }
+    try {
+      var w = source.naturalWidth || source.width;
+      var h = source.naturalHeight || source.height;
+      if (!w || !h) throw new PhotoError('The image has no visible content.');
+      if (Math.max(w, h) < 32) throw new PhotoError('The logo is too small (' + w + ' x ' + h + ' px). Use at least 32 px.');
+      for (var px = maxPx; px >= 160; px -= 60) {
+        var k = Math.min(1, px / Math.max(w, h));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * k));
+        canvas.height = Math.max(1, Math.round(h * k));
+        context(canvas).drawImage(source, 0, 0, canvas.width, canvas.height);
+        var dataUrl = canvas.toDataURL('image/png');
+        if (dataUrl.length * 0.75 <= 180000) return { dataUrl: dataUrl, width: canvas.width, height: canvas.height };
+      }
+      throw new PhotoError('This logo is too detailed. Try a simpler image or a PNG with fewer colours.');
+    } catch (e) {
+      throw e instanceof PhotoError ? e : new PhotoError('The image could not be processed in this browser.');
+    } finally {
+      if (source && typeof source.close === 'function') source.close();
+    }
+  }
+
   root.Softcard = root.Softcard || {};
   root.Softcard.image = {
+    processLogo: processLogo,
     MAX_FILE_BYTES: MAX_FILE_BYTES,
     TARGET_BYTES: TARGET_BYTES,
     PhotoError: PhotoError,

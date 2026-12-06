@@ -28,7 +28,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, auth, billing, legacy, profiles
+from . import admin, auth, billing, legacy, profiles, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import PRICES, TRIAL_DAYS, plan_info
@@ -83,6 +83,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
         PADDLE_WEBHOOK_SECRET=os.environ.get("PADDLE_WEBHOOK_SECRET", "").strip(),
         PADDLE_PRICE_MONTHLY=os.environ.get("PADDLE_PRICE_MONTHLY", "").strip(),
         PADDLE_PRICE_YEARLY=os.environ.get("PADDLE_PRICE_YEARLY", "").strip(),
+        PADDLE_SPONSOR=os.environ.get("PADDLE_SPONSOR", "").strip(),
+        SPONSOR_PRICE=os.environ.get("SPONSOR_PRICE", "").strip(),
+        SPONSOR_DURATION=os.environ.get("SPONSOR_DURATION", "").strip(),
+        SPONSOR_MAX=os.environ.get("SPONSOR_MAX", "").strip(),
         REGISTER_RATE_PER_HOUR=_env_int("REGISTER_RATE_PER_HOUR", 10),
         LOGIN_RATE_PER_15MIN=_env_int("LOGIN_RATE_PER_15MIN", 20),
         TRUST_PROXY=os.environ.get("TRUST_PROXY", "1") == "1",
@@ -121,12 +125,14 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "login": RateLimiter(app.config["LOGIN_RATE_PER_15MIN"], 900),
         "verify": RateLimiter(30, 900),        # code guesses per IP
         "email": RateLimiter(10, 3600),        # codes and password links per IP and per account
+        "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
+    app.register_blueprint(sponsors.bp)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
@@ -152,6 +158,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "prices": PRICES,
             "trial_days": TRIAL_DAYS,
             "checkout_enabled": billing.checkout_enabled(),
+            "sponsor_offer": sponsors.offer(),
             "year": dt.date.today().year,
             "support_email": app.config["SUPPORT_EMAIL"],
         }
@@ -198,7 +205,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/")
     def landing():
-        return render_template("landing.html")
+        return render_template("landing.html", sponsors=sponsors.home_sponsors())
 
     @app.get("/qr")
     def static_qr():

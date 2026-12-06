@@ -1,0 +1,139 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ "Our sponsors" if full else "Become a sponsor" }} · Softcard{% endblock %}
+{% block description %}Support Softcard and show your company logo on our home page.{% endblock %}
+{% block content %}
+{% if full %}
+<div class="container sp-page">
+  <div class="page-head">
+    <span class="kicker">{{ icon("heart", "i-sm") }} Our sponsors</span>
+    <h1>Meet our sponsors</h1>
+    <p>Softcard is built and run by a small independent team. These companies help us keep the free plan free for professionals. Thank you!</p>
+  </div>
+  <div class="stack">
+    <section class="card sp-wall" aria-label="Current sponsors">
+      <ul class="sponsor-logos">
+        {% for s in sponsors %}
+        <li>
+          {% if s.website %}<a href="{{ s.website }}" target="_blank" rel="sponsored noopener" title="{{ s.name }}">{% endif %}
+          <img src="{{ s.logo }}" alt="{{ s.name }}" loading="lazy">
+          {% if s.website %}</a>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    <div class="note-box sp-wait">{{ icon("info") }}<span>Would you like to sponsor Softcard too? There are no sponsor spots left right now. Please check back when a spot becomes available{% if next_end %}: the next one opens on <strong>{{ next_end.day }} {{ next_end.strftime("%B %Y") }}</strong>{% endif %}.</span></div>
+  </div>
+</div>
+{% else %}
+<div class="container sp-page">
+  <div class="page-head">
+    <span class="kicker">{{ icon("heart", "i-sm") }} Support us</span>
+    <h1>Become a Softcard sponsor</h1>
+    <p>Softcard is built and run by a small independent team. Sponsors help us keep the free plan free{% if offer.price and offer.duration %}: with a one-time payment of <strong>{{ offer.price }}</strong>, your logo appears on our home page for <strong>{{ offer.duration }}</strong>{% endif %}.</p>
+  </div>
+
+  <div class="split">
+    <div class="stack">
+      <form class="card" id="sp-form" novalidate autocomplete="on"{% if not offer.enabled %} aria-disabled="true"{% endif %}>
+        <div class="card-head"><h2>Your sponsorship</h2>{% if offer.price %}<span class="badge badge-brand">{{ offer.price }} · {{ offer.duration }}</span>{% endif %}</div>
+        <div class="card-body stack">
+          {% if not offer.enabled %}
+          <div class="note-box">{{ icon("info") }}<span>Online sponsorship isn't available yet. Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a> if you'd like to support us.</span></div>
+          {% endif %}
+          <fieldset class="stack sp-fields"{% if not offer.enabled %} disabled{% endif %}>
+            <div class="field">
+              <label for="sp-name">Company or name <span class="req" aria-hidden="true">*</span></label>
+              <input class="input" id="sp-name" type="text" maxlength="80" autocomplete="organization" placeholder="Xitoss" aria-describedby="e-name">
+              <p class="help">Used as the logo's alternative text.</p>
+              <p class="field-error" id="e-name" hidden></p>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="sp-website">Website <span class="optional">(optional)</span></label>
+                <input class="input" id="sp-website" type="url" inputmode="url" maxlength="300" autocomplete="url" placeholder="www.company.com" aria-describedby="h-website e-website">
+                <p class="help" id="h-website">Your logo links here.</p>
+                <p class="field-error" id="e-website" hidden></p>
+              </div>
+              <div class="field">
+                <label for="sp-email">Contact email <span class="optional">(optional)</span></label>
+                <input class="input" id="sp-email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" aria-describedby="h-email e-email">
+                <p class="help" id="h-email">Only if we need to reach you about your logo.</p>
+                <p class="field-error" id="e-email" hidden></p>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label-text">Logo <span class="req" aria-hidden="true">*</span></span>
+              <div class="logo-row">
+                <div class="logo-box sp-logo-box" id="sp-logo-drop">
+                  <img id="sp-logo-img" alt="Your logo" hidden>
+                  <span id="sp-logo-empty">{{ icon("image") }}</span>
+                </div>
+                <div class="photo-actions">
+                  <input type="file" id="sp-logo-input" class="visually-hidden" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-describedby="h-logo e-logo">
+                  <div class="btn-row">
+                    <label for="sp-logo-input" class="btn btn-sm">{{ icon("upload", "i-sm") }} <span id="sp-logo-label">Upload logo</span></label>
+                    <span class="spinner" id="sp-logo-spinner" hidden></span>
+                  </div>
+                  <p class="help" id="h-logo">PNG, JPG or WebP up to 5 MB. A wide logo on a transparent background looks best.</p>
+                  <p class="field-error" id="e-logo" role="alert" hidden></p>
+                </div>
+              </div>
+            </div>
+            <label class="check check-top">
+              <input type="checkbox" id="sp-accept" aria-describedby="e-accept">
+              <span>The logo is mine to use and suitable for all audiences. I understand that the sponsorship is a one-time payment that doesn't renew, and that Softcard may remove a logo that breaks these rules (with a refund). See the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/refunds" target="_blank" rel="noopener">Refund Policy</a>.</span>
+            </label>
+            <p class="field-error" id="e-accept" hidden></p>
+            <div class="alert alert-error" id="sp-error" role="alert" hidden></div>
+            <button class="btn btn-primary btn-lg btn-block" type="submit" id="sp-submit" data-busy-text="Preparing checkout…" disabled>{{ icon("heart") }} Continue to payment{% if offer.price %} · {{ offer.price }}{% endif %}</button>
+            <p class="help center">Payments are handled securely by Paddle, our reseller. Your logo goes live as soon as the payment is confirmed.</p>
+          </fieldset>
+        </div>
+      </form>
+
+      <section class="card sp-done" id="sp-done" hidden aria-live="polite">
+        <div class="card-body center stack">
+          <div class="sp-done-icon">{{ icon("check", "i-lg") }}</div>
+          <h2 id="sp-done-title">Confirming your payment…</h2>
+          <p class="muted" id="sp-done-text">This takes a few seconds. You can keep this page open.</p>
+          <div><a class="btn" href="/#sponsors">See the home page</a></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-body stack">
+          <h2 class="h-sm">What you get</h2>
+          <ul class="ticks">
+            <li>{{ icon("check") }} Your logo on the Softcard home page{% if offer.duration %} for {{ offer.duration }}{% endif %}</li>
+            <li>{{ icon("check") }} A link to your website</li>
+            <li>{{ icon("check") }} One payment{% if offer.price %} of {{ offer.price }}{% endif %}, no subscription</li>
+            <li>{{ icon("check") }} Our sincere thanks for keeping Softcard free for professionals</li>
+          </ul>
+        </div>
+      </section>
+      {% if sponsors %}
+      <section class="card">
+        <div class="card-body stack">
+          <h2 class="h-sm">Current sponsors</h2>
+          <div class="sp-mini">
+            {% for s in sponsors %}<img src="{{ s.logo }}" alt="{{ s.name }}" title="{{ s.name }}" loading="lazy">{% endfor %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endif %}
+{% if checkout %}<script type="application/json" id="sp-checkout">{{ checkout|tojson }}</script>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if not full %}
+{% if checkout %}<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>{% endif %}
+<script src="{{ asset('js/image.js') }}"></script>
+<script src="{{ asset('js/sponsor.js') }}"></script>
+{% endif %}
+{% endblock %}

@@ -37,13 +37,14 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import paddle, repo
+from . import paddle, repo, sponsors as sponsorship
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
+from .photo import logo_from_bytes
 from .plans import PLANS, plan_info
 from .ratelimit import RateLimiter
-from .validation import ValidationError
+from .validation import ValidationError, check_text, normalize_text, validate_email, validate_url
 from .webassets import ASSETS_DIR, asset_url_builder
 
 log = logging.getLogger(__name__)
@@ -56,11 +57,13 @@ EMAIL_CHANGE_TTL = 60 * 60    # links confirming a new admin email, 1 hour
 RESEND_AFTER = 60
 BLOCK_REASON_MAX = 500
 ADMIN_PASSWORD_MIN = 10
+SPONSOR_LOGO_UPLOAD_MAX = 5 * 1024 * 1024    # bytes of the logo file an admin uploads (shrunk on the server)
+SPONSOR_UNITS = ("day", "week", "month", "year")
 
 # Each role can do everything the roles below it can.
 ROLES = {
     "viewer": {"level": 1, "name": "Viewer", "about": "Sees users, profiles and statistics. Cannot change anything."},
-    "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users."},
+    "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users, and manages sponsors."},
     "manager": {"level": 3, "name": "Manager", "about": "Also adds admins, changes their roles and removes them."},
 }
 ROLE_ORDER = ("manager", "editor", "viewer")
@@ -110,6 +113,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
         SUPPORT_EMAIL=site_config.get("SUPPORT_EMAIL", ""),
         PADDLE_ENV=site_config.get("PADDLE_ENV", "sandbox"),
         PADDLE_API_KEY=site_config.get("PADDLE_API_KEY", ""),
+        SPONSOR_MAX=site_config.get("SPONSOR_MAX", ""),
+        SPONSOR_DURATION=site_config.get("SPONSOR_DURATION", ""),
         APP_VERSION=site_config["APP_VERSION"],
         MAX_CONTENT_LENGTH=64 * 1024,
         SEND_FILE_MAX_AGE_DEFAULT=3600,
@@ -197,6 +202,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
         origin = request.headers.get("Origin")
         if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
             abort(403)
+        if request.endpoint == "sponsor_add":          # carries a logo file
+            request.max_content_length = SPONSOR_LOGO_UPLOAD_MAX + 64 * 1024
         sent = request.form.get("csrf", "")
         if not sent or not session.get("csrf") or not hmac.compare_digest(sent, session["csrf"]):
             if request.endpoint == "login":
@@ -507,6 +514,85 @@ def create_admin_app(site_config, db: Database) -> Flask:
             flash("%s is unblocked and can register again." % email, "ok")
         return redirect(url_for("blocked"))
 
+    # ------------------------------------------------------------ sponsors
+
+    LOGO_TOO_LARGE = "The logo file is larger than %d MB. Export a smaller version and try again." % (
+        SPONSOR_LOGO_UPLOAD_MAX // (1024 * 1024))
+
+    def sponsors_page(form: Optional[Dict[str, Any]] = None, error: str = "", field: str = ""):
+        limit = sponsorship.max_sponsors()
+        spots = repo.sponsor_slots(db)
+        if form is None:
+            d = sponsorship.duration() or {"n": 5, "unit": "month"}
+            form = {"duration_n": str(d["n"]), "duration_unit": d["unit"]}
+        return render_template("admin/sponsors.html", rows=repo.list_sponsors(db), site=site_url(), limit=limit,
+                               live=spots["live"], next_end=spots["next_end"], full=bool(limit) and spots["live"] >= limit,
+                               form=form, error=error, field=field, units=SPONSOR_UNITS,
+                               logo_max=SPONSOR_LOGO_UPLOAD_MAX, logo_max_mb=SPONSOR_LOGO_UPLOAD_MAX // (1024 * 1024))
+
+    @app.get("/sponsors")
+    @login_required
+    def sponsors():
+        return sponsors_page()
+
+    @app.post("/sponsors")
+    @editor_required
+    def sponsor_add():
+        form = {k: request.form.get(k, "") for k in ("name", "website", "email", "duration_n", "duration_unit")}
+        try:
+            name = check_text("name", "Company or name", normalize_text(form["name"]), sponsorship.NAME_LIMIT, True)
+            website = validate_url("website", "Website", normalize_text(form["website"]))
+            email = validate_email("email", "Email", normalize_text(form["email"]))
+            unit = form["duration_unit"] if form["duration_unit"] in SPONSOR_UNITS else ""
+            period = sponsorship.parse_duration("%s %s" % (form["duration_n"].strip(), unit))
+            if not period:
+                raise ValidationError("Enter how long the logo stays on the home page, for example 5 months.", "duration")
+            upload = request.files.get("logo")
+            if not upload or not upload.filename:
+                raise ValidationError("Choose the sponsor's logo.", "logo")
+            raw = upload.read(SPONSOR_LOGO_UPLOAD_MAX + 1)
+            if len(raw) > SPONSOR_LOGO_UPLOAD_MAX:
+                raise ValidationError(LOGO_TOO_LARGE, "logo")
+            logo = logo_from_bytes(raw, "logo", 480, 220_000)
+        except ValidationError as exc:
+            return sponsors_page(form, exc.message, exc.field or ""), 400
+        row = repo.add_sponsor(db, name, website, email, logo, period["interval"], current_admin()["id"],
+                               sponsorship.max_sponsors())
+        if not row:
+            return sponsors_page(form, "Every sponsor spot is in use. You can add a sponsor when a sponsorship ends, "
+                                       "or hide or delete one first."), 409
+        log.info("admin %s added sponsor %s for %s", current_admin()["id"], row["id"], period["label"])
+        flash("%s is on the home page until %s." % (name, format_date(row["ends_at"])), "ok")
+        return redirect(url_for("sponsors"))
+
+    @app.get("/sponsors/<int:sponsor_id>/logo.png")
+    @login_required
+    def sponsor_logo(sponsor_id: int):
+        row = repo.sponsor_logo(db, sponsor_id, public=False)
+        if not row:
+            abort(404)
+        resp = Response(bytes(row["logo"]), mimetype="image/png")
+        resp.headers["Cache-Control"] = "private, max-age=300"
+        return resp
+
+    @app.post("/sponsors/<int:sponsor_id>/visibility")
+    @editor_required
+    def sponsor_visibility(sponsor_id: int):
+        hide = request.form.get("action") == "hide"
+        if repo.set_sponsor_hidden(db, sponsor_id, hide):
+            log.info("admin %s %s sponsor %s", current_admin()["id"], "hid" if hide else "showed", sponsor_id)
+            flash("The sponsor is hidden from the home page. If you're removing it for breaking the rules, refund "
+                  "the payment in the Paddle dashboard." if hide else "The sponsor is shown on the home page again.", "ok")
+        return redirect(url_for("sponsors"))
+
+    @app.post("/sponsors/<int:sponsor_id>/delete")
+    @editor_required
+    def sponsor_delete(sponsor_id: int):
+        if repo.delete_sponsor(db, sponsor_id):
+            log.info("admin %s deleted sponsor %s", current_admin()["id"], sponsor_id)
+            flash("Sponsor deleted.", "ok")
+        return redirect(url_for("sponsors"))
+
     # -------------------------------------------------------------- admins
 
     @app.route("/admins", methods=["GET", "POST"])
@@ -634,6 +720,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
 
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException):
+        if exc.code == 413 and request.endpoint == "sponsor_add" and can("editor"):
+            return sponsors_page(None, LOGO_TOO_LARGE + " (The other fields need to be filled in again.)", "logo"), 413
         return render_template("admin/error.html", code=exc.code, title=exc.name), exc.code
 
     @app.get("/robots.txt")

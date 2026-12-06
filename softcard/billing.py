@@ -8,6 +8,9 @@ Checkout itself runs in the browser (Paddle.js overlay, see js/billing.js) on
 the account page. The account id travels in the checkout's customData, which
 Paddle copies to the subscription and sends back in every webhook.
 
+One-time sponsorships (sponsors.py) use the same webhook: transaction.completed
+events that carry a sponsor token are passed to sponsors.handle_transaction.
+
 Settings (environment): PADDLE_ENV (sandbox | production), PADDLE_CLIENT_TOKEN,
 PADDLE_PRICE_MONTHLY, PADDLE_PRICE_YEARLY, PADDLE_WEBHOOK_SECRET and
 PADDLE_API_KEY (customer portal, and cancelling when an account is deleted).
@@ -18,7 +21,7 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, current_app, jsonify, request
 
-from . import paddle, repo
+from . import paddle, repo, sponsors
 from .auth import api_error, api_login_required, current_user, db
 from .plans import PRICES, TRIAL_DAYS
 
@@ -105,6 +108,8 @@ def paddle_webhook():
         data = event.get("data") or {}
     except (ValueError, KeyError, TypeError):
         return api_error("Invalid event.", 400)
+    if event_type == "transaction.completed":
+        return jsonify(ok=True, result=sponsors.handle_transaction(str(event_id), str(event_type), data) or "ignored")
     if not str(event_type).startswith("subscription."):
         return jsonify(ok=True, result="ignored")
     fields = paddle.subscription_fields(data)

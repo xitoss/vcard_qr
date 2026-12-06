@@ -22,6 +22,7 @@
 
   <header class="p-card p-hero">
     <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span></div>
+    {% if links.logo %}<div class="p-logo"><img src="{{ links.logo }}" alt="{{ p.company or 'Company' }} logo"></div>{% endif %}
     <div class="p-id">
       <div class="p-avatar">
         {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="140" height="140">{% else %}<span>{{ p.initials }}</span>{% endif %}

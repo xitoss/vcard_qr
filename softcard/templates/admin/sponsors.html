@@ -1,0 +1,111 @@
+{% extends "admin/base.html" %}
+{% block title %}Sponsors{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Sponsors</h1>
+    <p>Sponsors pay once on <a href="{{ site }}/sponsor" target="_blank" rel="noopener">the sponsor page</a> and their logo appears on the home page right after the payment, until the end date. For a sponsorship arranged another way, add the sponsor below. Hide a logo that breaks the rules, then refund the payment in the Paddle dashboard. Unpaid forms are removed after a day.</p>
+    <p class="sp-spots">
+      {% if limit %}<span class="badge {{ 'badge-warn' if full else 'badge-brand' }}">{{ live }} of {{ limit }} spots in use</span>
+      {% else %}<span class="badge badge-brand">{{ live }} on the home page · no limit</span>{% endif %}
+      {% if full and next_end %}<span class="muted small">The next spot opens on {{ next_end|date }}.</span>{% endif %}
+    </p>
+  </div>
+
+  {% if can('editor') %}
+  <section class="card sp-add">
+    <div class="card-head"><h2>Add a sponsor</h2></div>
+    <div class="card-body">
+      {% if full and not error %}
+      <div class="note-box">{{ icon("info") }}<span>Every sponsor spot is in use{% if next_end %} until {{ next_end|date }}{% endif %}. You can add a sponsor when a sponsorship ends, or hide or delete one first.</span></div>
+      {% else %}
+      <form method="post" action="/sponsors" enctype="multipart/form-data" class="stack" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if error %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+        <div class="grid-2">
+          <div class="field">
+            <label for="sp-name">Company or name</label>
+            <input class="input" id="sp-name" name="name" type="text" maxlength="80" value="{{ form.name or '' }}" required{% if field == 'name' %} aria-invalid="true" autofocus{% endif %}>
+          </div>
+          <div class="field">
+            <label for="sp-logo">Logo</label>
+            <input class="input" id="sp-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" data-max-bytes="{{ logo_max }}" data-too-large="The logo file is larger than {{ logo_max_mb }} MB. Export a smaller version." required{% if field == 'logo' %} aria-invalid="true"{% endif %}>
+            <p class="help">PNG, JPG or WebP up to {{ logo_max_mb }} MB. A wide logo on a transparent background looks best.</p>
+          </div>
+          <div class="field">
+            <label for="sp-website">Website <span class="muted">(optional, the logo links here)</span></label>
+            <input class="input" id="sp-website" name="website" type="url" inputmode="url" maxlength="300" placeholder="www.company.com" value="{{ form.website or '' }}"{% if field == 'website' %} aria-invalid="true" autofocus{% endif %}>
+          </div>
+          <div class="field">
+            <label for="sp-email">Contact email <span class="muted">(optional, only admins see it)</span></label>
+            <input class="input" id="sp-email" name="email" type="email" maxlength="254" value="{{ form.email or '' }}"{% if field == 'email' %} aria-invalid="true" autofocus{% endif %}>
+          </div>
+          <div class="field">
+            <label for="sp-duration">On the home page for</label>
+            <div class="sp-duration">
+              <input class="input" id="sp-duration" name="duration_n" type="number" min="1" max="999" step="1" inputmode="numeric" value="{{ form.duration_n or '' }}" required{% if field == 'duration' %} aria-invalid="true" autofocus{% endif %}>
+              <select class="select" name="duration_unit" aria-label="Unit">
+                {% for u in units %}<option value="{{ u }}"{% if form.duration_unit == u %} selected{% endif %}>{{ u|capitalize }}s</option>{% endfor %}
+              </select>
+            </div>
+            <p class="help">Starting now. The logo goes live as soon as you add it.</p>
+          </div>
+        </div>
+        <div><button class="btn btn-primary" type="submit">{{ icon("plus") }} Add sponsor</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+  <section class="card">
+    <div class="card-head"><h2>All sponsors</h2><span class="badge">{{ rows|length }}</span></div>
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Logo</th><th>Sponsor</th><th>Status</th><th>Period</th><th>Source</th>{% if can('editor') %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for s in rows %}
+          <tr>
+            <td><img class="admin-sponsor-logo" src="/sponsors/{{ s.id }}/logo.png" alt="" loading="lazy"></td>
+            <td><strong>{{ s.name }}</strong>
+              {% if s.website %}<div class="small"><a href="{{ s.website }}" target="_blank" rel="noopener noreferrer">{{ s.website|replace("https://", "")|replace("http://", "") }}</a></div>{% endif %}
+              {% if s.email %}<div class="small muted">{{ s.email }}</div>{% endif %}</td>
+            <td>
+              {% if s.status != 'active' %}<span class="badge">Unpaid</span>
+              {% elif s.hidden %}<span class="badge badge-warn">Hidden</span>
+              {% elif s.live %}<span class="badge badge-brand">On the home page</span>
+              {% else %}<span class="badge">Ended</span>{% endif %}
+            </td>
+            <td class="muted">{% if s.starts_at %}{{ s.starts_at|date }} – {{ s.ends_at|date }}{% else %}Form sent {{ s.created_at|ago }}{% endif %}</td>
+            <td class="muted small">{% if s.manual %}Added by {{ s.added_by_email or 'an admin' }}{% else %}{{ s.paddle_transaction_id or '—' }}{% endif %}</td>
+            {% if can('editor') %}
+            <td class="num">
+              <div class="btn-row">
+                {% if s.status == 'active' %}
+                <form method="post" action="/sponsors/{{ s.id }}/visibility">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  {% if s.hidden %}
+                  <button class="btn btn-sm" type="submit" name="action" value="show">Show</button>
+                  {% else %}
+                  <button class="btn btn-sm" type="submit" name="action" value="hide" data-confirm="Hide {{ s.name }} from the home page?">Hide</button>
+                  {% endif %}
+                </form>
+                {% endif %}
+                <form method="post" action="/sponsors/{{ s.id }}/delete">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <button class="btn btn-sm btn-danger-ghost" type="submit" data-confirm="Delete {{ s.name }}? This can't be undone.">Delete</button>
+                </form>
+              </div>
+            </td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-body muted">No sponsors yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

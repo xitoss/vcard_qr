@@ -3,15 +3,16 @@
   GET    /dashboard                  the owner's profiles with their QR codes
   GET    /dashboard/new              editor for a new profile
   GET    /dashboard/p/<slug>         editor for an existing profile
-  GET    /dashboard/p/<slug>/card    visiting card designer (PNG drawn in the browser)
-  GET    /dashboard/p/<slug>/qr      QR code designer (Premium)
-  POST   /api/profiles               create   {label, data, photo}
-  PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo}
+  GET    /dashboard/p/<slug>/share   share kit: QR code (design is Premium), visiting card, email
+                                     signature; /card and /qr redirect to its tabs
+  POST   /api/profiles               create   {label, data, photo, logo}
+  PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo, logo | remove_logo}
   PUT    /api/profiles/<slug>/qr-design   save the QR design (Premium) {fg, bg, eye, body, frame, ball, logo, logo_size}
   DELETE /api/profiles/<slug>        delete
   GET    /p/<slug>                   the public profile (what the QR code opens)
   GET    /p/<slug>.vcf               the profile's vCard (?download=1 = attachment)
   GET    /p/<slug>/photo.jpg         the profile photo
+  GET    /p/<slug>/logo.png          the company logo
 
 The QR code holds only /p/<slug>, so the owner can edit the profile at any
 time without reprinting the code.
@@ -26,11 +27,11 @@ import re
 from typing import Any, Dict
 from urllib.parse import quote
 
-from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request
+from flask import Blueprint, Response, abort, current_app, jsonify, make_response, redirect, render_template, request
 
 from . import repo
 from .auth import api_error, api_login_required, current_user, db, login_required
-from .photo import process_photo
+from .photo import process_logo, process_photo
 from .qr_design import effective_design, validate_design
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT, SKILLS_MAX,
                              blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
@@ -59,9 +60,12 @@ def urls(row: Dict[str, Any]) -> Dict[str, str]:
         "path": "/p/" + slug,
         "vcf": "/p/%s.vcf" % slug,
         "edit": "/dashboard/p/" + slug,
-        "card": "/dashboard/p/%s/card" % slug,
-        "qr": "/dashboard/p/%s/qr" % slug,
+        "share": "/dashboard/p/%s/share" % slug,
+        "card": "/dashboard/p/%s/share#card" % slug,
+        "qr": "/dashboard/p/%s/share#qr" % slug,
+        "signature": "/dashboard/p/%s/share#signature" % slug,
         "photo": "/p/%s/photo.jpg?v=%d" % (slug, version) if row["has_photo"] else "",
+        "logo": "/p/%s/logo.png?v=%d" % (slug, version) if row["has_logo"] else "",
     }
 
 
@@ -83,7 +87,7 @@ def editor_config(user: Dict[str, Any], row=None) -> Dict[str, Any]:
     profile = None
     if row:
         profile = dict(urls(row), slug=row["slug"], label=row["label"],
-                       data=dict(blank_profile(), **row["data"]), has_photo=row["has_photo"],
+                       data=dict(blank_profile(), **row["data"]), has_photo=row["has_photo"], has_logo=row["has_logo"],
                        qr_design=effective_design(row))
     return {
         "profile": profile,
@@ -140,33 +144,61 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
         "org": d["org"], "department": d["department"], "accent": d["accent"],
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
         "website": display_url(d["website"]), "location": location,
-        "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"],
+        "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"], "logo": links["logo"],
         "file": file_slug(d["name"]), "qr_design": effective_design(row),
     }
 
 
-@bp.get("/dashboard/p/<slug>/card")
-@login_required
-def visiting_card(slug: str):
-    user = current_user()
-    row = repo.get_own_profile(db(), user["id"], slug) if SLUG_RE.match(slug) else None
-    if not row:
-        abort(404)
-    return render_template("app/card.html", user=user, profile=card_view(row), card=card_data(row))
+def signature_data(row: Dict[str, Any]) -> Dict[str, Any]:
+    """What the email signature can show: public profile content, with absolute links (for email)."""
+    d = visible_profile(row["data"], row["premium"])
+    p = present(d)
+    links = urls(row)
+    base = base_url()
+    phone = d["phone"] or d["phone_work"]
+    return {
+        "name": p["display_name"] or p["name"], "title": d["title"], "org": d["org"], "department": d["department"],
+        "phone": phone, "phone_href": ("tel:" + re.sub(r"[^0-9+]", "", phone)) if phone else "",
+        "email": d["email"] or d["email2"], "website": display_url(d["website"]), "website_href": d["website"],
+        "url": links["url"], "short_url": display_url(links["url"]),
+        "photo": base + links["photo"] if links["photo"] else "",
+        "logo": base + links["logo"] if links["logo"] else "",
+        "accent": d["accent"], "socials": [{"label": s["label"], "url": s["url"]} for s in p["socials"]],
+        "premium": bool(row["premium"]),
+    }
 
 
-@bp.get("/dashboard/p/<slug>/qr")
+# The share page previews the email signature, which needs inline styles
+# (email clients ignore style sheets). Scripts stay locked down.
+CSP_SHARE = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+             "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
+
+
+@bp.get("/dashboard/p/<slug>/share")
 @login_required
-def qr_designer(slug: str):
+def share(slug: str):
     user = current_user()
     row = repo.get_own_profile(db(), user["id"], slug) if SLUG_RE.match(slug) else None
     if not row:
         abort(404)
     premium = profile_premium(user, row)
-    config = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
-              "premium": premium, "design": row["qr_design"] or {}}
-    return render_template("app/qr_design.html", user=user, profile=card_view(row), config=config, premium=premium,
-                           saved_hidden=bool(row["qr_design"]) and not premium)
+    qr = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
+          "premium": premium, "design": row["qr_design"] or {}}
+    resp = make_response(render_template(
+        "app/share.html", user=user, profile=card_view(row), card=card_data(row), qr=qr, premium=premium,
+        saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row)))
+    resp.headers["Content-Security-Policy"] = CSP_SHARE
+    return resp
+
+
+@bp.get("/dashboard/p/<slug>/card")
+@bp.get("/dashboard/p/<slug>/qr")
+@login_required
+def old_share_pages(slug: str):
+    if not SLUG_RE.match(slug):
+        abort(404)
+    tab = request.path.rsplit("/", 1)[1]
+    return redirect("/dashboard/p/%s/share#%s" % (slug, tab))
 
 
 # --------------------------------------------------------------------- API
@@ -176,8 +208,12 @@ def _label(value: Any) -> str:
                       LABEL_LIMIT, False)
 
 
+def _logo(value: Any) -> bytes:
+    return process_logo(value, "logo", 400, 200_000, label="The company logo")
+
+
 def _saved(row: Dict[str, Any], status: int = 200):
-    return jsonify(dict(urls(row), slug=row["slug"], has_photo=row["has_photo"])), status
+    return jsonify(dict(urls(row), slug=row["slug"], has_photo=row["has_photo"], has_logo=row["has_logo"])), status
 
 
 @bp.post("/api/profiles")
@@ -192,10 +228,12 @@ def api_create():
         premium = profile_premium(user)
         data = validate_profile(body.get("data"), premium)
         photo = process_photo(body.get("photo"))
+        logo = _logo(body.get("logo")) if body.get("logo") else None
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     try:
-        row = repo.create_profile(db(), user["id"], user["plan_info"]["max_profiles"], label, data, photo, premium)
+        row = repo.create_profile(db(), user["id"], user["plan_info"]["max_profiles"], label, data, photo, premium,
+                                  logo)
     except repo.LimitReached:
         return api_error("Your %s plan allows %d profiles. Delete one or upgrade to add more."
                          % (user["plan_info"]["name"], user["plan_info"]["max_profiles"]), 403)
@@ -223,9 +261,15 @@ def api_update(slug: str):
             photo = None
         else:
             photo = repo.KEEP_PHOTO
+        if body.get("logo"):
+            logo = _logo(body.get("logo"))
+        elif body.get("remove_logo") is True:
+            logo = None
+        else:
+            logo = repo.KEEP_PHOTO
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
-    row = repo.update_profile(db(), user["id"], slug, label, data, premium, photo)
+    row = repo.update_profile(db(), user["id"], slug, label, data, premium, photo, logo)
     if not row:
         return api_error("This profile does not exist.", 404)
     return _saved(row)
@@ -274,11 +318,11 @@ def _vcard_response(row: Dict[str, Any], data: Dict[str, Any], download: bool) -
     return resp
 
 
-def _photo_response(slug: str) -> Response:
-    row = repo.get_photo(db(), slug)
+def _photo_response(slug: str, kind: str = "photo") -> Response:
+    row = repo.get_photo(db(), slug) if kind == "photo" else repo.get_logo(db(), slug)
     if not row:
         abort(404)
-    resp = Response(bytes(row["photo"]), mimetype="image/jpeg")
+    resp = Response(bytes(row[kind]), mimetype="image/jpeg" if kind == "photo" else "image/png")
     resp.set_etag("%s-%d" % (slug, int(row["updated_at"].timestamp())))
     resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if request.args.get("v")
                                      else "public, max-age=300")
@@ -291,12 +335,14 @@ def public_profile(name: str):
         slug, kind = name[:-4], "vcf"
     elif name.endswith("/photo.jpg"):
         slug, kind = name[:-10], "photo"
+    elif name.endswith("/logo.png"):
+        slug, kind = name[:-9], "logo"
     else:
         slug, kind = name, "page"
     if not SLUG_RE.match(slug):
         abort(404)
-    if kind == "photo":
-        return _photo_response(slug)
+    if kind in ("photo", "logo"):
+        return _photo_response(slug, kind)
 
     row = repo.get_public_profile(db(), slug)
     if not row:

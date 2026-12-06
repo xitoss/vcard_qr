@@ -8,7 +8,8 @@ proves it is a real image and strips EXIF/GPS metadata and any appended data.
 import base64
 import binascii
 import io
-from typing import Optional
+import re
+from typing import Any, Optional
 
 from PIL import Image
 
@@ -20,7 +21,8 @@ MAX_DIMENSION = 1024
 MAX_OUTPUT_BYTES = 160_000
 QUALITIES = (88, 82, 75, 68, 60)
 
-Image.MAX_IMAGE_PIXELS = MAX_DIMENSION * MAX_DIMENSION
+MAX_LOGO_SOURCE_PIXELS = 4096 * 4096
+Image.MAX_IMAGE_PIXELS = MAX_LOGO_SOURCE_PIXELS     # decompression-bomb guard (photos are checked more strictly)
 
 
 def process_photo(b64: Optional[str]) -> Optional[bytes]:
@@ -62,3 +64,60 @@ def process_photo(b64: Optional[str]) -> Optional[bytes]:
         if len(out) <= MAX_OUTPUT_BYTES:
             break
     return out
+
+
+# ------------------------------------------------------------------ logos
+
+LOGO_MAX_INPUT = 700_000          # characters of the data URL / base64 (~500 KB image)
+LOGO_RE = re.compile(r"^(?:data:image/(?:png|jpeg|webp);base64,)?([A-Za-z0-9+/=\s]+)$")
+
+
+def process_logo(value: Any, field: str = "logo", max_px: int = 400, max_bytes: int = 200_000,
+                 label: str = "The logo", trim: bool = True) -> bytes:
+    """A PNG/JPEG/WebP logo (data URL or base64) -> clean PNG bytes.
+
+    Re-encoded with Pillow (keeps transparency, drops metadata), scaled to at
+    most max_px on its longest side, and, with trim, cropped to its visible
+    content so logos with wide transparent margins line up with the others.
+    """
+    if not isinstance(value, str) or not value or len(value) > LOGO_MAX_INPUT:
+        raise ValidationError("%s is too large or missing." % label, field)
+    match = LOGO_RE.match(value)
+    if not match:
+        raise ValidationError("%s must be a PNG, JPG or WebP image." % label, field)
+    try:
+        raw = base64.b64decode("".join(match.group(1).split()), validate=True)
+    except (binascii.Error, ValueError):
+        raise ValidationError("%s data is corrupted." % label, field)
+    return logo_from_bytes(raw, field, max_px, max_bytes, label, trim)
+
+
+def logo_from_bytes(raw: bytes, field: str = "logo", max_px: int = 400, max_bytes: int = 200_000,
+                    label: str = "The logo", trim: bool = True) -> bytes:
+    """The image file itself (see process_logo) -> clean PNG bytes."""
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            if img.format not in ("PNG", "JPEG", "WEBP"):
+                raise ValidationError("%s must be a PNG, JPG or WebP image." % label, field)
+            if img.width * img.height > MAX_LOGO_SOURCE_PIXELS:
+                raise ValidationError("%s has too many pixels." % label, field)
+            img.load()
+            clean = img.convert("RGBA")
+    except ValidationError:
+        raise
+    except Exception:
+        raise ValidationError("%s could not be read." % label, field)
+    if trim:
+        box = clean.getchannel("A").getbbox()
+        if not box:
+            raise ValidationError("%s is empty (fully transparent)." % label, field)
+        clean = clean.crop(box)
+    if min(clean.size) < 8:
+        raise ValidationError("%s is too small." % label, field)
+    clean.thumbnail((max_px, max_px), Image.LANCZOS)
+    out = io.BytesIO()
+    clean.save(out, "PNG", optimize=True)
+    data = out.getvalue()
+    if len(data) > max_bytes:
+        raise ValidationError("%s is too detailed. Try a simpler or smaller image." % label, field)
+    return data

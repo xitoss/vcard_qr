@@ -147,7 +147,7 @@ The admin panel is at **https://admin.softcard.online** (admin.&lt;DOMAIN&gt;). 
 | Role | Can |
 |------|-----|
 | **Manager** | everything: manage users, add admins, change their roles, remove them |
-| **Editor** | manage users (plans, suspend, reactivate, delete), but not admins |
+| **Editor** | manage users (plans, suspend, reactivate, delete) and sponsors (add, hide, delete), but not admins |
 | **Viewer** | see users, profiles and statistics only |
 
 Admins created on the server (`deploy.sh`, `create-admin.sh`) are always managers. Managers add the others under **Admins** and choose their role there. Nobody can change their own role, and the last manager can never be demoted or removed. Each admin changes their own password under **My account**.
@@ -212,6 +212,19 @@ Premium is sold through Paddle Billing. Six settings in `.env` connect the site 
 
 After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` does not reload `.env`).
 
+### Sponsorship (one-time payments)
+
+The `/sponsor` page sells a one-time sponsorship that shows the buyer's logo on the home page.
+
+| Setting | What it is |
+|---|---|
+| `PADDLE_SPONSOR` | The `pri_...` ID of a **one-time** price (Catalog > Products > e.g. "Softcard Sponsorship" > price with no billing period) |
+| `SPONSOR_PRICE` | The label shown, in single quotes: `'$10'`. Keep it the same as the Paddle price |
+| `SPONSOR_DURATION` | How long the logo stays: a number and `days`, `weeks`, `months` or `years`, e.g. `'5 Months'` |
+| `SPONSOR_MAX` | How many sponsors can be live at once (default `12`, `0` for no limit). When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form |
+
+The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (refund it in Paddle if it broke the rules). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward `SPONSOR_MAX`.
+
 ### Renew the API key (before it expires)
 
 The API key and the webhook secret are independent: replacing the API key does **not** change the webhook secret or the notification destination.
@@ -228,7 +241,7 @@ Set a calendar reminder a week before the key's expiry date. If it expires anywa
 
 Paddle tells the site about new, renewed, cancelled and failed subscriptions by sending notifications to `https://softcard.online/api/paddle/webhook`. The destination is created **once** and then left alone.
 
-- **Create it:** Developer tools > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`. Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
+- **Create it:** Developer tools > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`, and `transaction.completed` (sponsorships). Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
 - **You only need a new secret** if you delete the destination or rotate its secret in Paddle. Then update `PADDLE_WEBHOOK_SECRET` and run `sudo ./deploy.sh`.
 - **Never delete the destination, the product or its prices** while people are subscribed: renewals and cancellations would stop reaching the site.
 
@@ -239,7 +252,8 @@ $key = "pdl_live_..."   # paste here, never in chat or Git
 $body = @{ description = "Softcard production"; type = "url"; api_version = 1
   destination = "https://softcard.online/api/paddle/webhook"
   subscribed_events = @("subscription.created","subscription.updated","subscription.activated","subscription.trialing",
-                        "subscription.past_due","subscription.paused","subscription.resumed","subscription.canceled") } | ConvertTo-Json
+                        "subscription.past_due","subscription.paused","subscription.resumed","subscription.canceled",
+                        "transaction.completed") } | ConvertTo-Json
 $r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-settings" `
   -Headers @{ Authorization = "Bearer $key" } -ContentType "application/json" -Body $body
 "Webhook secret: " + $r.data.endpoint_secret_key
@@ -252,6 +266,7 @@ $r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-se
 | Checkout says "Something went wrong" | Checkout > Checkout settings > **Default payment link** must be set (`https://softcard.online/account`); the token and price IDs must be from the same environment (all live or all sandbox) |
 | Paid, but the account stays Basic | `sudo docker compose logs app \| grep -i paddle`: no lines means the notification did not arrive (wrong destination URL); "invalid signature" means `PADDLE_WEBHOOK_SECRET` is wrong. Paddle retries failed notifications, and they can be resent from the destination's logs |
 | "Manage subscription" fails | `PADDLE_API_KEY` is missing, expired or lacks the customer portal permission |
+| Sponsor paid, but no logo on the home page | The destination is missing the `transaction.completed` event, or `PADDLE_SPONSOR` isn't the price that was bought. `sudo docker compose logs app \| grep -i sponsor` |
 
 A user's subscription (status, monthly/yearly, renewal date, Paddle ID) is shown on their page in the admin panel. **Complimentary** Premium there gives Premium without payment and is independent of subscriptions.
 

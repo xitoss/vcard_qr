@@ -103,3 +103,7 @@ a.stat:hover { text-decoration: none; color: var(--ink-3); box-shadow: var(--sha
 .role-option input { margin-top: 4px; accent-color: var(--brand-700); }
 .role-option > span { display: flex; flex-direction: column; font-size: 14px; color: var(--ink); }
 .table td.muted { white-space: nowrap; }
+.sp-spots { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.sp-add { margin-bottom: 24px; }
+.sp-duration { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+.admin-sponsor-logo { display: block; max-height: 36px; max-width: 120px; object-fit: contain; }

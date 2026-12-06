@@ -221,6 +221,26 @@
     ctx.restore();
   }
 
+  /** The company logo on a white plate. align: 'left' or 'right' (x is that edge). */
+  function logoPlate(ctx, img, x, y, maxW, maxH, align) {
+    if (!img) return 0;
+    var pad = Math.round(maxH * 0.2);
+    var k = Math.min((maxW - 2 * pad) / img.naturalWidth, (maxH - 2 * pad) / img.naturalHeight);
+    var w = img.naturalWidth * k, h = img.naturalHeight * k;
+    var pw = w + 2 * pad, ph = h + 2 * pad;
+    var px = align === 'right' ? x - pw : x;
+    ctx.save();
+    ctx.shadowColor = 'rgba(2,6,23,.16)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    roundRect(ctx, px, y, pw, ph, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+    ctx.drawImage(img, px + pad, y + pad, w, h);
+    return ph;
+  }
+
   function contacts() {
     return [
       ['phone', card.phone], ['mail', card.email], ['globe', card.website], ['pin', card.location]
@@ -259,6 +279,10 @@
     var x = 420, maxW = W - x - 50;
     var rows = contacts();
     var top = rows.length > 3 ? 138 : 158;
+    if (brand) {
+      logoPlate(ctx, brand, W - 44, 34, 190, 64, 'right');
+      top += 26;
+    }
     ctx.textAlign = 'left';
     ctx.fillStyle = t.name;
     ctx.fillText(fit(ctx, card.name, 800, 50, 28, maxW), x, top);
@@ -301,11 +325,16 @@
     var x = 90, maxW = 500;
     var heading = card.org || card.name;
     var sub = card.org ? (card.department || card.website) : card.title;
+    var base = 228;
+    if (brand) {
+      logoPlate(ctx, brand, x, 92, 260, 92, 'left');
+      base = 262;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(fit(ctx, heading, 800, 48, 26, maxW), x, 228);
-    var y = 228;
+    ctx.fillText(fit(ctx, heading, 800, brand ? 40 : 48, 24, maxW), x, base);
+    var y = base;
     if (sub) {
       y += 42;
       ctx.fillStyle = 'rgba(255,255,255,.78)';
@@ -328,6 +357,21 @@
   }
 
   // ------------------------------------------------------------- output
+
+  var brand = null;          // the company logo, once loaded
+  var brandPromise = null;
+  function loadBrand() {
+    if (!card.logo) return Promise.resolve(null);
+    if (!brandPromise) {
+      brandPromise = new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () { brand = img; resolve(img); };
+        img.onerror = function () { resolve(null); };
+        img.src = card.logo;
+      });
+    }
+    return brandPromise;
+  }
 
   var photoPromise = null;
   function loadPhoto() {
@@ -394,6 +438,7 @@
 
   async function render() {
     var photo = await loadPhoto();
+    await loadBrand();
     await loadLogo();
     var t = themeFor(style);
     side($('card-front'), 'front', t, photo);
@@ -402,6 +447,7 @@
 
   async function image(which) {
     var photo = await loadPhoto();
+    await loadBrand();
     await loadLogo();
     var t = themeFor(style);
     var canvas = which === 'both' ? combined(t, photo) : side(document.createElement('canvas'), which, t, photo);

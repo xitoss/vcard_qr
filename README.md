@@ -74,6 +74,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
+| `GET /dashboard/p/<id>/share` | share kit: QR code and its design, visiting card, email signature |
+| `GET /sponsor`, `POST /api/sponsors` | sponsorship: one-time Paddle payment, logo on the home page |
 | `POST /api/auth/register` · `/login` · `/logout` | `{email, password}` (`accept_terms: true` to register) |
 | `POST /api/auth/verify` · `/verify/resend` | `{code}` · send a new code (once a minute) |
 | `POST /api/auth/forgot` · `/reset` | `{email}` (same answer whether or not the account exists) · `{token, password}` |
@@ -124,7 +126,7 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 
 ## Administration
 
-Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Deleting offers to put the email on the **block list** so it cannot register again; **Blocked** lists those addresses, and lets editors block an address in advance or unblock one. Admins have roles: **manager** (everything, including other admins), **editor** (manage users) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
+Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Deleting offers to put the email on the **block list** so it cannot register again; **Blocked** lists those addresses, and lets editors block an address in advance or unblock one. Admins have roles: **manager** (everything, including other admins), **editor** (manage users and sponsors) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
 
 No admin credentials are stored in configuration. On the first deployment, `infra/deploy.sh` asks in the terminal for the first admin's email and password (hidden input, at least 10 characters) and stores only the password hash in the database. Once an admin exists, the question is skipped. Further admins are added in the panel.
 

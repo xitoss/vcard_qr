@@ -105,8 +105,7 @@
       <div class="qr-box"><span data-qr="{{ profile.url }}"{% if profile.qr_design %} data-qr-design="{{ profile.qr_design|tojson|forceescape }}"{% endif %}></span></div>
       <div class="btn-row"><button type="button" class="btn btn-sm btn-block" data-qr-download="svg">{{ icon("download", "i-sm") }} SVG</button></div>
       <div class="btn-row mt-1"><button type="button" class="btn btn-sm btn-block btn-ghost" data-qr-download="png">PNG</button></div>
-      <div class="btn-row mt-1"><a class="btn btn-sm btn-block" href="{{ profile.card }}">{{ icon("id-card", "i-sm") }} Visiting card</a></div>
-      <div class="btn-row mt-1"><a class="btn btn-sm btn-block btn-ghost" href="{{ profile.qr }}">{{ icon("droplet", "i-sm") }} QR design{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a></div>
+      <div class="btn-row mt-1"><a class="btn btn-sm btn-block" href="{{ profile.share }}">{{ icon("share", "i-sm") }} Share &amp; downloads</a></div>
     </div>
     {% endif %}
   </nav>
@@ -149,6 +148,23 @@
           <label for="f-label">Profile name <span class="optional">(only you see this)</span></label>
           <input class="input" id="f-label" type="text" maxlength="60" placeholder="e.g. Work card, Conference, Freelance" aria-describedby="e-label">
           <p class="field-error" id="e-label" hidden></p>
+        </div>
+      </div>
+      <div class="logo-row">
+        <div class="logo-box" id="logo-drop">
+          <img id="logo-img" alt="Company logo" hidden>
+          <span id="logo-empty">{{ icon("building") }}</span>
+        </div>
+        <div class="photo-actions">
+          <p class="logo-title">Company logo <span class="optional">(optional)</span></p>
+          <input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" class="visually-hidden" aria-describedby="logo-help e-logo">
+          <div class="btn-row">
+            <label for="logo-input" class="btn btn-sm">{{ icon("upload", "i-sm") }} <span id="logo-choose-label">Upload logo</span></label>
+            <button type="button" class="btn btn-sm btn-ghost" id="logo-remove" hidden>Remove</button>
+            <span class="spinner" id="logo-spinner" hidden></span>
+          </div>
+          <p class="help" id="logo-help">Shown next to your company on the profile, visiting card and email signature. A PNG with a transparent background looks best.</p>
+          <p class="field-error" id="e-logo" role="alert" hidden></p>
         </div>
       </div>
       {{ textarea("bio", "Short bio", 300, placeholder="One or two sentences about what you do.", help="Shown under your name and saved as the contact's note.", rows=3) }}

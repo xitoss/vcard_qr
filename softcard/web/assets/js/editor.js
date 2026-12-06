@@ -21,6 +21,9 @@
     photo: null,          // new photo {base64, dataUrl}
     removePhoto: false,
     photoBusy: false,
+    logo: null,           // new logo {dataUrl}
+    removeLogo: false,
+    logoBusy: false,
     skills: (data.skills || []).slice(),
     dirty: false,
     saving: false
@@ -267,6 +270,59 @@
   });
   renderPhoto();
 
+  // ---------------------------------------------------------------- logo
+
+  function renderLogo() {
+    var src = state.logo ? state.logo.dataUrl : (!state.removeLogo && profile && profile.logo ? profile.logo : '');
+    $('logo-img').hidden = !src;
+    $('logo-empty').hidden = !!src;
+    $('logo-drop').classList.toggle('has-logo', !!src);
+    if (src) $('logo-img').src = src; else $('logo-img').removeAttribute('src');
+    $('logo-remove').hidden = !src;
+    $('logo-choose-label').textContent = src ? 'Change logo' : 'Upload logo';
+  }
+
+  async function takeLogo(file) {
+    if (!file || state.logoBusy) return;
+    var err = $('e-logo');
+    err.hidden = true;
+    state.logoBusy = true;
+    $('logo-spinner').hidden = false;
+    try {
+      state.logo = await QC.image.processLogo(file, 400);
+      state.removeLogo = false;
+      renderLogo();
+      markDirty();
+    } catch (e) {
+      err.textContent = e.message || 'The image could not be processed.';
+      err.hidden = false;
+    } finally {
+      state.logoBusy = false;
+      $('logo-spinner').hidden = true;
+      $('logo-input').value = '';
+    }
+  }
+
+  $('logo-input').addEventListener('change', function () { takeLogo(this.files && this.files[0]); });
+  $('logo-remove').addEventListener('click', function () {
+    state.logo = null;
+    state.removeLogo = !!(profile && profile.has_logo);
+    renderLogo();
+    markDirty();
+  });
+  var logoDrop = $('logo-drop');
+  ['dragenter', 'dragover'].forEach(function (t) {
+    logoDrop.addEventListener(t, function (e) { e.preventDefault(); logoDrop.classList.add('drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    logoDrop.addEventListener(t, function () { logoDrop.classList.remove('drag'); });
+  });
+  logoDrop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    takeLogo(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+  renderLogo();
+
   // ---------------------------------------------------------- dirty state
 
   var status = $('save-status');
@@ -276,7 +332,7 @@
     status.textContent = 'Unsaved changes';
   }
   document.querySelector('.editor-sections').addEventListener('input', function (e) {
-    if (e.target.id !== 'photo-input') markDirty();
+    if (e.target.id !== 'photo-input' && e.target.id !== 'logo-input') markDirty();
   });
   document.querySelector('.editor-sections').addEventListener('change', function (e) {
     if (e.target.matches('select, [type="checkbox"], [type="radio"]')) markDirty();
@@ -302,6 +358,8 @@
     var body = { label: $('f-label').value, data: d };
     if (state.photo) body.photo = state.photo.base64;
     else if (state.removePhoto) body.remove_photo = true;
+    if (state.logo) body.logo = state.logo.dataUrl;
+    else if (state.removeLogo) body.remove_logo = true;
     return body;
   }
 
@@ -312,6 +370,7 @@
     if (fields[path]) return QC.fieldError(fields[path], message);
     if (path === 'label') return QC.fieldError('f-label', message);
     if (path === 'photo') { QC.showAlert('e-photo', message); return drop; }
+    if (path === 'logo') { QC.showAlert('e-logo', message); return logoDrop; }
     if (path === 'skills' && skillsInput) { QC.showAlert('e-skills', message); return skillsInput; }
     var m = /^(\w+)\.(\d+)\.(\w+)$/.exec(path);
     if (m) {
@@ -335,7 +394,7 @@
 
   function save() {
     if (state.saving) return;
-    if (state.photoBusy) { QC.toast('Please wait until the photo is ready.', 'error'); return; }
+    if (state.photoBusy || state.logoBusy) { QC.toast('Please wait until the image is ready.', 'error'); return; }
     QC.clearErrors(document.querySelector('.editor-sections'));
     QC.showAlert('form-error', '');
     if (!fields.name.value.trim()) {
@@ -360,6 +419,11 @@
         state.photo = null;
         state.removePhoto = false;
         renderPhoto();
+        profile.has_logo = res.has_logo;
+        profile.logo = res.logo;
+        state.logo = null;
+        state.removeLogo = false;
+        renderLogo();
         state.dirty = false;
         status.textContent = 'All changes saved';
         QC.toast('Changes saved. Your QR code shows the new version.');

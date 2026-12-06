@@ -361,7 +361,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users, admins, paddle_events RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins, paddle_events, sponsors RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -918,7 +918,7 @@ class ProfileTests(HttpTestCase):
                   "logo": png_data_url()}
         url = "/api/profiles/%s/qr-design" % slug
         # Basic: the page shows the locked designer, and saving is refused.
-        page = self.client.get("/dashboard/p/%s/qr" % slug)
+        page = self.client.get("/dashboard/p/%s/share" % slug)
         self.assertEqual(page.status_code, 200)
         self.assertIn("qrd-locked", page.data.decode())
         self.assertEqual(self.client.put(url, json=design).status_code, 403)
@@ -929,19 +929,19 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(r.status_code, 200, r.json)
         self.assertEqual(r.json["design"]["body"], "dots")
         self.assertTrue(r.json["design"]["logo"].startswith("data:image/png;base64,"))
-        self.assertNotIn("qrd-locked", self.client.get("/dashboard/p/%s/qr" % slug).data.decode())
-        for path in ("/dashboard", "/dashboard/p/" + slug, "/dashboard/p/%s/card" % slug):
+        self.assertNotIn("qrd-locked", self.client.get("/dashboard/p/%s/share" % slug).data.decode())
+        for path in ("/dashboard", "/dashboard/p/" + slug, "/dashboard/p/%s/share" % slug):
             self.assertIn("#1e40af", self.client.get(path).data.decode(), path)
         # Other users can't change it; unknown profiles are 404.
         other = self.app.test_client()
         self.register(other, email="bob@example.com")
         self.set_plan("bob@example.com", "premium")
         self.assertEqual(other.put(url, json=design).status_code, 404)
-        self.assertEqual(other.get("/dashboard/p/%s/qr" % slug).status_code, 404)
+        self.assertEqual(other.get("/dashboard/p/%s/share" % slug).status_code, 404)
         # Back to Basic: the plain code is shown; the design is kept for later.
         self.set_plan("ada@example.com", "free")
         self.assertNotIn("#1e40af", self.client.get("/dashboard").data.decode())
-        self.assertIn("Your saved design is kept", self.client.get("/dashboard/p/%s/qr" % slug).data.decode())
+        self.assertIn("Your saved design is kept", self.client.get("/dashboard/p/%s/share" % slug).data.decode())
         self.set_plan("ada@example.com", "premium")
         self.assertIn("#1e40af", self.client.get("/dashboard").data.decode())
         # Resetting to the default stores an empty design.
@@ -991,20 +991,64 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(r.json["field"], "blood_group")
 
-    def test_visiting_card_page(self):
+    def test_share_page(self):
         slug = self.create_profile().json["slug"]
-        r = self.client.get("/dashboard/p/%s/card" % slug)
+        old = self.client.get("/dashboard/p/%s/card" % slug)
+        self.assertEqual(old.status_code, 302)
+        self.assertTrue(old.headers["Location"].endswith("/dashboard/p/%s/share#card" % slug))
+        self.assertTrue(self.client.get("/dashboard/p/%s/qr" % slug).headers["Location"].endswith("/share#qr"))
+        r = self.client.get("/dashboard/p/%s/share" % slug)
         self.assertEqual(r.status_code, 200)
+        self.assertIn("style-src 'self' 'unsafe-inline'", r.headers["Content-Security-Policy"])
+        self.assertNotIn("unsafe-inline", r.headers["Content-Security-Policy"].split("script-src")[1].split(";")[0])
         html = r.data.decode()
+        for tab in ("panel-qr", "panel-card", "panel-signature", 'id="sig-data"', 'id="qd-data"'):
+            self.assertIn(tab, html)
+        self.assertIn('"photo": "https://softcard.online/p/%s/photo.jpg' % slug, html)   # absolute, for email
+        self.assertIn('name="sig-layout" value="modern" disabled', html)                 # Premium layouts
         self.assertIn('id="card-data"', html)
         self.assertIn('"url": "https://softcard.online/p/%s"' % slug, html)
         self.assertIn('"file": "Ada-Lovelace"', html)
         self.assertNotIn("Analyst", html)                   # only what the public profile shows
-        self.assertIn("/dashboard/p/%s/card" % slug, self.client.get("/dashboard").data.decode())
+        self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard").data.decode())
         mallory = self.app.test_client()
         self.register(mallory, email="mallory@example.com")
-        self.assertEqual(mallory.get("/dashboard/p/%s/card" % slug).status_code, 404)
-        self.assertEqual(self.app.test_client().get("/dashboard/p/%s/card" % slug).status_code, 302)
+        self.assertEqual(mallory.get("/dashboard/p/%s/share" % slug).status_code, 404)
+        self.assertEqual(self.app.test_client().get("/dashboard/p/%s/share" % slug).status_code, 302)
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn('name="sig-layout" value="modern">', self.client.get("/dashboard/p/%s/share" % slug).data.decode())
+
+    def test_company_logo(self):
+        r = self.create_profile_with_logo()
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        self.assertTrue(r.json["has_logo"])
+        anon = self.app.test_client()
+        logo = anon.get(r.json["logo"])
+        self.assertEqual(logo.mimetype, "image/png")
+        with Image.open(io.BytesIO(logo.data)) as img:
+            self.assertEqual(img.format, "PNG")
+            self.assertLessEqual(max(img.size), 400)
+            self.assertEqual(img.size, (400, 100))            # transparent margins trimmed, then scaled
+        self.assertIn('class="p-logo"', anon.get("/p/" + slug).data.decode())
+        self.assertIn('"logo": "/p/%s/logo.png' % slug, self.client.get("/dashboard/p/%s/share" % slug).data.decode())
+        # Kept when not sent, replaced with a new one, removed on request.
+        body = {"label": "", "data": PROFILE}
+        self.assertTrue(self.client.put("/api/profiles/" + slug, json=body).json["has_logo"])
+        bad = self.client.put("/api/profiles/" + slug, json=dict(body, logo="data:image/gif;base64,R0lGOD"))
+        self.assertEqual((bad.status_code, bad.json["field"]), (400, "logo"))
+        self.assertFalse(self.client.put("/api/profiles/" + slug, json=dict(body, remove_logo=True)).json["has_logo"])
+        self.assertEqual(anon.get("/p/%s/logo.png" % slug).status_code, 404)
+        self.assertNotIn('class="p-logo"', anon.get("/p/" + slug).data.decode())
+
+    def create_profile_with_logo(self):
+        out = io.BytesIO()
+        img = Image.new("RGBA", (1000, 400), (0, 0, 0, 0))
+        img.paste((15, 118, 110, 255), (100, 100, 900, 300))         # 800 x 200 visible, transparent margin
+        img.save(out, "PNG")
+        body = {"label": "Work", "data": PROFILE, "photo": jpeg_b64(),
+                "logo": "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()}
+        return self.client.post("/api/profiles", json=body)
 
     def test_owner_isolation(self):
         slug = self.create_profile().json["slug"]
@@ -1207,6 +1251,16 @@ class AdminTests(HttpTestCase):
         self.assertEqual(self.get("/dashboard").status_code, 404)
         self.assertEqual(self.get("/qr").status_code, 404)
 
+    def test_sponsors_page(self):
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        repo.create_sponsor(db, "Acme Ltd", "https://acme.example", "", b"PNG-fake")
+        self.login()
+        html = self.get("/sponsors").data.decode()
+        self.assertIn("Acme Ltd", html)
+        self.assertIn("Unpaid", html)
+        self.assertEqual(self.get("/sponsors/1/logo.png").status_code, 200)
+
     def test_login_and_logout(self):
         self.assertEqual(self.login(password="wrong password").status_code, 401)
         r = self.login()
@@ -1335,6 +1389,66 @@ class AdminTests(HttpTestCase):
         self.assertEqual(self.login(client, email, "long enough password").status_code, 302)
         return client
 
+    def test_add_sponsor(self):
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        self.login()
+        viewer = self.add_admin("viewer@example.com", "viewer")
+        editor = self.add_admin("editor@example.com", "editor")
+
+        def png(size=(300, 100)):
+            out = io.BytesIO()
+            Image.new("RGBA", size, (29, 78, 216, 255)).save(out, "PNG")
+            return io.BytesIO(out.getvalue())
+
+        def form(**extra):
+            data = {"name": "Acme Ltd", "website": "acme.example", "email": "hi@acme.example",
+                    "duration_n": "3", "duration_unit": "month", "logo": (png(), "acme.png")}
+            data.update(extra)
+            return data
+
+        page = self.get("/sponsors").data.decode()
+        self.assertIn("0 of 12 spots in use", page)
+        self.assertIn('name="duration_n"', page)
+        self.assertNotIn('name="duration_n"', self.get("/sponsors", viewer).data.decode())     # viewers only look
+        self.assertEqual(self.post("/sponsors", form(), viewer, csrf_from="/sponsors").status_code, 403)
+
+        for bad, text in (({"name": ""}, "Company or name"), ({"duration_n": "0"}, "how long"),
+                          ({"duration_unit": "decade"}, "how long"), ({"logo": (io.BytesIO(b""), "")}, "Choose the"),
+                          ({"logo": (io.BytesIO(b"not an image"), "x.png")}, "logo"),
+                          ({"email": "nope"}, "Email")):
+            r = self.post("/sponsors", form(**bad), editor, csrf_from="/sponsors")
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertIn(text, r.data.decode(), bad)
+
+        # A big logo file (over the panel's usual 64 KB requests) is shrunk; one over 5 MB is refused politely.
+        big = io.BytesIO()
+        Image.frombytes("RGB", (800, 800), os.urandom(800 * 800 * 3)).save(big, "PNG")
+        self.assertGreater(len(big.getvalue()), 1_000_000)
+        r = self.post("/sponsors", form(name="Big Co", logo=(io.BytesIO(big.getvalue()), "big.png")), editor, csrf_from="/sponsors")
+        self.assertEqual(r.status_code, 400)                    # read and processed (pure noise is too detailed)
+        self.assertIn("too detailed", r.data.decode())
+        r = self.post("/sponsors", form(logo=(io.BytesIO(b"x" * (6 * 1024 * 1024)), "huge.png")), editor, csrf_from="/sponsors")
+        self.assertEqual(r.status_code, 413)
+        self.assertIn("larger than 5 MB", r.data.decode())
+
+        r = self.post("/sponsors", form(), editor, csrf_from="/sponsors")
+        self.assertEqual(r.status_code, 302, r.data.decode()[:300])
+        row = db.one("SELECT status, manual, ends_at - starts_at AS d, website FROM sponsors")
+        self.assertEqual((row["status"], row["manual"], row["website"]), ("active", True, "https://acme.example"))
+        self.assertTrue(89 <= row["d"].days <= 92)
+        self.assertIn("Added by editor@example.com", self.get("/sponsors").data.decode())
+        self.assertIn('alt="Acme Ltd"', self.client.get("/").get_data(as_text=True))
+
+        # Every spot in use: no form, and the server refuses.
+        for i in range(11):
+            repo.add_sponsor(db, "Filler %d" % i, "", "", b"png", "1 month", 1, 12)
+        page = self.get("/sponsors").data.decode()
+        self.assertIn("12 of 12 spots in use", page)
+        self.assertNotIn('name="duration_n"', page)
+        self.assertEqual(self.post("/sponsors", form(name="Late Co"), editor, csrf_from="/sponsors").status_code, 409)
+        self.assertIsNone(repo.add_sponsor(db, "Late Co", "", "", b"png", "1 month", 1, 12))
+
     def test_roles(self):
         self.register()
         self.login()
@@ -1380,12 +1494,6 @@ class AdminTests(HttpTestCase):
         self.assertEqual(repo.set_admin_role(db, 1, "editor"), "ok")
         self.assertEqual(self.get("/admins").status_code, 403)                     # boss is an editor now
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-# ------------------------------------------------------------------------- billing
 
 WEBHOOK_SECRET = "pdl_ntfset_test_secret"
 
@@ -1555,3 +1663,132 @@ class BillingTests(HttpTestCase):
         self.assertIn("Merchant of Record", terms)
         self.assertIn("$2", self.client.get("/").data.decode())
 
+
+class SponsorTests(HttpTestCase):
+    PADDLE = {"PADDLE_CLIENT_TOKEN": "test_token", "PADDLE_SPONSOR": "pri_sponsor", "SPONSOR_PRICE": "$10",
+              "SPONSOR_DURATION": "5 Months", "PADDLE_WEBHOOK_SECRET": WEBHOOK_SECRET, "PADDLE_ENV": "sandbox"}
+
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app(**self.PADDLE)
+        self.client = self.app.test_client()
+
+    def logo(self):
+        out = io.BytesIO()
+        Image.new("RGBA", (300, 100), (190, 18, 60, 255)).save(out, "PNG")
+        return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+    def webhook(self, token, price="pri_sponsor", event_id="evt_s1", txn="txn_01"):
+        import hashlib
+        import hmac
+        import time
+        body = json.dumps({"event_id": event_id, "event_type": "transaction.completed", "occurred_at": "2026-12-06T10:00:00Z",
+                           "data": {"id": txn, "status": "completed", "items": [{"price": {"id": price}, "quantity": 1}],
+                                    "custom_data": {"sponsor_token": token}}}).encode()
+        ts = str(int(time.time()))
+        sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
+        return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
+                                           headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def test_not_configured(self):
+        app = self.make_app()
+        html = app.test_client().get("/sponsor").get_data(as_text=True)
+        self.assertIn("isn't available yet", html)
+        self.assertNotIn("cdn.paddle.com", html)
+        self.assertEqual(app.test_client().post("/api/sponsors", json={}).status_code, 503)
+
+    def test_sponsor_flow(self):
+        page = self.client.get("/sponsor")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("$10", html)
+        self.assertIn("5 months", html)
+        self.assertIn("cdn.paddle.com", page.headers["Content-Security-Policy"])
+        self.assertIn('href="/sponsor"', self.client.get("/").get_data(as_text=True))      # footer link
+        self.assertNotIn('id="sponsors"', self.client.get("/").get_data(as_text=True))     # none yet
+
+        for body, field in (({"website": "x.com", "logo": self.logo(), "accept": True}, "name"),
+                            ({"name": "Acme", "accept": True}, "logo"),
+                            ({"name": "Acme", "logo": self.logo()}, "accept"),
+                            ({"name": "Acme", "logo": self.logo(), "accept": True, "email": "nope"}, "email")):
+            r = self.client.post("/api/sponsors", json=body)
+            self.assertEqual((r.status_code, r.json["field"]), (400, field), body)
+        r = self.client.post("/api/sponsors", json={"name": "Acme Ltd", "website": "acme.example", "logo": self.logo(),
+                                                    "accept": True})
+        self.assertEqual(r.status_code, 201, r.json)
+        token = r.json["token"]
+        self.assertFalse(self.client.get("/api/sponsors/" + token).json["active"])
+        self.assertEqual(self.client.get("/sponsors/1/logo.png").status_code, 404)        # not paid yet
+
+        self.assertEqual(self.webhook(token, price="pri_other").json["result"], "wrong-price")
+        self.assertEqual(self.webhook(token).json["result"], "ok")
+        self.assertEqual(self.webhook(token).json["result"], "duplicate")
+        self.assertEqual(self.webhook(token, event_id="evt_s2").json["result"], "already-active")
+        self.assertTrue(self.client.get("/api/sponsors/" + token).json["active"])
+        row = self.app.extensions["softcard.db"].one("SELECT ends_at - starts_at AS d, paddle_transaction_id FROM sponsors")
+        self.assertEqual((row["d"].days >= 150, row["paddle_transaction_id"]), (True, "txn_01"))
+
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="sponsors"', home)
+        self.assertIn('alt="Acme Ltd"', home)
+        self.assertIn('href="https://acme.example" target="_blank" rel="sponsored noopener"', home)
+        self.assertEqual(self.client.get("/sponsors/1/logo.png").mimetype, "image/png")
+
+        # Hidden by an admin: gone from the home page.
+        from softcard import repo
+        repo.set_sponsor_hidden(self.app.extensions["softcard.db"], 1, True)
+        self.assertNotIn('id="sponsors"', self.client.get("/").get_data(as_text=True))
+        self.assertEqual(self.client.get("/sponsors/1/logo.png").status_code, 404)
+
+    def test_expired_and_unknown(self):
+        self.assertEqual(self.webhook("x" * 32).json["result"], "unknown-sponsor")
+        self.assertEqual(self.webhook("bad token").json["result"], "ignored")
+        token = self.client.post("/api/sponsors", json={"name": "Old Co", "logo": self.logo(), "accept": True}).json["token"]
+        self.webhook(token)
+        self.app.extensions["softcard.db"].run("UPDATE sponsors SET ends_at = now() - interval '1 minute'")
+        self.assertNotIn('id="sponsors"', self.client.get("/").get_data(as_text=True))
+
+    def test_limit(self):
+        app = self.make_app(SPONSOR_MAX="2", **self.PADDLE)
+        client = app.test_client()
+        tokens = []
+        for name in ("One Co", "Two Co", "Late Co"):
+            r = client.post("/api/sponsors", json={"name": name, "logo": self.logo(), "accept": True})
+            self.assertEqual(r.status_code, 201)
+            tokens.append(r.json["token"])
+        self.app = app
+        self.assertEqual(self.webhook(tokens[0], event_id="evt_l1", txn="txn_l1").json["result"], "ok")
+        self.assertIn("Support us: be a sponsor", client.get("/").get_data(as_text=True))
+        self.assertEqual(self.webhook(tokens[1], event_id="evt_l2", txn="txn_l2").json["result"], "ok")
+
+        # Every spot is in use: no form, no checkout, no new sponsors.
+        home = client.get("/").get_data(as_text=True)
+        self.assertIn("Meet our sponsors", home)
+        self.assertNotIn("Support us: be a sponsor", home)
+        page = client.get("/sponsor")
+        html = page.get_data(as_text=True)
+        self.assertIn("no sponsor spots left", html)
+        self.assertIn('alt="Two Co"', html)
+        self.assertNotIn('id="sp-form"', html)
+        self.assertNotIn("cdn.paddle.com", html)
+        self.assertNotIn("cdn.paddle.com", page.headers.get("Content-Security-Policy", ""))
+        self.assertEqual(client.post("/api/sponsors", json={"name": "New Co", "logo": self.logo(), "accept": True}).status_code, 409)
+        # A checkout opened before the last spot went is still honoured.
+        self.assertEqual(self.webhook(tokens[2], event_id="evt_l3", txn="txn_l3").json["result"], "ok")
+
+        # A spot frees up when a sponsorship ends.
+        app.extensions["softcard.db"].run("UPDATE sponsors SET ends_at = now() - interval '1 minute' WHERE name <> 'Late Co'")
+        self.assertIn("Support us: be a sponsor", client.get("/").get_data(as_text=True))
+        self.assertIn('id="sp-form"', client.get("/sponsor").get_data(as_text=True))
+
+    def test_duration_parsing(self):
+        from softcard import sponsors
+        for value, expected in (("5 Months", "5 months"), ("1 year", "1 year"), ("30 days", "30 days"),
+                                ("2 weeks", "2 weeks"), ("forever", None), ("0 months", None), ("", None)):
+            with self.make_app(SPONSOR_DURATION=value).test_request_context():
+                d = sponsors.duration()
+                self.assertEqual(d["interval"] if d else None, expected, value)
+
+
+if __name__ == "__main__":
+    unittest.main()

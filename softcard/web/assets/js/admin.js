@@ -17,4 +17,14 @@
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
   }
+
+  // File inputs with a size limit (the sponsor logo): say so before uploading.
+  document.querySelectorAll('input[type="file"][data-max-bytes]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      var max = parseInt(input.getAttribute('data-max-bytes'), 10);
+      input.setCustomValidity(file && file.size > max ? input.getAttribute('data-too-large') : '');
+      if (file && file.size > max) input.reportValidity();
+    });
+  });
 })();

@@ -7,13 +7,10 @@ longest side) so only a clean PNG is ever stored and served.
 """
 
 import base64
-import binascii
-import io
 import re
 from typing import Any, Dict
 
-from PIL import Image
-
+from .photo import process_logo
 from .validation import ValidationError
 
 DEFAULT: Dict[str, str] = {"fg": "#000000", "bg": "#ffffff", "eye": "#000000", "body": "square",
@@ -25,7 +22,6 @@ SHAPES = {
 }
 LOGO_SIZES = ("s", "m", "l")
 LOGO_PX = 256
-LOGO_MAX_B64 = 400_000             # ~300 KB upload
 LOGO_MAX_BYTES = 150_000           # stored PNG
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=\s]+)$")
@@ -35,33 +31,9 @@ def clean_logo(value: Any) -> str:
     """Data URL of any PNG/JPEG/WebP image -> data URL of a clean PNG ("" for none)."""
     if not value:
         return ""
-    if not isinstance(value, str) or len(value) > LOGO_MAX_B64:
-        raise ValidationError("The logo is too large.", "logo")
-    match = DATA_URL_RE.match(value)
-    if not match:
+    if isinstance(value, str) and not DATA_URL_RE.match(value):
         raise ValidationError("The logo must be a PNG, JPG or WebP image.", "logo")
-    try:
-        raw = base64.b64decode("".join(match.group(2).split()), validate=True)
-    except (binascii.Error, ValueError):
-        raise ValidationError("The logo data is corrupted.", "logo")
-    try:
-        with Image.open(io.BytesIO(raw)) as img:
-            if img.format not in ("PNG", "JPEG", "WEBP"):
-                raise ValidationError("The logo must be a PNG, JPG or WebP image.", "logo")
-            if img.width * img.height > 4096 * 4096:
-                raise ValidationError("The logo is too large.", "logo")
-            img.load()
-            clean = img.convert("RGBA")
-    except ValidationError:
-        raise
-    except Exception:
-        raise ValidationError("The logo could not be read.", "logo")
-    clean.thumbnail((LOGO_PX, LOGO_PX))
-    out = io.BytesIO()
-    clean.save(out, "PNG", optimize=True)
-    data = out.getvalue()
-    if len(data) > LOGO_MAX_BYTES:
-        raise ValidationError("This logo is too detailed. Try a simpler or smaller image.", "logo")
+    data = process_logo(value, "logo", LOGO_PX, LOGO_MAX_BYTES, trim=False)
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
 
