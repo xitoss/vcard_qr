@@ -111,7 +111,7 @@ APP_VERSION=2.0.1                        # a release number from GitHub, or "lat
 
 Also add a DNS **A record for `admin`** (admin.softcard.online) pointing to the server, for the admin panel. Caddy gets its certificate automatically. Admin credentials do not go in `.env`.
 
-Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Set `SUPPORT_EMAIL` to the address users write to for support, privacy requests and appeals. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
+Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Set `SUPPORT_EMAIL` to the address users write to for support, privacy requests and appeals. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` from your mail provider: new accounts confirm their email with a code, and password resets are sent by email. For **Continue with Google**, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and add `https://<DOMAIN>/auth/google/callback` as an *Authorised redirect URI* of the OAuth client in the Google Cloud console. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
 
 ### 5. Deploy
 
