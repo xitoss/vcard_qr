@@ -21,27 +21,29 @@
 <main class="profile" data-vcf="{{ links.vcf }}" data-name="{{ p.name }}" data-url="{{ links.url }}">
 
   <header class="p-card p-hero">
-    <div class="p-cover" aria-hidden="true"></div>
+    <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span></div>
     <div class="p-id">
       <div class="p-avatar">
-        {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="132" height="132">{% else %}<span>{{ p.initials }}</span>{% endif %}
+        {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="140" height="140">{% else %}<span>{{ p.initials }}</span>{% endif %}
       </div>
       <h1>{{ p.display_name }}{% if p.pronouns %} <span class="p-pronouns">({{ p.pronouns }})</span>{% endif %}</h1>
       {% if p.title %}<p class="p-title">{{ p.title }}</p>{% endif %}
-      {% if p.company or p.location %}
+      {% if p.company or p.location or p.blood_group %}
       <p class="p-meta">
-        {% if p.company %}<span>{{ icon("building") }} {{ p.company }}</span>{% endif %}
-        {% if p.location %}<span>{{ icon("map-pin") }} {{ p.location }}</span>{% endif %}
+        {% if p.company %}<span class="p-pill">{{ icon("building") }} {{ p.company }}</span>{% endif %}
+        {% if p.location %}<span class="p-pill">{{ icon("map-pin") }} {{ p.location }}</span>{% endif %}
+        {% if p.blood_group %}<span class="p-pill p-pill-blood" title="Blood group">{{ icon("droplet") }} Blood group {{ p.blood_group }}</span>{% endif %}
       </p>
       {% endif %}
       {% if p.bio %}<p class="p-bio">{{ p.bio }}</p>{% endif %}
     </div>
     <div class="p-actions">
-      <a class="p-btn p-btn-primary" id="save-btn" href="{{ links.vcf }}">{{ icon("user-plus") }} Save contact</a>
+      <a class="p-btn p-btn-primary" id="save-btn" data-save href="{{ links.vcf }}">{{ icon("user-plus") }} Save contact</a>
       <div class="p-quick">
-        {% if p.phone_href %}<a class="p-btn" href="{{ p.phone_href }}">{{ icon("phone") }} Call</a>{% endif %}
-        {% if p.email_href %}<a class="p-btn" href="{{ p.email_href }}">{{ icon("mail") }} Email</a>{% endif %}
-        <button class="p-btn" type="button" id="share-btn">{{ icon("share") }} <span>Share</span></button>
+        {% if p.phone_href %}<a class="p-tile" href="{{ p.phone_href }}"><span class="p-tile-ico">{{ icon("phone") }}</span>Call</a>{% endif %}
+        {% if p.email_href %}<a class="p-tile" href="{{ p.email_href }}"><span class="p-tile-ico">{{ icon("mail") }}</span>Email</a>{% endif %}
+        {% if p.website_href %}<a class="p-tile" href="{{ p.website_href }}" target="_blank" rel="noopener noreferrer nofollow"><span class="p-tile-ico">{{ icon("globe") }}</span>Website</a>{% endif %}
+        <button class="p-tile" type="button" id="share-btn"><span class="p-tile-ico">{{ icon("share") }}</span><span>Share</span></button>
       </div>
       <p class="p-hint" id="android-hint" hidden>Your phone downloads the contact. Tap <strong>Open</strong> in the download notice and choose <strong>Contacts</strong> to add it, photo included.</p>
     </div>
@@ -49,7 +51,7 @@
 
   {% if p.contacts %}
   <section class="p-card" aria-labelledby="h-contact">
-    <h2 id="h-contact">Contact</h2>
+    <h2 id="h-contact"><span class="p-h-ico">{{ icon("phone") }}</span>Contact</h2>
     <ul class="p-rows">
       {% for c in p.contacts %}
       <li><a href="{{ c.href }}"{% if c.external %} target="_blank" rel="noopener noreferrer nofollow"{% endif %}>
@@ -63,7 +65,7 @@
 
   {% if p.socials %}
   <section class="p-card" aria-labelledby="h-social">
-    <h2 id="h-social">Social</h2>
+    <h2 id="h-social"><span class="p-h-ico">{{ icon("at-sign") }}</span>Social</h2>
     <div class="p-socials">
       {% for s in p.socials %}
       <a class="p-social s-{{ s.key }}" href="{{ s.url }}" target="_blank" rel="noopener noreferrer nofollow">
@@ -77,14 +79,14 @@
 
   {% if p.about %}
   <section class="p-card" aria-labelledby="h-about">
-    <h2 id="h-about">About</h2>
+    <h2 id="h-about"><span class="p-h-ico">{{ icon("file-text") }}</span>About</h2>
     <div class="p-prose">{% for para in p.about %}<p>{{ para }}</p>{% endfor %}</div>
   </section>
   {% endif %}
 
   {% if p.experience %}
   <section class="p-card" aria-labelledby="h-exp">
-    <h2 id="h-exp">Experience</h2>
+    <h2 id="h-exp"><span class="p-h-ico">{{ icon("briefcase") }}</span>Experience</h2>
     <ol class="p-timeline">
       {% for e in p.experience %}
       <li>
@@ -100,7 +102,7 @@
 
   {% if p.education %}
   <section class="p-card" aria-labelledby="h-edu">
-    <h2 id="h-edu">Education</h2>
+    <h2 id="h-edu"><span class="p-h-ico">{{ icon("graduation") }}</span>Education</h2>
     <ul class="p-list">
       {% for e in p.education %}
       <li>
@@ -119,14 +121,14 @@
 
   {% if p.skills %}
   <section class="p-card" aria-labelledby="h-skills">
-    <h2 id="h-skills">Skills</h2>
+    <h2 id="h-skills"><span class="p-h-ico">{{ icon("tag") }}</span>Skills</h2>
     <ul class="p-chips">{% for s in p.skills %}<li>{{ s }}</li>{% endfor %}</ul>
   </section>
   {% endif %}
 
   {% if p.projects %}
   <section class="p-card" aria-labelledby="h-projects">
-    <h2 id="h-projects">Projects</h2>
+    <h2 id="h-projects"><span class="p-h-ico">{{ icon("folder") }}</span>Projects</h2>
     <ul class="p-list">
       {% for pr in p.projects %}
       <li>
@@ -144,7 +146,7 @@
 
   {% if p.certifications %}
   <section class="p-card" aria-labelledby="h-certs">
-    <h2 id="h-certs">Certifications &amp; awards</h2>
+    <h2 id="h-certs"><span class="p-h-ico">{{ icon("award") }}</span>Certifications &amp; awards</h2>
     <ul class="p-list">
       {% for c in p.certifications %}
       <li>
@@ -163,7 +165,7 @@
 
   {% if p.languages %}
   <section class="p-card" aria-labelledby="h-langs">
-    <h2 id="h-langs">Languages</h2>
+    <h2 id="h-langs"><span class="p-h-ico">{{ icon("languages") }}</span>Languages</h2>
     <ul class="p-langs">
       {% for l in p.languages %}<li><strong>{{ l.name }}</strong>{% if l.level %}<span>{{ l.level }}</span>{% endif %}</li>{% endfor %}
     </ul>
@@ -172,7 +174,7 @@
 
   {% if p.links %}
   <section class="p-card" aria-labelledby="h-links">
-    <h2 id="h-links">Links</h2>
+    <h2 id="h-links"><span class="p-h-ico">{{ icon("link") }}</span>Links</h2>
     <ul class="p-rows">
       {% for l in p.links %}
       <li><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer nofollow">
@@ -185,7 +187,14 @@
   </section>
   {% endif %}
 
+  <footer class="p-foot">
+    <a href="/" class="p-made"><span>Made with</span> <img src="/assets/images/brand/logo-light.svg" alt="Softcard" width="78" height="20"></a>
+    <a href="/register" class="p-own">Create your own digital card {{ icon("arrow-right", "i-xs") }}</a>
+  </footer>
 </main>
+<div class="p-dock" id="dock" hidden>
+  <a class="p-btn p-btn-primary" data-save href="{{ links.vcf }}">{{ icon("user-plus") }} Save {{ p.name.split()[0] if p.name else "contact" }}'s contact</a>
+</div>
 <div class="p-toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="{{ asset('js/profile.js') }}"></script>
 </body>

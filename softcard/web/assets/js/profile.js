@@ -21,8 +21,19 @@
     return;
   }
   if (isAndroid) {
-    document.getElementById('save-btn').href = vcf + '?download=1';
+    document.querySelectorAll('[data-save], #save-btn').forEach(function (a) { a.href = vcf + '?download=1'; });
     document.getElementById('android-hint').hidden = false;
+  }
+
+  // Once the main "Save contact" button scrolls away, keep one docked at the bottom.
+  var dock = document.getElementById('dock');
+  var saveBtn = document.getElementById('save-btn');
+  if (dock && saveBtn && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      var away = !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0;
+      dock.hidden = false;
+      dock.classList.toggle('show', away);
+    }).observe(saveBtn);
   }
 
   var share = document.getElementById('share-btn');

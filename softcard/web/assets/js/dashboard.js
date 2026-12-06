@@ -32,6 +32,7 @@
     $('qr-dialog-code').innerHTML = QC.qrMarkup(active.url);
     $('qr-dialog-url').textContent = active.url;
     $('qr-dialog-open').href = active.url;
+    $('qr-dialog-card').href = card.getAttribute('data-card');
     QC.openDialog(qrDialog);
   }
 

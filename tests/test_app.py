@@ -30,6 +30,7 @@ from softcard import create_app  # noqa: E402
 from softcard import photo as photo_mod  # noqa: E402
 from softcard import profile_schema as ps  # noqa: E402
 from softcard import vcard as vc  # noqa: E402
+from softcard.validation import ValidationError  # noqa: E402
 from softcard.ratelimit import RateLimiter  # noqa: E402
 from softcard.storage import Storage, valid_id  # noqa: E402
 from softcard.validation import ValidationError, check_text, normalize_text, validate_contact  # noqa: E402
@@ -289,6 +290,13 @@ class ProfileSchema(unittest.TestCase):
         kept = ps.validate_profile(dict(PROFILE, github="someone-else", experience=[]), premium=False, previous=previous)
         self.assertEqual(kept["github"], previous["github"])
         self.assertEqual(kept["experience"], previous["experience"])
+
+    def test_blood_group(self):
+        self.assertEqual(ps.validate_profile(dict(PROFILE, blood_group="ab-"), premium=False)["blood_group"], "AB-")
+        self.assertEqual(ps.validate_profile(dict(PROFILE, blood_group=""), premium=False)["blood_group"], "")
+        with self.assertRaises(ValidationError) as ctx:
+            ps.validate_profile(dict(PROFILE, blood_group="C+"), premium=False)
+        self.assertEqual(ctx.exception.field, "blood_group")
 
     def test_visible_profile_hides_premium_for_basic(self):
         d = ps.validate_profile(PROFILE, premium=True)
@@ -884,6 +892,29 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(self.client.get("/p/%s/photo.jpg" % slug).status_code, 404)
         self.assertEqual(self.client.delete("/api/profiles/" + slug, json={}).status_code, 200)
         self.assertEqual(self.client.get("/p/" + slug).status_code, 404)
+
+    def test_blood_group_on_profile(self):
+        slug = self.create_profile(blood_group="O+").json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertIn("Blood group O+", html)
+        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, blood_group="X")})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json["field"], "blood_group")
+
+    def test_visiting_card_page(self):
+        slug = self.create_profile().json["slug"]
+        r = self.client.get("/dashboard/p/%s/card" % slug)
+        self.assertEqual(r.status_code, 200)
+        html = r.data.decode()
+        self.assertIn('id="card-data"', html)
+        self.assertIn('"url": "https://softcard.online/p/%s"' % slug, html)
+        self.assertIn('"file": "Ada-Lovelace"', html)
+        self.assertNotIn("Analyst", html)                   # only what the public profile shows
+        self.assertIn("/dashboard/p/%s/card" % slug, self.client.get("/dashboard").data.decode())
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(mallory.get("/dashboard/p/%s/card" % slug).status_code, 404)
+        self.assertEqual(self.app.test_client().get("/dashboard/p/%s/card" % slug).status_code, 302)
 
     def test_owner_isolation(self):
         slug = self.create_profile().json["slug"]

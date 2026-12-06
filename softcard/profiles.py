@@ -3,6 +3,7 @@
   GET    /dashboard                  the owner's profiles with their QR codes
   GET    /dashboard/new              editor for a new profile
   GET    /dashboard/p/<slug>         editor for an existing profile
+  GET    /dashboard/p/<slug>/card    visiting card designer (PNG drawn in the browser)
   POST   /api/profiles               create   {label, data, photo}
   PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo}
   DELETE /api/profiles/<slug>        delete
@@ -28,8 +29,9 @@ from flask import Blueprint, Response, abort, current_app, jsonify, redirect, re
 from . import repo
 from .auth import api_error, api_login_required, current_user, db, login_required
 from .photo import process_photo
-from .profile_schema import (ACCENTS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT, SKILLS_MAX,
-                             blank_profile, present, profile_vcard, validate_profile, visible_profile)
+from .profile_schema import (ACCENTS, BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT, SKILLS_MAX,
+                             blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
+                             visible_profile)
 from .validation import ValidationError, check_text, normalize_text
 from .vcard import file_slug
 
@@ -54,6 +56,7 @@ def urls(row: Dict[str, Any]) -> Dict[str, str]:
         "path": "/p/" + slug,
         "vcf": "/p/%s.vcf" % slug,
         "edit": "/dashboard/p/" + slug,
+        "card": "/dashboard/p/%s/card" % slug,
         "photo": "/p/%s/photo.jpg?v=%d" % (slug, version) if row["has_photo"] else "",
     }
 
@@ -106,7 +109,7 @@ def new_profile():
     if repo.count_profiles(db(), user["id"]) >= user["plan_info"]["max_profiles"]:
         return redirect("/dashboard?limit=1")
     return render_template("app/editor.html", user=user, config=editor_config(user), profile=None,
-                           accents=ACCENTS, levels=LANGUAGE_LEVELS, upgrade_url=current_app.config["UPGRADE_URL"])
+                           accents=ACCENTS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
 
 
 @bp.get("/dashboard/p/<slug>")
@@ -117,7 +120,33 @@ def edit_profile(slug: str):
     if not row:
         abort(404)
     return render_template("app/editor.html", user=user, config=editor_config(user, row), profile=card_view(row),
-                           accents=ACCENTS, levels=LANGUAGE_LEVELS, upgrade_url=current_app.config["UPGRADE_URL"])
+                           accents=ACCENTS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
+
+
+def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
+    """What the visiting card shows: the public profile content, never more."""
+    d = visible_profile(row["data"], row["premium"])
+    p = present(d)
+    links = urls(row)
+    location = full_address(d) if d["street"] else p["location"]
+    return {
+        "name": p["display_name"] or p["name"], "initials": p["initials"], "title": d["title"],
+        "org": d["org"], "department": d["department"], "accent": d["accent"],
+        "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
+        "website": display_url(d["website"]), "location": location,
+        "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"],
+        "file": file_slug(d["name"]),
+    }
+
+
+@bp.get("/dashboard/p/<slug>/card")
+@login_required
+def visiting_card(slug: str):
+    user = current_user()
+    row = repo.get_own_profile(db(), user["id"], slug) if SLUG_RE.match(slug) else None
+    if not row:
+        abort(404)
+    return render_template("app/card.html", user=user, profile=card_view(row), card=card_data(row))
 
 
 # --------------------------------------------------------------------- API

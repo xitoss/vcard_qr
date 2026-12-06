@@ -36,7 +36,7 @@
   {% if cards %}
   <div class="profiles mt-2" id="profiles">
     {% for c in cards %}
-    <article class="card pcard" data-slug="{{ c.slug }}" data-url="{{ c.url }}" data-name="{{ c.name }}">
+    <article class="card pcard" data-slug="{{ c.slug }}" data-url="{{ c.url }}" data-name="{{ c.name }}" data-card="{{ c.card }}">
       <div class="pcard-top">
         <div class="avatar">{% if c.photo %}<img src="{{ c.photo }}" alt="">{% else %}{{ c.initials }}{% endif %}</div>
         <div class="pcard-id">
@@ -57,6 +57,7 @@
       <div class="pcard-foot">
         <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG</button>
         <button type="button" class="btn btn-sm" data-action="png">{{ icon("download", "i-sm") }} PNG</button>
+        <a class="btn btn-sm" href="{{ c.card }}" title="Download a visiting card image">{{ icon("id-card", "i-sm") }} Card</a>
         <button type="button" class="btn btn-sm btn-ghost" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button>
         <span class="spacer"></span>
         <a class="btn btn-sm btn-ghost btn-icon" href="{{ c.path }}" target="_blank" rel="noopener" title="Open profile" aria-label="Open profile">{{ icon("external", "i-sm") }}</a>
@@ -88,6 +89,7 @@
   </div>
   <div class="modal-foot">
     <a class="btn" id="qr-dialog-open" href="#" target="_blank" rel="noopener">{{ icon("external") }} View profile</a>
+    <a class="btn" id="qr-dialog-card" href="#">{{ icon("id-card") }} Visiting card</a>
     <button type="button" class="btn" data-dialog-action="png">{{ icon("download") }} PNG</button>
     <button type="button" class="btn btn-primary" data-dialog-action="svg">{{ icon("download") }} SVG for print</button>
   </div>

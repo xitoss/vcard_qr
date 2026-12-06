@@ -27,6 +27,7 @@ ACCENTS = {
 }
 DEFAULT_ACCENT = "teal"
 LANGUAGE_LEVELS = ("Native", "Fluent", "Professional", "Intermediate", "Basic")
+BLOOD_GROUPS = ("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")
 
 # key -> (label, max length, premium)
 TEXT_FIELDS = {
@@ -133,7 +134,7 @@ def _default(key: str) -> Any:
     return ""
 
 
-ALL_KEYS = tuple(list(TEXT_FIELDS) + list(PHONE_FIELDS) + list(EMAIL_FIELDS) + ["website"]
+ALL_KEYS = tuple(list(TEXT_FIELDS) + ["blood_group"] + list(PHONE_FIELDS) + list(EMAIL_FIELDS) + ["website"]
                  + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "skills"] + list(LISTS))
 
 
@@ -246,6 +247,10 @@ def validate_profile(raw: Any, premium: bool, previous: Optional[Dict[str, Any]]
     for key, (label, limit, _) in TEXT_FIELDS.items():
         if allowed(key):
             out[key] = check_text(key, label, normalize_text(raw.get(key)), limit, key == "name")
+    blood = normalize_text(raw.get("blood_group")).upper()
+    if blood and blood not in BLOOD_GROUPS:
+        raise ValidationError("Choose a blood group from the list.", "blood_group")
+    out["blood_group"] = blood
     for key, (label, _) in PHONE_FIELDS.items():
         if allowed(key):
             out[key] = validate_phone(key, label, normalize_text(raw.get(key)), False)
@@ -355,11 +360,13 @@ def present(d: Dict[str, Any]) -> Dict[str, Any]:
         "title": d["title"],
         "company": company,
         "location": location,
+        "blood_group": d.get("blood_group", ""),
         "bio": d["bio"],
         "about": _paragraphs(d["about"]),
         "accent": d["accent"],
         "contacts": contacts,
         "phone_href": contacts[0]["href"] if contacts and contacts[0]["icon"] == "phone" else "",
+        "website_href": d["website"],
         "email_href": next((c["href"] for c in contacts if c["icon"] == "mail"), ""),
         "socials": [{"key": k, "label": label, "url": d[k], "handle": display_url(d[k])}
                     for k, (label, _, _) in SOCIAL_FIELDS.items() if d.get(k)],
