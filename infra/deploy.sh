@@ -48,7 +48,19 @@ ensure_secret SECRET_KEY
 ensure_secret POSTGRES_PASSWORD
 chmod 600 .env
 
-set -a; source .env; set +a
+# Read only the values this script needs. .env is not run through bash, so
+# passwords may contain $ < > & and other characters bash would interpret.
+env_value() {
+  local line
+  line="$(grep -E "^$1=" .env | tail -n 1 || true)"
+  line="${line#*=}"; line="${line%$'\r'}"
+  if [[ "$line" == \"*\" || "$line" == \'*\' ]]; then line="${line:1:${#line}-2}"; fi
+  printf '%s' "$line"
+}
+DOMAIN="$(env_value DOMAIN)"
+ACME_EMAIL="$(env_value ACME_EMAIL)"
+APP_IMAGE="$(env_value APP_IMAGE)"
+APP_VERSION="$(env_value APP_VERSION)"
 for var in DOMAIN ACME_EMAIL; do
   if [[ -z "${!var:-}" || "${!var}" == "you@example.com" ]]; then
     echo "Please set $var in .env" >&2
