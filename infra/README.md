@@ -205,7 +205,7 @@ Premium is sold through Paddle Billing. Six settings in `.env` connect the site 
 | `PADDLE_ENV` | `production` on the VPS (`sandbox` only for testing on your PC) | | |
 | `PADDLE_CLIENT_TOKEN` | Opens the checkout in the browser. Public, starts with `live_` | Developer tools > Authentication > Client-side tokens | No |
 | `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | Developer tools > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
-| `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Developer tools > Notifications > the Softcard destination | No |
+| `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Events > Notifications > the Softcard destination | No |
 | `PADDLE_PRICE_MONTHLY` / `PADDLE_PRICE_YEARLY` | Which prices the checkout sells (`pri_...`) | Catalog > Products > Softcard Premium | No |
 
 `PREMIUM_PRICE_MONTHLY`, `PREMIUM_PRICE_YEARLY` and `PREMIUM_TRIAL_DAYS` are only what the site *displays*. Keep them the same as the prices in Paddle, in single quotes because of the `$`: `PREMIUM_PRICE_MONTHLY='$1.50'`.
@@ -241,7 +241,7 @@ Set a calendar reminder a week before the key's expiry date. If it expires anywa
 
 Paddle tells the site about new, renewed, cancelled and failed subscriptions by sending notifications to `https://softcard.online/api/paddle/webhook`. The destination is created **once** and then left alone.
 
-- **Create it:** Developer tools > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`, and `transaction.completed` (sponsorships). Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
+- **Create it:** Events > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`, and `transaction.completed` (sponsorships). Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
 - **You only need a new secret** if you delete the destination or rotate its secret in Paddle. Then update `PADDLE_WEBHOOK_SECRET` and run `sudo ./deploy.sh`.
 - **Never delete the destination, the product or its prices** while people are subscribed: renewals and cancellations would stop reaching the site.
 
