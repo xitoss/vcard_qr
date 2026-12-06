@@ -1,0 +1,32 @@
+{% extends "admin/base.html" %}
+{% from "admin/_login_card.html" import login_card %}
+{% block title %}Choose a new password{% endblock %}
+{% block body_class %}admin-login{% endblock %}
+{% block content %}
+{% call login_card() %}
+  {% if target %}
+    <h1>Choose a new password</h1>
+    <p class="muted">For <strong>{{ target.email }}</strong>. You'll be logged out of the admin panel everywhere and log in again with the new password.</p>
+    <form method="post" action="/reset-password" class="stack mt-3">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <input type="email" autocomplete="username" value="{{ target.email }}" hidden readonly>
+      <div class="field">
+        <label for="new_password">New password</label>
+        <input class="input" id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required autofocus>
+      </div>
+      <div class="field">
+        <label for="repeat_password">Repeat new password</label>
+        <input class="input" id="repeat_password" name="repeat_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+      </div>
+      <p class="help">At least 10 characters.</p>
+      <button class="btn btn-dark btn-lg btn-block" type="submit">{{ icon("lock") }} Save new password</button>
+    </form>
+  {% else %}
+    <h1>This link has expired</h1>
+    <p class="muted">Admin password links work for 30 minutes and only once. Ask for a new one and use the most recent email.</p>
+    <a class="btn btn-dark btn-lg btn-block mt-3" href="/forgot-password">Send a new link</a>
+  {% endif %}
+  <p class="center small mt-3"><a href="/login">Back to log in</a></p>
+{% endcall %}
+{% endblock %}

@@ -20,7 +20,7 @@
         <input class="input" id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email or '' }}" required autofocus>
       </div>
       <div class="field">
-        <label for="password">Password</label>
+        <div class="label-row"><label for="password">Password</label><a class="small" href="/forgot-password">Forgot password?</a></div>
         <input class="input" id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
       </div>
       <button class="btn btn-dark btn-lg btn-block" type="submit">{{ icon("lock") }} Log in</button>

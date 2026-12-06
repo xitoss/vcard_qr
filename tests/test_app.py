@@ -986,16 +986,89 @@ class AdminTests(HttpTestCase):
     def get(self, path, client=None):
         return (client or self.admin).get(self.ADMIN + path)
 
-    def post(self, path, data=None, client=None, csrf=True):
+    def post(self, path, data=None, client=None, csrf=True, csrf_from=None):
         client = client or self.admin
         data = dict(data or {})
         if csrf:
-            page = client.get(self.ADMIN + ("/login" if path == "/login" else "/account")).data.decode()
+            page = client.get(self.ADMIN + (csrf_from or ("/login" if path == "/login" else "/account"))).data.decode()
             data["csrf"] = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
         return client.post(self.ADMIN + path, data=data)
 
     def login(self, client=None, email="boss@example.com", password="first admin password"):
         return self.post("/login", {"email": email, "password": password, "next": "/"}, client)
+
+    def test_forgot_and_reset_admin_password(self):
+        self.login()                                                   # a session that must end
+        anon = self.app.test_client()
+        before = len(self.outbox)
+        r = self.post("/forgot-password", {"email": "nobody@example.com"}, anon, csrf_from="/forgot-password")
+        self.assertIn("Check your email", r.data.decode())
+        self.assertEqual(len(self.outbox), before)                     # unknown: same page, no email
+        self.post("/forgot-password", {"email": "BOSS@example.com"}, anon, csrf_from="/forgot-password")
+        body = self.last_email("boss@example.com", "admin_password_reset").get_body(("plain",)).get_content()
+        token = re.search(r"https://admin\.softcard\.online/reset-password\?token=([A-Za-z0-9_%-]+)", body).group(1)
+        count = len(self.outbox)
+        self.post("/forgot-password", {"email": "boss@example.com"}, anon, csrf_from="/forgot-password")
+        self.assertEqual(len(self.outbox), count)                      # one link a minute
+
+        page = self.get("/reset-password?token=" + token, anon).data.decode()
+        self.assertIn("Choose a new password", page)
+        form = {"token": token, "new_password": "ninechars", "repeat_password": "ninechars"}
+        self.assertIn("at least 10", self.post("/reset-password", form, anon, csrf_from="/forgot-password")
+                      .data.decode())
+        form.update(new_password="a brand new admin pw", repeat_password="a brand new admin pw")
+        r = self.post("/reset-password", form, anon, csrf_from="/forgot-password")
+        self.assertTrue(r.headers["Location"].endswith("/login"))
+        self.assertIn("reset with an emailed link", self.last_email("boss@example.com", "admin_password_changed")
+                      .get_body(("plain",)).get_content())
+        self.assertEqual(self.get("/").status_code, 302)              # the old session is over
+        self.assertEqual(self.login(self.app.test_client()).status_code, 401)   # old password
+        self.assertEqual(self.login(self.app.test_client(), password="a brand new admin pw").status_code, 302)
+        self.assertEqual(self.post("/reset-password", form, anon, csrf_from="/forgot-password").status_code, 400)
+        self.assertIn("This link has expired", self.get("/reset-password?token=nope" * 3, anon).data.decode())
+
+    def test_change_admin_email(self):
+        self.login()
+        self.add_admin("taken@example.com", "viewer")
+        r = self.post("/account/email", {"new_email": "new@example.com", "current_password": "wrong"})
+        self.assertIn("incorrect", self.get("/account").data.decode())
+        self.assertIsNone(self.last_email("new@example.com"))
+        self.post("/account/email", {"new_email": "taken@example.com", "current_password": "first admin password"})
+        self.assertIn("Another admin already uses", self.get("/account").data.decode())
+        self.post("/account/email", {"new_email": "New@Example.com", "current_password": "first admin password"})
+        self.assertIn("Waiting for confirmation", self.get("/account").data.decode())
+        body = self.last_email("new@example.com", "admin_email_confirm").get_body(("plain",)).get_content()
+        self.assertIn("boss@example.com", body)
+        token = re.search(r"/confirm-email\?token=([A-Za-z0-9_%-]+)", body).group(1)
+
+        anon = self.app.test_client()
+        self.assertIn("Confirm your new email", self.get("/confirm-email?token=" + token, anon).data.decode())
+        from softcard import repo
+        self.assertTrue(repo.get_admin_by_email(self.app.extensions["softcard.db"], "boss@example.com"))  # GET changes nothing
+        r = self.post("/confirm-email", {"token": token}, anon, csrf_from="/confirm-email?token=" + token)
+        self.assertTrue(r.headers["Location"].endswith("/login"))
+        self.assertIn("new@example.com", self.last_email("boss@example.com", "admin_email_changed")
+                      .get_body(("plain",)).get_content())
+        self.assertEqual(self.get("/").status_code, 302)              # logged out everywhere
+        self.assertEqual(self.login(self.app.test_client()).status_code, 401)
+        self.assertEqual(self.login(self.app.test_client(), email="new@example.com").status_code, 302)
+        self.assertEqual(self.post("/confirm-email", {"token": token}, anon,
+                                   csrf_from="/forgot-password").status_code, 400)
+
+    def test_cancel_admin_email_change(self):
+        self.login()
+        self.post("/account/email", {"new_email": "new@example.com", "current_password": "first admin password"})
+        self.post("/account/email/cancel")
+        self.assertNotIn("Waiting for confirmation", self.get("/account").data.decode())
+        body = self.last_email("new@example.com", "admin_email_confirm").get_body(("plain",)).get_content()
+        token = re.search(r"/confirm-email\?token=([A-Za-z0-9_%-]+)", body).group(1)
+        self.assertIn("This link has expired", self.get("/confirm-email?token=" + token).data.decode())
+
+    def test_admin_password_change_notice(self):
+        self.login()
+        self.post("/account", {"current_password": "first admin password", "new_password": "another long password",
+                               "repeat_password": "another long password"})
+        self.assertIsNotNone(self.last_email("boss@example.com", "admin_password_changed"))
 
     def test_admin_host_only(self):
         r = self.get("/")

@@ -14,6 +14,9 @@ Security:
     created by deploy.sh or create-admin.sh is a manager, and the last
     manager can never be demoted or removed;
   * login rate limit per IP; changing a password logs out every other session;
+  * "Forgot password" emails a single-use link (30 minutes); changing the
+    email needs the current password and a link sent to the new address, and
+    the old address is told. Both end every session. No Google sign-in here;
   * admin credentials are never configured in files or environment variables:
     the first admin is created interactively (infra/deploy.sh asks for it, or
     "python -m softcard.manage create-admin"), the others in the panel.
@@ -26,6 +29,7 @@ import hmac
 import logging
 import math
 import secrets
+from urllib.parse import quote
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
@@ -35,6 +39,7 @@ from werkzeug.security import generate_password_hash
 
 from . import repo
 from .auth import check_new_password, clean_email, password_ok
+from .mailer import send_email
 from .db import Database
 from .plans import PLANS, plan_info
 from .ratelimit import RateLimiter
@@ -46,6 +51,9 @@ log = logging.getLogger(__name__)
 CSP_ADMIN = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; "
              "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 PAGE_SIZE = 50
+RESET_TTL = 30 * 60           # admin password links are valid for 30 minutes
+EMAIL_CHANGE_TTL = 60 * 60    # links confirming a new admin email, 1 hour
+RESEND_AFTER = 60
 BLOCK_REASON_MAX = 500
 ADMIN_PASSWORD_MIN = 10
 
@@ -99,6 +107,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         # (The label predates the rename to Softcard; changing it would log every admin out.)
         SECRET_KEY=hmac.new(site_config["SECRET_KEY"].encode(), b"qrcontact-admin-session", hashlib.sha256).hexdigest(),
         PUBLIC_BASE_URL=site_config["PUBLIC_BASE_URL"],
+        SUPPORT_EMAIL=site_config.get("SUPPORT_EMAIL", ""),
         APP_VERSION=site_config["APP_VERSION"],
         MAX_CONTENT_LENGTH=64 * 1024,
         SEND_FILE_MAX_AGE_DEFAULT=3600,
@@ -109,6 +118,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=12),
     )
     login_limiter = RateLimiter(site_config.get("ADMIN_LOGIN_RATE_PER_15MIN", 10), 900)
+    email_limiter = RateLimiter(10, 3600)          # emailed links per IP and per admin
     if not repo.count_admins(db):
         log.warning("no admin account exists yet: run infra/deploy.sh, or "
                     "python -m softcard.manage create-admin, to create the first one")
@@ -268,6 +278,97 @@ def create_admin_app(site_config, db: Database) -> Flask:
     def logout():
         session.clear()
         return redirect(url_for("login"))
+
+    # ------------------------------------------------------ emailed links
+
+    def token_hash(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def now_text() -> str:
+        return dt.datetime.now(dt.timezone.utc).strftime("%d %b %Y, %H:%M")
+
+    def admin_url() -> str:
+        return request.url_root.rstrip("/")
+
+    def email_link(admin: Dict[str, Any], purpose: str, path: str, ttl: int, kind: str, to: str,
+                   new_email: Optional[str] = None, **values: Any) -> bool:
+        """Create a link token, email it, and drop it again if sending fails."""
+        token = secrets.token_urlsafe(32)
+        repo.create_admin_token(db, admin["id"], purpose, token_hash(token), ttl, new_email)
+        sent = send_email(to, kind, url="%s%s?token=%s" % (admin_url(), path, quote(token)),
+                          minutes=ttl // 60, admin_url=admin_url(), **values)
+        if not sent:
+            repo.delete_admin_tokens(db, admin["id"], purpose)
+        return sent
+
+    def may_send(admin_id: int, purpose: str) -> bool:
+        age = repo.admin_token_age(db, admin_id, purpose)
+        return (age is None or age >= RESEND_AFTER) and email_limiter.allow("admin:%d" % admin_id)
+
+    def link_target(purpose: str) -> Optional[Dict[str, Any]]:
+        token = request.values.get("token", "")
+        return repo.admin_for_token(db, token_hash(token), purpose) if 20 <= len(token) <= 100 else None
+
+    @app.route("/forgot-password", methods=["GET", "POST"])
+    def forgot_password():
+        """Same answer whether or not the email belongs to an admin."""
+        if request.method == "GET":
+            return render_template("admin/forgot.html", email=request.args.get("email", "")[:254], sent=False)
+        email = request.form.get("email", "").strip().lower()[:254]
+        if not email_limiter.allow(request.remote_addr or "unknown"):
+            flash("Too many requests. Please wait a while and try again.", "error")
+            return render_template("admin/forgot.html", email=email, sent=False), 429
+        admin = repo.get_admin_by_email(db, email) if email else None
+        if admin and may_send(admin["id"], "reset"):
+            email_link(admin, "reset", "/reset-password", RESET_TTL, "admin_password_reset", admin["email"])
+            log.info("admin password link sent to admin %s", admin["id"])
+        elif not admin:
+            log.info("admin password link requested for an unknown email from %s", request.remote_addr)
+        return render_template("admin/forgot.html", email=email, sent=True)
+
+    @app.route("/reset-password", methods=["GET", "POST"])
+    def reset_password():
+        target = link_target("reset")
+        token = request.values.get("token", "")
+        if not target:
+            return render_template("admin/reset.html", target=None), (400 if request.method == "POST" else 200)
+        if request.method == "POST":
+            if request.form.get("new_password") != request.form.get("repeat_password"):
+                flash("The new passwords do not match.", "error")
+            else:
+                try:
+                    password = check_admin_password(request.form.get("new_password"), target["email"])
+                except ValidationError as exc:
+                    flash(exc.message, "error")
+                else:
+                    repo.reset_admin_password(db, target["id"], generate_password_hash(password))
+                    send_email(target["email"], "admin_password_changed", when=now_text(), by_link=True,
+                               admin_url=admin_url())
+                    log.info("admin %s reset their password with an emailed link", target["id"])
+                    session.clear()
+                    flash("Your password was changed. Log in with the new password.", "ok")
+                    return redirect(url_for("login"))
+        return render_template("admin/reset.html", target=target, token=token)
+
+    @app.route("/confirm-email", methods=["GET", "POST"])
+    def confirm_email():
+        """GET shows a button, POST changes the email (link scanners only GET)."""
+        target = link_target("email")
+        if not target:
+            return render_template("admin/confirm_email.html", target=None), (400 if request.method == "POST" else 200)
+        if request.method == "POST":
+            old_email = target["email"]
+            changed = repo.change_admin_email(db, target["id"], target["new_email"])
+            if not changed:
+                flash("Another admin already uses %s." % target["new_email"], "error")
+                return redirect(url_for("login"))
+            send_email(old_email, "admin_email_changed", new_email=changed["email"], when=now_text(),
+                       admin_url=admin_url())
+            log.info("admin %s changed their email", target["id"])
+            session.clear()
+            flash("Your admin email is now %s. Log in with it." % changed["email"], "ok")
+            return redirect(url_for("login"))
+        return render_template("admin/confirm_email.html", target=target, token=request.args.get("token", ""))
 
     # ------------------------------------------------------------ overview
 
@@ -468,10 +569,47 @@ def create_admin_app(site_config, db: Database) -> Flask:
                 else:
                     updated = repo.set_admin_password(db, me["id"], generate_password_hash(password))
                     start_session(updated)          # this browser stays logged in, others are logged out
+                    send_email(me["email"], "admin_password_changed", when=now_text(), by_link=False,
+                               admin_url=admin_url())
                     log.info("admin %s changed their password", me["id"])
                     flash("Your password was changed. Other sessions were logged out.", "ok")
                     return redirect(url_for("account"))
-        return render_template("admin/account.html")
+        return render_template("admin/account.html", pending=repo.admin_pending_email(db, me["id"]))
+
+    @app.post("/account/email")
+    @login_required
+    def account_email():
+        me = current_admin()
+        new_email = request.form.get("new_email", "")
+        if not password_ok(me, request.form.get("current_password")):
+            flash("Your current password is incorrect.", "error")
+            return redirect(url_for("account"))
+        try:
+            new_email = clean_email(new_email)
+        except ValidationError as exc:
+            flash(exc.message, "error")
+            return redirect(url_for("account"))
+        if new_email == me["email"]:
+            flash("That is already your email address.", "error")
+        elif repo.get_admin_by_email(db, new_email):
+            flash("Another admin already uses %s." % new_email, "error")
+        elif not may_send(me["id"], "email"):
+            flash("We just sent a link. Please wait a minute before asking again.", "error")
+        elif email_link(me, "email", "/confirm-email", EMAIL_CHANGE_TTL, "admin_email_confirm", new_email,
+                        new_email=new_email, old_email=me["email"]):
+            log.info("admin %s asked to change their email", me["id"])
+            flash("We sent a link to %s. Open it to confirm the change; until then you keep using %s."
+                  % (new_email, me["email"]), "ok")
+        else:
+            flash("We couldn't send the email right now. Please try again in a few minutes.", "error")
+        return redirect(url_for("account"))
+
+    @app.post("/account/email/cancel")
+    @login_required
+    def account_email_cancel():
+        repo.delete_admin_tokens(db, current_admin()["id"], "email")
+        flash("The email change was cancelled.", "ok")
+        return redirect(url_for("account"))
 
     # -------------------------------------------------------------- errors
 

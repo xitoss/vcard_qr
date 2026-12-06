@@ -83,7 +83,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
 | `GET /healthz` | health check, including the database, plus the running version |
 
-The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/blocked`, `/admins`, `/account`. The main site has no admin routes and no link to it.
+The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/blocked`, `/admins`, `/account` (change email and password), and signed out `/forgot-password`, `/reset-password`, `/confirm-email`. Admins sign in with email and password only (no Google). "Forgot password" sends a single-use link valid for 30 minutes. Changing the email needs the current password and a link sent to the new address, and the old address is told. Both end every admin session. The main site has no admin routes and no link to it.
 
 Validation errors come back as `{"error": "...", "field": "experience.2.title"}`. The editor uses the field path to place the message under the right input.
 

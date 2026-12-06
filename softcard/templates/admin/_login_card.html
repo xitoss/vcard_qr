@@ -1,0 +1,12 @@
+{#- Shared frame of the signed-out admin pages (forgot/reset password, confirm email). -#}
+{% macro login_card() -%}
+<div class="admin-login-wrap">
+  <div class="card admin-login-card">
+    <div class="admin-login-brand">
+      <img src="/assets/images/brand/logo-light.svg" alt="Softcard" width="125" height="32">
+      <span class="admin-tag">Admin</span>
+    </div>
+    {{ caller() }}
+  </div>
+</div>
+{%- endmacro %}

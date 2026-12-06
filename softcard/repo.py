@@ -378,6 +378,59 @@ def set_admin_password(db: Database, admin_id: int, password_hash: str) -> Optio
                   "RETURNING " + ADMIN_COLUMNS, (password_hash, admin_id))
 
 
+def create_admin_token(db: Database, admin_id: int, purpose: str, token_hash: str, ttl_seconds: int,
+                       new_email: Optional[str] = None) -> None:
+    """Store a new emailed link; it replaces any earlier one for the same purpose."""
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM admin_tokens WHERE admin_id = %s AND purpose = %s", (admin_id, purpose))
+        conn.execute("INSERT INTO admin_tokens (admin_id, purpose, token_hash, new_email, expires_at) "
+                     "VALUES (%s, %s, %s, %s, now() + make_interval(secs => %s))",
+                     (admin_id, purpose, token_hash, new_email, ttl_seconds))
+
+
+def delete_admin_tokens(db: Database, admin_id: int, purpose: str) -> None:
+    db.run("DELETE FROM admin_tokens WHERE admin_id = %s AND purpose = %s", (admin_id, purpose))
+
+
+def admin_token_age(db: Database, admin_id: int, purpose: str) -> Optional[int]:
+    """Seconds since the current link of this purpose was sent (None: there is none)."""
+    row = db.one("SELECT extract(epoch FROM now() - created_at)::int AS age FROM admin_tokens "
+                 "WHERE admin_id = %s AND purpose = %s", (admin_id, purpose))
+    return row["age"] if row else None
+
+
+def admin_pending_email(db: Database, admin_id: int) -> Optional[Dict[str, Any]]:
+    """An unconfirmed email change still waiting for its link to be used."""
+    return db.one("SELECT new_email, expires_at FROM admin_tokens WHERE admin_id = %s AND purpose = 'email' "
+                  "AND expires_at > now()", (admin_id,))
+
+
+def admin_for_token(db: Database, token_hash: str, purpose: str) -> Optional[Dict[str, Any]]:
+    """The admin a valid (unexpired) link belongs to, with the link's new_email."""
+    return db.one("SELECT " + ", ".join("a." + c.strip() for c in ADMIN_COLUMNS.split(",")) + ", t.new_email "
+                  "FROM admin_tokens t JOIN admins a ON a.id = t.admin_id "
+                  "WHERE t.token_hash = %s AND t.purpose = %s AND t.expires_at > now()", (token_hash, purpose))
+
+
+def reset_admin_password(db: Database, admin_id: int, password_hash: str) -> Optional[Dict[str, Any]]:
+    """Set a password from an emailed link: ends every session and uses up the link."""
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM admin_tokens WHERE admin_id = %s AND purpose = 'reset'", (admin_id,))
+        return conn.execute("UPDATE admins SET password_hash = %s, session_epoch = session_epoch + 1 "
+                            "WHERE id = %s RETURNING " + ADMIN_COLUMNS, (password_hash, admin_id)).fetchone()
+
+
+def change_admin_email(db: Database, admin_id: int, new_email: str) -> Optional[Dict[str, Any]]:
+    """Switch to a confirmed new email and end every session. None if another admin has it."""
+    try:
+        with db.transaction() as conn:
+            conn.execute("DELETE FROM admin_tokens WHERE admin_id = %s", (admin_id,))
+            return conn.execute("UPDATE admins SET email = %s, session_epoch = session_epoch + 1 "
+                                "WHERE id = %s RETURNING " + ADMIN_COLUMNS, (new_email, admin_id)).fetchone()
+    except UniqueViolation:
+        return None
+
+
 def _change_admin(db: Database, admin_id: int, sql: str, params: tuple, demotes_manager) -> str:
     """Run a change to one admin unless it would leave no manager.
 

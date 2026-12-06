@@ -1,0 +1,11 @@
+{% extends "email/_base.txt" %}
+{% block content %}Confirm your new admin email
+
+You asked to change the email of your Softcard admin account from {{ old_email }} to {{ to }}. Open this link to confirm this address:
+
+{{ url }}
+
+The link expires in {{ minutes }} minutes. Once confirmed, you log in with {{ to }}, and you're logged out of the admin panel everywhere.
+
+If you didn't ask for this, ignore this email. Nothing changes until the link is used.{% endblock %}
+{% block reason %}You're receiving this email because someone entered {{ to }} as the new email of a Softcard admin account.{% endblock %}

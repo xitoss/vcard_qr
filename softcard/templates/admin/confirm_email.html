@@ -1,0 +1,21 @@
+{% extends "admin/base.html" %}
+{% from "admin/_login_card.html" import login_card %}
+{% block title %}Confirm new email{% endblock %}
+{% block body_class %}admin-login{% endblock %}
+{% block content %}
+{% call login_card() %}
+  {% if target %}
+    <h1>Confirm your new email</h1>
+    <p class="muted">Change the email of the admin account <strong>{{ target.email }}</strong> to <strong>{{ target.new_email }}</strong>? You'll be logged out everywhere and log in with the new address.</p>
+    <form method="post" action="/confirm-email" class="stack mt-3">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <button class="btn btn-dark btn-lg btn-block" type="submit">{{ icon("check") }} Confirm new email</button>
+    </form>
+  {% else %}
+    <h1>This link has expired</h1>
+    <p class="muted">Links to confirm a new admin email work for 1 hour and only once. Log in and ask for the change again under <strong>My account</strong>.</p>
+  {% endif %}
+  <p class="center small mt-3"><a href="/login">Back to log in</a></p>
+{% endcall %}
+{% endblock %}

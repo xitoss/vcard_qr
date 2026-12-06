@@ -9,6 +9,35 @@
 
 
   <section class="card narrow">
+    <div class="card-head"><h2>Email address</h2></div>
+    <div class="card-body stack">
+      <p>You log in with <strong>{{ admin.email }}</strong>. Admin emails, like password links and security notices, go to this address.</p>
+      {% if pending %}
+      <div class="alert alert-warn">{{ icon("mail") }}<span>Waiting for confirmation: we sent a link to <strong>{{ pending.new_email }}</strong>. The change happens when it's opened (valid until {{ pending.expires_at|datetime }}).</span></div>
+      <form method="post" action="/account/email/cancel">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-sm" type="submit">{{ icon("x", "i-sm") }} Cancel the change</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/account/email" class="stack" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="grid-2">
+          <div class="field">
+            <label for="new_email">New email</label>
+            <input class="input" id="new_email" name="new_email" type="email" maxlength="254" required>
+          </div>
+          <div class="field">
+            <label for="email_password">Current password</label>
+            <input class="input" id="email_password" name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+          </div>
+        </div>
+        <p class="help">We'll send a confirmation link to the new address. Your email changes only when you open it, and we'll let {{ admin.email }} know.</p>
+        <div><button class="btn btn-dark" type="submit">{{ icon("mail") }} Send confirmation link</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card narrow mt-3">
     <div class="card-head"><h2>Change password</h2></div>
     <div class="card-body">
       <form method="post" action="/account" class="stack">

@@ -42,6 +42,15 @@ EMAILS: Dict[str, EmailType] = {
                                   "Security notice after a password change or reset."),
     "google_linked": EmailType("Google sign-in was added to your Softcard account",
                                "Security notice when a Google account is connected to an existing account."),
+    # Admin panel accounts (separate from user accounts).
+    "admin_password_reset": EmailType("Reset your Softcard admin password",
+                                      "Link to choose a new admin password ('Forgot password' on the admin login)."),
+    "admin_password_changed": EmailType("Your Softcard admin password was changed",
+                                        "Security notice after an admin password change or reset."),
+    "admin_email_confirm": EmailType("Confirm your new Softcard admin email",
+                                     "Link sent to the new address when an admin changes their email."),
+    "admin_email_changed": EmailType("Your Softcard admin email was changed",
+                                     "Security notice sent to the old address after an admin email change."),
 }
 
 

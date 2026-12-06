@@ -123,6 +123,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
     app.extensions["softcard.admin"] = admin_app
+    admin_app.extensions["softcard.mailer"] = app.extensions["softcard.mailer"]
     app.wsgi_app = admin.HostDispatcher(app.wsgi_app, admin_app, app.config["ADMIN_HOST"])
     if app.config["TRUST_PROXY"]:
         # Behind exactly one reverse proxy (Caddy): trust its X-Forwarded-* headers.

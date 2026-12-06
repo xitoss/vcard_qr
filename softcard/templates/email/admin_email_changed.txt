@@ -1,0 +1,9 @@
+{% extends "email/_base.txt" %}
+{% block content %}Your admin email was changed
+
+The email of your Softcard admin account was changed from {{ to }} to {{ new_email }} on {{ when }} (UTC). From now on, log in with the new address. All admin sessions have been logged out.
+
+If this wasn't you, tell the other managers right away so they can remove the account.
+
+This is a security notice sent to the previous address. You won't receive admin emails here any more.{% endblock %}
+{% block reason %}You're receiving this email because {{ to }} is an administrator of Softcard.{% endblock %}

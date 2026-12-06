@@ -1,0 +1,10 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import muted %}
+{% block title %}Your admin email was changed{% endblock %}
+{% block preheader %}Your Softcard admin account now uses a different email address.{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">The email of your Softcard admin account was changed from <strong>{{ to }}</strong> to <strong>{{ new_email }}</strong> on {{ when }} (UTC). From now on, log in with the new address. All admin sessions have been logged out.</p>
+<p style="margin:0;"><strong>If this wasn't you</strong>, tell the other managers right away so they can remove the account.</p>
+{{ muted("This is a security notice sent to the previous address. You won't receive admin emails here any more.") }}
+{% endblock %}
+{% block reason %}You're receiving this email because {{ to }} is an administrator of Softcard.{% endblock %}
