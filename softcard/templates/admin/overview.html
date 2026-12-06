@@ -21,7 +21,7 @@
       <span class="stat-icon gold">{{ icon("star") }}</span>
       <span class="stat-label">Premium users</span>
       <strong class="stat-value">{{ stats.premium|num }}</strong>
-      <span class="stat-note">{{ (100 * stats.premium / stats.users)|round|int if stats.users else 0 }}% of all users</span>
+      <span class="stat-note">{{ stats.subscribers|num }} paying · {{ (100 * stats.premium / stats.users)|round|int if stats.users else 0 }}% of all users</span>
     </a>
     <div class="stat card">
       <span class="stat-icon">{{ icon("id-card") }}</span>

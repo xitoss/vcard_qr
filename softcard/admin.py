@@ -37,7 +37,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import repo
+from . import paddle, repo
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -108,6 +108,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
         SECRET_KEY=hmac.new(site_config["SECRET_KEY"].encode(), b"qrcontact-admin-session", hashlib.sha256).hexdigest(),
         PUBLIC_BASE_URL=site_config["PUBLIC_BASE_URL"],
         SUPPORT_EMAIL=site_config.get("SUPPORT_EMAIL", ""),
+        PADDLE_ENV=site_config.get("PADDLE_ENV", "sandbox"),
+        PADDLE_API_KEY=site_config.get("PADDLE_API_KEY", ""),
         APP_VERSION=site_config["APP_VERSION"],
         MAX_CONTENT_LENGTH=64 * 1024,
         SEND_FILE_MAX_AGE_DEFAULT=3600,
@@ -405,7 +407,9 @@ def create_admin_app(site_config, db: Database) -> Flask:
     @login_required
     def user_detail(user_id: int):
         user = load_user(user_id)
-        return render_template("admin/user.html", user=user, plan=plan_info(user["plan"]),
+        return render_template("admin/user.html", user=user,
+                               plan=plan_info(user["plan"], repo.current_subscription(db, user_id)),
+                               subscription=repo.latest_subscription(db, user_id),
                                profiles=repo.list_profiles(db, user_id), site=site_url())
 
     @app.post("/users/<int:user_id>/plan")
@@ -419,10 +423,14 @@ def create_admin_app(site_config, db: Database) -> Flask:
             repo.set_plan(db, user_id, plan)
             log.info("admin %s set user %s to %s", current_admin()["id"], user_id, plan)
             if plan == "premium":
-                flash("%s is now on Premium. All their profiles have the premium features." % user["email"], "ok")
+                flash("%s now has complimentary Premium. All their profiles have the premium features."
+                      % user["email"], "ok")
+            elif repo.current_subscription(db, user_id):
+                flash("Complimentary Premium removed. %s stays Premium through their paid subscription."
+                      % user["email"], "ok")
             else:
-                flash("%s is now on Basic. Their existing profiles keep their premium content; "
-                      "new profiles will be Basic." % user["email"], "ok")
+                flash("%s is now on Basic. Their premium content is kept but hidden until they are Premium again."
+                      % user["email"], "ok")
         return redirect(url_for("user_detail", user_id=user_id))
 
     @app.post("/users/<int:user_id>/status")
@@ -445,6 +453,17 @@ def create_admin_app(site_config, db: Database) -> Flask:
             return redirect(url_for("user_detail", user_id=user_id))
         block = request.form.get("block") == "1"
         reason = request.form.get("reason", "").strip()[:BLOCK_REASON_MAX]
+        sub = repo.current_subscription(db, user_id)
+        if sub:     # stop the billing first: nobody should pay for a deleted account
+            try:
+                paddle.cancel_now(app.config["PADDLE_ENV"], app.config["PADDLE_API_KEY"], sub["paddle_subscription_id"])
+            except paddle.PaddleError as exc:
+                log.error("could not cancel subscription %s of user %s: %s", sub["paddle_subscription_id"], user_id, exc)
+                flash("This user has an active subscription (%s) that could not be cancelled automatically. Cancel it "
+                      "in the Paddle dashboard, then delete the account." % sub["paddle_subscription_id"], "error")
+                return redirect(url_for("user_detail", user_id=user_id))
+            log.info("admin %s cancelled subscription %s of user %s", current_admin()["id"],
+                     sub["paddle_subscription_id"], user_id)
         repo.delete_user(db, user_id, reason if block else None, current_admin()["id"])
         log.info("admin %s deleted user %s%s", current_admin()["id"], user_id, " and blocked the email" if block else "")
         flash("Deleted %s and their %d profile%s.%s" % (

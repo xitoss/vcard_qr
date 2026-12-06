@@ -361,7 +361,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users, admins RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins, paddle_events RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -862,23 +862,22 @@ class ProfileTests(HttpTestCase):
         html = self.app.test_client().get("/p/" + slug).data.decode()
         for snippet in ("she/her", "Analyst", "Mar 2019 – Present", "Algorithms", "accent-indigo", "Para two.", "Portfolio"):
             self.assertIn(snippet, html, snippet)
-        # Downgrade: profiles made on Premium keep their premium content and stay editable.
+        # Back to Basic: premium content is hidden, and kept when a Basic owner saves the profile.
         self.set_plan("ada@example.com", "free")
-        self.assertIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
-        editor = self.client.get("/dashboard/p/" + slug).data.decode()
-        self.assertIn('"premium": true', editor)
-        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, pronouns="they/them")})
+        self.assertNotIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
+        self.assertIn('"premium": false', self.client.get("/dashboard/p/" + slug).data.decode())
+        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, pronouns="they/them",
+                                                                                     title="CTO", experience=[])})
         self.assertEqual(r.status_code, 200, r.json)
         html = self.app.test_client().get("/p/" + slug).data.decode()
-        self.assertIn("they/them", html)
-        self.assertIn("Analyst", html)
-        self.assertIn("Premium", self.client.get("/dashboard").data.decode())
-        # ...but a profile created on Basic is Basic.
+        self.assertIn("CTO", html)
+        self.assertNotIn("they/them", html)
+        # Premium again: everything comes back, including on profiles created on Basic.
         new_slug = self.create_profile().json["slug"]
-        self.assertNotIn("Analyst", self.app.test_client().get("/p/" + new_slug).data.decode())
-        self.assertIn('"premium": false', self.client.get("/dashboard/p/" + new_slug).data.decode())
-        # Upgrading again gives every profile the premium features.
         self.set_plan("ada@example.com", "premium")
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertIn("Analyst", html)
+        self.assertIn("she/her", html)
         self.assertIn('"premium": true', self.client.get("/dashboard/p/" + new_slug).data.decode())
 
     def test_update_photo_and_delete(self):
@@ -1152,11 +1151,13 @@ class AdminTests(HttpTestCase):
         self.assertIn("/p/" + slug, detail)
         self.assertEqual(self.get("/users/999").status_code, 404)
 
-        # Upgrade, then downgrade: the profile keeps its premium features.
+        # Complimentary Premium, then removed: the premium content is hidden again (but kept).
         self.post("/users/1/plan", {"plan": "premium"})
         self.client.put("/api/profiles/" + slug, json={"label": "", "data": PROFILE})
-        self.post("/users/1/plan", {"plan": "free"})
         self.assertIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
+        self.assertIn("ada@example.com", self.get("/users?plan=premium").data.decode())
+        self.post("/users/1/plan", {"plan": "free"})
+        self.assertNotIn("Analyst", self.app.test_client().get("/p/" + slug).data.decode())
         self.assertIn("ada@example.com", self.get("/users?plan=free").data.decode())
 
         # Suspend: logged out, cannot log in, profile offline. Reactivate restores it.
@@ -1291,3 +1292,175 @@ class AdminTests(HttpTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ------------------------------------------------------------------------- billing
+
+WEBHOOK_SECRET = "pdl_ntfset_test_secret"
+
+
+class PaddleSignatureTests(unittest.TestCase):
+    def test_verify_signature(self):
+        from softcard import paddle
+        import hashlib
+        import hmac
+        body, ts = b'{"a":1}', 1700000000
+        h = hmac.new(b"sec", b"%d:" % ts + body, hashlib.sha256).hexdigest()
+        self.assertTrue(paddle.verify_signature("ts=%d;h1=%s" % (ts, h), body, "sec", now=ts + 10))
+        self.assertTrue(paddle.verify_signature("ts=%d;h1=00;h1=%s" % (ts, h), body, "sec", now=ts))  # rotation
+        self.assertFalse(paddle.verify_signature("ts=%d;h1=%s" % (ts, h), body + b" ", "sec", now=ts))
+        self.assertFalse(paddle.verify_signature("ts=%d;h1=%s" % (ts, h), body, "other", now=ts))
+        self.assertFalse(paddle.verify_signature("ts=%d;h1=%s" % (ts, h), body, "sec", now=ts + 301))  # replay
+        self.assertFalse(paddle.verify_signature(None, body, "sec"))
+        self.assertFalse(paddle.verify_signature("garbage", body, "sec"))
+
+
+class BillingTests(HttpTestCase):
+    PADDLE = {"PADDLE_CLIENT_TOKEN": "test_token", "PADDLE_PRICE_MONTHLY": "pri_month", "PADDLE_PRICE_YEARLY": "pri_year",
+              "PADDLE_WEBHOOK_SECRET": WEBHOOK_SECRET, "PADDLE_API_KEY": "pdl_sdbx_key", "PADDLE_ENV": "sandbox"}
+
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app(**self.PADDLE)
+        self.client = self.app.test_client()
+        self.register()
+        self.seq = 0
+
+    def event(self, status="active", event_type=None, sub_id="sub_01", user_id="1", occurred="2026-12-06T10:00:00Z",
+              interval="month", cancel_at=None, event_id=None):
+        import hashlib
+        import hmac
+        import time
+        self.seq += 1
+        data = {"id": sub_id, "status": status, "customer_id": "ctm_01",
+                "items": [{"price": {"id": "pri_" + interval, "billing_cycle": {"interval": interval, "frequency": 1}}}],
+                "current_billing_period": {"starts_at": "2026-12-06T10:00:00Z", "ends_at": "2027-01-06T10:00:00Z"},
+                "scheduled_change": {"action": "cancel", "effective_at": cancel_at} if cancel_at else None,
+                "custom_data": {"user_id": user_id} if user_id else None}
+        body = json.dumps({"event_id": event_id or "evt_%d" % self.seq,
+                           "event_type": event_type or "subscription.updated",
+                           "occurred_at": occurred, "data": data}).encode()
+        ts = str(int(time.time()))
+        sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
+        return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
+                                           headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def premium_visible(self, slug):
+        return "Analyst" in self.app.test_client().get("/p/" + slug).data.decode()
+
+    def test_account_page_offers_checkout(self):
+        r = self.client.get("/account")
+        html = r.data.decode()
+        self.assertIn('data-checkout="month"', html)
+        self.assertIn("Start 7-day free trial", html)
+        self.assertIn("https://cdn.paddle.com/paddle/v2/paddle.js", html)
+        self.assertIn("https://cdn.paddle.com", r.headers["Content-Security-Policy"])
+        data = json.loads(re.search(r'id="checkout-data">(.*?)</script>', html).group(1))
+        self.assertEqual(data["prices"], {"month": "pri_month", "year": "pri_year"})
+        self.assertEqual(data["user_id"], "1")
+        self.assertEqual(data["environment"], "sandbox")
+        # Not configured: no checkout, no Paddle script.
+        self.app = self.make_app()
+        plain = self.app.test_client()
+        self.register(plain, email="bob@example.com")
+        html = plain.get("/account").data.decode()
+        self.assertNotIn("paddle.js", html)
+        self.assertIn("Online payment isn't available yet", html)
+        self.assertNotIn("Start free trial", plain.get("/").data.decode())
+
+    def test_webhook_rejects_bad_signatures(self):
+        body = json.dumps({"event_id": "evt_x", "event_type": "subscription.created", "occurred_at": "x", "data": {}})
+        r = self.client.post("/api/paddle/webhook", data=body, content_type="application/json",
+                             headers={"Paddle-Signature": "ts=1;h1=abc"})
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(self.make_app(PADDLE_WEBHOOK_SECRET="").test_client().post(
+            "/api/paddle/webhook", data=body, content_type="application/json").status_code, 503)
+
+    def test_subscription_lifecycle(self):
+        self.client.post("/api/profiles", json={"label": "", "data": PROFILE, "photo": jpeg_b64()})
+        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        self.assertFalse(self.premium_visible(slug))
+
+        r = self.event("trialing", "subscription.created")
+        self.assertEqual(r.json["result"], "ok")
+        self.assertTrue(self.client.get("/api/account/plan").json["premium"])
+        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": PROFILE})   # premium content saved
+        self.assertTrue(self.premium_visible(slug))
+        html = self.client.get("/account").data.decode()
+        self.assertIn("Free trial until", html)
+        self.assertIn("Manage subscription", html)
+        self.assertNotIn("paddle.js", html)
+
+        self.assertEqual(self.event("active", occurred="2026-12-13T10:00:00Z").json["result"], "ok")
+        self.assertIn("Renews", self.client.get("/account").data.decode())
+        # Out of order: an older event does not undo a newer one.
+        self.assertEqual(self.event("past_due", occurred="2026-12-07T10:00:00Z").json["result"], "stale")
+        # Cancelled at period end: still Premium until then.
+        self.event("active", occurred="2026-12-20T10:00:00Z", cancel_at="2027-01-06T10:00:00Z")
+        self.assertIn("Cancelled. Premium until", self.client.get("/account").data.decode())
+        self.assertTrue(self.premium_visible(slug))
+        # The period ends: Basic again, premium content hidden but kept.
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        self.assertFalse(self.client.get("/api/account/plan").json["premium"])
+        self.assertFalse(self.premium_visible(slug))
+        self.assertIn('data-checkout="year"', self.client.get("/account").data.decode())
+        # A new subscription brings it back.
+        self.event("active", "subscription.created", sub_id="sub_02", occurred="2027-02-01T10:00:00Z")
+        self.assertTrue(self.premium_visible(slug))
+
+    def test_duplicate_unknown_and_ignored_events(self):
+        self.assertEqual(self.event(event_id="evt_same").json["result"], "ok")
+        self.assertEqual(self.event(event_id="evt_same").json["result"], "duplicate")
+        r = self.event(sub_id="sub_x", user_id="999")
+        self.assertEqual((r.status_code, r.json["result"]), (200, "ok"))   # same Paddle customer as sub_01: matched
+        r = self.event(sub_id="sub_y", user_id=None)
+        self.assertEqual(r.json["result"], "ok")
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        self.assertEqual(db.one("SELECT user_id FROM subscriptions WHERE paddle_subscription_id = 'sub_y'")["user_id"], 1)
+        db.run("DELETE FROM subscriptions")
+        self.assertEqual(self.event(sub_id="sub_z", user_id=None).json["result"], "unknown-user")
+        r = self.event(event_type="transaction.completed")
+        self.assertEqual(r.json["result"], "ignored")
+        self.assertIsNone(repo.current_subscription(db, 1))
+
+    def test_complimentary_and_subscription(self):
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn("complimentary Premium", self.client.get("/account").data.decode())
+        self.event("active")
+        self.set_plan("ada@example.com", "free")              # removing the grant keeps the paid Premium
+        self.assertTrue(self.client.get("/api/account/plan").json["premium"])
+
+    def test_billing_portal(self):
+        from unittest import mock
+        from softcard import paddle
+        self.assertEqual(self.client.post("/api/account/billing-portal", json={}).status_code, 404)
+        self.event("active")
+        with mock.patch.object(paddle, "_request", return_value={
+                "data": {"urls": {"general": {"overview": "https://sandbox-customer-portal.paddle.com/x"}}}}) as req:
+            r = self.client.post("/api/account/billing-portal", json={})
+        self.assertEqual(r.json["url"], "https://sandbox-customer-portal.paddle.com/x")
+        self.assertEqual(req.call_args.args[3], "/customers/ctm_01/portal-sessions")
+        with mock.patch.object(paddle, "_request", side_effect=paddle.PaddleError("down")):
+            self.assertEqual(self.client.post("/api/account/billing-portal", json={}).status_code, 503)
+
+    def test_deleting_account_cancels_subscription(self):
+        from unittest import mock
+        from softcard import paddle
+        self.event("active")
+        with mock.patch.object(paddle, "_request", side_effect=paddle.PaddleError("down")):
+            r = self.client.delete("/api/account", json={"password": "correct horse battery"})
+        self.assertEqual(r.status_code, 409)
+        with mock.patch.object(paddle, "_request", return_value={}) as req:
+            r = self.client.delete("/api/account", json={"password": "correct horse battery"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(req.call_args.args[2:], ("POST", "/subscriptions/sub_01/cancel", {"effective_from": "immediately"}))
+        db = self.app.extensions["softcard.db"]
+        self.assertIsNone(db.one("SELECT user_id FROM subscriptions")["user_id"])   # billing record kept
+
+    def test_legal_pages(self):
+        self.assertIn("14 days", self.client.get("/refunds").data.decode())
+        terms = self.client.get("/terms").data.decode()
+        self.assertIn("Merchant of Record", terms)
+        self.assertIn("$2", self.client.get("/").data.decode())
+

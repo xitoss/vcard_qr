@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Refund Policy · Softcard{% endblock %}
+{% block description %}Softcard Premium refunds: full refund on request within 14 days of a payment.{% endblock %}
+{% block content %}
+<div class="container legal">
+  <header class="legal-head">
+    <p class="eyebrow">Legal</p>
+    <h1>Refund Policy</h1>
+    <p class="muted">Last updated: {{ updated }}</p>
+  </header>
+
+  <div class="legal-layout">
+    <nav class="legal-toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#window">14-day refunds</a></li>
+        <li><a href="#how">How to ask for a refund</a></li>
+        <li><a href="#trial">Free trials</a></li>
+        <li><a href="#cancel">Cancelling</a></li>
+        <li><a href="#rights">Your legal rights</a></li>
+      </ol>
+    </nav>
+
+    <article class="legal-body">
+      <div class="legal-summary">
+        <h2>The short version</h2>
+        <ul>
+          <li>Not happy with Premium? Ask within <strong>14 days</strong> of a payment and you get a full refund for that payment.</li>
+          <li>Cancel any time: you keep Premium until the end of the period you paid for and aren't charged again.</li>
+        </ul>
+      </div>
+
+      <section id="window">
+        <h2>1. 14-day refunds</h2>
+        <p>If you're not satisfied with Softcard Premium, you can ask for a full refund within 14 days of the date you were charged. This applies to the first payment of a subscription and to each renewal, monthly or yearly. No reason is needed.</p>
+        <p>When a payment is refunded, the subscription it paid for is cancelled and your account returns to Basic. Your premium content is kept but hidden, and appears again if you subscribe later.</p>
+        <p>After 14 days, payments are not refundable, except where the law requires it or where we choose to make an exception (for example, if a technical fault on our side stopped you from using Premium).</p>
+      </section>
+
+      <section id="how">
+        <h2>2. How to ask for a refund</h2>
+        <p>Our orders are processed by our reseller Paddle.com, the Merchant of Record, which issues all refunds. You can ask in either of these ways:</p>
+        <ul>
+          <li>Use the link in your receipt email from Paddle, or look up your order at <a href="https://paddle.net" rel="noopener">paddle.net</a> and request the refund there.</li>
+          <li>Or email us at <a href="mailto:{{ support_email }}">{{ support_email }}</a> from your account's email address, and we'll arrange it with Paddle.</li>
+        </ul>
+        <p>Refunds go back to the original payment method. Depending on your bank or card provider, the money usually arrives within 5 to 10 business days.</p>
+      </section>
+
+      <section id="trial">
+        <h2>3. Free trials</h2>
+        <p>New subscriptions may start with a free trial. You aren't charged during the trial, and if you cancel before it ends, you won't be charged at all. If you don't cancel, the first payment is taken when the trial ends, and this policy's 14 days start from that payment.</p>
+      </section>
+
+      <section id="cancel">
+        <h2>4. Cancelling</h2>
+        <p>You can cancel your subscription at any time under <a href="/account#plan">Account &gt; Manage subscription</a>. Cancelling stops future payments; you keep Premium until the end of the current billing period. Cancelling on its own doesn't refund the current period: to get your money back, ask for a refund within 14 days as described above.</p>
+      </section>
+
+      <section id="rights">
+        <h2>5. Your legal rights</h2>
+        <p>This policy doesn't limit any rights you have under the consumer protection laws of your country. If those laws give you more, they apply.</p>
+        <p>Questions? Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+      </section>
+    </article>
+  </div>
+</div>
+{% endblock %}

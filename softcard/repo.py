@@ -138,18 +138,27 @@ def user_for_reset_token(db: Database, token_hash: str) -> Optional[Dict[str, An
                   "WHERE t.token_hash = %s AND t.purpose = 'reset' AND t.expires_at > now()", (token_hash,))
 
 
-def set_plan(db: Database, user_id: int, plan: str) -> bool:
-    """Change an account's plan.
+ACTIVE_SUBSCRIPTION = "status IN ('trialing', 'active', 'past_due')"
 
-    Upgrading to Premium also makes every existing profile premium. Moving
-    back to Basic leaves existing profiles untouched: they keep their premium
-    content and features; only profiles created afterwards are Basic.
-    """
+
+def _sync_premium(conn, user_id: int) -> None:
+    """Make the account's profiles follow its current Premium status: a
+    complimentary grant (users.plan) or an active subscription. Premium content
+    is never deleted; it is hidden while the account is not Premium."""
+    conn.execute("UPDATE profiles SET premium = (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
+                 "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") FROM users u WHERE u.id = %s) "
+                 "WHERE user_id = %s", (user_id, user_id))
+
+
+def set_plan(db: Database, user_id: int, plan: str) -> bool:
+    """Grant ("premium") or remove ("free") complimentary Premium.
+
+    An active paid subscription keeps the account Premium either way."""
     with db.transaction() as conn:
         done = conn.execute("UPDATE users SET plan = %s, updated_at = now() WHERE id = %s",
                             (plan, user_id)).rowcount == 1
-        if done and plan == "premium":
-            conn.execute("UPDATE profiles SET premium = true WHERE user_id = %s", (user_id,))
+        if done:
+            _sync_premium(conn, user_id)
     return done
 
 
@@ -284,11 +293,17 @@ def count_view(db: Database, profile_id: int) -> None:
 
 # =================================================================== ADMIN
 
+# The account is Premium now: a complimentary grant or an active subscription (u = users).
+PREMIUM_EXPR = ("(u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id "
+                "AND s.status IN ('trialing', 'active', 'past_due')))")
+
+
 def stats(db: Database) -> Dict[str, Any]:
     return db.one("""
         SELECT
           (SELECT count(*) FROM users)                                                AS users,
-          (SELECT count(*) FROM users WHERE plan = 'premium')                         AS premium,
+          (SELECT count(*) FROM users u WHERE """ + PREMIUM_EXPR + """)                 AS premium,
+          (SELECT count(*) FROM subscriptions WHERE """ + ACTIVE_SUBSCRIPTION + """)  AS subscribers,
           (SELECT count(*) FROM users WHERE disabled_at IS NOT NULL)                  AS suspended,
           (SELECT count(*) FROM users WHERE created_at > now() - interval '7 days')   AS new_7d,
           (SELECT count(*) FROM users WHERE created_at > now() - interval '30 days')  AS new_30d,
@@ -301,7 +316,7 @@ def stats(db: Database) -> Dict[str, Any]:
 
 _USER_FILTER = """
     WHERE (%(q)s::text = '' OR u.email ILIKE %(like)s::text)
-      AND (%(plan)s::text = '' OR u.plan = %(plan)s::text)
+      AND (%(plan)s::text = '' OR (%(plan)s::text = 'premium') = """ + PREMIUM_EXPR + """)
       AND (%(status)s::text = ''
            OR (%(status)s::text = 'active' AND u.disabled_at IS NULL)
            OR (%(status)s::text = 'suspended' AND u.disabled_at IS NOT NULL))
@@ -317,8 +332,8 @@ def search_users(db: Database, q: str = "", plan: str = "", status: str = "",
                  limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
     params = dict(_user_filter_params(q, plan, status), limit=limit, offset=offset)
     return db.all("""
-        SELECT u.id, u.email, u.plan, u.disabled_at, u.created_at, u.last_login_at,
-               count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
+        SELECT u.id, u.email, u.plan, """ + PREMIUM_EXPR + """ AS premium, u.disabled_at, u.created_at,
+               u.last_login_at, count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
                coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit
         FROM users u LEFT JOIN profiles p ON p.user_id = u.id
     """ + _USER_FILTER + """
@@ -333,7 +348,8 @@ def count_users(db: Database, q: str = "", plan: str = "", status: str = "") -> 
 
 def user_summary(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
     return db.one("""
-        SELECT u.id, u.email, u.plan, u.disabled_at, u.created_at, u.updated_at, u.last_login_at,
+        SELECT u.id, u.email, u.plan, """ + PREMIUM_EXPR + """ AS premium, u.disabled_at, u.created_at,
+               u.updated_at, u.last_login_at,
                u.email_verified_at, u.password_hash IS NOT NULL AS has_password, u.google_sub IS NOT NULL AS has_google,
                count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
                coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit
@@ -458,3 +474,64 @@ def set_admin_role(db: Database, admin_id: int, role: str) -> str:
 def delete_admin(db: Database, admin_id: int) -> str:
     """Delete an admin, but never the last manager."""
     return _change_admin(db, admin_id, "DELETE FROM admins WHERE id = %s", (admin_id,), demotes_manager=True)
+
+
+# ----------------------------------------------------------- subscriptions
+
+SUBSCRIPTION_COLUMNS = ("id, user_id, paddle_subscription_id, paddle_customer_id, status, price_id, billing_interval, "
+                        "current_period_end, scheduled_cancel_at, last_event_at, created_at, updated_at")
+
+
+def current_subscription(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
+    """The account's active subscription, if any (the newest one)."""
+    return db.one("SELECT " + SUBSCRIPTION_COLUMNS + " FROM subscriptions WHERE user_id = %s AND "
+                  + ACTIVE_SUBSCRIPTION + " ORDER BY created_at DESC LIMIT 1", (user_id,))
+
+
+def latest_subscription(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
+    """The account's newest subscription, active or not."""
+    return db.one("SELECT " + SUBSCRIPTION_COLUMNS + " FROM subscriptions WHERE user_id = %s "
+                  "ORDER BY created_at DESC LIMIT 1", (user_id,))
+
+
+def apply_subscription_event(db: Database, event_id: str, event_type: str, occurred_at: str,
+                             fields: Dict[str, Any], user_hint: Optional[int]) -> str:
+    """Store a subscription webhook. Returns "ok", "duplicate", "stale" or "unknown-user".
+
+    Events can arrive twice or out of order: each event id is applied once,
+    and an event older than the last one applied to the subscription is ignored."""
+    with db.transaction() as conn:
+        if conn.execute("INSERT INTO paddle_events (event_id, event_type) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                        (event_id, event_type)).rowcount == 0:
+            return "duplicate"
+        existing = conn.execute("SELECT user_id, last_event_at > %s::timestamptz AS newer FROM subscriptions "
+                                "WHERE paddle_subscription_id = %s FOR UPDATE",
+                                (occurred_at, fields["paddle_subscription_id"])).fetchone()
+        if existing and existing["newer"]:
+            return "stale"
+        user_id = existing["user_id"] if existing else None
+        if user_id is None and user_hint is not None:
+            row = conn.execute("SELECT id FROM users WHERE id = %s", (user_hint,)).fetchone()
+            user_id = row["id"] if row else None
+        if user_id is None:
+            row = conn.execute("SELECT user_id FROM subscriptions WHERE paddle_customer_id = %s AND user_id IS NOT NULL "
+                               "ORDER BY created_at DESC LIMIT 1", (fields["paddle_customer_id"],)).fetchone()
+            user_id = row["user_id"] if row else None
+        if user_id is None and not existing:
+            return "unknown-user"
+        conn.execute("""
+            INSERT INTO subscriptions (user_id, paddle_subscription_id, paddle_customer_id, status, price_id,
+                                       billing_interval, current_period_end, scheduled_cancel_at, last_event_at)
+            VALUES (%(user_id)s, %(paddle_subscription_id)s, %(paddle_customer_id)s, %(status)s, %(price_id)s,
+                    %(billing_interval)s, %(current_period_end)s::timestamptz, %(scheduled_cancel_at)s::timestamptz,
+                    %(occurred_at)s::timestamptz)
+            ON CONFLICT (paddle_subscription_id) DO UPDATE SET
+                user_id = COALESCE(subscriptions.user_id, EXCLUDED.user_id), status = EXCLUDED.status,
+                price_id = EXCLUDED.price_id, billing_interval = EXCLUDED.billing_interval,
+                current_period_end = EXCLUDED.current_period_end, scheduled_cancel_at = EXCLUDED.scheduled_cancel_at,
+                last_event_at = EXCLUDED.last_event_at, updated_at = now()
+            """, dict(fields, user_id=user_id, occurred_at=occurred_at))
+        if user_id is not None:
+            _sync_premium(conn, user_id)
+    return "ok"
+

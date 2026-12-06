@@ -26,7 +26,8 @@ import secrets
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
-from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, session
+from flask import (Blueprint, abort, current_app, g, jsonify, make_response, redirect, render_template, request,
+                   session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import google, repo
@@ -67,7 +68,7 @@ def current_user() -> Optional[Dict[str, Any]]:
         if isinstance(uid, int):
             user = repo.get_user(db(), uid)
             if user and user["session_epoch"] == session.get("epoch") and not user["disabled_at"]:
-                user["plan_info"] = plan_info(user["plan"])
+                user["plan_info"] = plan_info(user["plan"], repo.current_subscription(db(), uid))
                 user["verified"] = user["email_verified_at"] is not None
                 user["has_password"] = user["password_hash"] is not None
                 user["has_google"] = user["google_sub"] is not None
@@ -279,10 +280,15 @@ def reset_page():
 @bp.get("/account")
 @login_required
 def account_page():
+    from . import billing      # billing imports this module
     user = current_user()
-    return render_template("app/account.html", user=user,
-                           profile_count=repo.count_profiles(db(), user["id"]),
-                           upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled())
+    info = billing.page_context(user)
+    resp = make_response(render_template("app/account.html", user=user, billing=info,
+                                         profile_count=repo.count_profiles(db(), user["id"]),
+                                         upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled()))
+    if info["enabled"] and not user["plan_info"]["premium"]:
+        resp.headers["Content-Security-Policy"] = billing.CSP_BILLING
+    return resp
 
 
 # ----------------------------------------------------------- Google pages
@@ -577,6 +583,11 @@ def delete_account():
             return api_error("The password is incorrect.", 400, "password")
     elif not isinstance(data.get("confirm_email"), str) or data["confirm_email"].strip().lower() != user["email"]:
         return api_error("Type your email address to confirm.", 400, "confirm_email")
+    from . import billing
+    try:
+        billing.cancel_before_delete(user["id"])
+    except billing.BillingError as exc:
+        return api_error(str(exc), 409)
     repo.delete_user(db(), user["id"])
     session.clear()
     current_app.logger.info("deleted user %s", user["id"])

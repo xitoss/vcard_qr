@@ -135,8 +135,8 @@
       </div>
       <div class="plan plan-premium">
         <h3>Premium <span class="badge badge-premium">{{ icon("star") }} Pro</span></h3>
-        <p class="price">Full portfolio</p>
-        <p class="price-note">For professionals who want to stand out.</p>
+        <p class="price">{{ prices.month.amount }}<span class="price-per">/month</span></p>
+        <p class="price-note">or {{ prices.year.amount }}/year{% if prices.year.saving %} (save {{ prices.year.saving }}%){% endif %}.{% if checkout_enabled and trial_days %} {{ trial_days }}-day free trial, cancel any time.{% elif checkout_enabled %} Cancel any time.{% endif %}</p>
         <ul class="ticks">
           <li>{{ icon("check") }} Everything in Basic, with up to {{ plans.premium.max_profiles }} profiles</li>
           <li>{{ icon("check") }} About section, experience and education</li>
@@ -145,7 +145,7 @@
           <li>{{ icon("check") }} Work phone, second email and full address</li>
           <li>{{ icon("check") }} Colour themes for your profile page</li>
         </ul>
-        <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{{ 'Upgrade' if user else 'Start with Basic' }}</a>
+        <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{% if checkout_enabled and trial_days %}Start free trial{% else %}{{ 'Upgrade' if user else 'Get Premium' }}{% endif %}</a>
       </div>
     </div>
   </div>

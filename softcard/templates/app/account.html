@@ -27,20 +27,59 @@
         {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
       </div>
       <div class="card-body">
-        {% if plan.premium %}
-          <p>You have every feature: the full portfolio sections, all social networks, colour themes and up to {{ plan.max_profiles }} profiles.</p>
+        {% set sub = billing.subscription %}
+        {% if sub %}
+          {% set price = billing.interval %}
+          {% if sub.status == 'past_due' %}
+            <div class="alert alert-warn">{{ icon("alert") }}<span>We couldn't take your last payment. Update your payment method to keep Premium: Paddle will try again over the next few days.</span></div>
+          {% endif %}
+          <dl class="kv">
+            <dt>Billing</dt><dd>{% if price %}{{ price.amount }} per {{ price.per }} ({{ price.name|lower }}){% else %}Subscription{% endif %}</dd>
+            {% if sub.scheduled_cancel_at %}
+              <dt>Status</dt><dd>Cancelled. Premium until <strong>{{ sub.scheduled_cancel_at|date }}</strong>.</dd>
+            {% elif sub.status == 'trialing' %}
+              <dt>Status</dt><dd>Free trial until <strong>{{ sub.current_period_end|date }}</strong>, then {{ price.amount if price else 'your plan' }} per {{ price.per if price else 'period' }}.</dd>
+            {% elif sub.current_period_end %}
+              <dt>Renews</dt><dd>{{ sub.current_period_end|date }}</dd>
+            {% endif %}
+          </dl>
+          <p class="muted small">You have every feature: the full portfolio sections, all social networks, colour themes and up to {{ plan.max_profiles }} profiles.</p>
+          {% if billing.portal %}
+            <div class="btn-row"><button type="button" class="btn" id="billing-portal" data-busy-text="Opening…">{{ icon("external") }} Manage subscription</button></div>
+            <p class="help">Change between monthly and yearly, update your card, download invoices or cancel. Billing is handled by Paddle.</p>
+          {% else %}
+            <p class="help">To change or cancel your subscription, use the link in your receipt email from Paddle.</p>
+          {% endif %}
+        {% elif plan.premium %}
+          <p>You have complimentary Premium: the full portfolio sections, all social networks, colour themes and up to {{ plan.max_profiles }} profiles.</p>
         {% else %}
           <p>Basic covers the contact essentials. <strong>Premium</strong> turns your profiles into complete portfolios:</p>
           <ul class="ticks">
             <li>{{ icon("check") }} About section, experience, education and skills</li>
             <li>{{ icon("check") }} Projects, certifications, languages and custom links</li>
             <li>{{ icon("check") }} All social networks, work phone, second email and full address</li>
-            <li>{{ icon("check") }} Colour themes, and more profiles</li>
+            <li>{{ icon("check") }} Colour themes, and up to {{ plans.premium.max_profiles }} profiles</li>
           </ul>
-          {% if upgrade_url %}
+          {% if billing.enabled %}
+            <div class="price-options" id="checkout">
+              {% for key in ('year', 'month') %}{% set pr = billing.prices[key] %}
+              <div class="price-option{{ ' best' if key == 'year' }}">
+                {% if pr.saving %}<span class="price-flag">Save {{ pr.saving }}%</span>{% endif %}
+                <strong class="price-name">{{ pr.name }}</strong>
+                <p class="price-amount">{{ pr.amount }}<span>/{{ pr.per }}</span></p>
+                <button type="button" class="btn {{ 'btn-primary' if key == 'year' else '' }} btn-block" data-checkout="{{ key }}" disabled>
+                  {% if billing.trial_days %}Start {{ billing.trial_days }}-day free trial{% else %}Choose {{ pr.name|lower }}{% endif %}
+                </button>
+              </div>
+              {% endfor %}
+            </div>
+            <p class="help">{% if billing.trial_days %}Free for {{ billing.trial_days }} days, then billed {{ billing.prices.month.amount }} per month or {{ billing.prices.year.amount }} per year until you cancel. {% endif %}Cancel any time. Payments are processed by Paddle, our reseller and merchant of record. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
+            <div class="alert alert-info" id="checkout-wait" role="status" hidden>{{ icon("info") }}<span>Payment received. Activating Premium…</span></div>
+            <script type="application/json" id="checkout-data">{{ billing.checkout|tojson }}</script>
+          {% elif upgrade_url %}
             <a class="btn btn-primary" href="{{ upgrade_url }}" rel="noopener">{{ icon("star") }} Upgrade to Premium</a>
           {% else %}
-            <div class="note-box">{{ icon("info") }}<span>Premium is activated by the Softcard team. Contact the site administrator with your account email, <strong>{{ user.email }}</strong>, to upgrade.</span></div>
+            <div class="note-box">{{ icon("info") }}<span>Online payment isn't available yet. To get Premium now, write to <a href="mailto:{{ support_email }}">{{ support_email }}</a> from <strong>{{ user.email }}</strong>.</span></div>
           {% endif %}
         {% endif %}
       </div>
@@ -140,4 +179,8 @@
   </form>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/account.js') }}"></script>{% endblock %}
+{% block scripts %}
+{% if billing.enabled and not user.plan_info.premium %}<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>{% endif %}
+<script src="{{ asset('js/account.js') }}"></script>
+<script src="{{ asset('js/billing.js') }}"></script>
+{% endblock %}

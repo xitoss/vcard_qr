@@ -14,10 +14,9 @@
 The QR code holds only /p/<slug>, so the owner can edit the profile at any
 time without reprinting the code.
 
-Plans are stored per profile (profiles.premium): a profile created while its
-owner is on Premium, or any profile of an owner who is upgraded, keeps its
-premium features even if the owner is later moved back to Basic. Basic
-restrictions then apply only to profiles created afterwards.
+profiles.premium follows the owner's current plan (repo._sync_premium): when
+the owner stops being Premium, premium content is kept but hidden, and shown
+again when the owner is Premium again.
 """
 
 import re
@@ -70,8 +69,8 @@ def card_view(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def profile_premium(user: Dict[str, Any], row=None) -> bool:
-    """Premium features apply if the owner is on Premium or the profile already is."""
-    return user["plan_info"]["premium"] or bool(row and row["premium"])
+    """Premium features apply while the owner is Premium (subscription or complimentary)."""
+    return user["plan_info"]["premium"]
 
 
 def editor_config(user: Dict[str, Any], row=None) -> Dict[str, Any]:

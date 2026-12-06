@@ -28,7 +28,7 @@
             <dt>Signs in with</dt><dd>{{ ((["Password"] if user.has_password else []) + (["Google"] if user.has_google else [])) | join(" and ") or "—" }}</dd>
             <dt>Last login</dt><dd>{{ user.last_login_at|datetime }} <span class="muted small">({{ user.last_login_at|ago }})</span></dd>
             <dt>Last profile edit</dt><dd>{{ user.last_edit|datetime }}</dd>
-            <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed{% if user.premium_profiles %} · {{ user.premium_profiles }} with premium features{% endif %}</dd>
+            <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed</dd>
             <dt>Profile views</dt><dd>{{ user.views|num }}</dd>
           </dl>
         </div>
@@ -71,19 +71,31 @@
       <section class="card">
         <div class="card-head"><h2>Plan</h2></div>
         <div class="card-body stack">
+          <dl class="kv">
+            <dt>Subscription</dt>
+            <dd>
+              {% if subscription %}
+                <span class="badge {{ 'badge-ok' if subscription.status in ('active', 'trialing') else 'badge-warn' if subscription.status == 'past_due' else '' }}">{{ subscription.status|replace('_', ' ')|capitalize }}</span>
+                {{ {'month': 'Monthly', 'year': 'Yearly'}.get(subscription.billing_interval, '') }}
+                <span class="muted small">
+                  {% if subscription.scheduled_cancel_at %}· ends {{ subscription.scheduled_cancel_at|date }}
+                  {% elif subscription.current_period_end and subscription.status in ('active', 'trialing', 'past_due') %}· {{ 'trial ends' if subscription.status == 'trialing' else 'renews' }} {{ subscription.current_period_end|date }}{% endif %}
+                </span>
+                <br><code class="small">{{ subscription.paddle_subscription_id }}</code>
+              {% else %}<span class="muted">None</span>{% endif %}
+            </dd>
+          </dl>
+          <p class="help"><strong>Complimentary Premium</strong> gives Premium without payment. A paid subscription keeps the account Premium either way.</p>
           <form method="post" action="/users/{{ user.id }}/plan" class="plan-switch">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <button class="plan-opt {{ 'on' if not plan.premium }}" type="submit" name="plan" value="free" {{ 'disabled' if not plan.premium }}>
-              <strong>Basic</strong><span>{{ plan_info('free').max_profiles }} profiles</span>
+            <button class="plan-opt {{ 'on' if not plan.complimentary }}" type="submit" name="plan" value="free" {{ 'disabled' if not plan.complimentary }}>
+              <strong>Not granted</strong><span>{{ 'Premium via subscription' if plan.subscription else 'Basic, ' ~ plan_info('free').max_profiles ~ ' profiles' }}</span>
             </button>
-            <button class="plan-opt {{ 'on' if plan.premium }}" type="submit" name="plan" value="premium" {{ 'disabled' if plan.premium }}>
-              <strong>{{ icon("star", "i-sm") }} Premium</strong><span>{{ plan_info('premium').max_profiles }} profiles</span>
+            <button class="plan-opt {{ 'on' if plan.complimentary }}" type="submit" name="plan" value="premium" {{ 'disabled' if plan.complimentary }}>
+              <strong>{{ icon("star", "i-sm") }} Complimentary</strong><span>Premium, {{ plan_info('premium').max_profiles }} profiles</span>
             </button>
           </form>
-          <p class="help">
-            {% if plan.premium %}Moving to Basic keeps every existing profile as it is, premium content included, and still editable. Only profiles created afterwards are Basic.
-            {% else %}Upgrading gives every existing and new profile all premium features.{% endif %}
-          </p>
+          <p class="help">When an account stops being Premium, its premium content is kept but hidden until it is Premium again.</p>
         </div>
       </section>
 

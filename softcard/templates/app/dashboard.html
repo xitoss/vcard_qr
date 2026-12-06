@@ -44,7 +44,6 @@
           <p>{{ [c.title, c.org]|select|join(" · ") or "No job title yet" }}</p>
         </div>
         {% if c.label %}<span class="badge">{{ c.label }}</span>{% endif %}
-        {% if c.premium and not plan.premium %}<span class="badge badge-premium" title="Created on Premium: keeps all premium features">{{ icon("star") }} Premium</span>{% endif %}
       </div>
       <div class="pcard-mid">
         <button type="button" class="pcard-qr" data-action="show-qr" aria-label="Show the QR code for {{ c.name }}"><span data-qr="{{ c.url }}"></span></button>

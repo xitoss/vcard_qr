@@ -27,10 +27,10 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, auth, legacy, profiles
+from . import admin, auth, billing, legacy, profiles
 from .db import Database
 from .mailer import Mailer
-from .plans import plan_info
+from .plans import PRICES, TRIAL_DAYS, plan_info
 from .profile_schema import ACCENTS
 from .ratelimit import RateLimiter
 from .storage import Storage
@@ -76,6 +76,12 @@ def create_app(config: Optional[dict] = None) -> Flask:
         MAIL_FROM=os.environ.get("MAIL_FROM", ""),
         GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
         GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+        PADDLE_ENV="production" if os.environ.get("PADDLE_ENV", "").strip() == "production" else "sandbox",
+        PADDLE_CLIENT_TOKEN=os.environ.get("PADDLE_CLIENT_TOKEN", "").strip(),
+        PADDLE_API_KEY=os.environ.get("PADDLE_API_KEY", "").strip(),
+        PADDLE_WEBHOOK_SECRET=os.environ.get("PADDLE_WEBHOOK_SECRET", "").strip(),
+        PADDLE_PRICE_MONTHLY=os.environ.get("PADDLE_PRICE_MONTHLY", "").strip(),
+        PADDLE_PRICE_YEARLY=os.environ.get("PADDLE_PRICE_YEARLY", "").strip(),
         REGISTER_RATE_PER_HOUR=_env_int("REGISTER_RATE_PER_HOUR", 10),
         LOGIN_RATE_PER_15MIN=_env_int("LOGIN_RATE_PER_15MIN", 20),
         TRUST_PROXY=os.environ.get("TRUST_PROXY", "1") == "1",
@@ -119,6 +125,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
     app.register_blueprint(legacy.bp)
+    app.register_blueprint(billing.bp)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
@@ -141,6 +148,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "current_user": auth.current_user,
             "accents": ACCENTS,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
+            "prices": PRICES,
+            "trial_days": TRIAL_DAYS,
+            "checkout_enabled": billing.checkout_enabled(),
             "year": dt.date.today().year,
             "support_email": app.config["SUPPORT_EMAIL"],
         }
@@ -196,6 +206,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
     @app.get("/privacy")
     def privacy():
         return render_template("legal/privacy.html", updated=LEGAL_UPDATED)
+
+    @app.get("/refunds")
+    def refunds():
+        return render_template("legal/refunds.html", updated=LEGAL_UPDATED)
 
     @app.get("/terms")
     def terms():
