@@ -1,7 +1,7 @@
 {% from "_macros.html" import icon %}
 {% extends "base.html" %}
 {% block title %}Softcard · Digital business card with QR code{% endblock %}
-{% block description %}Create a free digital business card: a professional profile page, a QR code that never goes out of date, print-ready visiting cards and an email signature.{% endblock %}
+{% block description %}Create a free digital business card: a professional profile page, a QR code that never goes out of date, print-ready visiting cards, and contacts from the people you meet.{% endblock %}
 {% block meta %}
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Softcard", "url": qr_url}|tojson }}</script>
 {% endblock %}
@@ -12,7 +12,7 @@
     <div>
       <span class="eyebrow">{{ icon("qr", "i-sm") }} Digital business cards with a QR code</span>
       <h1>Your professional profile, <span class="accent">one scan away.</span></h1>
-      <p class="lead">Create a digital business card with your contact details and links. Print its QR code on a visiting card, and whoever scans it can save your contact with one tap.</p>
+      <p class="lead">Create a digital business card with your contact details and links. Print its QR code on a visiting card, and whoever scans it can save your contact with one tap, and share theirs with you.</p>
       <div class="btn-row">
         {% if user %}
           <a class="btn btn-primary btn-lg" href="/dashboard">Go to my profiles {{ icon("arrow-right") }}</a>
@@ -52,6 +52,38 @@
         </div>
       </div>
       <img class="mock-card" src="{{ asset('images/landing/card-corner.webp') }}" alt="" width="700" height="400">
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="contacts">
+  <div class="container both-ways">
+    <div>
+      <span class="kicker">It works both ways</span>
+      <h2>Don't just hand out your card. Get theirs too.</h2>
+      <p class="both-lead">You meet somebody at an event, they scan your code and leave. Will they ever call? With Softcard, they can tap <strong>Share your details</strong> on your profile, and you can call them.</p>
+      <ul class="both-points">
+        <li>{{ icon("smartphone") }}<span><strong>Easy for your visitor.</strong> Name, phone or email, and a short message. No app and no account.</span></li>
+        <li>{{ icon("mail") }}<span><strong>You know right away.</strong> We email you, and the new contact waits in your account, ready to save to your phone.</span></li>
+        <li>{{ icon("shield") }}<span><strong>You decide.</strong> The button is off until you switch it on, and it is protected against spam.</span></li>
+      </ul>
+      <p class="both-note">Free for your newest {{ contacts_shown }} contacts. <a href="#pricing">Premium</a> shows all of them, also as a spreadsheet.</p>
+    </div>
+    <div class="both-art" aria-hidden="true">
+      <div class="both-card both-form">
+        <b>Share your details with Sara Rahman</b>
+        <small>Your name</small><span>Ismail Hossain</span>
+        <small>Phone number</small><span>+880 1•••-••••••</span>
+        <small>Message</small><span>We need 20 chairs. Please call me on Sunday.</span>
+        <i>Send my details</i>
+      </div>
+      <div class="both-arrow">{{ icon("arrow-right") }}</div>
+      <div class="both-card both-inbox">
+        <b>{{ icon("users", "i-sm") }} Contacts <em>1 new</em></b>
+        <div><strong>Ismail Hossain <em>New</em></strong><small>We need 20 chairs. Please call me on Sunday.</small></div>
+        <div><strong>Maya Chowdhury</strong><small>Nice to meet you at the fair!</small></div>
+        <div><strong>Tanvir Ahmed</strong><small>Can you send me your price list?</small></div>
+      </div>
     </div>
   </div>
 </section>
@@ -132,7 +164,7 @@
     <div class="steps">
       <div class="step"><h3>Build your profile</h3><p>Add your photo, role, company and contact details. Premium adds your experience, education, skills and projects.</p></div>
       <div class="step"><h3>Print or share it</h3><p>Download a visiting card for the print shop or just the QR code, copy your link, or add the signature to your emails.</p></div>
-      <div class="step"><h3>Get saved in one tap</h3><p>People scan the code, see your profile and add you to their contacts, photo included, on iPhone and Android.</p></div>
+      <div class="step"><h3>Get saved in one tap</h3><p>People scan the code and add you to their contacts, photo included, on iPhone and Android. They can share their details with you too.</p></div>
     </div>
 
     <div class="features features-4 mt-4">
@@ -199,6 +231,7 @@
           <li>{{ icon("check") }} Mobile, WhatsApp, email, website and LinkedIn</li>
           <li>{{ icon("check") }} City, country and a short bio</li>
           <li>{{ icon("check") }} Save-contact button and contact QR code</li>
+          <li>{{ icon("check") }} Visitors can share their details with you (newest 10)</li>
           <li>{{ icon("check") }} A simple visiting card, with a file ready for the print shop</li>
           <li>{{ icon("check") }} Email signature</li>
           <li>{{ icon("check") }} Total views and contact saves</li>
@@ -219,6 +252,7 @@
           <li>{{ icon("check") }} Your own profile address, such as /p/jane-doe</li>
           <li>{{ icon("check") }} Custom QR codes: your colours, shapes and logo</li>
           <li>{{ icon("check") }} Ten more visiting card designs</li>
+          <li>{{ icon("check") }} All the details visitors share with you, also as a spreadsheet</li>
           <li>{{ icon("check") }} Charts of your views and contact saves per day</li>
           <li>{{ icon("check") }} No Softcard branding on your profile page</li>
           {% if ad_settings().on %}<li>{{ icon("check") }} No ads on Softcard</li>{% endif %}

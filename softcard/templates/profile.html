@@ -50,6 +50,7 @@
         {% for c in p.quick %}<a class="p-tile" href="{{ c.href }}"{% if c.external %} target="_blank" rel="noopener noreferrer nofollow"{% endif %}><span class="p-tile-ico">{{ icon(c.icon) }}</span>{{ c.label }}</a>{% endfor %}
         <button class="p-tile" type="button" id="share-btn"><span class="p-tile-ico">{{ icon("share") }}</span><span>Share</span></button>
       </div>
+      {% if share_token %}<div class="p-back" id="back" hidden><button class="p-btn" type="button" id="back-btn">{{ icon("users") }} Share your details</button></div>{% endif %}
     </div>
   </header>
 
@@ -217,7 +218,32 @@
   </div>
   <button type="button" class="p-sheet-close" id="sheet-close">Close</button>
 </dialog>
+{% if share_token %}
+<dialog class="p-sheet p-back-sheet" id="back-sheet" aria-labelledby="back-title">
+  <form id="back-form" data-step="form" data-url="/api/share-back/{{ links.path|replace("/p/", "") }}" data-token="{{ share_token }}" novalidate>
+    <h2 id="back-title">Share your details with {{ p.name }}</h2>
+    <p>They can then call you or write to you.</p>
+    <label class="p-field"><span>Your name</span><input name="name" type="text" maxlength="80" autocomplete="name" aria-describedby="be-name"><small data-error="name" id="be-name" role="alert" hidden></small></label>
+    <label class="p-field"><span>Phone number</span><input name="phone" type="tel" maxlength="30" autocomplete="tel" aria-describedby="be-phone"><small data-error="phone" id="be-phone" role="alert" hidden></small></label>
+    <label class="p-field"><span>Email <em>(phone or email is enough)</em></span><input name="email" type="email" maxlength="254" autocomplete="email" aria-describedby="be-email"><small data-error="email" id="be-email" role="alert" hidden></small></label>
+    <label class="p-field"><span>Message <em>(optional)</em></span><textarea name="note" rows="2" maxlength="500" aria-describedby="be-note"></textarea><small data-error="note" id="be-note" role="alert" hidden></small></label>
+    <label class="p-trap" aria-hidden="true">Leave this empty <input name="company_site" type="text" tabindex="-1" autocomplete="off"></label>
+    <p class="p-back-error" id="back-error" role="alert" hidden></p>
+    <button class="p-btn p-btn-primary" type="submit" id="back-send">Send my details</button>
+    <p class="p-sheet-small">Softcard stores them for {{ p.name }} and doesn't use them for anything else. <a href="/privacy#visitors" target="_blank" rel="noopener">Privacy</a></p>
+    <button type="button" class="p-sheet-close" data-back-close>Cancel</button>
+  </form>
+  <div data-step="sent" role="status" hidden>
+    <div class="p-sent">{{ icon("check") }}</div>
+    <h2>Sent</h2>
+    <p>{{ p.name }} now has your details.</p>
+    <a class="p-btn p-btn-primary" data-save data-back-close href="{{ links.vcf }}">{{ icon("user-plus") }} Save {{ p.name }}'s contact</a>
+    <button type="button" class="p-sheet-close" data-back-close>Close</button>
+  </div>
+</dialog>
+{% endif %}
 <div class="p-toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="{{ asset('js/profile.js') }}"></script>
+{% if share_token %}<script src="{{ asset('js/share-back.js') }}"></script>{% endif %}
 </body>
 </html>

@@ -1,0 +1,8 @@
+{% extends "email/_base.txt" %}
+{% block content %}Somebody shared their details with you
+
+{{ name }} opened your profile {{ profile }} and shared their contact details with you.
+
+See the details: {{ base_url }}/dashboard/contacts
+
+The visitor typed this name; we can't check who sent it. You get this email because the "Share your details" button is on for this profile. You can switch it off on the Contacts page.{% endblock %}

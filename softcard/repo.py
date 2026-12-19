@@ -13,7 +13,7 @@ from .db import Database, UniqueViolation
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.save_count, p.created_at, p.updated_at, "
-                   "p.qr_design, p.listed, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
+                   "p.qr_design, p.listed, p.share_back, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
@@ -384,6 +384,72 @@ def create_profile(db: Database, user_id: int, max_profiles: int, label: str,
 def set_listed(db: Database, user_id: int, slug: str, listed: bool) -> bool:
     """Whether search engines may show this profile."""
     return db.run("UPDATE profiles SET listed = %s WHERE user_id = %s AND slug = %s", (listed, user_id, slug)) == 1
+
+
+# ------------------------------------------------------- received contacts
+
+def set_share_back(db: Database, user_id: int, slug: str, on: bool) -> bool:
+    """Whether visitors can share their details with the owner on this profile."""
+    return db.run("UPDATE profiles SET share_back = %s WHERE user_id = %s AND slug = %s", (on, user_id, slug)) == 1
+
+
+def add_received(db: Database, user_id: int, profile_id: int, d: Dict[str, str], kept_max: int) -> str:
+    """Store what a visitor sent: "added", "again" (the same was sent in the last day) or "full"."""
+    with db.transaction() as conn:
+        conn.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (user_id,))      # one at a time, for the checks
+        values = (user_id, profile_id, d["name"], d["phone"], d["email"], d["note"])
+        if conn.execute("SELECT 1 FROM received_contacts WHERE user_id = %s AND profile_id = %s AND name = %s AND phone = %s "
+                        "AND email = %s AND note = %s AND created_at > now() - interval '1 day'", values).fetchone():
+            return "again"
+        if conn.execute("SELECT count(*) AS n FROM received_contacts WHERE user_id = %s", (user_id,)).fetchone()["n"] >= kept_max:
+            return "full"
+        conn.execute("INSERT INTO received_contacts (user_id, profile_id, name, phone, email, note) VALUES (%s, %s, %s, %s, %s, %s)",
+                     values)
+        return "added"
+
+
+def count_received(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM received_contacts WHERE user_id = %s", (user_id,))["n"]
+
+
+def count_new_received(db: Database, user_id: int, shown: Optional[int]) -> int:
+    """Not seen yet, among the newest `shown` (None = all)."""
+    return db.one("SELECT count(*) AS n FROM (SELECT seen FROM received_contacts WHERE user_id = %s ORDER BY id DESC LIMIT %s) c "
+                  "WHERE NOT seen", (user_id, shown))["n"]
+
+
+def received_contacts(db: Database, user_id: int, limit: int, offset: int) -> List[Dict[str, Any]]:
+    """Newest first, with the profile's label and data (None if it was deleted)."""
+    return db.all("SELECT c.id, c.name, c.phone, c.email, c.note, c.seen, c.created_at, p.label, p.data FROM received_contacts c "
+                  "LEFT JOIN profiles p ON p.id = c.profile_id WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s OFFSET %s",
+                  (user_id, limit, offset))
+
+
+def received_contact(db: Database, user_id: int, contact_id: int, shown: Optional[int]) -> Optional[Dict[str, Any]]:
+    """One contact, if it is among the newest `shown` (None = all)."""
+    return db.one("SELECT * FROM (SELECT id, name, phone, email, note FROM received_contacts WHERE user_id = %s ORDER BY id DESC "
+                  "LIMIT %s) c WHERE id = %s", (user_id, shown, contact_id))
+
+
+def mark_received_seen(db: Database, user_id: int, ids: List[int]) -> None:
+    if ids:
+        db.run("UPDATE received_contacts SET seen = true WHERE user_id = %s AND id = ANY(%s)", (user_id, ids))
+
+
+def delete_received(db: Database, user_id: int, contact_id: Optional[int] = None) -> int:
+    """Delete one, or all without contact_id. Returns how many."""
+    return db.run("DELETE FROM received_contacts WHERE user_id = %s AND (%s::bigint IS NULL OR id = %s)",
+                  (user_id, contact_id, contact_id))
+
+
+def forget_visitor(db: Database, phone_or_email: str) -> int:
+    """Delete what a visitor sent to any profile, found by their email address or phone number (digits only are compared)."""
+    digits = "".join(c for c in phone_or_email if c.isdigit())
+    if "@" in phone_or_email:
+        return db.run("DELETE FROM received_contacts WHERE lower(email) = lower(%s)", (phone_or_email.strip(),))
+    if len(digits) < 7:
+        return 0
+    return db.run("DELETE FROM received_contacts WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,))
 
 
 def listed_profiles(db: Database, limit: int) -> List[Dict[str, Any]]:

@@ -31,6 +31,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 | **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
 | **Articles.** Written, previewed and published in the admin panel, and shown at `/articles`. The first three are included as drafts | `feature/guides` | After deploying, open **Articles** in the admin panel, add your own experience to the three drafts and publish them |
+| **Share your details.** Visitors of a profile can send their name, phone or email and a message to its owner, who finds them on the new Contacts page. Off until the owner switches it on. Basic shows the newest 10, Premium all of them and a spreadsheet | `feature/share-back` | Nothing. The privacy policy and the terms have new sections about it |
 | **New refund policy.** Payments are not refunded, except where the law requires it. Cancelling keeps Premium until the end of the paid period, and sponsors keep their logo for the booked period | `feature/refund-policy` | Consider telling paying users |
 | **WhatsApp and Telegram on profiles.** Buttons that open a chat, also saved in the contact. WhatsApp for everyone, Telegram with Premium | `feature/chat-links` | Nothing |
 | **Change the email address.** On the account page, with the password and a code sent to the new address. The old address is told and can undo the change for 3 days. Paddle's receipts follow | `feature/change-email` | The live API key also needs **Customers: Write** |
@@ -47,9 +48,8 @@ In the suggested order.
 
 | # | Improvement | Notes |
 |---|---|---|
-| 1 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
-| 2 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
-| 3 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
+| 1 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
+| 2 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
 
 ## Owner's improvements
 

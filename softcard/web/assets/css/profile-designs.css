@@ -268,6 +268,7 @@ html:has(.design-glass) { background: #0b1220; }
 .design-magazine .p-bio { align-self: start; margin: 18px 0 0; max-width: none; font-family: var(--serif); font-size: 18px; font-style: italic; }
 .design-magazine .p-actions { flex-direction: row; align-items: stretch; padding: 30px 0 0; }
 .design-magazine .p-btn-primary { flex: 1; }
+.design-magazine .p-actions:has(.p-back) { flex-wrap: wrap; }
 .design-magazine .p-quick { flex: 1.4; gap: 0; border: 1px solid #111; }
 .design-magazine .p-tile { flex-direction: row; justify-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: 0; }
 .design-magazine .p-tile + .p-tile { border-left: 1px solid #111; }

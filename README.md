@@ -29,6 +29,7 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | Profile page designs | Basic | Basic and ten more |
 | Colour themes for the profile page | | ✓ |
 | Own profile address (`/p/jane-doe`) | | ✓ |
+| Details that visitors share with the owner | Newest 10 | All, and a spreadsheet |
 | Statistics: profile views and contact saves | Totals | Totals and charts per day |
 | Custom QR design (colours, body and eye shapes, logo) for profiles and static codes | | ✓ |
 | Visiting card designs | Simple | Simple and ten more |
@@ -61,6 +62,8 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 **Visiting card.** The Share page draws a 3.5 × 2 in card in the browser, in the profile's colour theme, and exports it as PNG, or as a PDF for a print shop (`card-print.js`): front and back at actual size with 1/8 in bleed, cut marks, and trim and bleed boxes. The PDF holds 600 dpi RGB pictures; print shops convert them to their own ink colours. It shows the phone, email, website, address and blood group. The address is every part that is filled in, so it may be only the city and country. It wraps onto as many lines as it needs and is never cut. The profile link isn't printed as text. The front always has a small code with the profile link. The owner chooses what the large code on the back does: open the profile or save the contact. A contact code holds more text, so it is only offered there, 3 cm wide. The designs are in `card-designs.js`, and `CARD_DESIGNS` in `softcard/profiles.py` says which are Premium. The plan only limits the choices on the page, because the card is drawn from details that are already public.
 
 Profile IDs are random 8-character strings. Profile pages are `noindex` unless the owner switches on "Show in search engines", and the owner's own visits are not counted.
+
+**Share your details.** On the Contacts page, the owner can switch on a button for each profile. Visitors then send their name, phone or email and a message without an account, and the owner gets an email with the name only. The details are in `received_contacts` and belong to the account, so they stay when the profile is deleted. Basic shows the newest 10, Premium all of them (up to 5,000) and a spreadsheet. The code is in `softcard/contacts.py`. Against spam there are a signed form token, a hidden field, limits per visitor, profile and owner, and links are refused. If a visitor asks you to delete their details, run `python -m softcard.manage forget-visitor <email or phone>`.
 
 **Statistics.** Softcard counts profile views and uses of Save contact, as a total on the profile and per day (UTC) in `profile_daily`. It stores numbers only, nothing about visitors. Bots, link previews, prefetching and the owner aren't counted, and the same visitor's contact download counts once in 20 seconds (some phones ask twice; this is remembered in memory only). Scans of a contact QR code never reach the server, so they can't be counted. `/dashboard/p/<id>/stats` shows the totals to everyone and the last 30 days to Premium owners.
 
@@ -101,6 +104,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
+| `GET /dashboard/contacts`, `/dashboard/contacts.xlsx`, `/dashboard/contacts/<n>.vcf` | details that visitors shared; the spreadsheet is Premium |
+| `POST /api/share-back/<id>` | the "Share your details" form on a profile |
 | `GET /dashboard/p/<id>/stats` | views and contact saves; per day with Premium |
 | `GET /dashboard/p/<id>/share` | share kit: QR code and its design, visiting card, email signature |
 | `GET /checkout?plan=month\|year`, `?sponsor=<token>`, `?_ptxn=<id>` | every payment is completed here, in Paddle's window; a login is needed for `plan` only |
@@ -114,6 +119,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `POST /api/account/password` · `/password-link` · `DELETE /api/account` | change password (logs out other devices) · email a link to set/reset it · delete the account |
 | `POST /api/profiles` · `PUT/DELETE /api/profiles/<id>` | `{label, data, photo}`; on update, omit `photo` to keep it, or send `remove_photo: true` |
 | `PUT/DELETE /api/profiles/<id>/address` | `{address}`: the profile's own address (choosing one needs Premium) |
+| `PUT /api/profiles/<id>/share-back` · `DELETE /api/received/<n>` · `DELETE /api/received` | `{on}`: show the "Share your details" button? · delete one received contact · delete all |
 | `PUT /api/profiles/<id>/listed` | `{listed}`: may search engines show the profile? |
 | `GET /p/<id>` · `/p/<id>/contact.vcf` (inline) · `/p/<id>.vcf` (`?download=1`) · `/p/<id>/photo.jpg` | public profile, vCard, photo |
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |

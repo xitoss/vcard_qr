@@ -1,0 +1,9 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import button, muted %}
+{% block title %}Somebody shared their details with you{% endblock %}
+{% block preheader %}{{ name }} sent you their contact details.{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;"><strong>{{ name }}</strong> opened your profile <strong>{{ profile }}</strong> and shared their contact details with you.</p>
+{{ button(base_url ~ "/dashboard/contacts", "See the details") }}
+{{ muted("The visitor typed this name; we can't check who sent it. You get this email because the “Share your details” button is on for this profile. You can switch it off on the Contacts page.") }}
+{% endblock %}

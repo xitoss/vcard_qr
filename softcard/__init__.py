@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, auth, billing, legacy, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, auth, billing, contacts, legacy, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -54,6 +54,9 @@ FAQ = (
     ("What is the difference between a static QR code and a profile?", "A static QR code holds the content itself, such as a link "
      "or a Wi-Fi password, so it can't be changed later. A profile is a web page: its QR code only holds the link, and you "
      "can edit the page at any time."),
+    ("Can I get the contact details of the people who scan my code?", "Yes, if they want to share them. Switch on the “Share your "
+     "details” button for your profile. Visitors can then send you their name, phone number or email and a message, and you find "
+     "them under Contacts. Softcard never collects details of visitors without asking them."),
     ("Can I take the visiting card to any print shop?", "Yes. You download a PDF with both sides at the exact size "
      "(3.5 x 2 in), with bleed and cut marks. Ask for one test card first and scan its codes."),
     ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and your "
@@ -154,11 +157,15 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
         "save": RateLimiter(1, 20),            # counts one saved contact per profile and visitor in 20 seconds
         "address": RateLimiter(30, 3600),      # choosing a profile address, per account
+        "share_visitor": RateLimiter(30, 3600),    # details sent to profile owners, per IP
+        "share_profile": RateLimiter(100, 3600),   # and per profile
+        "share_email": RateLimiter(10, 3600),      # emails about them, per owner
         "confirm": RateLimiter(40, 900),       # questions to Paddle about a payment, per IP
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
+    app.register_blueprint(contacts.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
     app.register_blueprint(sponsors.bp)
@@ -198,6 +205,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "support_email": app.config["SUPPORT_EMAIL"],
             "public_page": seo.public_page,
             "ad_settings": ads.settings,
+            "new_contacts": contacts.new_contacts,
             "ad_nonce": ads.nonce,
             "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),
@@ -250,7 +258,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ, ad=ads.banner("home"),
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
-                               trial_days=pricing.offer_to(auth.current_user())["trial_days"])
+                               trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN)
 
     @app.get("/privacy")
     def privacy():
