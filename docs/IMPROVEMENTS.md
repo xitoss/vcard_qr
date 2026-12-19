@@ -33,6 +33,10 @@ Waiting for the planned changes to how Softcard works with Paddle.
 | **One free trial per account.** Returning subscribers are sold prices without a trial | Built and tested on `fix/repeat-free-trials`, not merged. Needs two new prices in Paddle, monthly and yearly, and a real sandbox checkout test |
 | **Fallback for missed webhooks.** Confirm payments through the Paddle API and check subscriptions daily. Keep unpaid sponsors for longer than Paddle's two days of retries | Not started |
 
+## Found, not fixed yet
+
+- **Paddle's card update links don't open on our site.** They go to `/account`, which needs a login and doesn't load Paddle for Premium accounts. **Manage subscription** works. Details in the [Paddle guide](pg_instructions.md#known-limit-updating-a-card-from-a-paddle-link).
+
 ## Planned
 
 In the suggested order.
@@ -127,6 +131,8 @@ The visiting cards (C) can carry the contact code too.
 
 **Today:** they are settings in `.env` on the server, and every change needs a new deployment.
 
-**To decide:** whether the admin panel only stores IDs of prices created in Paddle, or also creates the prices in Paddle.
+**First step:** set up Paddle again with the [Paddle guide](pg_instructions.md), so the IDs to store are clean.
+
+**Suggested:** prices are created in Paddle, and the admin panel stores their IDs and what the site shows. Keys and secrets stay in `.env`.
 
 This also prepares the free trial fix that is on hold, because its two extra price IDs would be managed here too.
