@@ -127,16 +127,37 @@ The visiting cards (C) can carry the contact code too.
 
 ### D. Prices managed in the admin panel
 
-- Store the products, their prices and their Paddle price IDs in the database.
-- Change them from the admin panel.
+- Store the prices, their Paddle price IDs and the sponsorship settings in the database.
+- Change them from the admin panel, without a new deployment.
 
 **Today:** they are settings in `.env` on the server, and every change needs a new deployment.
 
+**What moves to the admin panel:**
+
+| Setting | Today in `.env` |
+|---|---|
+| Premium price IDs, monthly and yearly | `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY` |
+| The same two without a trial, for returning subscribers | New, for the free trial fix that is on hold |
+| Sponsorship price ID | `PADDLE_SPONSOR` |
+| Prices and trial shown on the site | `PREMIUM_PRICE_MONTHLY`, `PREMIUM_PRICE_YEARLY`, `PREMIUM_TRIAL_DAYS`, `SPONSOR_PRICE` |
+| How long a logo stays, and how many sponsors | `SPONSOR_DURATION`, `SPONSOR_MAX` |
+
+**How it will work:**
+
+1. The owner creates the price in Paddle and pastes its `pri_` ID in the admin panel.
+2. Softcard asks Paddle for that price and shows its amount, billing period and trial. The site then shows those values, so they can't differ from what Paddle charges.
+3. A wrong ID is refused: one that doesn't exist, belongs to the other Paddle account, or has the wrong billing period.
+4. The change is live after **Save**. The panel keeps a record of who changed what, and when.
+
+- The first time, the values are copied from `.env`, so nothing stops working.
+- Only admins with full access can change prices.
+- The API key needs one more permission, **Prices: Read**.
+
+**Stays in `.env`:** `PADDLE_ENV`, `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET`.
+
+**Sandbox or live:** the admin panel clearly shows which one is in use, but doesn't switch it. In sandbox mode anyone can get Premium on the real site with Paddle's public test card, and real subscribers can't manage their subscription. The PC always uses sandbox and softcard.online always uses live. Each has its own database, so each keeps its own prices.
+
 **First step:** set up Paddle again with the [Paddle guide](pg_instructions.md), so the IDs to store are clean.
-
-**Suggested:** prices are created in Paddle, and the admin panel stores their IDs and what the site shows. Keys and secrets stay in `.env`.
-
-This also prepares the free trial fix that is on hold, because its two extra price IDs would be managed here too.
 
 ### E. One checkout page for all payments
 

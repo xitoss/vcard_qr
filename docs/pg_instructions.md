@@ -201,9 +201,10 @@ If a price form asks about **tax**, keep the account default. If you can set a *
 
 1. On the same page, open the **API keys** tab and click **New API key**.
 2. **Name:** `Softcard server`.
-3. **Permissions:** only these two:
+3. **Permissions:** only these three:
    - **Customer portal sessions: Write**, for the Manage subscription button
    - **Subscriptions: Write**, to cancel a subscription when its account is deleted
+   - **Prices: Read**, so that the admin panel can read your prices later. Not used yet
 4. **Expiry:** Paddle suggests 90 days and allows up to one year. Choose the longest, and note the date.
 5. Leave **Rotatable** off.
 6. Click **Save** and copy the key **now**. Paddle shows it only once. If you lose it, revoke it and create another.
@@ -291,6 +292,8 @@ SPONSOR_MAX=12
 - For `PADDLE_PRICE_MONTHLY` and `PADDLE_PRICE_YEARLY`, use the prices **with** the trial.
 - Keep the single quotes around values with a `$`.
 - No spaces around `=`, and each name only once in the file.
+
+For now these values are in `.env`. The price IDs and the part below "Only what the website shows" will [move to the admin panel](#change-a-price) later.
 
 > **Paddle decides what people pay, not these labels.** If the site says `$2` and the Paddle price is $3, the customer pays $3.
 
@@ -387,7 +390,7 @@ Repeat **A6**. **Check:** it starts with `live_`.
 
 ### C6. API key
 
-Repeat **A7**, with the same two permissions. **Check:** it starts with `pdl_live_`. Put a reminder in your calendar **one week before it expires**.
+Repeat **A7**, with the same three permissions. **Check:** it starts with `pdl_live_`. Put a reminder in your calendar **one week before it expires**.
 
 ### C7. Webhook
 
@@ -504,16 +507,14 @@ Archiving hides something and stops new sales, and you can undo it. Revoking a k
 
 People who already subscribed keep paying their old price.
 
-**What will change:** we plan to move this to the admin panel, so a new price won't need `.env` or a deployment.
+**What will change:** we plan to move the prices to the admin panel ([details](IMPROVEMENTS.md#d-prices-managed-in-the-admin-panel)). You will still create a price in Paddle, but then you only paste its ID in the panel. Softcard reads the amount and the trial from Paddle, and no deployment is needed.
 
 | Moves to the admin panel | Stays in `.env` |
 |---|---|
-| Price IDs: monthly, yearly, without trial, sponsorship | `PADDLE_ENV` |
-| Price labels and trial days | `PADDLE_CLIENT_TOKEN` |
-| Sponsorship duration and number of places | `PADDLE_API_KEY` |
+| Price IDs: monthly, yearly, without trial, sponsorship | `PADDLE_ENV` (sandbox or live) |
+| Prices and trial days shown on the site | `PADDLE_CLIENT_TOKEN` |
+| Sponsorship duration and number of sponsors | `PADDLE_API_KEY` |
 | | `PADDLE_WEBHOOK_SECRET` |
-
-You will still create the prices in Paddle, as in this guide.
 
 ### Renew the API key
 

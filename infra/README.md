@@ -260,7 +260,7 @@ The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't
 
 The API key and the webhook secret are independent: replacing the API key does **not** change the webhook secret or the notification destination.
 
-1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**. Copy the `pdl_live_...` key.
+1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**, and read access to **prices** (for the planned prices page in the admin panel). Copy the `pdl_live_...` key.
 2. On the VPS: `sudo nano .env` and replace the value of `PADDLE_API_KEY=`.
 3. `sudo ./deploy.sh`.
 4. Test: log in with a subscribed account, Account > **Manage subscription** should open Paddle's portal.
