@@ -90,6 +90,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
 | `GET /dashboard/p/<id>/share` | share kit: QR code and its design, visiting card, email signature |
+| `GET /checkout?plan=month\|year`, `?sponsor=<token>`, `?_ptxn=<id>` | every payment is completed here, in Paddle's window; a login is needed for `plan` only |
 | `GET /sponsor`, `POST /api/sponsors` | sponsorship: one-time Paddle payment, logo on the home page |
 | `POST /api/auth/register` · `/login` · `/logout` | `{email, password}` (`accept_terms: true` to register) |
 | `POST /api/auth/verify` · `/verify/resend` | `{code}` · send a new code (once a minute) |

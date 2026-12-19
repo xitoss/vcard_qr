@@ -701,7 +701,7 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .vc-grid { gap: 10px; }
 @media (max-width: 900px) { .vc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* Premium checkout options (account page) */
+/* Premium prices (account page) */
 .price-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 @media (max-width: 520px) { .price-options { grid-template-columns: minmax(0, 1fr); } }
 .price-option { position: relative; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
@@ -711,6 +711,16 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .price-amount { font-size: 28px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; margin: 0 0 6px; }
 .price-amount span { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .price-options + .help { margin-top: 12px; }
+
+/* Checkout page */
+.checkout { max-width: 560px; margin: 0 auto; padding-bottom: 72px; }
+.checkout .kv { grid-template-columns: minmax(0, 130px) minmax(0, 1fr); column-gap: 0; }
+.checkout .kv dd { text-align: right; overflow-wrap: anywhere; }
+.checkout .kv dd small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.checkout .due { padding-top: 14px; border-top: 1px solid var(--line); font-size: 17px; font-weight: 700; color: var(--ink); }
+.checkout-logo { display: grid; place-items: center; min-height: 92px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); }
+.checkout-logo img { max-width: 220px; max-height: 64px; object-fit: contain; }
+.checkout .btn-row { justify-content: center; }
 
 /* ============================================================ share page */
 
@@ -774,4 +784,4 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .h-sm { font-size: 16px; font-weight: 700; margin: 0; }
 .sp-mini { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .sp-mini img { max-height: 32px; max-width: 110px; object-fit: contain; }
-.sp-done-icon { width: 64px; height: 64px; margin: 8px auto 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
+.done-icon { width: 64px; height: 64px; margin: 8px auto 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }

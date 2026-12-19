@@ -1639,22 +1639,101 @@ class BillingTests(HttpTestCase):
     def test_account_page_offers_checkout(self):
         r = self.client.get("/account")
         html = r.data.decode()
-        self.assertIn('data-checkout="month"', html)
+        self.assertIn('href="/checkout?plan=month"', html)
+        self.assertIn('href="/checkout?plan=year"', html)
         self.assertIn("Start 7-day free trial", html)
-        self.assertIn("https://cdn.paddle.com/paddle/v2/paddle.js", html)
-        self.assertIn("https://cdn.paddle.com", r.headers["Content-Security-Policy"])
-        data = json.loads(re.search(r'id="checkout-data">(.*?)</script>', html).group(1))
-        self.assertEqual(data["prices"], {"month": "pri_month", "year": "pri_year"})
-        self.assertEqual(data["user_id"], "1")
-        self.assertEqual(data["environment"], "sandbox")
+        # Paddle is loaded on the checkout page only.
+        self.assertNotIn("cdn.paddle.com", html)
+        self.assertNotIn("paddle.com", r.headers["Content-Security-Policy"])
         # Not configured: no checkout, no Paddle script.
         self.app = self.make_app()
         plain = self.app.test_client()
         self.register(plain, email="bob@example.com")
         html = plain.get("/account").data.decode()
-        self.assertNotIn("paddle.js", html)
+        self.assertNotIn("/checkout", html)
         self.assertIn("Online payment isn't available yet", html)
         self.assertNotIn("Start free trial", plain.get("/").data.decode())
+
+    def checkout(self, query, client=None):
+        """GET /checkout?<query>: (html, the config for checkout.js or None). Paddle is loaded exactly when there is one."""
+        r = (client or self.client).get("/checkout" + query)
+        self.assertEqual(r.status_code, 200, query)
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        html = r.data.decode()
+        match = re.search(r'id="checkout-data">(.*?)</script>', html)
+        self.assertEqual("https://cdn.paddle.com/paddle/v2/paddle.js" in html, bool(match), query)
+        self.assertEqual("https://cdn.paddle.com" in r.headers["Content-Security-Policy"], bool(match), query)
+        return html, json.loads(match.group(1)) if match else None
+
+    def test_checkout_premium(self):
+        for plan, amount, other in (("month", "$2", "year"), ("year", "$10", "month")):
+            html, config = self.checkout("?plan=" + plan)
+            self.assertEqual(config["open"]["items"], [{"priceId": "pri_" + plan, "quantity": 1}])
+            self.assertEqual(config["open"]["customData"], {"user_id": "1"})
+            self.assertEqual(config["open"]["customer"]["email"], "ada@example.com")
+            self.assertEqual((config["environment"], config["token"]), ("sandbox", "test_token"))
+            self.assertEqual(config["poll"], {"url": "/api/account/plan", "key": "premium"})
+            self.assertNotIn(WEBHOOK_SECRET, html)
+            self.assertNotIn("pdl_sdbx_key", html)
+            self.assertIn("%s per %s" % (amount, plan), html)
+            self.assertIn("Start 7-day free trial", html)
+            self.assertIn('href="/checkout?plan=%s"' % other, html)
+            self.assertIn('data-step="pay">', html)
+        # Paid, but the webhook isn't here yet: a reload never shows the pay step.
+        html, config = self.checkout("?plan=year&paid=1")
+        self.assertIn('data-step="pay" hidden>', html)
+        self.assertIn('data-step="wait">', html)
+        self.assertTrue(config["poll"])
+        # Premium: nothing to pay, so no second subscription.
+        self.event("trialing")
+        html, config = self.checkout("?plan=year")
+        self.assertIn("You already have Premium", html)
+        self.assertIsNone(config)
+        self.assertIn("Premium is active", self.checkout("?plan=year&paid=1")[0])
+
+    def test_checkout_login_and_other_addresses(self):
+        visitor = self.app.test_client()
+        r = visitor.get("/checkout?plan=year")          # the right account must be upgraded
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/login?next=/checkout%3Fplan%3Dyear"))
+        self.register(visitor, email="new@example.com", verify=False)
+        self.assertEqual(visitor.get("/checkout?plan=year").headers["Location"], "/verify-email")
+        for query in ("", "?plan=weekly", "?plan="):
+            html, config = self.checkout(query)
+            self.assertIn("There is nothing to pay yet", html)
+            self.assertIsNone(config)
+        self.assertIn("Disallow: /checkout", visitor.get("/robots.txt").data.decode())
+        # Payments switched off.
+        self.app = self.make_app()
+        client = self.app.test_client()
+        self.register(client, email="off@example.com")
+        for query in ("?plan=year", "?sponsor=" + "x" * 32, "?_ptxn=txn_01h0j589qt1nee24210teqtz57"):
+            html, config = self.checkout(query, client)
+            self.assertIn("Online payment isn&#39;t available right now", html)
+            self.assertIsNone(config)
+
+    def test_checkout_paddle_links(self):
+        """Links made by Paddle work without a login, and for accounts that already have Premium."""
+        self.event("active")
+        link = "?_ptxn=txn_01h0j589qt1nee24210teqtz57"
+        for client in (self.client, self.app.test_client()):
+            for query in (link, link + "&plan=year"):
+                html, config = self.checkout(query, client)
+                self.assertIn("Complete your payment", html)
+                self.assertEqual(config["open"], {"transactionId": "txn_01h0j589qt1nee24210teqtz57"})
+                self.assertIsNone(config["poll"])
+        html, config = self.checkout("?_ptxn=%3Cscript%3Ealert(1)%3C/script%3E")
+        self.assertIn("This payment link isn&#39;t valid", html)
+        self.assertNotIn("alert(1)", html)
+        self.assertIsNone(config)
+
+    def test_first_charge(self):
+        from datetime import date
+        from softcard.billing import first_charge
+        for plan, today, trial, expected in (
+                ("year", date(2026, 12, 28), 7, date(2027, 1, 4)), ("month", date(2026, 12, 19), 0, date(2027, 1, 19)),
+                ("month", date(2027, 1, 31), 0, date(2027, 2, 28)), ("month", date(2026, 11, 30), 0, date(2026, 12, 30)),
+                ("year", date(2026, 12, 31), 0, date(2027, 12, 31)), ("year", date(2028, 2, 29), 0, date(2029, 2, 28))):
+            self.assertEqual(first_charge(plan, today, trial), expected, (plan, today, trial))
 
     def test_webhook_rejects_bad_signatures(self):
         body = json.dumps({"event_id": "evt_x", "event_type": "subscription.created", "occurred_at": "x", "data": {}})
@@ -1813,7 +1892,7 @@ class BillingTests(HttpTestCase):
         self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
         self.assertFalse(self.client.get("/api/account/plan").json["premium"])
         self.assertFalse(self.premium_visible(slug))
-        self.assertIn('data-checkout="year"', self.client.get("/account").data.decode())
+        self.assertIn('href="/checkout?plan=year"', self.client.get("/account").data.decode())
         # A new subscription brings it back.
         self.event("active", "subscription.created", sub_id="sub_02", occurred="2027-02-01T10:00:00Z")
         self.assertTrue(self.premium_visible(slug))
@@ -1914,7 +1993,8 @@ class SponsorTests(HttpTestCase):
         html = page.get_data(as_text=True)
         self.assertIn("$10", html)
         self.assertIn("5 months", html)
-        self.assertIn("cdn.paddle.com", page.headers["Content-Security-Policy"])
+        self.assertNotIn("cdn.paddle.com", html)                                           # paid on /checkout
+        self.assertNotIn("paddle.com", page.headers["Content-Security-Policy"])
         self.assertIn('href="/sponsor"', self.client.get("/").get_data(as_text=True))      # footer link
         self.assertNotIn('id="sponsors"', self.client.get("/").get_data(as_text=True))     # none yet
 
@@ -1931,11 +2011,26 @@ class SponsorTests(HttpTestCase):
         self.assertFalse(self.client.get("/api/sponsors/" + token).json["active"])
         self.assertEqual(self.client.get("/sponsors/1/logo.png").status_code, 404)        # not paid yet
 
+        # The checkout page, without a login.
+        pay = self.client.get("/checkout?sponsor=" + token)
+        self.assertIn("https://cdn.paddle.com", pay.headers["Content-Security-Policy"])
+        html = pay.get_data(as_text=True)
+        for text in ("Acme Ltd", "https://acme.example", "5 months", "Pay $10", 'src="data:image/png;base64,', 'data-step="pay">'):
+            self.assertIn(text, html)
+        config = json.loads(re.search(r'id="checkout-data">(.*?)</script>', html).group(1))
+        self.assertEqual(config["open"], {"items": [{"priceId": "pri_sponsor", "quantity": 1}],
+                                          "customData": {"sponsor_token": token}})        # no email was given
+        self.assertEqual(config["poll"], {"url": "/api/sponsors/" + token, "key": "active"})
+        self.assertIn('data-step="pay" hidden>', self.client.get("/checkout?sponsor=%s&paid=1" % token).get_data(as_text=True))
+
         self.assertEqual(self.webhook(token, price="pri_other").json["result"], "wrong-price")
         self.assertEqual(self.webhook(token).json["result"], "ok")
         self.assertEqual(self.webhook(token).json["result"], "duplicate")
         self.assertEqual(self.webhook(token, event_id="evt_s2").json["result"], "already-active")
         self.assertTrue(self.client.get("/api/sponsors/" + token).json["active"])
+        paid = self.client.get("/checkout?sponsor=" + token).get_data(as_text=True)
+        self.assertIn("This sponsorship is paid", paid)                                    # can't be paid twice
+        self.assertNotIn("cdn.paddle.com", paid)
         row = self.app.extensions["softcard.db"].one("SELECT ends_at - starts_at AS d, paddle_transaction_id FROM sponsors")
         self.assertEqual((row["d"].days >= 150, row["paddle_transaction_id"]), (True, "txn_01"))
 
@@ -1955,9 +2050,14 @@ class SponsorTests(HttpTestCase):
         self.assertEqual(self.webhook("x" * 32).json["result"], "unknown-sponsor")
         self.assertEqual(self.webhook("bad token").json["result"], "ignored")
         token = self.client.post("/api/sponsors", json={"name": "Old Co", "logo": self.logo(), "accept": True}).json["token"]
-        self.webhook(token)
+        self.assertEqual(self.webhook(token, event_id="evt_old").json["result"], "ok")
         self.app.extensions["softcard.db"].run("UPDATE sponsors SET ends_at = now() - interval '1 minute'")
         self.assertNotIn('id="sponsors"', self.client.get("/").get_data(as_text=True))
+        for value in (token, "x" * 32, "bad token", "%00"):
+            page = self.client.get("/checkout?sponsor=" + value)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("This payment link isn&#39;t valid", page.get_data(as_text=True))
+            self.assertNotIn("cdn.paddle.com", page.get_data(as_text=True))
 
     def test_limit(self):
         app = self.make_app(SPONSOR_MAX="2", **self.PADDLE)
@@ -1984,7 +2084,12 @@ class SponsorTests(HttpTestCase):
         self.assertNotIn("cdn.paddle.com", html)
         self.assertNotIn("cdn.paddle.com", page.headers.get("Content-Security-Policy", ""))
         self.assertEqual(client.post("/api/sponsors", json={"name": "New Co", "logo": self.logo(), "accept": True}).status_code, 409)
-        # A checkout opened before the last spot went is still honoured.
+        # Nobody can start to pay for a spot that is gone; after paying, the page keeps waiting.
+        late = client.get("/checkout?sponsor=" + tokens[2]).get_data(as_text=True)
+        self.assertIn("The last sponsor spot was just taken", late)
+        self.assertNotIn("cdn.paddle.com", late)
+        self.assertIn('data-step="wait">', client.get("/checkout?sponsor=%s&paid=1" % tokens[2]).get_data(as_text=True))
+        # A Paddle window opened before the last spot went is still honoured.
         self.assertEqual(self.webhook(tokens[2], event_id="evt_l3", txn="txn_l3").json["result"], "ok")
 
         # A spot frees up when a sponsorship ends.

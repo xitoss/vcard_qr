@@ -1,12 +1,15 @@
-"""Premium subscriptions through Paddle Billing.
+"""Payments through Paddle Billing: the checkout page and Premium subscriptions.
 
+  GET  /checkout                     the page where every payment is completed (see checkout_page)
   POST /api/paddle/webhook           Paddle notifications (signed); keeps subscriptions in sync
   GET  /api/account/plan             {"premium": bool}; polled after checkout until the webhook lands
   POST /api/account/billing-portal   {"url": ...} one-time link to Paddle's customer portal
 
-Checkout itself runs in the browser (Paddle.js overlay, see js/billing.js) on
-the account page. The account id travels in the checkout's customData, which
-Paddle copies to the subscription and sends back in every webhook.
+Checkout itself runs in the browser (Paddle.js overlay, see js/checkout.js) on
+the checkout page. It is the only page that loads Paddle, and the "default
+payment link" in the Paddle dashboard. The account id travels in the checkout's
+customData, which Paddle copies to the subscription and sends back in every
+webhook.
 
 One-time sponsorships (sponsors.py) use the same webhook: transaction.completed
 events that carry a sponsor token are passed to sponsors.handle_transaction.
@@ -16,20 +19,26 @@ PADDLE_PRICE_MONTHLY, PADDLE_PRICE_YEARLY, PADDLE_WEBHOOK_SECRET and
 PADDLE_API_KEY (customer portal, and cancelling when an account is deleted).
 """
 
+import base64
+import calendar
 import json
+import re
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request
 
 from . import paddle, repo, sponsors
-from .auth import api_error, api_login_required, current_user, db
+from .auth import api_error, api_login_required, current_user, db, login_required
 from .plans import PRICES, TRIAL_DAYS
 
 bp = Blueprint("billing", __name__)
 
-# The account page, when checkout is enabled: Paddle.js and its checkout frame.
+TRANSACTION_RE = re.compile(r"^txn_[a-z0-9]{10,60}$")
+
+# The checkout page: Paddle.js and its checkout frame.
 CSP_BILLING = ("default-src 'self'; script-src 'self' https://cdn.paddle.com https://*.paddle.com; "
-               "style-src 'self' 'unsafe-inline' https://cdn.paddle.com; img-src 'self' data: blob: https://*.paddle.com; "
+               "style-src 'self' 'unsafe-inline' https://cdn.paddle.com https://sandbox-cdn.paddle.com; img-src 'self' data: blob: https://*.paddle.com; "
                "connect-src 'self' https://*.paddle.com; frame-src https://buy.paddle.com https://sandbox-buy.paddle.com; "
                "object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
 
@@ -47,7 +56,7 @@ def checkout_enabled() -> bool:
 
 
 def page_context(user: Dict[str, Any]) -> Dict[str, Any]:
-    """What the account page needs to show the plan and start a checkout."""
+    """What the account page needs to show the plan and offer Premium."""
     sub = user["plan_info"]["subscription"]
     return {
         "enabled": checkout_enabled(),
@@ -56,13 +65,6 @@ def page_context(user: Dict[str, Any]) -> Dict[str, Any]:
         "prices": PRICES,
         "subscription": sub,
         "interval": PRICES.get((sub or {}).get("billing_interval") or "", None),
-        "checkout": {
-            "environment": "production" if _cfg("PADDLE_ENV") == "production" else "sandbox",
-            "token": _cfg("PADDLE_CLIENT_TOKEN"),
-            "prices": {"month": _cfg("PADDLE_PRICE_MONTHLY"), "year": _cfg("PADDLE_PRICE_YEARLY")},
-            "email": user["email"],
-            "user_id": str(user["id"]),
-        },
     }
 
 
@@ -81,6 +83,100 @@ def cancel_before_delete(user_id: int) -> None:
                            "automatically. Cancel it first under Account > Manage subscription, then try again.")
     current_app.logger.info("cancelled subscription %s of user %s before deleting the account",
                             sub["paddle_subscription_id"], user_id)
+
+
+# ------------------------------------------------------------ checkout page
+
+def first_charge(plan: str, today: date, trial_days: int) -> date:
+    """When a subscription started today is charged for the first time after
+    today: at the end of the trial, or else when the first period ends."""
+    if trial_days:
+        return today + timedelta(days=trial_days)
+    months = today.month - 1 + (12 if plan == "year" else 1)
+    year, month = today.year + months // 12, months % 12 + 1
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+
+
+def _checkout(view: str, open_options: Optional[Dict[str, Any]] = None, poll: Optional[Dict[str, str]] = None, **context):
+    """Render the checkout page. With open_options (for Paddle.Checkout.open)
+    the page loads Paddle; poll says how to find out that the webhook arrived."""
+    config = {
+        "environment": "production" if _cfg("PADDLE_ENV") == "production" else "sandbox",
+        "token": _cfg("PADDLE_CLIENT_TOKEN"),
+        "open": open_options,
+        "poll": poll,
+    } if open_options else None
+    resp = make_response(render_template("checkout.html", view=view, config=config, trial_days=TRIAL_DAYS, **context))
+    if config:
+        resp.headers["Content-Security-Policy"] = CSP_BILLING
+    return resp
+
+
+@bp.get("/checkout")
+def checkout_page():
+    """Where every payment is completed:
+
+      ?_ptxn=txn_...          a link made by Paddle (pay an invoice, update a card); Paddle.js opens it
+      ?sponsor=<token>        a sponsorship created by the form on /sponsor
+      ?plan=month|year        Premium; needs a login, so that the right account is upgraded
+
+    js/checkout.js adds &paid=1 when Paddle has taken the payment, so that
+    reloading the page keeps waiting for the webhook instead of offering to
+    pay again.
+    """
+    transaction = request.args.get("_ptxn", "")
+    if transaction:
+        if not _cfg("PADDLE_CLIENT_TOKEN") or not TRANSACTION_RE.match(transaction):
+            return _checkout("gone" if _cfg("PADDLE_CLIENT_TOKEN") else "unavailable")
+        return _checkout("link", {"transactionId": transaction})
+    if request.args.get("sponsor"):
+        return _sponsor_checkout(request.args["sponsor"])
+    if request.args.get("plan") in PRICES:
+        return _premium_checkout()
+    return _checkout("choose")
+
+
+@login_required
+def _premium_checkout():
+    user, plan = current_user(), request.args["plan"]
+    paid = request.args.get("paid") == "1"
+    if user["plan_info"]["premium"]:
+        return _checkout("premium", paid=paid)
+    if not checkout_enabled():
+        upgrade_url = current_app.config["UPGRADE_URL"]
+        return redirect(upgrade_url) if upgrade_url else _checkout("unavailable")
+    return _checkout("plan", {
+        "items": [{"priceId": _cfg("PADDLE_PRICE_" + PRICES[plan]["name"].upper()), "quantity": 1}],
+        "customer": {"email": user["email"]},
+        "customData": {"user_id": str(user["id"])},
+        "settings": {"allowLogout": False},
+    }, {"url": "/api/account/plan", "key": "premium"}, paid=paid, price=PRICES[plan],
+        other=PRICES["month" if plan == "year" else "year"],
+        charge_on=first_charge(plan, datetime.now(timezone.utc).date(), TRIAL_DAYS))
+
+
+def _sponsor_checkout(token: str):
+    if not sponsors.enabled():
+        return _checkout("unavailable")
+    sponsor = repo.sponsor_by_token(db(), token) if sponsors.TOKEN_RE.match(token) else None
+    if not sponsor:
+        return _checkout("gone")
+    if sponsor["status"] == "active":
+        live = not sponsor["hidden"] and sponsor["ends_at"] > datetime.now(timezone.utc)
+        return _checkout("sponsor-live" if live else "gone", sponsor=sponsor)
+    paid = request.args.get("paid") == "1"
+    if not paid and sponsors.slots()["full"]:
+        return _checkout("full")
+    logo = repo.sponsor_logo(db(), sponsor["id"], public=False)
+    options = {
+        "items": [{"priceId": _cfg("PADDLE_SPONSOR"), "quantity": 1}],
+        "customData": {"sponsor_token": token},
+    }
+    if sponsor["email"]:
+        options["customer"] = {"email": sponsor["email"]}
+    # The logo of an unpaid sponsor has no public address: only this page shows it.
+    return _checkout("sponsor", options, {"url": "/api/sponsors/" + token, "key": "active"}, paid=paid, sponsor=sponsor,
+                     offer=sponsors.offer(), logo="data:image/png;base64," + base64.b64encode(bytes(logo["logo"])).decode())
 
 
 # ------------------------------------------------------------------ routes

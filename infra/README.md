@@ -294,7 +294,7 @@ $r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-se
 
 | Symptom | Check |
 |---|---|
-| Checkout says "Something went wrong" | Checkout > Checkout settings > **Default payment link** must be set (`https://softcard.online/account`); the token and price IDs must be from the same environment (all live or all sandbox) |
+| Checkout says "Something went wrong" | Checkout > Checkout settings > **Default payment link** must be set (`https://softcard.online/checkout`); the token and price IDs must be from the same environment (all live or all sandbox) |
 | Paid, but the account stays Basic | `sudo docker compose logs app \| grep -i paddle`: no lines means the notification did not arrive (wrong destination URL); "invalid signature" means `PADDLE_WEBHOOK_SECRET` is wrong. Paddle retries failed notifications, and they can be resent from the destination's logs |
 | "Manage subscription" fails | `PADDLE_API_KEY` is missing, expired or lacks the customer portal permission |
 | Sponsor paid, but no logo on the home page | The destination is missing the `transaction.completed` event, or `PADDLE_SPONSOR` isn't the price that was bought. `sudo docker compose logs app \| grep -i sponsor` |
