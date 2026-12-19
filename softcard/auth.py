@@ -16,6 +16,10 @@ Sign-in methods and how they meet (same email address = same account):
     been set by someone else). New Google users confirm the Terms first.
   * A Google-only account has no password: logging in with a password tells
     the user to use Google; "Forgot password" emails a link to set one.
+
+Changing the email address needs the password and a code sent to the new
+address. The old address gets a notice with a link that undoes the change
+(EMAIL_UNDO_DAYS), in case somebody else did it. Both disconnect Google.
 """
 
 import datetime as dt
@@ -23,7 +27,7 @@ import functools
 import hashlib
 import hmac
 import secrets
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 from urllib.parse import quote
 
 from flask import (Blueprint, abort, current_app, g, jsonify, redirect, render_template, request,
@@ -41,6 +45,7 @@ PASSWORD_MIN, PASSWORD_MAX = 8, 128
 VERIFY_TTL = 15 * 60            # a verification code is valid for 15 minutes
 VERIFY_MAX_ATTEMPTS = 5         # wrong guesses before a new code is needed
 RESET_TTL = 60 * 60             # a password link is valid for 1 hour
+EMAIL_UNDO_DAYS = 3             # the old address can undo a change of address
 RESEND_AFTER = 60               # seconds before another code or link can be sent
 GOOGLE_SIGNUP_TTL = 15 * 60     # time to confirm the Terms after signing in with Google
 # Compared against when an email is unknown, so both cases take the same time.
@@ -176,6 +181,10 @@ def _code_hash(user_id: int, code: str) -> str:
     return hmac.new(key, ("verify:%d:%s" % (user_id, code)).encode(), hashlib.sha256).hexdigest()
 
 
+def _change_hash(user_id: int, email: str, code: str) -> str:
+    return _code_hash(user_id, "%s:%s" % (email, code))
+
+
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -198,13 +207,16 @@ def send_verification_code(user: Dict[str, Any]) -> bool:
     return sent
 
 
+def base_url() -> str:
+    return (current_app.config["PUBLIC_BASE_URL"] or request.host_url).rstrip("/")
+
+
 def send_password_link(user: Dict[str, Any]) -> bool:
     """A reset link, or for a Google-only account a link to set a first password."""
     token = secrets.token_urlsafe(32)
     repo.create_email_token(db(), user["id"], "reset", _token_hash(token), RESET_TTL)
-    base = (current_app.config["PUBLIC_BASE_URL"] or request.host_url).rstrip("/")
-    kind = "password_reset" if user["password_hash"] else "password_set"
-    sent = send_email(user["email"], kind, url=base + "/reset-password?token=" + quote(token),
+    kind = "password_set" if user["google_sub"] and not user["password_hash"] else "password_reset"
+    sent = send_email(user["email"], kind, url=base_url() + "/reset-password?token=" + quote(token),
                       minutes=RESET_TTL // 60, has_google=user["google_sub"] is not None)
     if not sent:
         repo.delete_email_tokens(db(), user["id"], "reset")     # no cooldown for a link that never left
@@ -277,12 +289,22 @@ def reset_page():
     return render_template("auth/reset.html", token=token if user else "", account=user)
 
 
+@bp.get("/restore-email")
+def restore_email_page():
+    """The link in the notice to the old address. Opening it changes nothing yet, because mail scanners open links."""
+    token = request.args.get("token", "")
+    return render_template("auth/restore_email.html", token=token, target=repo.email_undo(db(), _token_hash(token)),
+                           days=EMAIL_UNDO_DAYS)
+
+
 @bp.get("/account")
 @login_required
 def account_page():
     from . import billing      # billing imports this module
     user = current_user()
-    return render_template("app/account.html", user=user, billing=billing.page_context(user),
+    change = repo.get_email_token(db(), user["id"], "email")
+    return render_template("app/account.html", user=user, undo_days=EMAIL_UNDO_DAYS,
+                           pending_email=change["new_email"] if change and not change["expired"] else "", billing=billing.page_context(user),
                            profile_count=repo.count_profiles(db(), user["id"]),
                            upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled())
 
@@ -412,6 +434,8 @@ def login():
     user = repo.get_user_by_email(db(), email) if email else None
     if user and not user["password_hash"]:
         password_ok(None, data.get("password"))        # same timing as a wrong password
+        if not user["google_sub"]:                     # taken back with restore_email()
+            return api_error("This account needs a new password. Use “Forgot password?” to choose one.", 400, "password")
         return api_error("This account signs in with Google. Choose “Continue with Google”, or use “Forgot "
                          "password?” to set a password.", 400, "password")
     if not password_ok(user, data.get("password")):
@@ -434,6 +458,25 @@ def logout():
     return jsonify(redirect="/")
 
 
+def _check_code(user_id: int, purpose: str, hashed: Callable[[Dict[str, Any], str], str]) -> Dict[str, Any]:
+    """The emailed code in this request. Returns its token, or raises ValidationError."""
+    sent = (request.get_json(silent=True) or {}).get("code")
+    code = "".join(ch for ch in sent if ch in "0123456789") if isinstance(sent, str) else ""
+    if len(code) != 6:
+        raise ValidationError("Enter the 6-digit code from the email.", "code")
+    token = repo.get_email_token(db(), user_id, purpose)
+    if not token or token["expired"]:
+        raise ValidationError("This code has expired. Send a new one.", "code")
+    if token["attempts"] >= VERIFY_MAX_ATTEMPTS:
+        raise ValidationError("Too many wrong codes. Send a new one.", "code")
+    if not hmac.compare_digest(token["token_hash"], hashed(token, code)):
+        repo.count_token_attempt(db(), token["id"])
+        left = VERIFY_MAX_ATTEMPTS - token["attempts"] - 1
+        raise ValidationError("That code isn't right. %s" % ("%d attempt%s left." % (left, "" if left == 1 else "s")
+                                                             if left else "Send a new code."), "code")
+    return token
+
+
 @bp.post("/api/auth/verify")
 @api_login_required(verified=False)
 def verify_email():
@@ -442,20 +485,10 @@ def verify_email():
         return jsonify(redirect="/dashboard")
     if limited("verify", client_ip()):
         return api_error("Too many attempts. Please wait a few minutes and try again.", 429)
-    data_code = (request.get_json(silent=True) or {}).get("code")
-    code = "".join(ch for ch in data_code if ch in "0123456789") if isinstance(data_code, str) else ""
-    if len(code) != 6:
-        return api_error("Enter the 6-digit code from the email.", 400, "code")
-    token = repo.get_email_token(db(), user["id"], "verify")
-    if not token or token["expired"]:
-        return api_error("This code has expired. Send a new one.", 400, "code")
-    if token["attempts"] >= VERIFY_MAX_ATTEMPTS:
-        return api_error("Too many wrong codes. Send a new one.", 400, "code")
-    if not hmac.compare_digest(token["token_hash"], _code_hash(user["id"], code)):
-        repo.count_token_attempt(db(), token["id"])
-        left = VERIFY_MAX_ATTEMPTS - token["attempts"] - 1
-        return api_error("That code isn't right. %s" % ("%d attempt%s left." % (left, "" if left == 1 else "s")
-                                                        if left else "Send a new code."), 400, "code")
+    try:
+        _check_code(user["id"], "verify", lambda token, code: _code_hash(user["id"], code))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
     repo.mark_email_verified(db(), user["id"])
     current_app.logger.info("user %s verified their email", user["id"])
     return jsonify(redirect="/dashboard")
@@ -552,6 +585,96 @@ def change_password():
     login_session(updated)          # keep this device logged in, every other one is logged out
     send_email(user["email"], "password_changed", when=_now_text(), was_set=False)
     return jsonify(ok=True)
+
+
+def _address_problem(email: str, user_id: int) -> str:
+    """Why this account can't get this address, or ""."""
+    other = repo.get_user_by_email(db(), email)
+    if other and other["id"] != user_id and (other["email_verified_at"] or other["disabled_at"]):
+        return "Another account already uses this email address."
+    if repo.is_email_blocked(db(), email):
+        return ("This email address can't be used for an account. If you think this is a mistake, contact %s."
+                % current_app.config["SUPPORT_EMAIL"])
+    return ""
+
+
+@bp.post("/api/account/email")
+@api_login_required
+def change_email():
+    """Step 1: email a code to the new address."""
+    user = current_user()
+    if not user["has_password"]:
+        return api_error("Set a password first. You need it to log in with your new email address.", 400)
+    data = request.get_json(silent=True) or {}
+    if limited("login", client_ip()):
+        return api_error("Too many attempts. Please wait a few minutes and try again.", 429)
+    try:
+        email = clean_email(data.get("email"))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, "new_email")
+    if email == user["email"]:
+        return api_error("This is already your email address.", 400, "new_email")
+    if not password_ok(user, data.get("password")):
+        return api_error("The password is incorrect.", 400, "email_password")
+    problem = _address_problem(email, user["id"])
+    if problem:
+        return api_error(problem, 409, "new_email")
+    wait = recently_sent(user["id"], "email")
+    if wait:
+        return api_error("We just sent you a code. Please wait %d seconds to ask for another one." % wait, 429)
+    if limited("email", client_ip()) or limited("email", "user:%d" % user["id"]):
+        return api_error("Too many emails requested. Please try again later.", 429)
+    code = "%06d" % secrets.randbelow(1000000)
+    repo.create_email_token(db(), user["id"], "email", _change_hash(user["id"], email, code), VERIFY_TTL, email)
+    if not send_email(email, "email_change", code=code, minutes=VERIFY_TTL // 60):
+        repo.delete_email_tokens(db(), user["id"], "email")
+        return api_error("We couldn't send the email right now. Please try again in a few minutes.", 503)
+    return jsonify(ok=True, email=email)
+
+
+@bp.post("/api/account/email/confirm")
+@api_login_required
+def confirm_email_change():
+    """Step 2: the code proves that the new address belongs to the user."""
+    from . import billing      # billing imports this module
+    user = current_user()
+    if limited("verify", client_ip()):
+        return api_error("Too many attempts. Please wait a few minutes and try again.", 429)
+    try:
+        token = _check_code(user["id"], "email", lambda t, code: _change_hash(user["id"], t["new_email"], code))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, "email_code")
+    email, undo = token["new_email"], secrets.token_urlsafe(32)
+    problem = _address_problem(email, user["id"])
+    updated = None if problem else repo.change_email(db(), user["id"], user["email"], email, _token_hash(undo),
+                                                     EMAIL_UNDO_DAYS * 86400)
+    if not updated:
+        return api_error(problem or "Another account already uses this email address.", 409, "email_code")
+    login_session(updated)          # this device stays logged in, every other one is logged out
+    send_email(user["email"], "email_changed", new_email=email, when=_now_text(), days=EMAIL_UNDO_DAYS,
+               url=base_url() + "/restore-email?token=" + quote(undo))
+    current_app.logger.info("user %s changed their email address", user["id"])
+    return jsonify(ok=True, email=email, receipts=billing.move_receipts(user["id"], email))
+
+
+@bp.post("/api/auth/restore-email")
+def restore_email():
+    """Undo a change of address with the link sent to the old one. A new password is chosen next."""
+    from . import billing
+    token = (request.get_json(silent=True) or {}).get("token")
+    if limited("verify", client_ip()):
+        return api_error("Too many attempts. Please wait a few minutes and try again.", 429)
+    support = current_app.config["SUPPORT_EMAIL"]
+    if not isinstance(token, str) or not repo.email_undo(db(), _token_hash(token)):
+        return api_error("This link has expired or has already been used. Write to %s." % support, 400)
+    reset = secrets.token_urlsafe(32)
+    user = repo.undo_email(db(), _token_hash(token), _token_hash(reset), RESET_TTL)
+    if not user:
+        return api_error("Another account uses your old address now. Write to %s." % support, 409)
+    session.clear()
+    current_app.logger.warning("user %s took their account back after a change of the email address", user["id"])
+    billing.move_receipts(user["id"], user["email"])
+    return jsonify(redirect="/reset-password?token=" + quote(reset))
 
 
 @bp.post("/api/account/password-link")

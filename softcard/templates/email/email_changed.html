@@ -1,0 +1,14 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import button, link_fallback, muted %}
+{% block title %}Your email address was changed{% endblock %}
+{% block preheader %}Your Softcard account now uses a different email address.{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">The email address of your Softcard account was changed from <strong>{{ to }}</strong> to <strong>{{ new_email }}</strong> on {{ when }} (UTC). From now on, log in with the new address.</p>
+<p style="margin:0;">If this was you, there's nothing else to do.</p>
+<p style="margin:16px 0 0;"><strong>If this wasn't you</strong>, take your account back now. The old address is restored, everyone is logged out, and you choose a new password:</p>
+{{ button(url, "This wasn't me") }}
+{{ link_fallback(url) }}
+<p style="margin:0;">The link works for {{ days }} days. After that, write to <a href="mailto:{{ support_email }}" style="color:#0f766e;">{{ support_email }}</a>.</p>
+{{ muted("This is a security notice sent to the previous address. You won't receive account emails here any more.") }}
+{% endblock %}
+{% block reason %}You're receiving this email because {{ to }} was the address of a Softcard account.{% endblock %}

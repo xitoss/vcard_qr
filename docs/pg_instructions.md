@@ -201,10 +201,11 @@ If a price form asks about **tax**, keep the account default. Set the **quantity
 
 1. On the same page, open the **API keys** tab and click **New API key**.
 2. **Name:** `Softcard server`.
-3. **Permissions:** only these three:
+3. **Permissions:** only these five:
    - **Customer portal sessions: Write**, for the Manage subscription button
    - **Subscriptions: Write**, to cancel a subscription when its account is deleted
    - **Prices: Read**, so that the admin panel can read your prices
+   - **Customers: Write**, so that receipts go to the new address when somebody changes their email address
    - **Transactions: Read**, to notice a payment when Paddle's webhook gets lost
 4. **Expiry:** Paddle suggests 90 days and allows up to one year. Choose the longest, and note the date.
 5. Leave **Rotatable** off.
@@ -408,7 +409,7 @@ Repeat **A6**. **Check:** it starts with `live_`.
 
 ### C6. API key
 
-Repeat **A7**, with the same three permissions. **Check:** it starts with `pdl_live_`. Put a reminder in your calendar **one week before it expires**.
+Repeat **A7**, with the same five permissions. **Check:** it starts with `pdl_live_`. Put a reminder in your calendar **one week before it expires**.
 
 ### C7. Webhook
 
@@ -565,6 +566,7 @@ See [Renew the API key](../infra/README.md#renew-the-api-key-before-it-expires).
 | Paid, but still Basic | In the admin panel, open **Prices** and click **Check payments now**. That corrects it. Then find out why the webhook didn't arrive: in Paddle, open **Events > Notifications** and look at the answer our site gave, using the table below |
 | Sponsor paid, but no logo | `transaction.completed` isn't ticked, or a price was bought that was never set in the admin panel |
 | Manage subscription fails | The API key is wrong, expired, or misses the customer portal permission |
+| Receipts still go to the old address after somebody changed their email address | The API key misses **Customers: Write**, or another Paddle customer already has the new address. Change it in Paddle under **Customers** |
 | An account can't be deleted | The API key is wrong, expired, or misses the subscriptions permission |
 
 | Answer in Paddle | Meaning |

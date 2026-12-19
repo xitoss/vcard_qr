@@ -62,7 +62,7 @@ FAQ = (
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/forgot-password")
+NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/forgot-password")
 # "Last updated" of the legal pages
 PRIVACY_UPDATED = "20 December 2026"
 TERMS_UPDATED = "20 December 2026"
@@ -239,7 +239,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
                 resp.headers["Cache-Control"] = "private, no-cache"      # the nonce is only for this visit
         if request.path.startswith(("/api/", "/dashboard", "/auth/")) or request.path in NO_STORE_PAGES:
             resp.headers["Cache-Control"] = "no-store"
-        if request.path == "/reset-password":
+        if request.path in ("/reset-password", "/restore-email"):
             resp.headers["Referrer-Policy"] = "no-referrer"      # the link token must not leak
         return resp
 

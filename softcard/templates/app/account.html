@@ -8,13 +8,16 @@
     <h1>Account</h1>
     <p>Your sign-in details and plan.</p>
   </div>
+  {% if request.args.email in ("changed", "receipts") %}
+  <div class="alert alert-ok" role="status">{{ icon("check") }}<span>Your email address is now <strong>{{ user.email }}</strong>. Use it the next time you log in.{% if request.args.email == "receipts" %} We couldn't change it at Paddle, so your receipts still go to the old address. Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a> and we'll correct it.{% endif %}</span></div>
+  {% endif %}
 
   <div class="account-grid">
     <section class="card">
       <div class="card-head"><h2>Overview</h2></div>
       <div class="card-body">
         <dl class="kv">
-          <dt>Email</dt><dd>{{ user.email }} <span class="badge badge-ok">{{ icon("check", "i-sm") }} Verified</span></dd>
+          <dt>Email</dt><dd>{{ user.email }} <span class="badge badge-ok">{{ icon("check", "i-sm") }} Verified</span> <button type="button" class="link-button" id="change-email">Change</button></dd>
           <dt>Member since</dt><dd>{{ user.created_at|date }}</dd>
           <dt>Profiles</dt><dd>{{ profile_count }} of {{ plan.max_profiles }}</dd>
         </dl>
@@ -155,6 +158,61 @@
     </section>
   </div>
 </div>
+
+<dialog class="modal" id="email-dialog" aria-label="Change your email address">
+  {% if user.has_password %}
+  <form id="email-form" method="post" novalidate>
+    <div class="modal-head"><h2>Change your email address</h2></div>
+    <div class="modal-body stack">
+      <div class="alert alert-error" id="email-error" role="alert" hidden></div>
+      <input type="email" autocomplete="username" value="{{ user.email }}" hidden readonly>
+      <div class="field">
+        <label for="new_email">New email address</label>
+        <input class="input" id="new_email" type="email" autocomplete="email" maxlength="254" required aria-describedby="e-new_email">
+        <p class="field-error" id="e-new_email" hidden></p>
+      </div>
+      <div class="field">
+        <label for="email_password">Your password</label>
+        <input class="input" id="email_password" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="e-email_password">
+        <p class="field-error" id="e-email_password" hidden></p>
+      </div>
+      <p class="help">We'll send a code to the new address. Your profiles, links and QR codes stay the same, and an email address shown on a profile doesn't change.{% if user.has_google %} Google sign-in is disconnected. To connect it again, use the Google account for the new address.{% endif %}</p>
+      {% if pending_email %}<p class="help">You asked for a code for {{ pending_email }}. <button type="button" class="link-button" id="have-code">Enter the code</button></p>{% endif %}
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" data-busy-text="Sending…">Send the code</button>
+    </div>
+  </form>
+  <form id="email-code-form" method="post" novalidate hidden>
+    <div class="modal-head"><h2>Check your new inbox</h2></div>
+    <div class="modal-body stack">
+      <p>We sent a 6-digit code to <strong id="email-target">{{ pending_email }}</strong>. It expires in 15 minutes.</p>
+      <div class="field">
+        <label for="email_code">Code</label>
+        <input class="input input-code" id="email_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" required aria-describedby="e-email_code">
+        <p class="field-error" id="e-email_code" hidden></p>
+      </div>
+      <p class="help">We'll also tell your old address. For {{ undo_days }} days, a link in that email can undo the change. Your other devices are logged out.</p>
+      <p class="help">No email? Check your spam folder, or <button type="button" class="link-button" id="email-back">go back</button> to correct the address or get a new code.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" data-busy-text="Changing…">Change email</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="modal-head"><h2>Set a password first</h2></div>
+  <div class="modal-body stack">
+    <p>You sign in with Google as {{ user.email }}. After the change you log in with your new address and a password, so you need a password first.</p>
+    <p>We'll email you a link to set one. Then come back here.</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-primary" data-password-link>{{ icon("mail") }} Email me the link</button>
+  </div>
+  {% endif %}
+</dialog>
 
 <dialog class="modal" id="delete-account-dialog" aria-labelledby="del-acc-title">
   <form id="delete-account-form" method="post" novalidate>

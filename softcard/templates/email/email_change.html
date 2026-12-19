@@ -1,0 +1,11 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import code_box, muted %}
+{% block title %}Confirm your new email address{% endblock %}
+{% block preheader %}Your code is {{ code }}. It expires in {{ minutes }} minutes.{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">Enter this code on your Softcard account page to use <strong>{{ to }}</strong> for your account from now on:</p>
+{{ code_box(code) }}
+<p style="margin:0;">The code expires in {{ minutes }} minutes. Never share it with anyone. Softcard will never ask you for it.</p>
+{{ muted("If you didn't ask for this, ignore this email. Nothing changes without the code.") }}
+{% endblock %}
+{% block reason %}You're receiving this email because someone entered {{ to }} as the new address of a Softcard account.{% endblock %}

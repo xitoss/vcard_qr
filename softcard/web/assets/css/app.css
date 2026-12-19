@@ -706,6 +706,7 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .signin-method > div { flex: 1; min-width: 0; }
 .signin-method p { margin: 2px 0 0; }
 .h-sub { margin: 4px 0 0; font-size: 15px; color: var(--ink); }
+.page-head + .alert { margin-bottom: 20px; }
 @media (max-width: 560px) { .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 10px; } }
 .danger { border-color: #fecaca; }
 .danger .card-head { border-color: #fecaca; }

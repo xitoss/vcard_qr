@@ -150,6 +150,10 @@
     return { token: reset.getAttribute('data-token'), password: $('password').value };
   });
 
+  // ------------------------------------- undo a change of the email address
+  var restore = $('restore-form');
+  bind(restore, '/api/auth/restore-email', function () { return { token: restore.getAttribute('data-token') }; });
+
   // ------------------------------------------------ finish Google sign-up
   bind($('google-finish-form'), '/api/auth/google/finish', function () {
     return termsAccepted() ? { accept_terms: true } : false;

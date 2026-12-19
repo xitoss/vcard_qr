@@ -100,27 +100,86 @@ def set_password(db: Database, user_id: int, password_hash: str) -> Dict[str, An
 
 def reset_password(db: Database, user_id: int, password_hash: str) -> Dict[str, Any]:
     """Set a password from an emailed link: proves the email too. Ends every session
-    and uses up every outstanding link and code."""
+    and uses up every outstanding link and code, except the links that undo a change
+    of the email address: whoever took an account over must not be able to remove them."""
     with db.transaction() as conn:
-        conn.execute("DELETE FROM email_tokens WHERE user_id = %s", (user_id,))
+        conn.execute("DELETE FROM email_tokens WHERE user_id = %s AND purpose <> 'email_undo'", (user_id,))
         return conn.execute("UPDATE users SET password_hash = %s, session_epoch = session_epoch + 1, "
                             "email_verified_at = coalesce(email_verified_at, now()), updated_at = now() "
                             "WHERE id = %s RETURNING " + USER_COLUMNS, (password_hash, user_id)).fetchone()
 
 
+def _set_email(conn, user_id: int, email: str, more: str = "") -> Optional[Dict[str, Any]]:
+    """The address has just been proved to belong to this person, so an account
+    that was registered with it but never confirmed gives way. Ends every session.
+    Google is disconnected: that Google account has the other address, and may
+    belong to somebody else later (a former employer). Signing in with the
+    Google account of this address connects it."""
+    conn.execute("DELETE FROM users WHERE email = %s AND id <> %s AND email_verified_at IS NULL AND disabled_at IS NULL",
+                 (email, user_id))
+    return conn.execute("UPDATE users SET email = %s, google_sub = NULL, session_epoch = session_epoch + 1, " + more +
+                        "updated_at = now() WHERE id = %s RETURNING " + USER_COLUMNS, (email, user_id)).fetchone()
+
+
+def change_email(db: Database, user_id: int, old_email: str, new_email: str, undo_hash: str,
+                 undo_seconds: int) -> Optional[Dict[str, Any]]:
+    """Switch to a confirmed new address, and store the link that undoes it. None if
+    another account has the address. Links sent to the old address stop working."""
+    try:
+        with db.transaction() as conn:
+            user = _set_email(conn, user_id, new_email)
+            conn.execute("DELETE FROM email_tokens WHERE user_id = %s AND purpose <> 'email_undo'", (user_id,))
+            conn.execute("INSERT INTO email_tokens (user_id, purpose, token_hash, new_email, expires_at) "
+                         "VALUES (%s, 'email_undo', %s, %s, now() + make_interval(secs => %s))",
+                         (user_id, undo_hash, old_email, undo_seconds))
+            return user
+    except UniqueViolation:
+        return None
+
+
+def email_undo(db: Database, token_hash: str) -> Optional[Dict[str, Any]]:
+    """What a valid link to undo a change of address belongs to: {id, email, old_email}."""
+    return db.one("SELECT u.id, u.email, t.new_email AS old_email FROM email_tokens t JOIN users u ON u.id = t.user_id "
+                  "WHERE t.token_hash = %s AND t.purpose = 'email_undo' AND t.expires_at > now() AND u.disabled_at IS NULL",
+                  (token_hash,))
+
+
+def undo_email(db: Database, token_hash: str, reset_hash: str, reset_seconds: int) -> Optional[Dict[str, Any]]:
+    """Bring the earlier address back and remove the password, which somebody else
+    may know. reset_hash is a new link to choose one. Links that undo an earlier
+    change stay valid. None if the link isn't, or another account has the address."""
+    try:
+        with db.transaction() as conn:
+            token = conn.execute("SELECT id, user_id, new_email FROM email_tokens WHERE token_hash = %s AND "
+                                 "purpose = 'email_undo' AND expires_at > now() FOR UPDATE", (token_hash,)).fetchone()
+            if not token:
+                return None
+            user = _set_email(conn, token["user_id"], token["new_email"], "password_hash = NULL, ")
+            conn.execute("DELETE FROM email_tokens WHERE user_id = %s AND (purpose <> 'email_undo' OR id >= %s)",
+                         (token["user_id"], token["id"]))
+            conn.execute("INSERT INTO email_tokens (user_id, purpose, token_hash, expires_at) "
+                         "VALUES (%s, 'reset', %s, now() + make_interval(secs => %s))",
+                         (token["user_id"], reset_hash, reset_seconds))
+            return user
+    except UniqueViolation:
+        return None
+
+
 # ------------------------------------------------------------ email tokens
 
-def create_email_token(db: Database, user_id: int, purpose: str, token_hash: str, ttl_seconds: int) -> None:
+def create_email_token(db: Database, user_id: int, purpose: str, token_hash: str, ttl_seconds: int,
+                       new_email: Optional[str] = None) -> None:
     """Store a new code or link; it replaces any earlier one for the same purpose."""
     with db.transaction() as conn:
-        conn.execute("DELETE FROM email_tokens WHERE user_id = %s AND purpose = %s", (user_id, purpose))
-        conn.execute("INSERT INTO email_tokens (user_id, purpose, token_hash, expires_at) "
-                     "VALUES (%s, %s, %s, now() + make_interval(secs => %s))",
-                     (user_id, purpose, token_hash, ttl_seconds))
+        conn.execute("DELETE FROM email_tokens WHERE (user_id = %s AND purpose = %s) OR expires_at < now() - interval '1 day'",
+                     (user_id, purpose))
+        conn.execute("INSERT INTO email_tokens (user_id, purpose, token_hash, new_email, expires_at) "
+                     "VALUES (%s, %s, %s, %s, now() + make_interval(secs => %s))",
+                     (user_id, purpose, token_hash, new_email, ttl_seconds))
 
 
 def get_email_token(db: Database, user_id: int, purpose: str) -> Optional[Dict[str, Any]]:
-    return db.one("SELECT id, token_hash, attempts, expires_at, created_at, expires_at <= now() AS expired, "
+    return db.one("SELECT id, token_hash, new_email, attempts, expires_at, created_at, expires_at <= now() AS expired, "
                   "extract(epoch FROM now() - created_at)::int AS age FROM email_tokens "
                   "WHERE user_id = %s AND purpose = %s", (user_id, purpose))
 

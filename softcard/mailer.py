@@ -40,6 +40,10 @@ EMAILS: Dict[str, EmailType] = {
                               "Answer to 'Forgot password' for an account that signs in with Google only."),
     "password_changed": EmailType("Your Softcard password was changed",
                                   "Security notice after a password change or reset."),
+    "email_change": EmailType("{code} is your code for your new Softcard email address",
+                              "6-digit code sent to the new address when a user changes their email."),
+    "email_changed": EmailType("The email address of your Softcard account was changed",
+                               "Security notice to the old address, with a link that undoes the change."),
     "google_linked": EmailType("Google sign-in was added to your Softcard account",
                                "Security notice when a Google account is connected to an existing account."),
     # Admin panel accounts (separate from user accounts).
