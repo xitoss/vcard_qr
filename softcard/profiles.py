@@ -134,6 +134,15 @@ def edit_profile(slug: str):
                            accents=ACCENTS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
 
 
+# Visiting card designs: (key, name, Premium only). They are drawn by card-designs.js.
+CARD_DESIGNS = (
+    ("simple", "Simple", False), ("classic", "Classic", True), ("bold", "Bold", True),
+    ("portrait", "Portrait", True), ("corner", "Corner", True), ("wave", "Wave", True),
+    ("executive", "Executive", True), ("glass", "Glass", True), ("ribbon", "Ribbon", True),
+    ("mono", "Mono", True), ("terminal", "Terminal", True),
+)
+
+
 def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
     """What the visiting card shows: the public profile content, never more."""
     d = visible_profile(row["data"], row["premium"])
@@ -146,7 +155,7 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
         "website": display_url(d["website"]), "location": location,
         "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"], "logo": links["logo"],
-        "file": file_slug(d["name"]), "qr_design": effective_design(row),
+        "file": file_slug(d["name"]), "qr_design": effective_design(row), "contact": contact_qr_text(d, links["url"]),
     }
 
 
@@ -187,7 +196,7 @@ def share(slug: str):
           "premium": premium, "design": row["qr_design"] or {},
           "contact": contact_qr_text(visible_profile(row["data"], row["premium"]), urls(row)["url"])}
     resp = make_response(render_template(
-        "app/share.html", user=user, profile=card_view(row), card=card_data(row), qr=qr, premium=premium,
+        "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row)))
     resp.headers["Content-Security-Policy"] = CSP_SHARE
     return resp

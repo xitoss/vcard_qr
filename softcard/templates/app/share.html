@@ -74,10 +74,22 @@
 
       <aside class="card vc-panel">
         <div class="card-body stack">
+          <fieldset class="vc-styles vc-designs">
+            <legend>Design</legend>
+            {% for key, name, paid in card_designs %}
+            <label class="vc-design{{ ' is-locked' if paid and not premium }}">
+              <input type="radio" name="card-style" value="{{ key }}"{{ ' disabled' if paid and not premium }}{{ ' data-default' if key == 'classic' }}>
+              <canvas class="vc-mini" data-card-thumb="{{ key }}" width="315" height="180" aria-hidden="true"></canvas>
+              <span class="vc-design-name">{{ name }}{% if paid and not premium %} {{ icon("lock", "i-xs") }}<span class="visually-hidden">(Premium)</span>{% endif %}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          {% if not premium %}<p class="help">{{ card_designs|selectattr(2)|list|length }} more designs come with <a href="/account#plan">Premium</a>.</p>{% endif %}
+
           <fieldset class="vc-styles">
-            <legend>Style</legend>
-            <label class="vc-style"><input type="radio" name="card-style" value="classic"><span class="vc-thumb vc-thumb-classic accent-{{ card.accent }}" aria-hidden="true"></span><span><strong>Classic</strong><small>Light, with a colour panel</small></span></label>
-            <label class="vc-style"><input type="radio" name="card-style" value="bold"><span class="vc-thumb vc-thumb-bold accent-{{ card.accent }}" aria-hidden="true"></span><span><strong>Bold</strong><small>Dark, with colour accents</small></span></label>
+            <legend>Code on the back</legend>
+            <label class="vc-style"><input type="radio" name="card-back" value="profile"><span><strong>Open my profile</strong><small>You can edit it after printing.</small></span></label>
+            <label class="vc-style"><input type="radio" name="card-back" value="contact"><span><strong>Save my contact</strong><small>The phone offers to add you to contacts. These details are fixed once printed.</small></span></label>
           </fieldset>
 
           <div class="stack vc-actions">
@@ -88,7 +100,7 @@
             </div>
             <button type="button" class="btn btn-block" id="card-share" data-busy-text="Preparing…" hidden>{{ icon("share") }} Share image</button>
           </div>
-          <p class="help">PNG, 2100 × 1200 px (3.5 × 2 in at 600 dpi). The card shows the details visible on the public profile{% if not card.logo %}. Add a company logo in the <a href="{{ profile.edit }}">profile editor</a> to show it on the card{% endif %}.</p>
+          <p class="help">PNG, 2100 × 1200 px (3.5 × 2 in at 600 dpi). The card shows the details visible on the public profile, and the code on the front always opens it{% if not card.logo %}. Add a company logo in the <a href="{{ profile.edit }}">profile editor</a> to show it on the card{% endif %}.</p>
         </div>
       </aside>
     </div>
@@ -160,6 +172,7 @@
 <script src="{{ asset('js/qr-style.js') }}"></script>
 <script src="{{ asset('js/qr-designer.js') }}"></script>
 <script src="{{ asset('js/qr-design-page.js') }}"></script>
+<script src="{{ asset('js/card-designs.js') }}"></script>
 <script src="{{ asset('js/card.js') }}"></script>
 <script src="{{ asset('js/signature.js') }}"></script>
 <script src="{{ asset('js/share.js') }}"></script>

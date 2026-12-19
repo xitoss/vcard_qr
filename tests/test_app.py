@@ -1675,6 +1675,24 @@ class BillingTests(HttpTestCase):
         for path in ("/p/" + slug, "/p/%s/contact.vcf" % slug):
             self.assertNotIn("7946 0001", anon.get(path).data.decode())
 
+    def test_card_designs_follow_the_plan(self):
+        from softcard.profiles import CARD_DESIGNS
+        self.assertEqual([d[0] for d in CARD_DESIGNS if not d[2]], ["simple"])
+        self.assertEqual(sum(1 for d in CARD_DESIGNS if d[2]), 10)
+        js = (Path(__file__).parent.parent / "softcard/web/assets/js/card-designs.js").read_text(encoding="utf-8")
+        drawn = re.findall(r"^    (\w+): \{ front:", js, re.M)
+        self.assertEqual(drawn, [d[0] for d in CARD_DESIGNS])       # the page and the script list the same designs
+
+        slug = self.client.post("/api/profiles", json={"label": "", "data": PROFILE}).json["slug"]
+
+        def radios():
+            html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+            self.assertIn("BEGIN:VCARD", json.loads(re.search(r'id="card-data">(.*?)</script>', html).group(1))["contact"])
+            return re.findall(r'name="card-style" value="(\w+)"( disabled)?', html)
+        self.assertEqual([k for k, locked in radios() if not locked], ["simple"])
+        self.event("active", "subscription.created")
+        self.assertEqual([k for k, locked in radios() if not locked], drawn)
+
     def test_contact_qr_follows_the_plan(self):
         self.event("active", "subscription.created")
         data = dict(PROFILE, phone_work="+44 20 7946 0001")
