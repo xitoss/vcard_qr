@@ -4,6 +4,10 @@
 #   ./deploy.sh            deploy the version set in .env (APP_VERSION)
 #   ./deploy.sh 1.0.7      deploy (or roll back to) a specific release, and save it in .env
 #   ./deploy.sh latest     follow the newest image
+#
+# An existing database is backed up to backups/ first, because a new version can
+# change it. If the backup fails, nothing is deployed. To deploy anyway:
+#   SKIP_BACKUP=1 ./deploy.sh      (with sudo: sudo SKIP_BACKUP=1 ./deploy.sh)
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
@@ -73,6 +77,26 @@ if [[ $EUID -eq 0 ]]; then chown -R 10001:10001 data; fi
 
 echo "==> Deploying ${APP_IMAGE:-ghcr.io/xitoss/qr-contact}:${APP_VERSION:-latest} on https://$DOMAIN"
 docker compose pull
+
+if [[ "${SKIP_BACKUP:-}" == "1" ]]; then
+  echo "==> Skipping the backup (SKIP_BACKUP=1)"
+else
+  db_running="$(docker compose ps -q --status running db)"
+  if [[ -z "$db_running" && -f pgdata/PG_VERSION ]]; then     # stopped, for example after "docker compose down"
+    docker compose up -d --wait db
+    db_running=1
+  fi
+  if [[ -n "$db_running" ]]; then
+    echo "==> Backing up before the update"
+    if ! bash ./backup.sh --local; then
+      echo "Backup failed, so nothing was deployed. Fix it, or deploy without one: SKIP_BACKUP=1 ./deploy.sh" >&2
+      exit 1
+    fi
+  else
+    echo "==> No running database yet, nothing to back up"
+  fi
+fi
+
 docker compose up -d --remove-orphans
 
 echo "==> Waiting for the app to become healthy (it applies database migrations on start)"
