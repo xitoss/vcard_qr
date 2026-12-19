@@ -11,6 +11,6 @@ CREATE TABLE profile_addresses (
 );
 CREATE INDEX profile_addresses_profile_idx ON profile_addresses (profile_id);
 
--- The current one. Kept when the owner's Premium ends, but it only opens the
--- profile while profiles.premium is true.
+-- The current one. Kept when the owner's Premium ends, but after some weeks it
+-- stops opening the profile (see 014).
 ALTER TABLE profiles ADD COLUMN address text UNIQUE;

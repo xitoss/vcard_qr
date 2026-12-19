@@ -18,6 +18,7 @@ MIN_LENGTH, MAX_LENGTH = 3, 30
 ADDRESS_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # no look-alike characters
 SLUG_LENGTH = 8
+GRACE_DAYS = 30               # how long addresses keep working after the owner's Premium ended
 EARLIER_KEPT = 3              # how many earlier addresses of a profile still lead to it
 
 # Names people could take for Softcard itself, and the example on the home page.

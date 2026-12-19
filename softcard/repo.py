@@ -7,13 +7,13 @@ from typing import Any, Dict, List, Optional
 
 from psycopg.types.json import Jsonb
 
-from .addresses import EARLIER_KEPT, SLUG_ALPHABET, SLUG_LENGTH
+from .addresses import EARLIER_KEPT, GRACE_DAYS, SLUG_ALPHABET, SLUG_LENGTH
 from .db import Database, UniqueViolation
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
-                   "p.qr_design, p.address, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
+                   "p.qr_design, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
@@ -147,9 +147,11 @@ def _sync_premium(conn, user_id: int) -> None:
     """Make the account's profiles follow its current Premium status: a
     complimentary grant (users.plan) or an active subscription. Premium content
     is never deleted; it is hidden while the account is not Premium."""
-    conn.execute("UPDATE profiles SET premium = (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
-                 "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") FROM users u WHERE u.id = %s) "
-                 "WHERE user_id = %s", (user_id, user_id))
+    conn.execute("UPDATE profiles p SET premium = now_premium, premium_ended_at = CASE WHEN now_premium THEN NULL "
+                 "WHEN p.premium THEN now() ELSE p.premium_ended_at END "
+                 "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
+                 "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
+                 "WHERE p.user_id = %s", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -246,10 +248,11 @@ def get_public_profile(db: Database, slug: str) -> Optional[Dict[str, Any]]:
 
 def get_profile_by_address(db: Database, address: str) -> Optional[Dict[str, Any]]:
     """The public profile with this custom address, now or earlier (then row["address"] is another one).
-    None while its owner isn't Premium."""
+    None if its owner hasn't been Premium for GRACE_DAYS."""
     return db.one("SELECT " + PROFILE_COLUMNS + " FROM profile_addresses a JOIN profiles p ON p.id = a.profile_id "
                   "JOIN users u ON u.id = p.user_id "
-                  "WHERE a.address = %s AND p.premium AND u.disabled_at IS NULL", (address,))
+                  "WHERE a.address = %s AND (p.premium OR p.premium_ended_at > now() - make_interval(days => %s)) "
+                  "AND u.disabled_at IS NULL", (address, GRACE_DAYS))
 
 
 def set_address(db: Database, user_id: int, slug: str, address: str) -> str:

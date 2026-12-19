@@ -82,12 +82,12 @@
           <ul class="ticks">
             <li>{{ icon("check") }} Your QR codes don't change. Printed codes keep working, whatever address you choose.</li>
             <li>{{ icon("check") }} If you change it, your last {{ address.earlier }} addresses still lead to your profile.</li>
-            <li>{{ icon("check") }} It works while you're Premium. If your Premium ends, the address stays reserved for you.</li>
+            <li>{{ icon("check") }} If your Premium ends, the address works for {{ address.grace }} more days. After that it stays reserved for you.</li>
           </ul>
           {% if not address.value %}<div class="note-box">{{ icon("info") }}<span>An address with your name is easier to guess than the automatic one, so more people could find your profile.</span></div>{% endif %}
           {% else %}
           <div class="note-box">{{ icon("lock") }}<span>
-            {%- if address.value %}<strong>{{ address.prefix }}{{ address.value }}</strong> is reserved for you. It opens your profile again as soon as you're Premium. <a href="/account#plan">Upgrade to Premium</a>
+            {%- if address.value %}<strong>{{ address.prefix }}{{ address.value }}</strong> {% if address.until %}still opens your profile until {{ address.until|date }}, because you were Premium. After that it stays reserved for you, but works only with Premium.{% else %}is reserved for you. It opens your profile again as soon as you're Premium.{% endif %} <a href="/account#plan">Upgrade to Premium</a>
             {%- else %}<strong>Available with Premium.</strong> Replace the random letters in your link with your name, such as {{ address.prefix }}jane-doe. <a href="/account#plan">Upgrade to Premium</a>{% endif -%}
           </span></div>
           {% endif %}

@@ -1294,8 +1294,23 @@ class AddressTests(HttpTestCase):
     def test_premium_only(self):
         self.put("jane-doe")
         bob, bob_slug = self.other()
+        self.put("jane-d")
+        self.put("jane-doe")
         self.set_plan("ada@example.com", "free")
+
+        def ended(days):
+            self.db.run("UPDATE profiles SET premium_ended_at = now() - make_interval(days => %s) WHERE slug = %s", (days, self.slug))
+        # It works for 30 more days, with what Basic shows, but isn't offered for sharing any more.
+        page = self.anon.get("/p/jane-doe")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("Analyst", page.data.decode())
+        self.assertIn("still opens your profile until", self.client.get("/dashboard/p/%s/share" % self.slug).data.decode())
+        ended(29)
+        self.set_plan("ada@example.com", "free")                                        # doesn't start the 30 days again
+        self.assertEqual(self.anon.get("/p/jane-d").headers["Location"], "/p/jane-doe")
+        ended(31)
         self.assertEqual(self.anon.get("/p/jane-doe").status_code, 404)
+        self.assertEqual(self.anon.get("/p/jane-d").status_code, 404)
         self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)
         self.assertEqual(self.put("ada").status_code, 403)
         self.assertIn('data-link="https://softcard.online/p/%s"' % self.slug, self.client.get("/dashboard").data.decode())
@@ -1305,6 +1320,7 @@ class AddressTests(HttpTestCase):
         self.assertEqual(self.put("jane-doe", bob_slug, bob).status_code, 409)          # kept for its owner
         self.set_plan("ada@example.com", "premium")
         self.assertEqual(self.anon.get("/p/jane-doe").status_code, 200)
+        self.assertIsNone(self.db.one("SELECT premium_ended_at FROM profiles WHERE slug = %s", (self.slug,))["premium_ended_at"])
         self.set_plan("ada@example.com", "free")
         self.assertEqual(self.client.delete("/api/profiles/%s/address" % self.slug, json={}).status_code, 200)
         self.assertIn("Available with Premium", self.client.get("/dashboard/p/%s/share" % self.slug).data.decode())

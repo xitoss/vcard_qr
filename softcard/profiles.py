@@ -29,13 +29,14 @@ again when the owner is Premium again. The same goes for the QR design
 """
 
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
 from urllib.parse import quote
 
 from flask import Blueprint, Response, abort, current_app, jsonify, make_response, redirect, render_template, request
 
 from . import repo
-from .addresses import ADDRESS_RE, EARLIER_KEPT, MAX_LENGTH, MIN_LENGTH, validate_address
+from .addresses import ADDRESS_RE, EARLIER_KEPT, GRACE_DAYS, MAX_LENGTH, MIN_LENGTH, validate_address
 from .auth import api_error, api_login_required, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
@@ -217,11 +218,14 @@ def share(slug: str):
     qr = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
           "premium": premium, "design": row["qr_design"] or {},
           "contact": contact_qr_text(visible_profile(row["data"], row["premium"]))}
+    # After Premium ended, the custom address works until this day.
+    until = row["premium_ended_at"] and row["premium_ended_at"] + timedelta(days=GRACE_DAYS)
     resp = make_response(render_template(
         "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row),
         address={"value": row["address"] or "", "prefix": display_url(base_url()) + "/p/", "min": MIN_LENGTH, "max": MAX_LENGTH,
-                 "earlier": EARLIER_KEPT}))
+                 "earlier": EARLIER_KEPT, "grace": GRACE_DAYS,
+                 "until": until if until and until > datetime.now(timezone.utc) else None}))
     resp.headers["Content-Security-Policy"] = CSP_SHARE
     return resp
 

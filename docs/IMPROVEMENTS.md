@@ -27,7 +27,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Prices in the admin panel.** Managers paste a price ID, and the amount, billing period and trial are read from Paddle. With a history of who changed what | `feature/admin-prices` | After deploying, set the live prices under **Prices** ([guide](pg_instructions.md#d3-apply-them)). Until then the prices in `.env` are used |
 | **One free trial per account.** Whoever has subscribed before is sold the same prices without a trial | `feature/one-free-trial` | Create the two live prices without a trial and set them under **Prices**. Until then, returning subscribers get the trial again |
 | **Fallback for missed webhooks.** The checkout page asks Paddle when the webhook is late, and once a day subscriptions and recent payments are compared with Paddle. Unpaid sponsor forms are kept for about a week | `feature/missed-webhooks` | The live API key needs **Transactions: Read** |
-| **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
+| **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once, and works for 30 days after Premium ends. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
 
 ## Found, not fixed yet
 
