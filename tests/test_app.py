@@ -1172,6 +1172,151 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(r.status_code, 413)
 
 
+class AddressTests(HttpTestCase):
+    """Custom profile addresses: /p/jane-doe."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.set_plan("ada@example.com", "premium")
+        self.slug = self.create_profile().json["slug"]
+        self.anon = self.app.test_client()
+        self.db = self.app.extensions["softcard.db"]
+
+    def put(self, address, slug=None, client=None):
+        return (client or self.client).put("/api/profiles/%s/address" % (slug or self.slug), json={"address": address})
+
+    def other(self, email="bob@example.com"):
+        client = self.app.test_client()
+        self.register(client, email=email)
+        self.set_plan(email, "premium")
+        return client, self.create_profile(client).json["slug"]
+
+    def test_rules(self):
+        from softcard.addresses import validate_address
+        from softcard.validation import ValidationError
+        for typed, address in (("jane-doe", "jane-doe"), (" Jane Doe ", "jane-doe"), ("jane_doe", "jane-doe"), ("JANE", "jane"),
+                               ("margaret", "margaret"), ("007", "007"), ("jane2026x", "jane2026x"), ("a" * 30, "a" * 30)):
+            self.assertEqual(validate_address(typed), address)
+        for bad in (None, 5, "", "  ", "ab", "a" * 31, "-jane", "jane-", "jane--doe", "jané", "jane.doe", "jane/doe", "джейн",
+                    "admin", "Support", "softcard", "soft-card", "softcard-help", "abcd2345", "demo2026", "jane\n/x"):
+            with self.assertRaises(ValidationError, msg=repr(bad)):
+                validate_address(bad)
+
+    def test_slugs_never_look_like_addresses(self):
+        from softcard import addresses, repo
+        self.assertTrue(all(addresses.looks_like_slug(repo.new_slug()) for _ in range(300)))
+
+    def test_address_opens_the_profile(self):
+        r = self.put("Ada Lovelace")
+        self.assertEqual((r.status_code, r.json), (200, {"address": "ada-lovelace",
+                                                         "link": "https://softcard.online/p/ada-lovelace"}))
+        page = self.anon.get("/p/ada-lovelace")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('property="og:url" content="https://softcard.online/p/ada-lovelace"', page.data.decode())
+        self.assertEqual(self.anon.get("/p/ada-lovelace/contact.vcf").data, self.anon.get("/p/%s/contact.vcf" % self.slug).data)
+        self.assertEqual(self.anon.get("/p/Ada-Lovelace").headers["Location"], "/p/ada-lovelace")
+        self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)            # printed codes keep working
+        self.assertEqual(self.db.one("SELECT view_count FROM profiles")["view_count"], 2)
+        # Links to copy use the address; QR codes keep the permanent link.
+        dashboard = self.client.get("/dashboard").data.decode()
+        self.assertIn('data-link="https://softcard.online/p/ada-lovelace"', dashboard)
+        self.assertIn('data-qr="https://softcard.online/p/%s"' % self.slug, dashboard)
+        share = self.client.get("/dashboard/p/%s/share" % self.slug).data.decode()
+        for name, url in (("qd", self.slug), ("card", self.slug), ("sig", "ada-lovelace")):
+            data = json.loads(re.search(r'id="%s-data">(.*?)</script>' % name, share).group(1))
+            self.assertEqual(data["url"], "https://softcard.online/p/" + url, name)
+        # Editing the profile keeps it.
+        self.client.put("/api/profiles/" + self.slug, json={"label": "", "data": PROFILE})
+        self.assertEqual(self.anon.get("/p/ada-lovelace").status_code, 200)
+
+    def test_addresses_are_unique(self):
+        bob, bob_slug = self.other()
+        self.assertEqual(self.put("jane-doe").status_code, 200)
+        for same in ("jane-doe", "JANE-DOE", " jane doe "):
+            r = self.put(same, bob_slug, bob)
+            self.assertEqual((r.status_code, r.json["field"]), (409, "address"), same)
+            self.assertIn("already taken", r.json["error"])
+        second = self.create_profile().json["slug"]
+        r = self.put("jane-doe", second)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Another profile of yours", r.json["error"])
+        self.assertEqual(self.put("jane-doe").status_code, 200)                         # saving it again is fine
+        # A permanent address from before slugs always had a digit.
+        self.db.run("UPDATE profiles SET slug = 'margaret' WHERE slug = %s", (second,))
+        self.assertEqual(self.put("margaret", bob_slug, bob).status_code, 409)
+        # Nobody can change somebody else's profile.
+        self.assertEqual(self.put("bob", self.slug, bob).status_code, 404)
+        self.assertEqual(bob.delete("/api/profiles/%s/address" % self.slug, json={}).status_code, 404)
+        self.assertEqual(self.put("x-y-z", client=self.anon).status_code, 401)
+
+    def test_two_people_at_the_same_moment(self):
+        import threading
+        from softcard import repo
+        people = [(1, self.slug)]
+        for i in range(2, 7):
+            people.append((i, self.other("user%d@example.com" % i)[1]))
+        for n in range(5):
+            barrier, results = threading.Barrier(len(people)), []
+
+            def claim(user_id, slug):
+                barrier.wait()
+                results.append(repo.set_address(self.db, user_id, slug, "same-name-%d" % n))
+            threads = [threading.Thread(target=claim, args=p) for p in people]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(sorted(results), ["ok"] + ["taken"] * 5)
+            self.assertEqual(self.db.one("SELECT count(*) AS n FROM profiles WHERE address = %s", ("same-name-%d" % n,))["n"], 1)
+
+    def test_changing_and_removing(self):
+        bob, bob_slug = self.other()
+        for address in ("first", "second", "third", "fourth"):
+            self.assertEqual(self.put(address).status_code, 200)
+        for old in ("first", "second", "third"):
+            r = self.anon.get("/p/" + old)
+            self.assertEqual((r.status_code, r.headers["Location"]), (302, "/p/fourth"))
+        self.assertEqual(self.put("first", bob_slug, bob).status_code, 409)             # still reserved
+        self.put("fifth")                                                               # only the last three are kept
+        self.assertEqual(self.anon.get("/p/first").status_code, 404)
+        self.assertEqual(self.put("first", bob_slug, bob).status_code, 200)
+        self.assertEqual(self.put("second").status_code, 200)                           # back to an earlier one
+        self.assertEqual(self.anon.get("/p/fifth").headers["Location"], "/p/second")
+        self.assertEqual(self.client.delete("/api/profiles/%s/address" % self.slug, json={}).status_code, 200)
+        for address in ("second", "fifth"):
+            self.assertEqual(self.anon.get("/p/" + address).status_code, 404)
+        self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)
+        self.assertEqual(self.put("fifth", bob_slug, bob).status_code, 200)             # free again
+        bob.delete("/api/profiles/" + bob_slug, json={})
+        self.assertEqual(self.put("fifth").status_code, 200)                            # a deleted profile frees it too
+
+    def test_premium_only(self):
+        self.put("jane-doe")
+        bob, bob_slug = self.other()
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(self.anon.get("/p/jane-doe").status_code, 404)
+        self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)
+        self.assertEqual(self.put("ada").status_code, 403)
+        self.assertIn('data-link="https://softcard.online/p/%s"' % self.slug, self.client.get("/dashboard").data.decode())
+        share = self.client.get("/dashboard/p/%s/share" % self.slug).data.decode()
+        self.assertIn("is reserved for you", share)
+        self.assertNotIn('id="address-form"', share)
+        self.assertEqual(self.put("jane-doe", bob_slug, bob).status_code, 409)          # kept for its owner
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.anon.get("/p/jane-doe").status_code, 200)
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(self.client.delete("/api/profiles/%s/address" % self.slug, json={}).status_code, 200)
+        self.assertIn("Available with Premium", self.client.get("/dashboard/p/%s/share" % self.slug).data.decode())
+
+    def test_suspended_owner_and_rate_limit(self):
+        self.put("jane-doe")
+        self.db.run("UPDATE users SET disabled_at = now()")
+        self.assertEqual(self.anon.get("/p/jane-doe").status_code, 404)
+        self.db.run("UPDATE users SET disabled_at = NULL")
+        self.assertEqual([self.put("jane-doe").status_code for _ in range(30)][-1], 429)
+
+
 class LegacyCardTests(HttpTestCase):
     """Cards from QR Contact 1.x keep working at /c/<id>."""
 

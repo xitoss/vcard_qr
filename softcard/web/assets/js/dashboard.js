@@ -13,7 +13,7 @@
   function info(card) {
     var design = null;
     try { design = JSON.parse(card.getAttribute('data-qr-design') || 'null'); } catch (e) { design = null; }
-    return { slug: card.getAttribute('data-slug'), url: card.getAttribute('data-url'), name: card.getAttribute('data-name'),
+    return { slug: card.getAttribute('data-slug'), url: card.getAttribute('data-url'), link: card.getAttribute('data-link'), name: card.getAttribute('data-name'),
              design: design };
   }
 
@@ -33,8 +33,8 @@
       ? 'Download the QR code for your business card. You can edit the profile at any time: the code stays the same.'
       : 'Scanning this code opens the profile. It keeps working when you edit the profile.';
     $('qr-dialog-code').innerHTML = QC.qrMarkup(active.url, 'Q', active.design);
-    $('qr-dialog-url').textContent = active.url;
-    $('qr-dialog-open').href = active.url;
+    $('qr-dialog-url').textContent = active.link;
+    $('qr-dialog-open').href = active.link;
     $('qr-dialog-card').href = card.getAttribute('data-card');
     QC.openDialog(qrDialog);
   }
@@ -43,7 +43,7 @@
     var btn = e.target.closest('[data-dialog-action]');
     if (!btn || !active) return;
     var action = btn.getAttribute('data-dialog-action');
-    if (action === 'copy') copyLink(active.url);
+    if (action === 'copy') copyLink(active.link);
     else download(active, action);
   });
 
@@ -54,7 +54,7 @@
       var p = info(card);
       var action = btn.getAttribute('data-action');
       if (action === 'svg' || action === 'png') download(p, action);
-      else if (action === 'copy') copyLink(p.url);
+      else if (action === 'copy') copyLink(p.link);
       else if (action === 'show-qr') showQr(card, false);
       else if (action === 'delete') {
         active = p;

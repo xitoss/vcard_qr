@@ -1,5 +1,5 @@
 /*
- * Softcard - Share page tabs (QR code, visiting card, email signature).
+ * Softcard - Share page tabs (QR code, link, visiting card, email signature).
  * The selected tab follows the URL hash: /dashboard/p/<slug>/share#card.
  */
 (function () {

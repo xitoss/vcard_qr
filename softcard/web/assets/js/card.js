@@ -148,7 +148,7 @@
       QC.busy(shareBtn, async function () {
         try {
           var out = await image('both');
-          await navigator.share({ files: [new File([out.blob], out.name, { type: 'image/png' })], title: card.name, text: card.url });
+          await navigator.share({ files: [new File([out.blob], out.name, { type: 'image/png' })], title: card.name, text: card.link });
         } catch (err) {
           if (err && err.name !== 'AbortError') QC.toast('Sharing failed. Download the image instead.', 'error');
         }

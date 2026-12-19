@@ -53,6 +53,7 @@
                 <td class="num">
                   {% if not user.disabled_at %}
                   <a class="btn btn-sm btn-ghost" href="{{ site }}/p/{{ p.slug }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} /p/{{ p.slug }}</a>
+                  {% if p.address %}<div class="muted small">/p/{{ p.address }}{% if not p.premium %} (off){% endif %}</div>{% endif %}
                   {% else %}<span class="muted small">offline</span>{% endif %}
                 </td>
               </tr>
