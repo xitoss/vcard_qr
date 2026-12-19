@@ -35,7 +35,7 @@ Waiting for the planned changes to how Softcard works with Paddle.
 
 ## Found, not fixed yet
 
-- **Paddle's card update links don't open on our site.** They go to `/account`, which needs a login and doesn't load Paddle for Premium accounts. **Manage subscription** works. Details in the [Paddle guide](pg_instructions.md#known-limit-updating-a-card-from-a-paddle-link).
+- **Paddle's card update links don't open on our site.** They go to `/account`, which needs a login and doesn't load Paddle for Premium accounts. **Manage subscription** works. The [checkout page](#e-one-checkout-page-for-all-payments) will fix it. Details in the [Paddle guide](pg_instructions.md#known-limit-updating-a-card-from-a-paddle-link).
 
 ## Planned
 
@@ -64,6 +64,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | C2 | [New profile designs](#c2-new-profile-designs) | Large | Done |
 | C3 | [Print-ready visiting cards](#c3-print-ready-visiting-cards) | Medium | Done |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
+| E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Next, before D |
 
 ### A. Save contact opens directly on the phone
 
@@ -136,3 +137,22 @@ The visiting cards (C) can carry the contact code too.
 **Suggested:** prices are created in Paddle, and the admin panel stores their IDs and what the site shows. Keys and secrets stay in `.env`.
 
 This also prepares the free trial fix that is on hold, because its two extra price IDs would be managed here too.
+
+### E. One checkout page for all payments
+
+- Every payment is completed on one page, `/checkout`: Premium monthly, Premium yearly and sponsorships.
+
+**Today:** Premium is paid on the account page and sponsorships on the sponsor page, each with its own payment code. Paddle's default payment link points to the account page, which caused confusion during the setup.
+
+**How it will work:**
+
+1. The account page and the sponsor form send the buyer to the checkout page.
+2. It shows what they are buying, the price, the trial and the date of the next payment.
+3. **Pay** opens Paddle's secure window on that page.
+4. The same page confirms the payment, then says that Premium is active or that the logo is live.
+
+- **Login:** needed to buy Premium, so that the right account is upgraded. Not needed for sponsorships or for links from Paddle.
+- **Links from Paddle**, such as updating a card, open on this page too, also for people who already have Premium.
+- **The account page** keeps showing the plan and **Manage subscription**.
+
+**When it is released:** set the default payment link in the live Paddle account to `https://softcard.online/checkout`, and update the [Paddle guide](pg_instructions.md).

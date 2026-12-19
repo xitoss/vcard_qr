@@ -147,10 +147,12 @@ If old test products are there, archive them, so that you can't copy an old ID b
 ### A2. Set the default payment link
 
 1. Open **Checkout > Checkout settings** and expand **Default payment link**.
-2. Enter `https://softcard.online/account`. Don't use `localhost`. In sandbox the website doesn't need approval.
+2. Enter `https://softcard.online/checkout`. Don't use `localhost`. In sandbox the website doesn't need approval.
 3. Click **Save**.
 
-Without this, the payment window only says "Something went wrong".
+This will be our checkout page, where every payment is completed. **It doesn't exist yet**, but you can already enter it here: in sandbox, Paddle only needs the field to be filled in. Until the page is ready, test payments open on the account page and the sponsor page.
+
+Without a default payment link, the payment window only says "Something went wrong".
 
 ### A3. Set the tax choice
 
@@ -361,17 +363,17 @@ Paddle reviews https://softcard.online before it allows payments. These must be 
    - Use `softcard.online` without `www`. Subdomains need their own approval, but we don't sell from any.
 2. Open **Get started** and finish anything Paddle still asks for, such as identity or business details.
 
-Paddle often does this quickly, but it can take days if they need documents. **Without both approvals, live payments don't work.** You can do C3 to C7 while you wait, except the default payment link, which needs the approved website.
+Paddle often does this quickly, but it can take days if they need documents. **Without both approvals, live payments don't work.** You can do C3 to C7 while you wait, except the default payment link, which needs the approved website and the checkout page.
 
 ### C3. Settings
 
-- [ ] **Checkout > Checkout settings > Default payment link:** `https://softcard.online/account`
+- [ ] **Checkout > Checkout settings > Default payment link:** `https://softcard.online/checkout`. **Wait with this one** until the checkout page works on softcard.online. Until then, leave the link that is there now, or use `https://softcard.online/account` if it is empty
 - [ ] **Checkout > Checkout settings > Payment methods:** turn on what you want. Cards are always on
 - [ ] **Checkout > Checkout settings:** allow buyers to add a discount code. Needed for the test in D4
 - [ ] **My account > Settings > Sales tax:** the same choice as in sandbox
 - [ ] **My account > Settings > Currencies:** your balance currency, ideally that of your bank account
 - [ ] **Business account > Payouts > Payout settings:** where Paddle sends your money
-- [ ] **Retain > Payment Recovery:** the emails about failed payments should send customers to the **Customer portal**. Our account page can't show the form for that ([why](#known-limit-updating-a-card-from-a-paddle-link))
+- [ ] **Retain > Payment Recovery:** the emails about failed payments should send customers to the **Customer portal**. Our site can't show the form for that yet ([why](#known-limit-updating-a-card-from-a-paddle-link))
 
 ### C4. Products and prices
 
@@ -561,6 +563,8 @@ sudo docker compose logs app | grep -i paddle
 ### Known limit: updating a card from a Paddle link
 
 Some Paddle links open our default payment link, where Paddle's form should appear. Our account page asks people to log in, and it doesn't load Paddle for people who already have Premium, so that form doesn't open. **Manage subscription** works, and so does Paddle's customer portal. That is why step C3 sends failed payment emails to the customer portal.
+
+The planned [checkout page](IMPROVEMENTS.md#e-one-checkout-page-for-all-payments) fixes this.
 
 ### Paddle's own pages
 
