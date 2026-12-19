@@ -26,6 +26,7 @@ import datetime as dt
 import functools
 import hashlib
 import hmac
+import json
 import logging
 import math
 import secrets
@@ -37,7 +38,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import paddle, repo, sponsors as sponsorship
+from . import paddle, pricing, repo, sponsors as sponsorship
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -64,7 +65,7 @@ SPONSOR_UNITS = ("day", "week", "month", "year")
 ROLES = {
     "viewer": {"level": 1, "name": "Viewer", "about": "Sees users, profiles and statistics. Cannot change anything."},
     "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users, and manages sponsors."},
-    "manager": {"level": 3, "name": "Manager", "about": "Also adds admins, changes their roles and removes them."},
+    "manager": {"level": 3, "name": "Manager", "about": "Also sets the prices, adds admins, changes their roles and removes them."},
 }
 ROLE_ORDER = ("manager", "editor", "viewer")
 
@@ -113,8 +114,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         SUPPORT_EMAIL=site_config.get("SUPPORT_EMAIL", ""),
         PADDLE_ENV=site_config.get("PADDLE_ENV", "sandbox"),
         PADDLE_API_KEY=site_config.get("PADDLE_API_KEY", ""),
-        SPONSOR_MAX=site_config.get("SPONSOR_MAX", ""),
-        SPONSOR_DURATION=site_config.get("SPONSOR_DURATION", ""),
+        **{key: site_config.get(key, "") for key in pricing.CONFIG_KEYS},
         APP_VERSION=site_config["APP_VERSION"],
         MAX_CONTENT_LENGTH=64 * 1024,
         SEND_FILE_MAX_AGE_DEFAULT=3600,
@@ -124,6 +124,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         SESSION_COOKIE_SECURE=https,
         PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=12),
     )
+    app.extensions["softcard.db"] = db              # for pricing.py and sponsors.py
     login_limiter = RateLimiter(site_config.get("ADMIN_LOGIN_RATE_PER_15MIN", 10), 900)
     email_limiter = RateLimiter(10, 3600)          # emailed links per IP and per admin
     if not repo.count_admins(db):
@@ -544,7 +545,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
             website = validate_url("website", "Website", normalize_text(form["website"]))
             email = validate_email("email", "Email", normalize_text(form["email"]))
             unit = form["duration_unit"] if form["duration_unit"] in SPONSOR_UNITS else ""
-            period = sponsorship.parse_duration("%s %s" % (form["duration_n"].strip(), unit))
+            period = pricing.parse_duration("%s %s" % (form["duration_n"].strip(), unit))
             if not period:
                 raise ValidationError("Enter how long the logo stays on the home page, for example 5 months.", "duration")
             upload = request.files.get("logo")
@@ -592,6 +593,56 @@ def create_admin_app(site_config, db: Database) -> Flask:
             log.info("admin %s deleted sponsor %s", current_admin()["id"], sponsor_id)
             flash("Sponsor deleted.", "ok")
         return redirect(url_for("sponsors"))
+
+    # -------------------------------------------------------------- prices
+
+    PRICE_FIELDS = pricing.KINDS + ("duration_n", "duration_unit", "sponsor_max")
+
+    def prices_page(form: Optional[Dict[str, str]] = None, error: str = "", field: str = "",
+                    review: Optional[Dict[str, Any]] = None, warnings=()):
+        row, now = pricing.current_row(), pricing.settings()
+        if form is None:
+            d = pricing.parse_duration(now["sponsor_duration"]) or {"n": 5, "unit": "month"}
+            form = dict({kind: now[kind]["id"] for kind in pricing.KINDS}, duration_n=str(d["n"]),
+                        duration_unit=d["unit"], sponsor_max=str(now["sponsor_max"]))
+        return render_template("admin/prices.html", form=form, error=error, field=field, now=now, review=review,
+                               warnings=warnings, names=pricing.NAMES, kinds=pricing.KINDS, units=SPONSOR_UNITS,
+                               base=row["id"] if row else 0, live=pricing.environment() == "production",
+                               has_key=bool(app.config["PADDLE_API_KEY"]), seen=json.dumps(review, sort_keys=True),
+                               history=repo.billing_settings_history(db, pricing.environment()))
+
+    @app.route("/prices", methods=["GET", "POST"])
+    @manager_required
+    def prices():
+        """Two steps: "check" reads the prices from Paddle and shows them next
+        to the current ones; "save" reads them again and puts them in use."""
+        if request.method == "GET":
+            return prices_page()
+        env = pricing.environment()
+        form = {key: request.form.get(key, "").strip()[:100] for key in PRICE_FIELDS}
+        try:
+            new, warnings = pricing.check(
+                form, pricing.settings(), lambda price: paddle.get_price(env, app.config["PADDLE_API_KEY"], price), env)
+        except ValidationError as exc:
+            return prices_page(form, exc.message, exc.field or ""), 400
+        row = pricing.current_row()
+        if row and new == row["data"]:
+            flash("Checked with Paddle: the website already shows these prices. Nothing was changed.", "ok")
+            return redirect(url_for("prices"))
+        if request.form.get("step") != "save":
+            return prices_page(form, review=new, warnings=warnings)
+        if request.form.get("seen") != json.dumps(new, sort_keys=True):
+            return prices_page(form, "A price was changed in Paddle just now. Check the new values below before you save.",
+                               review=new, warnings=warnings), 409
+        base = request.form.get("base", "")
+        if not repo.save_billing_settings(db, env, new, current_admin()["id"], int(base) if base.isdecimal() else -1,
+                                          pricing.from_env(app.config)):
+            flash("Another admin changed the prices while you were here. These are the current ones: make your "
+                  "change again.", "error")
+            return redirect(url_for("prices"))
+        log.info("admin %s changed the %s prices: %s", current_admin()["id"], env, json.dumps(new, sort_keys=True))
+        flash("Saved. The website now uses these prices.", "ok")
+        return redirect(url_for("prices"))
 
     # -------------------------------------------------------------- admins
 

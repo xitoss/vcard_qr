@@ -1,0 +1,129 @@
+{% extends "admin/base.html" %}
+{% block title %}Prices{% endblock %}
+{% macro price_text(kind, p) -%}
+{%- if not p.id -%}Not for sale
+{%- elif kind == "sponsor" -%}{{ p.label or "No label" }}, one time
+{%- else -%}{{ p.label }} per {{ kind }}{% if p.trial_days %}, {{ p.trial_days }}-day free trial{% else %}, no trial{% endif %}
+{%- endif -%}
+{%- endmacro %}
+{% macro sponsors_text(s) -%}{{ s.sponsor_duration or "No duration" }}, {{ "up to %d at once"|format(s.sponsor_max) if s.sponsor_max else "no limit" }}{%- endmacro %}
+{% macro price_field(kind, help) %}
+<div class="field">
+  <label for="pr-{{ kind }}">{{ names[kind] }}</label>
+  <input class="input mono" id="pr-{{ kind }}" name="{{ kind }}" type="text" maxlength="60" spellcheck="false" autocapitalize="off" placeholder="pri_…" value="{{ form[kind] }}" aria-describedby="h-{{ kind }}"{% if field == kind %} aria-invalid="true" autofocus{% endif %}>
+  <p class="help" id="h-{{ kind }}">{{ help }} Now: <strong>{{ price_text(kind, now[kind]) }}</strong>.</p>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Prices</h1>
+    <p>Create the price in Paddle first, then paste its ID here. The amount, billing period and trial are read from Paddle, so the website shows what Paddle charges.</p>
+    <p class="sp-spots">
+      {% if live %}<span class="badge badge-ok">Live Paddle account: real payments</span>
+      {% else %}<span class="badge badge-warn">Sandbox Paddle account: test payments only</span>{% endif %}
+      <span class="muted small">{% if base %}These prices were saved in this panel.{% else %}These prices come from the .env file. After your first save here, the prices in .env are no longer used.{% endif %}</span>
+    </p>
+  </div>
+
+  {% if review %}
+  <section class="card sp-add">
+    <div class="card-head"><h2>Check before you save</h2></div>
+    <div class="card-body stack">
+      {% if error %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+      <div class="table-wrap">
+        <table class="table price-review">
+          <thead><tr><th></th><th>Now</th><th>New, read from Paddle</th></tr></thead>
+          <tbody>
+          {% for kind in kinds %}
+            {% set old, new = price_text(kind, now[kind]), price_text(kind, review[kind]) %}
+            <tr>
+              <td><strong>{{ names[kind] }}</strong></td>
+              <td class="muted" data-label="Now">{{ old }}<div class="small mono">{{ now[kind].id }}</div></td>
+              <td data-label="New">{% if old != new %}<strong>{{ new }}</strong>{% else %}{{ new }}{% endif %}<div class="small mono muted">{{ review[kind].id }}</div></td>
+            </tr>
+          {% endfor %}
+            {% set old, new = sponsors_text(now), sponsors_text(review) %}
+            <tr>
+              <td><strong>Sponsor logos</strong></td>
+              <td class="muted" data-label="Now">{{ old }}</td>
+              <td data-label="New">{% if old|lower != new %}<strong>{{ new }}</strong>{% else %}{{ new }}{% endif %}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {% for w in warnings %}<div class="alert alert-warn">{{ icon("alert") }}<span>{{ w }}</span></div>{% endfor %}
+      <div class="note-box">{{ icon("info") }}<span>New customers pay the new prices as soon as you save. People who already subscribed keep their price, and sponsors keep their end date.</span></div>
+      <form method="post" action="/prices" class="btn-row">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="step" value="save">
+        <input type="hidden" name="base" value="{{ base }}">
+        <input type="hidden" name="seen" value="{{ seen }}">
+        {% for key, value in form.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <button class="btn btn-primary" type="submit">{{ icon("check") }} Save and use these prices</button>
+        <a class="btn" href="/prices">Cancel</a>
+      </form>
+    </div>
+  </section>
+  {% else %}
+  <section class="card sp-add">
+    <div class="card-head"><h2>Change prices</h2></div>
+    <div class="card-body">
+      <form method="post" action="/prices" class="stack" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if error %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+        {% if not has_key %}<div class="alert alert-warn">{{ icon("alert") }}<span>PADDLE_API_KEY isn't set, so prices can't be read from Paddle.</span></div>{% endif %}
+        <div class="grid-2">
+          {{ price_field("month", "Billed every month.") }}
+          {{ price_field("year", "Billed every year.") }}
+          {{ price_field("sponsor", "A one-time price.") }}
+          <div class="field">
+            <label for="pr-duration">A sponsor's logo stays for</label>
+            <div class="sp-duration">
+              <input class="input" id="pr-duration" name="duration_n" type="number" min="1" max="999" step="1" inputmode="numeric" value="{{ form.duration_n }}" required{% if field == 'duration' %} aria-invalid="true" autofocus{% endif %}>
+              <select class="select" name="duration_unit" aria-label="Unit">
+                {% for u in units %}<option value="{{ u }}"{% if form.duration_unit == u %} selected{% endif %}>{{ u|capitalize }}s</option>{% endfor %}
+              </select>
+            </div>
+            <p class="help">For payments from now on. Current sponsors keep their end date.</p>
+          </div>
+          <div class="field">
+            <label for="pr-max">Sponsors at once</label>
+            <input class="input" id="pr-max" name="sponsor_max" type="number" min="0" max="500" step="1" inputmode="numeric" value="{{ form.sponsor_max }}" required{% if field == 'sponsor_max' %} aria-invalid="true" autofocus{% endif %}>
+            <p class="help">0 means no limit.</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" name="step" value="check">Check with Paddle</button>
+          <span class="muted small">Nothing changes yet: you see the result first.</span>
+        </div>
+        <p class="help">To stop selling Premium, empty both Premium fields. To stop selling sponsorships, empty that field. Current subscribers and sponsors aren't affected. If you change the amount of a price in Paddle itself, check it here again, so that the website shows the new amount.</p>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <div class="card-head"><h2>History</h2><span class="badge">{{ "Live" if live else "Sandbox" }}</span></div>
+    {% if history %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Saved</th>{% for kind in kinds %}<th>{{ names[kind] }}</th>{% endfor %}<th>Sponsor logos</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          <tr>
+            <td>{{ h.created_at|datetime }}{% if loop.first %} <span class="badge badge-brand">In use</span>{% endif %}
+              <div class="small muted">{{ "Copied from .env" if h.from_env else "By " ~ (h.admin_email or "a removed admin") }}</div></td>
+            {% for kind in kinds %}<td>{{ price_text(kind, h.data[kind]) }}<div class="small mono muted">{{ h.data[kind].id }}</div></td>{% endfor %}
+            <td class="muted">{{ sponsors_text(h.data) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-body muted">Nothing saved yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

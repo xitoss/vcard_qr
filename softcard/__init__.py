@@ -28,10 +28,10 @@ from flask import Flask, Response, jsonify, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, auth, billing, legacy, profiles, sponsors
+from . import admin, auth, billing, legacy, pricing, profiles, sponsors
 from .db import Database
 from .mailer import Mailer
-from .plans import PRICES, TRIAL_DAYS, plan_info
+from .plans import plan_info
 from .profile_schema import ACCENTS
 from .ratelimit import RateLimiter
 from .storage import Storage
@@ -81,9 +81,13 @@ def create_app(config: Optional[dict] = None) -> Flask:
         PADDLE_CLIENT_TOKEN=os.environ.get("PADDLE_CLIENT_TOKEN", "").strip(),
         PADDLE_API_KEY=os.environ.get("PADDLE_API_KEY", "").strip(),
         PADDLE_WEBHOOK_SECRET=os.environ.get("PADDLE_WEBHOOK_SECRET", "").strip(),
+        # Prices: used until they are saved in the admin panel (pricing.py).
         PADDLE_PRICE_MONTHLY=os.environ.get("PADDLE_PRICE_MONTHLY", "").strip(),
         PADDLE_PRICE_YEARLY=os.environ.get("PADDLE_PRICE_YEARLY", "").strip(),
         PADDLE_SPONSOR=os.environ.get("PADDLE_SPONSOR", "").strip(),
+        PREMIUM_PRICE_MONTHLY=os.environ.get("PREMIUM_PRICE_MONTHLY", "").strip() or "$2",
+        PREMIUM_PRICE_YEARLY=os.environ.get("PREMIUM_PRICE_YEARLY", "").strip() or "$10",
+        PREMIUM_TRIAL_DAYS=max(0, _env_int("PREMIUM_TRIAL_DAYS", 7)),
         SPONSOR_PRICE=os.environ.get("SPONSOR_PRICE", "").strip(),
         SPONSOR_DURATION=os.environ.get("SPONSOR_DURATION", "").strip(),
         SPONSOR_MAX=os.environ.get("SPONSOR_MAX", "").strip(),
@@ -155,8 +159,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "current_user": auth.current_user,
             "accents": ACCENTS,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
-            "prices": PRICES,
-            "trial_days": TRIAL_DAYS,
+            "prices": pricing.premium_prices(),
+            "trial_days": pricing.trial_days(),
             "checkout_enabled": billing.checkout_enabled(),
             "sponsor_offer": sponsors.offer(),
             "year": dt.date.today().year,

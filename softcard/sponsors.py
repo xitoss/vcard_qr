@@ -9,17 +9,15 @@ The form (js/sponsor.js) sends the buyer to /checkout?sponsor=<token> to pay
 (billing.checkout_page). The sponsor's random token travels in the checkout's
 customData; billing.paddle_webhook
 calls handle_transaction() for transaction.completed, which activates the
-sponsor for SPONSOR_DURATION from the moment of payment. Nothing renews.
+sponsor for the set duration from the moment of payment. Nothing renews.
 
-At most SPONSOR_MAX sponsors are live at once. When every spot is in use the
+The number of sponsors at once is limited. When every spot is in use the
 footer link reads "Meet our sponsors", /sponsor shows the current sponsors
 instead of the form, and POST /api/sponsors is refused. A Paddle window that was
 opened before the last spot went is still honoured when it is paid.
 
-Settings (environment): PADDLE_SPONSOR (one-time price id), SPONSOR_PRICE
-(label, e.g. '$10'), SPONSOR_DURATION (e.g. '5 Months'; days, weeks,
-months or years) and SPONSOR_MAX (default 12; 0 for no limit), plus the
-Paddle settings of billing.py.
+The price, the duration and the number of sponsors are set in the admin panel
+(pricing.py).
 """
 
 import re
@@ -27,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
 
-from . import repo
+from . import pricing, repo
 from .auth import api_error, client_ip, db, limited
 from .photo import process_logo
 from .validation import ValidationError, check_text, normalize_text, validate_email, validate_url
@@ -35,39 +33,25 @@ from .validation import ValidationError, check_text, normalize_text, validate_em
 bp = Blueprint("sponsors", __name__)
 
 NAME_LIMIT = 80
-DURATION_RE = re.compile(r"^\s*(\d{1,3})\s*(day|week|month|year)s?\s*$", re.I)
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
-DEFAULT_MAX = 12
 
 
 def _cfg(key: str) -> str:
     return current_app.config.get(key, "") or ""
 
 
-def parse_duration(value: str) -> Optional[Dict[str, Any]]:
-    """'5 Months' -> {"interval": "5 months" (for PostgreSQL), "label": "5 months", "n": 5, "unit": "month"},
-    or None if invalid."""
-    match = DURATION_RE.match(value or "")
-    if not match or int(match.group(1)) < 1:
-        return None
-    n, unit = int(match.group(1)), match.group(2).lower()
-    text = "%d %s%s" % (n, unit, "" if n == 1 else "s")
-    return {"interval": text, "label": text, "n": n, "unit": unit}
-
-
 def duration() -> Optional[Dict[str, Any]]:
-    """SPONSOR_DURATION, parsed (see parse_duration)."""
-    return parse_duration(_cfg("SPONSOR_DURATION"))
+    """How long a logo stays, parsed (see pricing.parse_duration)."""
+    return pricing.parse_duration(pricing.settings()["sponsor_duration"])
 
 
 def enabled() -> bool:
-    return bool(_cfg("PADDLE_CLIENT_TOKEN") and _cfg("PADDLE_SPONSOR") and duration())
+    return bool(_cfg("PADDLE_CLIENT_TOKEN") and pricing.price_id("sponsor") and duration())
 
 
 def max_sponsors() -> int:
-    """SPONSOR_MAX: how many sponsors can be live at once (0 = no limit)."""
-    value = _cfg("SPONSOR_MAX")
-    return int(value) if value.isdigit() else DEFAULT_MAX
+    """How many sponsors can be live at once (0 = no limit)."""
+    return pricing.settings()["sponsor_max"]
 
 
 def slots() -> Dict[str, Any]:
@@ -83,7 +67,7 @@ def offer() -> Dict[str, Any]:
     d = duration()
     on = enabled()
     return {"enabled": on, "full": on and slots()["full"],
-            "price": _cfg("SPONSOR_PRICE") or "", "duration": d["label"] if d else ""}
+            "price": pricing.settings()["sponsor"]["label"], "duration": d["label"] if d else ""}
 
 
 def home_sponsors() -> List[Dict[str, Any]]:
@@ -99,12 +83,12 @@ def handle_transaction(event_id: str, event_type: str, data: Dict[str, Any]) -> 
     if not isinstance(token, str) or not TOKEN_RE.match(token):
         return None
     prices = {((item.get("price") or {}).get("id") or item.get("price_id")) for item in data.get("items") or []}
-    if _cfg("PADDLE_SPONSOR") not in prices:
+    if not prices & pricing.sponsor_price_ids():
         current_app.logger.warning("paddle %s %s: sponsor token with an unexpected price %s", event_type, event_id, prices)
         return "wrong-price"
     d = duration()
     if not d:
-        current_app.logger.error("paddle %s %s: SPONSOR_DURATION is not valid", event_type, event_id)
+        current_app.logger.error("paddle %s %s: the sponsorship duration is not valid", event_type, event_id)
         return "no-duration"
     result = repo.activate_sponsor(db(), event_id, event_type, token, str(data.get("id") or ""), d["interval"])
     log = current_app.logger.warning if result == "unknown-sponsor" else current_app.logger.info

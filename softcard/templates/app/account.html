@@ -34,11 +34,11 @@
             <div class="alert alert-warn">{{ icon("alert") }}<span>We couldn't take your last payment. Update your payment method to keep Premium: Paddle will try again over the next few days.</span></div>
           {% endif %}
           <dl class="kv">
-            <dt>Billing</dt><dd>{% if price %}{{ price.amount }} per {{ price.per }} ({{ price.name|lower }}){% else %}Subscription{% endif %}</dd>
+            <dt>Billing</dt><dd>{% if price and price.amount %}{{ price.amount }} per {{ price.per }} ({{ price.name|lower }}){% elif price %}{{ price.name }}{% else %}Subscription{% endif %}</dd>
             {% if sub.scheduled_cancel_at %}
               <dt>Status</dt><dd>Cancelled. Premium until <strong>{{ sub.scheduled_cancel_at|date }}</strong>.</dd>
             {% elif sub.status == 'trialing' %}
-              <dt>Status</dt><dd>Free trial until <strong>{{ sub.current_period_end|date }}</strong>, then {{ price.amount if price else 'your plan' }} per {{ price.per if price else 'period' }}.</dd>
+              <dt>Status</dt><dd>Free trial until <strong>{{ sub.current_period_end|date }}</strong>, then {% if price and price.amount %}{{ price.amount }} per {{ price.per }}{% else %}your payments start{% endif %}.</dd>
             {% elif sub.current_period_end %}
               <dt>Renews</dt><dd>{{ sub.current_period_end|date }}</dd>
             {% endif %}

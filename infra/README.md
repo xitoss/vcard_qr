@@ -146,7 +146,7 @@ The admin panel is at **https://admin.softcard.online** (admin.&lt;DOMAIN&gt;). 
 
 | Role | Can |
 |------|-----|
-| **Manager** | everything: manage users, add admins, change their roles, remove them |
+| **Manager** | everything: manage users, set the prices, add admins, change their roles, remove them |
 | **Editor** | manage users (plans, suspend, reactivate, delete) and sponsors (add, hide, delete), but not admins |
 | **Viewer** | see users, profiles and statistics only |
 
@@ -229,17 +229,18 @@ The database is recreated because restoring over an existing one leaves behind t
 
 Setting Paddle up for the first time, or starting over? Follow the [step-by-step Paddle guide](../docs/pg_instructions.md). This section is the short reference.
 
-Premium is sold through Paddle Billing. Six settings in `.env` connect the site to Paddle. Leave them all empty to switch payments off: the site then shows prices but no checkout.
+Premium is sold through Paddle Billing. Four settings in `.env` connect the site to Paddle. Leave them all empty to switch payments off: the site then shows prices but no checkout.
 
 | Setting | What it is | Where to get it (live dashboard: vendors.paddle.com) | Expires? |
 |---|---|---|---|
 | `PADDLE_ENV` | `production` on the VPS (`sandbox` only for testing on your PC) | | |
 | `PADDLE_CLIENT_TOKEN` | Opens the checkout in the browser. Public, starts with `live_` | My account > Settings > Authentication > Client-side tokens | No |
-| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
+| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, reading prices in the admin panel, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
 | `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Events > Notifications > the Softcard destination | No |
-| `PADDLE_PRICE_MONTHLY` / `PADDLE_PRICE_YEARLY` | Which prices the checkout sells (`pri_...`) | Catalog > Products > Softcard Premium | No |
 
-`PREMIUM_PRICE_MONTHLY`, `PREMIUM_PRICE_YEARLY` and `PREMIUM_TRIAL_DAYS` are only what the site *displays*. Keep them the same as the prices in Paddle, in single quotes because of the `$`: `PREMIUM_PRICE_MONTHLY='$1.50'`.
+**Prices** are set in the admin panel, under **Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
+
+Servers set up before this page existed have prices in `.env` (`PADDLE_PRICE_*`, `PREMIUM_*`, `PADDLE_SPONSOR`, `SPONSOR_*`). They are used until the first save in the admin panel, and never after it. The sandbox and live accounts keep separate prices.
 
 After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` does not reload `.env`).
 
@@ -247,20 +248,15 @@ After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` do
 
 The `/sponsor` page sells a one-time sponsorship that shows the buyer's logo on the home page.
 
-| Setting | What it is |
-|---|---|
-| `PADDLE_SPONSOR` | The `pri_...` ID of a **one-time** price (Catalog > Products > e.g. "Softcard Sponsorship" > price with no billing period) |
-| `SPONSOR_PRICE` | The label shown, in single quotes: `'$10'`. Keep it the same as the Paddle price |
-| `SPONSOR_DURATION` | How long the logo stays: a number and `days`, `weeks`, `months` or `years`, e.g. `'5 Months'` |
-| `SPONSOR_MAX` | How many sponsors can be live at once (default `12`, `0` for no limit). When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form |
+Set its price (a **one-time** price), the duration and the number of sponsors in the admin panel, under **Prices**. When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form.
 
-The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (refund it in Paddle if it broke the rules). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward `SPONSOR_MAX`.
+The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (refund it in Paddle if it broke the rules). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward the number of sponsors at once.
 
 ### Renew the API key (before it expires)
 
 The API key and the webhook secret are independent: replacing the API key does **not** change the webhook secret or the notification destination.
 
-1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**, and read access to **prices** (for the planned prices page in the admin panel). Copy the `pdl_live_...` key.
+1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**, and read access to **prices** (for the Prices page in the admin panel). Copy the `pdl_live_...` key.
 2. On the VPS: `sudo nano .env` and replace the value of `PADDLE_API_KEY=`.
 3. `sudo ./deploy.sh`.
 4. Test: log in with a subscribed account, Account > **Manage subscription** should open Paddle's portal.
@@ -297,7 +293,7 @@ $r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-se
 | Checkout says "Something went wrong" | Checkout > Checkout settings > **Default payment link** must be set (`https://softcard.online/checkout`); the token and price IDs must be from the same environment (all live or all sandbox) |
 | Paid, but the account stays Basic | `sudo docker compose logs app \| grep -i paddle`: no lines means the notification did not arrive (wrong destination URL); "invalid signature" means `PADDLE_WEBHOOK_SECRET` is wrong. Paddle retries failed notifications, and they can be resent from the destination's logs |
 | "Manage subscription" fails | `PADDLE_API_KEY` is missing, expired or lacks the customer portal permission |
-| Sponsor paid, but no logo on the home page | The destination is missing the `transaction.completed` event, or `PADDLE_SPONSOR` isn't the price that was bought. `sudo docker compose logs app \| grep -i sponsor` |
+| Sponsor paid, but no logo on the home page | The destination is missing the `transaction.completed` event, or a price was bought that was never set in the admin panel. `sudo docker compose logs app \| grep -i sponsor` |
 
 A user's subscription (status, monthly/yearly, renewal date, Paddle ID) is shown on their page in the admin panel. **Complimentary** Premium there gives Premium without payment and is independent of subscriptions.
 

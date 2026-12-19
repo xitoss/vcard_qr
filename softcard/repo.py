@@ -491,7 +491,7 @@ def delete_admin(db: Database, admin_id: int) -> str:
 
 # ----------------------------------------------------------- subscriptions
 
-SUBSCRIPTION_COLUMNS = ("id, user_id, paddle_subscription_id, paddle_customer_id, status, price_id, billing_interval, "
+SUBSCRIPTION_COLUMNS = ("id, user_id, paddle_subscription_id, paddle_customer_id, status, price_id, price_label, billing_interval, "
                         "current_period_end, scheduled_cancel_at, last_event_at, created_at, updated_at")
 
 
@@ -534,13 +534,15 @@ def apply_subscription_event(db: Database, event_id: str, event_type: str, occur
             return "unknown-user"
         conn.execute("""
             INSERT INTO subscriptions (user_id, paddle_subscription_id, paddle_customer_id, status, price_id,
-                                       billing_interval, current_period_end, scheduled_cancel_at, last_event_at)
+                                       billing_interval, current_period_end, scheduled_cancel_at, last_event_at,
+                                       price_label)
             VALUES (%(user_id)s, %(paddle_subscription_id)s, %(paddle_customer_id)s, %(status)s, %(price_id)s,
                     %(billing_interval)s, %(current_period_end)s::timestamptz, %(scheduled_cancel_at)s::timestamptz,
-                    %(occurred_at)s::timestamptz)
+                    %(occurred_at)s::timestamptz, %(price_label)s)
             ON CONFLICT (paddle_subscription_id) DO UPDATE SET
                 user_id = COALESCE(subscriptions.user_id, EXCLUDED.user_id), status = EXCLUDED.status,
-                price_id = EXCLUDED.price_id, billing_interval = EXCLUDED.billing_interval,
+                price_id = EXCLUDED.price_id, price_label = EXCLUDED.price_label,
+                billing_interval = EXCLUDED.billing_interval,
                 current_period_end = EXCLUDED.current_period_end, scheduled_cancel_at = EXCLUDED.scheduled_cancel_at,
                 last_event_at = EXCLUDED.last_event_at, updated_at = now()
             """, dict(fields, user_id=user_id, occurred_at=occurred_at))
@@ -548,6 +550,44 @@ def apply_subscription_event(db: Database, event_id: str, event_type: str, occur
             _sync_premium(conn, user_id)
     return "ok"
 
+
+# =================================================== PRICES (see pricing.py)
+
+BILLING_SETTINGS_LOCK = 7_301_002          # advisory lock: one save at a time
+
+
+def billing_settings(db: Database, environment: str) -> Optional[Dict[str, Any]]:
+    """The settings in use: the newest save, or None."""
+    return db.one("SELECT id, data FROM billing_settings WHERE environment = %s ORDER BY id DESC LIMIT 1", (environment,))
+
+
+def billing_settings_history(db: Database, environment: str, limit: int = 20) -> List[Dict[str, Any]]:
+    return db.all("SELECT s.id, s.data, s.from_env, s.created_at, a.email AS admin_email FROM billing_settings s "
+                  "LEFT JOIN admins a ON a.id = s.admin_id WHERE s.environment = %s ORDER BY s.id DESC LIMIT %s",
+                  (environment, limit))
+
+
+def saved_price_ids(db: Database, environment: str, kind: str) -> set:
+    return {row["id"] for row in db.all("SELECT DISTINCT data->%s::text->>'id' AS id FROM billing_settings "
+                                        "WHERE environment = %s", (kind, environment))}
+
+
+def save_billing_settings(db: Database, environment: str, data: Dict[str, Any], admin_id: int, base_id: int,
+                          env_data: Dict[str, Any]) -> bool:
+    """Add a row, which is then in use. base_id is the row the admin was looking
+    at (0 for none): False if somebody else saved since then. The first save
+    also records the settings that were in use before, from .env."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (BILLING_SETTINGS_LOCK,))
+        row = conn.execute("SELECT max(id) AS id FROM billing_settings WHERE environment = %s", (environment,)).fetchone()
+        if (row["id"] or 0) != base_id:
+            return False
+        if not base_id:
+            conn.execute("INSERT INTO billing_settings (environment, data, from_env) VALUES (%s, %s, true)",
+                         (environment, Jsonb(env_data)))
+        conn.execute("INSERT INTO billing_settings (environment, data, admin_id) VALUES (%s, %s, %s)",
+                     (environment, Jsonb(data), admin_id))
+    return True
 
 
 # ================================================================ SPONSORS

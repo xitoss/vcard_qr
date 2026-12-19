@@ -2106,5 +2106,263 @@ class SponsorTests(HttpTestCase):
                 self.assertEqual(d["interval"] if d else None, expected, value)
 
 
+def price_key(name):
+    """A price ID as Paddle makes them, for tests: price_key("month2")."""
+    return "pri_" + (name + "0" * 26)[:26]
+
+
+class PricesTests(HttpTestCase):
+    """The Prices page of the admin panel. Paddle's API is replaced by self.paddle: {price ID: price}."""
+    PADDLE = {"PADDLE_CLIENT_TOKEN": "test_token", "PADDLE_PRICE_MONTHLY": "pri_month", "PADDLE_PRICE_YEARLY": "pri_year",
+              "PADDLE_SPONSOR": "pri_sponsor", "SPONSOR_PRICE": "$10", "SPONSOR_DURATION": "5 Months", "SPONSOR_MAX": "12",
+              "PADDLE_WEBHOOK_SECRET": WEBHOOK_SECRET, "PADDLE_API_KEY": "pdl_sdbx_key", "PADDLE_ENV": "sandbox"}
+    post, get, login, add_admin, ADMIN = (AdminTests.post, AdminTests.get, AdminTests.login, AdminTests.add_admin,
+                                          AdminTests.ADMIN)
+    event = BillingTests.event
+    logo, webhook = SponsorTests.logo, SponsorTests.webhook
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        from werkzeug.security import generate_password_hash
+        from softcard import paddle, repo
+        self.app = self.make_app(**self.PADDLE)
+        self.client, self.admin = self.app.test_client(), self.app.test_client()
+        self.seq = 0
+        self.db = self.app.extensions["softcard.db"]
+        repo.create_admin(self.db, "boss@example.com", generate_password_hash("first admin password"), "manager")
+        self.paddle, self.requests = {}, []
+
+        def request(env, key, method, path, body=None):
+            self.requests.append((env, key, method, path))
+            price = self.paddle.get(path.rsplit("/", 1)[1])
+            if isinstance(price, int):
+                raise paddle.PaddleError("answered %d" % price, price)
+            if price is None:
+                raise paddle.PaddleError("not found", 404)
+            return {"data": price}
+
+        patch = mock.patch.object(paddle, "_request", side_effect=request)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.add("month2", "300", "month")
+        self.add("year2", "2450", "year")
+        self.add("sponsor2", "2000", None, trial=None)
+        self.form = {"month": price_key("month2"), "year": price_key("year2"), "sponsor": price_key("sponsor2"),
+                     "duration_n": "3", "duration_unit": "month", "sponsor_max": "4"}
+
+    def add(self, name, amount, interval, trial=14, currency="USD", **extra):
+        self.paddle[price_key(name)] = dict({
+            "id": price_key(name), "status": "active", "type": "standard",
+            "billing_cycle": {"interval": interval, "frequency": 1} if interval else None,
+            "trial_period": {"interval": "day", "frequency": trial, "requires_payment_method": True, "unit_price": None} if trial else None,
+            "unit_price": {"amount": amount, "currency_code": currency}, "unit_price_overrides": [],
+            "quantity": {"minimum": 1, "maximum": 1}}, **extra)
+
+    def check(self, client=None, **changes):
+        return self.post("/prices", dict(self.form, step="check", **changes), client, csrf_from="/prices")
+
+    def confirm(self, page, client=None):
+        """Press "Save" on the page that shows the new prices."""
+        html = page.data.decode()
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Check before you save", html)
+        import html as h
+        form = html[html.index('name="step" value="save"') - 200:]
+        data = {k: h.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)}
+        return (client or self.admin).post(self.ADMIN + "/prices", data=data)
+
+    def save(self, **changes):
+        self.assertEqual(self.confirm(self.check(**changes)).status_code, 302)
+
+    def site(self, path="/"):
+        return self.app.test_client().get(path).data.decode()
+
+    def test_change_prices(self):
+        self.login()
+        self.register()
+        html = self.get("/prices").data.decode()
+        self.assertIn("These prices come from the .env file", html)
+        self.assertIn("Sandbox Paddle account", html)
+        self.assertIn("$2 per month, 7-day free trial", html)
+        self.assertNotIn("pdl_sdbx_key", html)
+
+        page = self.check()
+        html = page.data.decode()
+        self.assertIn("$3 per month, 14-day free trial", html)
+        self.assertIn("$24.50 per year, 14-day free trial", html)
+        self.assertIn("$20, one time", html)
+        self.assertIn("3 months, up to 4 at once", html)
+        self.assertEqual(self.requests[0], ("sandbox", "pdl_sdbx_key", "GET", "/prices/" + price_key("month2")))
+        self.assertIn("$2<", self.site())                        # nothing has changed yet
+        self.assertIsNone(self.db.one("SELECT id FROM billing_settings"))
+
+        self.assertEqual(self.confirm(page).status_code, 302)
+        home = self.site()
+        self.assertIn("$3<", home)
+        self.assertIn("$24.50/year (save 32%)", home)
+        self.assertIn("14-day free trial", home)
+        self.assertIn("$20", self.site("/sponsor"))
+        self.assertIn("3 months", self.site("/sponsor"))
+        html = self.client.get("/checkout?plan=year").data.decode()
+        self.assertIn(price_key("year2"), html)
+        self.assertIn("Start 14-day free trial", html)
+        self.assertIn("$24.50 per year", html)
+        self.assertIn('of 4 spots', self.get("/sponsors").data.decode())
+
+        # The record: the values of .env first, then this save.
+        rows = self.db.all("SELECT from_env, admin_id, environment, data FROM billing_settings ORDER BY id")
+        self.assertEqual([(r["from_env"], r["admin_id"], r["environment"]) for r in rows],
+                         [(True, None, "sandbox"), (False, 1, "sandbox")])
+        self.assertEqual(rows[0]["data"]["month"]["id"], "pri_month")
+        html = self.get("/prices").data.decode()
+        self.assertIn("Copied from .env", html)
+        self.assertIn("By boss@example.com", html)
+        self.assertIn("These prices were saved in this panel", html)
+
+        # The same again: nothing to save. Changed in Paddle: shown and saved.
+        self.assertEqual(self.check().status_code, 302)
+        self.assertIn("Nothing was changed", self.get("/prices").data.decode())
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM billing_settings")["n"], 2)
+        self.add("month2", "400", "month")
+        self.save()
+        self.assertIn("$4<", self.site())
+
+        # .env is not used any more, and the live account has its own prices.
+        again = self.make_app(**dict(self.PADDLE, PREMIUM_PRICE_MONTHLY="$9"))
+        self.assertIn("$4<", again.test_client().get("/").data.decode())
+        live = self.make_app(**dict(self.PADDLE, PADDLE_ENV="production", PREMIUM_PRICE_MONTHLY="$9"))
+        self.assertIn("$9<", live.test_client().get("/").data.decode())
+
+    def test_wrong_prices_are_refused(self):
+        self.login()
+        weekly = {"trial_period": {"interval": "week", "frequency": 2, "requires_payment_method": True}}
+        self.add("week", "300", "month", **weekly)               # 2 weeks = the 14 days of the yearly price
+        self.assertIn("$3 per month, 14-day free trial", self.check(month=price_key("week")).data.decode())
+        self.add("archived", "300", "month", status="archived")
+        self.add("quarter", "300", "month", billing_cycle={"interval": "month", "frequency": 3})
+        self.add("notrial", "300", "month", trial=None)
+        self.add("euro", "300", "month", currency="EUR")
+        self.add("cardless", "300", "month", trial_period={"interval": "day", "frequency": 14, "requires_payment_method": False})
+        self.add("monthtrial", "300", "month", trial_period={"interval": "month", "frequency": 1})
+        self.add("paidtrial", "300", "month", trial_period={"interval": "day", "frequency": 14, "unit_price": {"amount": "100"}})
+        self.add("free", "0", "month")
+        self.add("ten", "300", "month", quantity={"minimum": 10, "maximum": 20})
+        self.paddle[price_key("nokey")] = 403
+        self.paddle[price_key("down")] = 500
+        for changes, message in (
+                ({"month": "pro_" + "0" * 26}, "ID of a product"),
+                ({"month": "pri_short"}, "followed by 26"),
+                ({"month": "pri_" + "0" * 24 + "/.."}, "followed by 26"),
+                ({"month": ""}, "enter a price ID too"),
+                ({"year": ""}, "enter a price ID too"),
+                ({"month": price_key("unknown")}, "your sandbox Paddle account has no price with this ID"),
+                ({"month": price_key("nokey")}, "Prices: Read"),
+                ({"month": price_key("down")}, "try again in a few minutes"),
+                ({"month": price_key("archived")}, "archived"),
+                ({"month": price_key("year2")}, "billed every year. It must be billed every month"),
+                ({"year": price_key("month2")}, "billed every month. It must be billed every year"),
+                ({"month": price_key("quarter")}, "billed every 3 months"),
+                ({"month": price_key("sponsor2")}, "a one-time price. It must be"),
+                ({"sponsor": price_key("month2")}, "needs a one-time price"),
+                ({"month": price_key("notrial")}, "none for monthly and 14 days for yearly"),
+                ({"month": price_key("euro")}, "the same currency"),
+                ({"month": price_key("cardless")}, "ask for a card"),
+                ({"month": price_key("paidtrial")}, "ask for a card"),
+                ({"month": price_key("monthtrial")}, "days or weeks"),
+                ({"month": price_key("free")}, "zero"),
+                ({"month": price_key("ten")}, "minimum quantity"),
+                ({"duration_n": "0"}, "for example 5 months"),
+                ({"duration_unit": "century"}, "for example 5 months"),
+                ({"sponsor_max": "-1"}, "from 0 (no limit)"),
+                ({"sponsor_max": ""}, "from 0 (no limit)")):
+            r = self.check(**changes)
+            self.assertEqual(r.status_code, 400, changes)
+            self.assertIn(message, r.data.decode().replace("&#39;", "'"), changes)
+        self.assertIsNone(self.db.one("SELECT id FROM billing_settings"))
+        # Allowed, with a warning.
+        self.add("countries", "300", "month", unit_price_overrides=[{"country_codes": ["IN"]}])
+        self.add("dear", "4000", "year", quantity={"minimum": 1, "maximum": 999999})
+        html = self.check(month=price_key("countries"), year=price_key("dear")).data.decode()
+        self.assertIn("other amounts for some countries", html)
+        self.assertIn("as much as twelve months", html)
+        self.assertIn("Premium yearly can be bought more than once", html)
+
+    def test_saving_is_safe(self):
+        self.login()
+        # Only managers.
+        editor = self.add_admin("editor@example.com", "editor")
+        self.assertEqual(self.get("/prices", editor).status_code, 403)
+        self.assertEqual(self.post("/prices", dict(self.form, step="save"), editor).status_code, 403)
+        self.assertNotIn('href="/prices"', self.get("/", editor).data.decode())
+        self.assertIn('href="/prices"', self.get("/").data.decode())
+        self.assertEqual(self.app.test_client().get(self.ADMIN + "/prices").status_code, 302)
+        self.assertEqual(self.client.get("/prices").status_code, 404)                    # not on the site
+        self.assertEqual(self.admin.post(self.ADMIN + "/prices", data=dict(self.form, step="save")).status_code, 403)   # CSRF
+        # Saving without having seen the result, or after it changed in Paddle, shows it first.
+        r = self.post("/prices", dict(self.form, step="save"), csrf_from="/prices")
+        self.assertEqual(r.status_code, 409)
+        page = self.check()
+        self.add("month2", "500", "month")
+        r = self.confirm(page)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("$5 per month", r.data.decode())
+        self.assertIsNone(self.db.one("SELECT id FROM billing_settings"))
+        # Two managers at the same time: the second one has to look again.
+        other = self.add_admin("second@example.com", "manager")
+        first, second = self.check(), self.check(other, sponsor_max="9")
+        self.assertEqual(self.confirm(first).status_code, 302)
+        self.assertEqual(self.confirm(second, other).status_code, 302)
+        self.assertIn("Another admin changed the prices", self.get("/prices", other).data.decode())
+        self.assertEqual(self.db.one("SELECT data->'sponsor_max' AS n FROM billing_settings ORDER BY id DESC LIMIT 1")["n"], 4)
+
+    def test_people_who_pay_the_old_price(self):
+        self.login()
+        self.register()
+        self.event("active")
+        self.assertIn("$2 per month (monthly)", self.client.get("/account").data.decode())
+        token = self.client.post("/api/sponsors", json={"name": "Acme", "logo": self.logo(), "accept": True}).json["token"]
+        self.save()
+        # A subscriber whose price isn't known doesn't see the new one.
+        html = self.client.get("/account").data.decode()
+        self.assertNotIn("$3", html)
+        self.assertIn("<dd>Monthly</dd>", html)
+        # Paddle says in every event what the subscriber pays.
+        from softcard import paddle
+        fields = paddle.subscription_fields({"items": [{"price": {"id": "pri_month", "unit_price": {
+            "amount": "150", "currency_code": "USD"}, "billing_cycle": {"interval": "month"}}}]})
+        self.assertEqual(fields["price_label"], "$1.50")
+        self.db.run("UPDATE subscriptions SET price_label = %s", (fields["price_label"],))
+        self.assertIn("$1.50 per month (monthly)", self.client.get("/account").data.decode())
+        # A sponsor who was paying the old price while it changed: the logo goes live.
+        self.assertEqual(self.webhook(token, price="pri_other").json["result"], "wrong-price")
+        self.assertEqual(self.webhook(token, price="pri_sponsor", event_id="evt_s2").json["result"], "ok")
+        # Also after a second change, and without .env.
+        token = self.client.post("/api/sponsors", json={"name": "Two", "logo": self.logo(), "accept": True}).json["token"]
+        self.add("sponsor3", "2500", None, trial=None)
+        self.save(sponsor=price_key("sponsor3"))
+        self.assertEqual(self.webhook(token, price=price_key("sponsor2"), event_id="evt_s3", txn="txn_2").json["result"], "ok")
+
+    def test_stop_selling(self):
+        self.login()
+        self.register()
+        self.save()
+        self.save(month="", year="", sponsor="")
+        self.assertIn("$3<", self.site())                                                # the price stays visible
+        self.assertNotIn("Start free trial", self.site())
+        self.assertIn("Online payment isn't available yet", self.client.get("/account").data.decode())
+        self.assertIn("Online payment isn&#39;t available right now", self.client.get("/checkout?plan=year").data.decode())
+        self.assertIn("isn't available yet", self.site("/sponsor"))
+        self.assertIn("Not for sale", self.get("/prices").data.decode())
+        self.save()
+        self.assertIn("Start free trial", self.site())
+
+    def test_price_label(self):
+        from softcard.paddle import price_label
+        for amount, currency, text in ((200, "USD", "$2"), (1050, "USD", "$10.50"), (5, "USD", "$0.05"),
+                                       (123456, "EUR", "\u20ac1,234.56"), (1200, "JPY", "JPY 1,200"), (900, "AUD", "AUD 9")):
+            self.assertEqual(price_label(amount, currency), text)
+
+
 if __name__ == "__main__":
     unittest.main()

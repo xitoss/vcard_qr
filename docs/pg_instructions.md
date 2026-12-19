@@ -123,11 +123,11 @@ Make two lists, **Sandbox** and **Live**, each with these lines:
 
 | Value | Setting in `.env` | Secret? | Created in step |
 |---|---|---|---|
-| Monthly price ID | `PADDLE_PRICE_MONTHLY` | No | A4 / C4 |
-| Yearly price ID | `PADDLE_PRICE_YEARLY` | No | A4 / C4 |
+| Monthly price ID | Admin panel, **Prices** | No | A4 / C4 |
+| Yearly price ID | Admin panel, **Prices** | No | A4 / C4 |
 | Monthly price ID, no trial | Not used yet, see step A4 | No | A4 / C4 |
 | Yearly price ID, no trial | Not used yet, see step A4 | No | A4 / C4 |
-| Sponsorship price ID | `PADDLE_SPONSOR` | No | A5 / C4 |
+| Sponsorship price ID | Admin panel, **Prices** | No | A5 / C4 |
 | Client-side token | `PADDLE_CLIENT_TOKEN` | No | A6 / C5 |
 | API key, and its expiry date | `PADDLE_API_KEY` | **Yes** | A7 / C6 |
 | Webhook secret key | `PADDLE_WEBHOOK_SECRET` | **Yes** | B2 / C7 |
@@ -174,7 +174,7 @@ Open **My account > Settings > Sales tax** and choose what you decided in part 2
 | `Monthly (no trial)` | same as Monthly | Recurring, monthly | **None** |
 | `Yearly (no trial)` | same as Yearly | Recurring, yearly | **None** |
 
-If a price form asks about **tax**, keep the account default. If you can set a **quantity**, use minimum 1 and maximum 1.
+If a price form asks about **tax**, keep the account default. Set the **quantity** to minimum 1 and maximum 1. Otherwise buyers can change it in the payment window and pay several times.
 
 **Why the prices without a trial?** In Paddle a trial belongs to the price, so someone can cancel, subscribe again and get another free trial. Softcard has a fix waiting that sells returning people the prices without a trial. It isn't active yet, but creating these prices now saves doing this again.
 
@@ -204,7 +204,7 @@ If a price form asks about **tax**, keep the account default. If you can set a *
 3. **Permissions:** only these three:
    - **Customer portal sessions: Write**, for the Manage subscription button
    - **Subscriptions: Write**, to cancel a subscription when its account is deleted
-   - **Prices: Read**, so that the admin panel can read your prices later. Not used yet
+   - **Prices: Read**, so that the admin panel can read your prices
 4. **Expiry:** Paddle suggests 90 days and allows up to one year. Choose the longest, and note the date.
 5. Leave **Rotatable** off.
 6. Click **Save** and copy the key **now**. Paddle shows it only once. If you lose it, revoke it and create another.
@@ -276,26 +276,11 @@ PADDLE_ENV=sandbox
 PADDLE_CLIENT_TOKEN=test_...
 PADDLE_API_KEY=pdl_sdbx_...
 PADDLE_WEBHOOK_SECRET=pdl_ntfset_...
-PADDLE_PRICE_MONTHLY=pri_...
-PADDLE_PRICE_YEARLY=pri_...
-PADDLE_SPONSOR=pri_...
-
-# Only what the website shows. Must match the prices in Paddle.
-PREMIUM_PRICE_MONTHLY='$2'
-PREMIUM_PRICE_YEARLY='$10'
-PREMIUM_TRIAL_DAYS=7
-SPONSOR_PRICE='$10'
-SPONSOR_DURATION='5 Months'
-SPONSOR_MAX=12
 ```
 
-- For `PADDLE_PRICE_MONTHLY` and `PADDLE_PRICE_YEARLY`, use the prices **with** the trial.
-- Keep the single quotes around values with a `$`.
 - No spaces around `=`, and each name only once in the file.
 
-For now these values are in `.env`. The price IDs and the part below "Only what the website shows" will [move to the admin panel](#change-a-price) later.
-
-> **Paddle decides what people pay, not these labels.** If the site says `$2` and the Paddle price is $3, the customer pays $3.
+The prices aren't in this list: you set them in the admin panel, in the next step. Is your `.env` from before that? Its price lines, such as `PADDLE_PRICE_MONTHLY` and `PREMIUM_PRICE_MONTHLY`, are used only until your first save in the panel. After that you can delete them.
 
 Apply the changes. `docker compose restart` isn't enough:
 
@@ -303,7 +288,20 @@ Apply the changes. `docker compose restart` isn't enough:
 docker compose up -d
 ```
 
-### B4. Test Premium
+### B4. Set the prices and test Premium
+
+**First set the prices:**
+
+1. Open the admin panel, http://admin.localhost:18000, and log in as a **Manager**. No admin yet? Create one as described in the [local setup](../infra/README.md).
+2. Open **Prices**. It must say **Sandbox Paddle account**.
+3. Paste the IDs of the monthly and yearly price **with** the trial, and of the sponsorship price. Enter how long a sponsor's logo stays and how many sponsors can be live at once.
+4. Click **Check with Paddle**. Softcard reads the amounts and the trial from Paddle and shows them next to the current ones. Nothing has changed yet.
+5. Compare them with your decisions from part 2, then click **Save and use these prices**.
+
+- [ ] The home page shows the new prices.
+- [ ] The history on the Prices page shows your change.
+
+**Then test a payment:**
 
 Use these details in the payment window, with any name, any future expiry date and security code `100`:
 
@@ -435,7 +433,7 @@ cd /opt/qrcontact/infra
 sudo cp -p .env .env.before-paddle
 ```
 
-If something goes wrong, put the old file back with `sudo cp -p .env.before-paddle .env` and run `sudo ./deploy.sh`.
+If something goes wrong, put the old file back with `sudo cp -p .env.before-paddle .env` and run `sudo ./deploy.sh`. If you have already saved new prices in the admin panel, change those back there too.
 
 ### D2. Fill in the live settings
 
@@ -455,8 +453,6 @@ Before saving, check every line:
 
 - [ ] `PADDLE_ENV` is `production`
 - [ ] the token starts with `live_` and the API key with `pdl_live_`
-- [ ] the price IDs are from the **live** dashboard. You can't see the difference, so compare them one by one
-- [ ] the labels (`PREMIUM_PRICE_...`, `SPONSOR_PRICE`) match the Paddle prices
 
 ### D3. Apply them
 
@@ -465,6 +461,8 @@ sudo ./deploy.sh
 ```
 
 This also backs up the database, and it downloads the Softcard version set in `APP_VERSION`. If that is `latest`, you may get a newer version at the same time.
+
+**Now set the live prices.** Open https://admin.softcard.online, then **Prices**, and do the same as in step B4, with the price IDs of your **Live** list. It must say **Live Paddle account**. An ID from the sandbox account is refused.
 
 ### D4. Test with a real card
 
@@ -513,20 +511,22 @@ Archiving hides something and stops new sales, and you can undo it. Revoking a k
 
 1. In Paddle, **create a new price** with the new amount. Don't edit the old one, so that you can always see who pays what.
 2. Do the same for the version without a trial, and in the sandbox account.
-3. Put the new ID **and** the new label in `.env`, then run `sudo ./deploy.sh`.
+3. In the admin panel, open **Prices**, paste the new ID and click **Check with Paddle**. Check the result and save it. No deployment is needed.
 4. Buy it once to check it.
-5. Archive the old price only if nobody is subscribed to it.
+5. Archive the old price in Paddle only if nobody is subscribed to it.
 
-People who already subscribed keep paying their old price.
+People who already subscribed keep paying their old price, and their account page keeps showing it. Somebody who is paying for a sponsorship at that moment still gets it.
 
-**What will change:** we plan to move the prices to the admin panel ([details](IMPROVEMENTS.md#d-prices-managed-in-the-admin-panel)). You will still create a price in Paddle, but then you only paste its ID in the panel. Softcard reads the amount and the trial from Paddle, and no deployment is needed.
+Did you edit an existing price in Paddle anyway? Open **Prices** and check it again, so that the website shows the new amount.
 
-| Moves to the admin panel | Stays in `.env` |
+| In the admin panel | Stays in `.env` |
 |---|---|
-| Price IDs: monthly, yearly, without trial, sponsorship | `PADDLE_ENV` (sandbox or live) |
-| Prices and trial days shown on the site | `PADDLE_CLIENT_TOKEN` |
-| Sponsorship duration and number of sponsors | `PADDLE_API_KEY` |
+| Price IDs: monthly, yearly, sponsorship | `PADDLE_ENV` (sandbox or live) |
+| Sponsorship duration and number of sponsors | `PADDLE_CLIENT_TOKEN` |
+| | `PADDLE_API_KEY` |
 | | `PADDLE_WEBHOOK_SECRET` |
+
+The amounts and the trial come from Paddle, so you don't enter them anywhere.
 
 ### Renew the API key
 
@@ -540,20 +540,21 @@ See [Renew the API key](../infra/README.md#renew-the-api-key-before-it-expires).
 
 | Problem | Check |
 |---|---|
-| No buy button on the account page | `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_MONTHLY` or `PADDLE_PRICE_YEARLY` is empty, or the account already has Premium |
+| No buy button on the account page | `PADDLE_CLIENT_TOKEN` is empty, the prices aren't set in the admin panel, or the account already has Premium |
+| The admin panel refuses a price | The message says why. "No price with this ID" usually means that it belongs to the other Paddle account. "Refused our API key" means that the key is wrong, expired, or misses **Prices: Read** |
 | "Something went wrong" | The default payment link is missing. Or sandbox and live values are mixed. Or a `pro_` ID was used instead of `pri_`. Or, on live, the website or account isn't approved |
 | It says Test Mode on softcard.online | The VPS has `PADDLE_ENV=sandbox` |
 | "Paddle's payment window could not load" | An ad blocker stops Paddle's script |
 | "We are unable to take payment at this time" | This message doesn't give the reason. In Paddle, open **Transactions**, then that transaction, and look at its payment attempts for an error. Test cards never work on live, and real cards never work in sandbox. If the error isn't clear, send the transaction ID (`txn_...`) to sellers@paddle.com |
 | "This payment link isn't valid any more" | The sponsor form was filled in more than a day ago, or the sponsorship has ended. Fill in the form again |
-| The price is different from our site | The label in `.env` doesn't match the Paddle price, or tax is added on top |
+| The price is different from our site | The price was edited in Paddle: check it again in the admin panel, under **Prices**. Or tax is added on top |
 
 ### After the payment
 
 | Problem | Check |
 |---|---|
 | Paid, but still Basic | In Paddle, open **Events > Notifications** and look at the answer our site gave, using the table below |
-| Sponsor paid, but no logo | `transaction.completed` isn't ticked, or `PADDLE_SPONSOR` isn't the price that was bought |
+| Sponsor paid, but no logo | `transaction.completed` isn't ticked, or a price was bought that was never set in the admin panel |
 | Manage subscription fails | The API key is wrong, expired, or misses the customer portal permission |
 | An account can't be deleted | The API key is wrong, expired, or misses the subscriptions permission |
 
