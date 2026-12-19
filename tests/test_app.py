@@ -20,6 +20,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -216,6 +217,27 @@ class Photos(unittest.TestCase):
                      "A" * (photo_mod.MAX_B64_CHARS + 4), 12345):
             with self.assertRaises(ValidationError):
                 photo_mod.process_photo(case)
+
+    def test_logo_formats(self):
+        for fmt in ("PNG", "JPEG", "WEBP"):
+            buf = io.BytesIO()
+            Image.new("RGB", (64, 32), (200, 30, 60)).save(buf, fmt)
+            with Image.open(io.BytesIO(photo_mod.logo_from_bytes(buf.getvalue()))) as img:
+                self.assertEqual((img.format, img.size), ("PNG", (64, 32)))
+
+    def test_other_formats_never_reach_their_parser(self):
+        """Uploads are public (sponsor form): only the accepted formats may be parsed at all."""
+        from PIL import GifImagePlugin, XbmImagePlugin
+        Image.init()
+        for fmt, parser in (("GIF", GifImagePlugin.GifImageFile), ("XBM", XbmImagePlugin.XbmImageFile)):
+            buf = io.BytesIO()
+            Image.new("1", (64, 64)).save(buf, fmt)
+            with mock.patch.object(parser, "_open", autospec=True, side_effect=parser._open) as parse:
+                with self.assertRaisesRegex(ValidationError, "must be a PNG, JPG or WebP"):
+                    photo_mod.logo_from_bytes(buf.getvalue())
+                with self.assertRaises(ValidationError):
+                    photo_mod.process_photo(base64.b64encode(buf.getvalue()).decode())
+            parse.assert_not_called()
 
 
 class StorageTests(unittest.TestCase):
