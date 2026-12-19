@@ -1,0 +1,54 @@
+{% extends "guides/_guide.html" %}
+{% block guide %}
+<p class="guide-lead">The short answer: if the content will never change, use a static code. If it may change after printing, use a dynamic one, and choose its provider with care, because the printed code depends on them.</p>
+
+<h2>The difference in one example</h2>
+<p>Imagine a café that prints a QR code for its menu on fifty tables.</p>
+<ul>
+  <li>With a <strong>static code</strong>, the address of the menu is in the pattern itself. If the menu moves to another address, all fifty codes are wrong.</li>
+  <li>With a <strong>dynamic code</strong>, the pattern holds a short address of a service. The service looks up where the menu is today and sends the phone there. If the menu moves, the café changes one entry, and the fifty codes stay on the tables.</li>
+</ul>
+<p>You can't see the difference by looking at a code. Scan it and read the address: if it isn't the one you typed in, there is a service in between.</p>
+
+<h2>Side by side</h2>
+<div class="guide-table"><table>
+  <thead><tr><th scope="col"></th><th scope="col">Static</th><th scope="col">Dynamic</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Change it after printing</th><td>No</td><td>Yes</td></tr>
+    <tr><th scope="row">Depends on a service</th><td>No</td><td>Yes. If it stops, the code stops</td></tr>
+    <tr><th scope="row">Cost</th><td>None</td><td>Often a subscription</td></tr>
+    <tr><th scope="row">Counts scans</th><td>No</td><td>Usually</td></tr>
+    <tr><th scope="row">Works without internet</th><td>Yes, for contacts, text and Wi-Fi</td><td>No</td></tr>
+    <tr><th scope="row">Size of the pattern</th><td>Grows with the content</td><td>Always small</td></tr>
+  </tbody>
+</table></div>
+
+<h2>When static is the better choice</h2>
+<ul>
+  <li><strong>Wi-Fi.</strong> The phone has to read the password before it is online, so this only works with a <a href="/qr/wifi">static Wi-Fi code</a>.</li>
+  <li><strong>A link on your own website.</strong> You control the page. If it moves, you can forward the old address yourself, without paying anyone.</li>
+  <li><strong>Things that last.</strong> Engravings, machines and signs often live longer than the company that made the code.</li>
+  <li><strong>Privacy.</strong> Nobody stands in between, so nobody can record who scans when.</li>
+</ul>
+
+<h2>When dynamic is worth it</h2>
+<ul>
+  <li><strong>Contact details.</strong> People change jobs and numbers more often than they use up their cards.</li>
+  <li><strong>Large print runs.</strong> One wrong letter in a static link means printing everything again.</li>
+  <li><strong>Campaigns.</strong> The same poster can lead to this month's offer, and you see how often it is scanned.</li>
+</ul>
+
+<h2>Questions for a provider of dynamic codes</h2>
+<p>Some services let you make a code for free and switch it off when the trial ends. By then it may be printed a thousand times. Ask first:</p>
+<ol>
+  <li>What happens to my codes when I stop paying?</li>
+  <li>Is there a limit on the number of scans?</li>
+  <li>Does the visitor see advertising before my page?</li>
+  <li>What do they store about the people who scan?</li>
+  <li>Can I use my own domain, so that I could move to another provider?</li>
+</ol>
+
+<h2>Where Softcard fits in</h2>
+<p>Softcard makes both kinds, so here are the same questions for us. The <a href="/qr">QR code generator</a> makes static codes only. They are created in your browser and don't depend on us. A <a href="/">Softcard profile</a> has a code that opens your page on our website. You can edit the page at any time. It depends on us, like every dynamic code, but it isn't switched off when Premium ends: the profile and its code keep working on the free plan, without a scan limit. We count views, and we don't store who the visitors are.</p>
+<p>Softcard profiles are made for contact details. For a campaign with changing links, you need another service.</p>
+{% endblock %}

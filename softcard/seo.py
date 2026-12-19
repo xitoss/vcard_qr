@@ -1,6 +1,7 @@
 """Pages that should be found by search engines, and what tells them so.
 
   GET /qr, /qr/<type>   static QR code generator; each type has its own page and text (qr_types.py)
+  GET /guides, /guides/<slug>  articles (guides.py, templates/guides/)
   GET /robots.txt       what may be visited
   GET /sitemap.xml      the public pages, and the profiles whose owner switched on "Show in search engines"
 
@@ -17,12 +18,14 @@ from markupsafe import escape
 
 from . import repo
 from .auth import db
+from .guides import GUIDES, GUIDES_BY_SLUG
 from .profiles import base_url
 from .qr_types import BY_SLUG, OVERVIEW, QR_TYPES
 
 bp = Blueprint("seo", __name__)
 
-SITEMAP_PAGES = ("/", "/qr") + tuple("/qr/" + t["slug"] for t in QR_TYPES) + ("/sponsor", "/privacy", "/terms", "/refunds")
+SITEMAP_PAGES = (("/", "/qr") + tuple("/qr/" + t["slug"] for t in QR_TYPES) + ("/guides",)
+                 + tuple("/guides/" + g["slug"] for g in GUIDES) + ("/sponsor", "/privacy", "/terms", "/refunds"))
 PUBLIC_PAGES = frozenset(SITEMAP_PAGES + ("/login", "/register"))
 SITEMAP_PROFILES = 45_000          # a sitemap may hold 50,000 addresses
 PRIVATE = ("/c/", "/dashboard", "/account", "/checkout", "/api/", "/auth/")
@@ -32,7 +35,8 @@ def public_page() -> Dict[str, Any]:
     """The address and preview picture of the page that is shown, or {} if it shouldn't be listed."""
     if request.path not in PUBLIC_PAGES:
         return {}
-    picture = "qr" if request.path.startswith("/qr") else "home"
+    guide = GUIDES_BY_SLUG.get(request.path.rsplit("/", 1)[1]) if request.path.startswith("/guides/") else None
+    picture = guide["picture"] if guide else "qr" if request.path.startswith("/qr") else "home"
     return {"url": base_url() + request.path, "image": "%s/assets/images/previews/%s.jpg" % (base_url(), picture)}
 
 
@@ -50,6 +54,21 @@ def static_qr_type(slug: str):
     if slug not in BY_SLUG:
         abort(404)
     return _static_qr(BY_SLUG[slug])
+
+
+@bp.get("/guides")
+def guides():
+    return render_template("guides/index.html", guides=GUIDES)
+
+
+@bp.get("/guides/<slug>")
+def guide(slug: str):
+    g = GUIDES_BY_SLUG.get(slug) or abort(404)
+    softcard = {"@type": "Organization", "name": "Softcard", "url": base_url() + "/"}
+    data = {"@context": "https://schema.org", "@type": "Article", "headline": g["title"], "description": g["description"],
+            "image": public_page()["image"], "mainEntityOfPage": base_url() + request.path, "author": softcard, "publisher": softcard,
+            "datePublished": g["published"].isoformat(), "dateModified": g["updated"].isoformat()}
+    return render_template("guides/%s.html" % slug, guide=g, data=data, others=[o for o in GUIDES if o is not g])
 
 
 @bp.get("/vcard")

@@ -568,6 +568,22 @@ class PagesTests(HttpTestCase):
                     seen[text] = t["slug"]
         self.assertEqual(self.client.get("/qr/nothing").status_code, 404)
 
+    def test_guides(self):
+        from softcard.guides import GUIDES
+        index = self.client.get("/guides").get_data(as_text=True)
+        for g in GUIDES:
+            path = "/guides/" + g["slug"]
+            self.assertIn('href="%s"' % path, index)
+            self.assertLessEqual(len(g["description"]), 165)
+            html = self.client.get(path).get_data(as_text=True)
+            self.assertIn('<link rel="canonical" href="https://softcard.online%s">' % path, html)
+            self.assertIn("previews/%s.jpg" % g["picture"], html)
+            data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S).group(1))
+            self.assertEqual((data["@type"], data["headline"]), ("Article", g["title"]))
+            for link in set(re.findall(r'(?:href|src)="(/[^"#]*)', html)):
+                self.assertEqual(self.client.get(link).status_code, 200, link)
+        self.assertEqual(self.client.get("/guides/nothing").status_code, 404)
+
     def test_link_previews(self):
         for path, picture in (("/", "home"), ("/qr", "qr"), ("/qr/wifi", "qr"), ("/register", "home"), ("/privacy", "home")):
             html = self.client.get(path + "?utm_source=x").get_data(as_text=True)

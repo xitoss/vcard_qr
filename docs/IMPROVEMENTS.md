@@ -30,6 +30,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once, and works for 30 days after Premium ends. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 | **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
+| **Guides.** An overview and the first three articles | `feature/guides` | Read them, and add your own experience and photos |
 | **Easier to find.** A page for each of the 15 QR code types with its own guide, a new WhatsApp type, a sitemap, and pictures in link previews. Each profile has a switch to appear in search engines, off at first | `feature/seo` | After deploying, add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml` |
 
 ## Found, not fixed yet
@@ -229,4 +230,6 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Link previews:** links to the site show a title and a picture in chats. Each page names its one right address, so Google doesn't see copies.
 - **Profiles:** a switch under **Share > Link**, "Show in search engines", off at first and free for everyone. Only profiles with the switch on are in the sitemap. The privacy policy says so.
 
-**Next:** the guides (see G).
+**Guides** on `feature/guides`: an overview at `/guides` and the first three articles, about visiting cards, the size of printed QR codes, and static and dynamic codes. To add one: a template in `templates/guides/` and an entry in `guides.py`.
+
+**Next:** seven or more further guides (see G).

@@ -1,0 +1,17 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Guides to visiting cards and QR codes · Softcard{% endblock %}
+{% block description %}Short, practical guides: what belongs on a visiting card, how big a QR code has to be in print, and which kind of QR code you need.{% endblock %}
+{% block content %}
+<div class="container container-sm guide-index">
+  <div class="page-head">
+    <h1>Guides</h1>
+    <p>Short, practical answers about visiting cards and QR codes, for before you print.</p>
+  </div>
+  <ul class="guide-list">
+    {% for g in guides %}
+    <li><a class="card" href="/guides/{{ g.slug }}"><h2>{{ g.title }}</h2><p>{{ g.description }}</p><span class="guide-meta">{{ g.minutes }} minutes to read</span></a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

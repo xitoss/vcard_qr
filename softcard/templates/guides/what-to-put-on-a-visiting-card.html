@@ -1,0 +1,72 @@
+{% extends "guides/_guide.html" %}
+{% block guide %}
+<p class="guide-lead">A visiting card has one job: the person you met should still know, a week later, who you are and how to reach you. Everything on the card should help with that. The rest can go.</p>
+
+<h2>What belongs on every card</h2>
+<ul>
+  <li><strong>Your name</strong>, the largest text on the card. Write it the way you want to be addressed.</li>
+  <li><strong>What you do.</strong> A job title works if it says something to people outside your company. “Kitchen fitter” is better than “Senior Solutions Associate”.</li>
+  <li><strong>The company</strong>, as a logo or as text. If the logo doesn't contain the name in readable letters, add the name.</li>
+  <li><strong>One phone number</strong>, with the country code if you ever meet people from abroad.</li>
+  <li><strong>One email address.</strong> An address at your own domain looks more serious than a free one.</li>
+  <li><strong>Your website</strong>, without https:// and www. Nobody needs them to type it.</li>
+</ul>
+
+<h2>What depends on your work</h2>
+<ul>
+  <li><strong>Address:</strong> yes for a shop, a practice or an office that people visit. If you work from home, the city and the country are enough.</li>
+  <li><strong>Photo:</strong> useful if people choose you as a person, for example in property, insurance or coaching. In many other jobs it looks unusual.</li>
+  <li><strong>Social profiles:</strong> only the ones where you really answer. One is usually enough.</li>
+  <li><strong>Second language:</strong> if half of your contacts read another script, use the back of the card for it instead of squeezing both onto the front.</li>
+  <li><strong>Blood group:</strong> some people add it for emergencies. Keep in mind that it is health information you hand to strangers.</li>
+</ul>
+
+<h2>What to leave out</h2>
+<ul>
+  <li>A fax number, unless your customers still use one.</li>
+  <li>Three phone numbers. The reader doesn't know which one to call, and calls none.</li>
+  <li>A list of everything your company offers. That belongs on the website.</li>
+  <li>Opening hours and prices. They change sooner than the box of cards is empty.</li>
+  <li>Slogans in small letters. If nobody can read it at arm's length, it is only decoration.</li>
+</ul>
+
+<figure class="guide-figure">
+  <img src="{{ asset('images/landing/card-executive.webp') }}" width="700" height="400" alt="Visiting card with a logo, name, job title, one line of contact details and a small QR code, with plenty of empty space" loading="lazy">
+  <figcaption>Name first, then the job, then one quiet block with the contact details. The empty space is part of the design.</figcaption>
+</figure>
+
+<h2>Sizes that work in print</h2>
+<div class="guide-table"><table>
+  <thead><tr><th scope="col">What</th><th scope="col">Good value</th></tr></thead>
+  <tbody>
+    <tr><td>Card in the US, Canada and parts of Asia</td><td>3.5 × 2 in (88.9 × 50.8 mm)</td></tr>
+    <tr><td>Card in most of Europe</td><td>85 × 55 mm</td></tr>
+    <tr><td>Card in Japan</td><td>91 × 55 mm</td></tr>
+    <tr><td>Name</td><td>10 to 14 pt</td></tr>
+    <tr><td>Contact details</td><td>7.5 pt or more</td></tr>
+    <tr><td>Distance of text from the edge</td><td>At least 4 mm</td></tr>
+    <tr><td>Bleed (background that is cut off)</td><td>3 mm on each side</td></tr>
+    <tr><td>Paper</td><td>300 to 400 g/m²</td></tr>
+  </tbody>
+</table></div>
+<p>Use the size that is usual where you live, because people keep cards in holders made for it. Ask your print shop about the bleed: without it, a cut that is off by half a millimetre leaves a white line at the edge.</p>
+<p>Thin grey letters on white look elegant on a screen and disappear on paper. Print the contact details dark, and look at them in the evening, not only under an office lamp.</p>
+
+<h2>Should there be a QR code?</h2>
+<p>Yes, if it saves the reader some typing. There are two useful kinds:</p>
+<ul>
+  <li><strong>A contact code</strong> holds your name, number and email. The phone offers to save them, even without an internet connection. After printing, it can't be changed. You can <a href="/qr/vcard">make one for free</a>.</li>
+  <li><strong>A code that opens a page about you</strong> has room for a photo, links and your experience, and you can change the page later. A <a href="/">Softcard profile</a> is such a page.</li>
+</ul>
+<p>Put the code on the back, at least 2 cm wide (3 cm for a contact code), and write next to it what it does: “Scan to save my contact”. The guide about <a href="/guides/qr-code-size-for-print">QR code sizes</a> explains the numbers.</p>
+
+<h2>Checklist before you order</h2>
+<ol>
+  <li>Call the number on the proof, not the one in your head.</li>
+  <li>Send an email to the printed address.</li>
+  <li>Type the website address from the card into a phone.</li>
+  <li>Scan the QR code from a test print, with two different phones.</li>
+  <li>Give the card to someone who doesn't know you and ask: “What do I do, and how would you reach me?”</li>
+  <li>Order a small number first. Most cards are thrown away because something changed, not because they ran out.</li>
+</ol>
+{% endblock %}

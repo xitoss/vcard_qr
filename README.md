@@ -93,6 +93,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | Method & path | Description |
 |---|---|
 | `GET /`, `/qr`, `/qr/<type>`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
+| `GET /guides`, `/guides/<slug>` | articles: `softcard/guides.py` and `templates/guides/` |
 | `GET /robots.txt`, `/sitemap.xml` | for search engines; the sitemap has the public pages and the profiles switched on for it |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
