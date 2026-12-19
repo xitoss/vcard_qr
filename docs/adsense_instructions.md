@@ -10,14 +10,16 @@ Checked against Google's help pages and the Softcard code in December 2026. Goog
 |---|---|
 | Nothing saved | No trace of Google |
 | Publisher ID saved, switch off | `/ads.txt` and a meta tag tell Google who owns the site, for its check. No ads, no Google scripts, no cookies |
-| Switch on | Ads on the article pages |
+| Switch on | Ads in every place that has an ad unit ID |
 
 **Where ads appear:**
 
 - In an article: after the first part, in the middle, and at the end. Articles under 200 words have no ads, and the middle ad only comes in long articles.
 - Below the list of articles, once there are three.
+- On the home page, above the footer: a low banner.
+- On the static QR pages, at the very bottom: a low banner, far from the download buttons. The pages for Wi-Fi and contacts (vCard, MeCard) have none, because people type private details there.
 
-**Where they never appear:** for Premium users, on profiles, on the static QR pages, on the home page, and on the pages for signing up, paying, statistics and account settings.
+**Where they never appear:** for Premium users, on profiles, and on the pages for signing up, paying, statistics and account settings.
 
 ## Part A: before you apply
 
@@ -41,22 +43,22 @@ Checked against Google's help pages and the Softcard code in December 2026. Goog
 2. Create a message with Google's own tool, for `softcard.online`. Turn on the **Do not consent** button, so that saying no is as easy as saying yes.
 3. Enter `https://softcard.online/privacy` as the privacy policy, and publish the message.
 
-Softcard needs no extra code for it. The message comes with the ads, and people it applies to get a link "Privacy and cookie settings" at the bottom of the page.
+Softcard needs no extra code for it. With ads on the home page, visitors from these countries see the message there too, as the first thing on your site. If you don't want that, leave the home page field empty. The message comes with the ads, and people it applies to get a link "Privacy and cookie settings" at the bottom of the page.
 
 **The ad units.**
 
 1. Open **Ads > By ad unit > Display ads**.
-2. Create four units with the size **Responsive**, and name them like the places: `article-top`, `article-middle`, `article-end` and `article-list`. Separate units show you which place earns what.
+2. Create a unit with the size **Responsive** for each place, and name them like the places: `article-top`, `article-middle`, `article-end`, `article-list`, `home` and `static-qr`. Separate units show you which place earns what. One unit for all places works too: use its ID in every field. Softcard itself makes the ads on the home page and the QR pages low banners.
 3. From the code of each unit, copy the number after `data-ad-slot`. You can also paste the whole code into the admin panel: it keeps only the number.
 
-**Auto ads: leave them off.** With Auto ads, Google chooses the places itself and puts more ads on the article pages. Check under **Ads > By site > Edit**.
+**Auto ads: leave them off.** With Auto ads, Google chooses the places itself and puts more ads on the pages, also near buttons. Check under **Ads > By site > Edit**.
 
 **Tell your users.** The Privacy Policy promises to announce important changes in advance. Ads with Google's cookies are one. Send a short email some days before you switch them on.
 
 ## Part D: go live
 
 1. Wait until AdSense shows the site as **Ready**.
-2. In the admin panel, open **Ads**, enter the four ad unit IDs, tick **Show ads on the website**, and save.
+2. In the admin panel, open **Ads**, enter the ad unit IDs, tick **Show ads on the website**, and save. A place without an ID has no ad.
 3. Log out of Softcard, or use a private window, and open an article. The first ads can take an hour or more. Until then the places can be empty.
 4. Check that the ads are gone when you log in with a Premium account.
 

@@ -4,7 +4,7 @@
 <div class="container admin-main">
   <div class="page-head">
     <h1>Ads</h1>
-    <p>Google AdSense on the article pages. Copy the IDs from AdSense, and switch the ads on after Google has approved the site.</p>
+    <p>Google AdSense. Copy the IDs from AdSense, and switch the ads on after Google has approved the site.</p>
     <p class="sp-spots">
       {% if now.on %}<span class="badge badge-ok">Ads are on</span>
       {% elif now.publisher %}<span class="badge badge-warn">Ads are off. Google can check the site</span>
@@ -35,7 +35,7 @@
           {% endfor %}
         </div>
         <label class="check"><input type="checkbox" name="on" value="1"{% if form.on %} checked{% endif %}> <span>Show ads on the website</span></label>
-        <div class="note-box">{{ icon("info") }}<span>Premium users see no ads. There are also none on profiles, the static QR pages, the home page, and the pages for signing up, paying and account settings. Never click the ads on your own site: Google can close the account for it.</span></div>
+        <div class="note-box">{{ icon("info") }}<span>Premium users see no ads. There are also none on profiles, and on the pages for signing up, paying and account settings. All fields can have the same ad unit ID; separate ones show you which place earns more. Never click the ads on your own site: Google can close the account for it.</span></div>
         <div class="btn-row"><button class="btn btn-primary" type="submit">{{ icon("check") }} Save</button></div>
       </form>
     </div>

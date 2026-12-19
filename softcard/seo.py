@@ -16,7 +16,7 @@ from typing import Any, Dict
 from flask import Blueprint, Response, abort, g, redirect, render_template, request
 from markupsafe import escape
 
-from . import repo
+from . import ads, repo
 from .auth import db
 from .profiles import base_url
 from .qr_types import BY_SLUG, OVERVIEW, QR_TYPES
@@ -40,7 +40,9 @@ def public_page() -> Dict[str, Any]:
 
 
 def _static_qr(page: Dict[str, Any]) -> str:
-    return render_template("static_qr.html", page=page, types=QR_TYPES, articles=repo.live_articles(db(), 3),
+    ad = ads.banner("qr") if page["key"] not in ads.NO_ADS else ""
+    on = bool(ads.units_for_page("qr"))
+    return render_template("static_qr.html", page=page, ad=ad, ad_types={t["key"] for t in QR_TYPES if on and t["key"] not in ads.NO_ADS}, types=QR_TYPES, articles=repo.live_articles(db(), 3),
                            titles={t["key"]: t["form"] for t in QR_TYPES})
 
 

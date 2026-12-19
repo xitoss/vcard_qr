@@ -233,10 +233,7 @@ def index():
     rows = repo.live_articles(db())
     if rows:
         g.public_page = {"url": base_url() + "/articles", "image": base_url() + "/assets/images/previews/home.jpg"}
-    units = ads.units_for_page("index") if len(rows) >= AD_INDEX else {}
-    if units:
-        ads.use()
-    return render_template("articles/index.html", ad=units.get("index", ""),
+    return render_template("articles/index.html", ad=ads.banner("index") if len(rows) >= AD_INDEX else "",
                            articles=[dict(r["live"], slug=r["slug"], minutes=minutes(r["live"]["body"])) for r in rows])
 
 

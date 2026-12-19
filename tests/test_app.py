@@ -2160,7 +2160,8 @@ class AdTests(HttpTestCase):
     get, post, login, add_admin = AdminTests.get, AdminTests.post, AdminTests.login, AdminTests.add_admin
     setUp, read = ArticleTests.setUp, ArticleTests.read
     PUB = "pub-1234567890123456"
-    UNITS = {"article_top": "1111111111", "article_middle": "2222222222", "article_end": "3333333333", "index": "4444444444"}
+    UNITS = {"article_top": "1111111111", "article_middle": "2222222222", "article_end": "3333333333", "index": "4444444444",
+             "home": "5555555555", "qr": "6666666666"}
     LONG = "\n\n".join(["word " * 120] + ["## Part %d\n\n%s" % (i, "word " * 130) for i in range(1, 7)])
 
     def write(self, slug, body):
@@ -2206,22 +2207,25 @@ class AdTests(HttpTestCase):
         self.save(on="1", **self.UNITS)
         self.assertEqual(self.slots("/articles/long"), ["1111111111", "2222222222", "3333333333"])
         self.assertEqual(self.slots("/articles"), ["4444444444"])
-        for page in ("/", "/qr/wifi", "/privacy", "/terms", "/login", "/register", "/sponsor", "/articles/short"):
+        self.assertEqual((self.slots("/"), self.slots("/qr"), self.slots("/qr/url")), (["5555555555"], ["6666666666"], ["6666666666"]))
+        for page in ("/qr/wifi", "/qr/vcard", "/qr/mecard", "/privacy", "/terms", "/login", "/register", "/sponsor", "/articles/short"):
             no_google(page)
         self.assertNotIn("adsbygoogle", self.read("/articles/nothing", 404))
         self.assertIn("No ads on Softcard", self.read("/"))
         nonces = set()
-        for _ in range(2):
-            r = self.anon.get("/articles/long")
+        for page in ("/", "/qr/url", "/articles", "/articles/long"):
+            r = self.anon.get(page)
             csp, html = r.headers["Content-Security-Policy"], r.get_data(as_text=True)
             nonce = re.search(r"'nonce-([\w-]+)'", csp).group(1)
             nonces.add(nonce)
             for tag in re.findall(r"<script[^>]*>", html):
-                self.assertTrue('nonce="%s"' % nonce in tag or "ld+json" in tag, tag)
+                self.assertTrue('nonce="%s"' % nonce in tag or "json\"" in tag, tag)
             self.assertIn("adsbygoogle.js?client=ca-" + self.PUB, html)
             self.assertIn("frame-ancestors 'none'", csp)
             self.assertEqual(r.headers["Cache-Control"], "private, no-cache")
-        self.assertEqual(len(nonces), 2)
+        self.assertEqual(len(nonces), 4)
+        self.assertNotIn("data-banner", re.search(r'<a[^>]*data-type="wifi"[^>]*>', self.read("/qr/wifi")).group())
+        self.assertIn("data-banner", re.search(r'<a[^>]*data-type="url"[^>]*>', self.read("/qr/wifi")).group())
         # An ad never cuts the text, which stays complete and in order.
         from softcard.articles import render_body
         plain = re.sub(r'<aside class="ad".*?</aside>\n', "", html, flags=re.S)
@@ -2231,13 +2235,16 @@ class AdTests(HttpTestCase):
 
     def test_premium_sees_none(self):
         self.write("long", self.LONG)
-        self.save(on="1", article_top="1111111111")
+        self.save(on="1", **self.UNITS)
         user = self.client
         self.register(user)
-        self.assertEqual(self.slots("/articles/long", user), ["1111111111"])
+        self.assertEqual(self.slots("/articles/long", user), ["1111111111", "2222222222", "3333333333"])
         self.db.run("UPDATE users SET plan = 'premium'")
         self.assertEqual(self.slots("/articles/long", user), [])
-        self.assertIn("script-src 'self'", user.get("/articles/long").headers["Content-Security-Policy"])
+        for page in ("/", "/qr", "/articles/long"):
+            self.assertEqual(self.slots(page, user), [])
+            self.assertNotIn("data-banner", user.get(page).get_data(as_text=True))
+            self.assertIn("script-src 'self'", user.get(page).headers["Content-Security-Policy"])
 
     def test_places_follow_the_length(self):
         from softcard.articles import body_with_ads

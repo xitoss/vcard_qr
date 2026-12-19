@@ -199,6 +199,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "public_page": seo.public_page,
             "ad_settings": ads.settings,
             "ad_nonce": ads.nonce,
+            "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),
         }
 
@@ -246,7 +247,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/")
     def landing():
-        return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ,
+        return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ, ad=ads.banner("home"),
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"])

@@ -31,7 +31,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 | **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
 | **Articles.** Written, previewed and published in the admin panel, and shown at `/articles`. The first three are included as drafts | `feature/guides` | After deploying, open **Articles** in the admin panel, add your own experience to the three drafts and publish them |
-| **Google ads, switched off.** Managers enter the AdSense IDs and switch the ads on in the admin panel, without a new release. Only on articles, and never for Premium users. The Privacy Policy and Terms explain them | `feature/adsense` | After 10 to 15 articles are online, follow the [AdSense guide](adsense_instructions.md) |
+| **Google ads, switched off.** Managers enter the AdSense IDs and switch the ads on in the admin panel, without a new release. On articles, and as a low banner at the bottom of the home page and the static QR pages. Never for Premium users. The Privacy Policy and Terms explain them | `feature/adsense` | After 10 to 15 articles are online, follow the [AdSense guide](adsense_instructions.md) |
 | **Easier to find.** A page for each of the 15 QR code types with its own guide, a new WhatsApp type, a sitemap, and pictures in link previews. Each profile has a switch to appear in search engines, off at first | `feature/seo` | After deploying, add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml` |
 
 ## Found, not fixed yet
@@ -199,21 +199,21 @@ Premium is the main income. Ads come second, and never where people may sign up 
 | Page | Ads |
 |---|---|
 | Articles (see I) | 2 to 3 on each, and one below the list of articles |
-| Static QR pages | None at first. Later perhaps one, below the tool |
-| Landing page | None at first |
+| Static QR pages | One low banner at the very bottom. None on the pages for Wi-Fi and contacts |
+| Landing page | One low banner above the footer |
 | Account, statistics, login, checkout | Never |
 | Profiles | Never |
 
 **Why:**
 
 - **Account and statistics** were planned for Basic users, but Google doesn't allow ads on pages [without real content, or that are used for navigation](https://support.google.com/publisherpolicies/answer/11112688?hl=en). They could put the whole AdSense account at risk.
-- **Static QR pages:** an ad script could technically read what people type there, such as a Wi-Fi password, while the page promises that nothing leaves the browser. An ad near the download buttons would also get clicks by mistake, and Google can [suspend accounts](https://support.google.com/adsense/answer/1346295?hl=en) for those.
+- **Static QR pages:** an ad script could technically read what people type there, such as a Wi-Fi password, while the page promises that nothing leaves the browser. That is why the Wi-Fi and contact pages have none. An ad near the download buttons would also get clicks by mistake, and Google can [suspend accounts](https://support.google.com/adsense/answer/1346295?hl=en) for those.
 
 **Done** on `feature/adsense`, switched off until the owner turns it on:
 
 - **Admin panel, Ads** (managers only): the publisher ID, an ad unit for each place, and the switch, with a history. No new release is needed after Google's approval.
 - **For Google's check:** `/ads.txt` and a meta tag appear as soon as the publisher ID is saved. They load nothing from Google.
-- **Places:** up to three in an article, depending on its length, and one below the list of articles.
+- **Places:** up to three in an article, depending on its length, and one below the list of articles. Low banners at the bottom of the home page and the static QR pages. A place without an ad unit ID has no ad.
 - **Safety:** Google's script and the looser script rules it needs are only on pages with ads. All other pages keep the strict rules.
 - **Consent:** Google's own message for the EU, the UK and Switzerland, with a link to change the choice later.
 - **Privacy Policy and Terms** explain the ads, the cookies and how to opt out. The texts are correct before and after the switch.

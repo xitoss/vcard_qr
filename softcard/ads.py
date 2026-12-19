@@ -7,9 +7,11 @@ an ad unit for each place, and the switch. As soon as the publisher ID is
 saved, /ads.txt and a meta tag show Google who owns the site, which its review
 needs; that loads nothing from Google. Only the switch brings the ads.
 
-Ads appear on the article pages only. Premium users see none. They are never on
-profiles, on pages where people sign up, pay or manage something, or on the
-static QR pages: a script there could read what people type (a Wi-Fi password).
+Articles have up to three ads. The list of articles, the home page and the
+static QR pages have one at the bottom; on the last two it is a low banner, far
+from the download buttons. Premium users see none. They are never on profiles,
+on pages where people sign up, pay or manage something, or on the QR pages for
+Wi-Fi and contacts (NO_ADS): an ad script could read what people type there.
 
 A view asks units_for_page() which places it may fill. When the answer isn't
 empty, base.html loads Google's script and security_headers() sends csp()
@@ -34,7 +36,11 @@ PLACES = {
     "article_middle": ("Article, in the middle", "Only in articles that are long enough."),
     "article_end": ("Article, at the end", "Below the text."),
     "index": ("List of articles", "Below the list, from three articles."),
+    "home": ("Home page, above the footer", "A low banner below everything else."),
+    "qr": ("Static QR pages, at the bottom", "A low banner below the guide. Not on the pages for Wi-Fi and contacts."),
 }
+BANNERS = ("home", "qr")         # always a low banner; elsewhere Google picks the shape
+NO_ADS = ("wifi", "vcard", "mecard")     # static QR types (qr_types.py)
 NOTHING = {"on": False, "publisher": "", "units": {}}
 PUBLISHER_RE = re.compile(r"(?<![0-9a-z])(?:ca-)?pub-([0-9]{16})(?![0-9])")
 UNIT_RE = re.compile(r"^[0-9]{8,12}$")
@@ -46,9 +52,10 @@ GOOGLE_ID = "f08c47fec0942fa0"   # Google's own ID in every ads.txt
 # nonce: https://support.google.com/adsense/answer/16283098
 CSP = ("object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
        "script-src 'nonce-%s' 'unsafe-inline' 'unsafe-eval' 'strict-dynamic' https: http:")
-UNIT = Markup('<aside class="ad" aria-label="Advertisement"><span class="ad-label">Advertisements</span>'
-              '<ins class="adsbygoogle" data-ad-client="ca-{0}" data-ad-slot="{1}" data-ad-format="auto" '
-              'data-full-width-responsive="true"></ins></aside>\n')
+UNIT = Markup('<aside class="ad{2}" aria-label="Advertisement"><span class="ad-label">Advertisements</span>'
+              '<ins class="adsbygoogle" data-ad-client="ca-{0}" data-ad-slot="{1}"{3}></ins></aside>\n')
+
+ANY_SHAPE = Markup(' data-ad-format="auto" data-full-width-responsive="true"')
 
 
 def settings() -> Dict[str, Any]:
@@ -67,7 +74,16 @@ def units_for_page(*places: str) -> Dict[str, Markup]:
     user = current_user()
     if user and user["plan_info"]["premium"]:
         return {}
-    return {p: UNIT.format(s["publisher"], s["units"][p]) for p in places if s["units"].get(p)}
+    return {p: UNIT.format(s["publisher"], s["units"][p], *((" ad-banner", "") if p in BANNERS else ("", ANY_SHAPE)))
+            for p in places if s["units"].get(p)}
+
+
+def banner(place: str) -> Markup:
+    """The one ad of a page, which then loads Google's script; "" if there is none."""
+    unit = units_for_page(place).get(place, Markup(""))
+    if unit:
+        use()
+    return unit
 
 
 def use() -> None:
@@ -78,6 +94,11 @@ def use() -> None:
 def nonce() -> str:
     """The nonce of a page with ads, "" on all others."""
     return g.get("ad_nonce", "")
+
+
+def script_nonce() -> Markup:
+    """The attribute that every script tag needs on a page that can have ads."""
+    return Markup(' nonce="{}"').format(nonce()) if nonce() else Markup("")
 
 
 def csp() -> str:

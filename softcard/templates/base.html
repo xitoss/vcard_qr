@@ -23,7 +23,7 @@
   {% endif %}
   {% set publisher = listing and ad_settings().publisher %}
   {% if publisher %}<meta name="google-adsense-account" content="ca-{{ publisher }}">{% endif %}
-  {% if ad_nonce() %}<script nonce="{{ ad_nonce() }}" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-{{ publisher }}" crossorigin="anonymous"></script>{% endif %}
+  {% if ad_nonce() %}<script{{ script_nonce() }} async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-{{ publisher }}" crossorigin="anonymous"></script>{% endif %}
   {% block meta %}{% endblock %}
   {{ favicon_links(manifest=True) }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -112,8 +112,8 @@
   {% endblock %}
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-  <script{% if ad_nonce() %} nonce="{{ ad_nonce() }}"{% endif %} src="{{ asset('js/common.js') }}"></script>
-  {% if ad_nonce() %}<script nonce="{{ ad_nonce() }}" src="{{ asset('js/places.js') }}"></script>{% endif %}
+  <script{{ script_nonce() }} src="{{ asset('js/common.js') }}"></script>
+  {% if ad_nonce() %}<script{{ script_nonce() }} src="{{ asset('js/places.js') }}"></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

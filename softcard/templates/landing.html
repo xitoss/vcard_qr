@@ -269,9 +269,10 @@
   </div>
 </section>
 {% endif %}
+{% if ad %}<div class="container">{{ ad }}</div>{% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
-<script src="{{ asset('js/qr.js') }}"></script>
-<script src="{{ asset('js/qr-style.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr-style.js') }}"></script>
 {% endblock %}

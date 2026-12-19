@@ -472,6 +472,9 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .ad[hidden], .ad:has(ins[data-ad-status^="unfill"]) { display: none; }
 .ad-label { display: block; margin-bottom: 8px; font-size: 11.5px; text-align: center; color: var(--muted); }
 .ad ins { display: block; min-height: 280px; text-decoration: none; }
+.ad-banner { margin: 72px 0 40px; }
+.ad-banner ins { width: 320px; max-width: 100%; height: 100px; min-height: 0; margin: 0 auto; overflow: hidden; }
+@media (min-width: 800px) { .ad-banner ins { width: 728px; height: 90px; } }
 
 /* ======================================================== QR designer */
 
