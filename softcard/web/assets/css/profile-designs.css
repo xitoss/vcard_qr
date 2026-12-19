@@ -224,10 +224,12 @@ html:has(.design-glass) { background: #0b1220; }
   radial-gradient(circle, #fbbf24 5.5px, transparent 6.5px) 34px 50% / 14px 14px no-repeat,
   radial-gradient(circle, #34d399 5.5px, transparent 6.5px) 56px 50% / 14px 14px no-repeat, #1a2334; }
 .design-terminal .p-cover::before, .design-terminal .p-cover::after, .design-terminal .p-cover-glow { display: none; }
-.design-terminal .p-logo { position: static; width: max-content; margin: 22px 26px 0; border-radius: 6px; }
+/* the logo: opposite the photo, level with its top and with the right edge of the buttons */
+.design-terminal .p-logo { top: 62px; right: 26px; max-width: min(132px, calc(100% - 52px - 116px - 16px)); border-radius: 6px; }
+.design-terminal .p-logo img { min-width: 0; max-width: min(108px, 100%); }
 .design-terminal .p-id { margin: 0; padding-top: 24px; }
-.design-terminal .p-avatar { width: 116px; height: 116px; margin: 0; border-radius: 6px; padding: 0; background: none; box-shadow: 0 0 0 2px var(--bright); font-size: 36px; }
-.design-terminal .p-avatar :is(img, span) { border-radius: 6px; }
+.design-terminal .p-avatar { width: 116px; height: 116px; margin: 0; border-radius: 6px; padding: 0; background: none; border: 2px solid var(--bright); box-shadow: none; font-size: 36px; }
+.design-terminal .p-avatar :is(img, span) { border-radius: 4px; }
 .design-terminal .p-avatar span { background: color-mix(in srgb, var(--main) 60%, #0b0f17); }
 .design-terminal .p-id h1 { font-size: 25px; font-weight: 700; letter-spacing: -.02em; margin-top: 20px; overflow-wrap: anywhere; }
 .design-terminal .p-title { font-size: 15.5px; font-weight: 400; }
