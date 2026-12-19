@@ -93,14 +93,16 @@
           </fieldset>
 
           <div class="stack vc-actions">
-            <button type="button" class="btn btn-primary btn-block" data-card-download="both" data-busy-text="Preparing…">{{ icon("download") }} Download card (both sides)</button>
+            <button type="button" class="btn btn-primary btn-block" data-card-download="print" data-busy-text="Preparing…">{{ icon("download") }} Download for printing (PDF)</button>
+            <p class="help">Send this file to a print shop. It has both sides at the exact size, 3.5 × 2 in (88.9 × 50.8 mm), with bleed and cut marks. Ask for double-sided printing at 100% size, and for one test card first: scan its codes before you order the rest.</p>
+            <button type="button" class="btn btn-block" data-card-download="both" data-busy-text="Preparing…">{{ icon("download") }} Image of both sides</button>
             <div class="grid-2 vc-grid">
               <button type="button" class="btn btn-block" data-card-download="front" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Front</button>
               <button type="button" class="btn btn-block" data-card-download="back" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Back</button>
             </div>
             <button type="button" class="btn btn-block" id="card-share" data-busy-text="Preparing…" hidden>{{ icon("share") }} Share image</button>
           </div>
-          <p class="help">PNG, 2100 × 1200 px (3.5 × 2 in at 600 dpi). The card shows the details visible on the public profile, and the code on the front always opens it{% if not card.logo %}. Add a company logo in the <a href="{{ profile.edit }}">profile editor</a> to show it on the card{% endif %}.</p>
+          <p class="help">The images are PNG files, for sharing online. The card shows the details visible on the public profile, and the code on the front always opens it{% if not card.logo %}. Add a company logo in the <a href="{{ profile.edit }}">profile editor</a> to show it on the card{% endif %}.</p>
         </div>
       </aside>
     </div>
@@ -173,6 +175,7 @@
 <script src="{{ asset('js/qr-designer.js') }}"></script>
 <script src="{{ asset('js/qr-design-page.js') }}"></script>
 <script src="{{ asset('js/card-designs.js') }}"></script>
+<script src="{{ asset('js/card-print.js') }}"></script>
 <script src="{{ asset('js/card.js') }}"></script>
 <script src="{{ asset('js/signature.js') }}"></script>
 <script src="{{ asset('js/share.js') }}"></script>
