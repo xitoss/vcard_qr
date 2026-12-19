@@ -14,7 +14,7 @@ has no link to it and no admin routes.
 
 Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
 public profile), profile_schema.py (content, plans, vCard), seo.py (static QR
-pages, sitemap), admin.py (admin
+pages, sitemap), articles.py and admin_articles.py (articles), admin.py (admin
 panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, auth, billing, legacy, pricing, profiles, reconcile, seo, sponsors
+from . import admin, articles, auth, billing, legacy, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -161,6 +161,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(billing.bp)
     app.register_blueprint(sponsors.bp)
     app.register_blueprint(seo.bp)
+    app.register_blueprint(articles.bp)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
@@ -193,6 +194,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "year": dt.date.today().year,
             "support_email": app.config["SUPPORT_EMAIL"],
             "public_page": seo.public_page,
+            "has_articles": lambda: bool(repo.live_articles(db, 1)),
         }
 
     @app.template_filter("date")

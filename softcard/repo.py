@@ -789,3 +789,101 @@ def set_sponsor_hidden(db: Database, sponsor_id: int, hidden: bool) -> bool:
 
 def delete_sponsor(db: Database, sponsor_id: int) -> bool:
     return db.run("DELETE FROM sponsors WHERE id = %s", (sponsor_id,)) == 1
+
+
+# ---------------------------------------------------------------- articles
+
+ARTICLE_COLUMNS = "a.id, a.slug, a.draft, a.live, a.published_at, a.updated_at, a.saved_at"
+ARTICLE_LOCK = 0x51C0_0A47          # one article is saved at a time, so that two can't take the same address
+
+
+def live_articles(db: Database, limit: int = 1000) -> List[Dict[str, Any]]:
+    return db.all("SELECT a.slug, a.live, a.published_at, a.updated_at FROM articles a WHERE a.live IS NOT NULL "
+                  "ORDER BY a.published_at DESC, a.id DESC LIMIT %s", (limit,))
+
+
+def live_article(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    """The published article at this address, now or earlier (then row["slug"] is another one)."""
+    return db.one("SELECT " + ARTICLE_COLUMNS + " FROM article_addresses d JOIN articles a ON a.id = d.article_id "
+                  "WHERE d.slug = %s AND a.live IS NOT NULL", (slug,))
+
+
+def list_articles(db: Database) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + ARTICLE_COLUMNS + ", m.email AS saved_by_email FROM articles a "
+                  "LEFT JOIN admins m ON m.id = a.saved_by ORDER BY a.saved_at DESC, a.id DESC")
+
+
+def get_article(db: Database, article_id: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + ARTICLE_COLUMNS + " FROM articles a WHERE a.id = %s", (article_id,))
+
+
+def _article_slug_taken(conn, slug: str, article_id: int) -> bool:
+    return bool(conn.execute("SELECT 1 FROM article_addresses WHERE slug = %s AND article_id <> %s UNION ALL "
+                             "SELECT 1 FROM articles WHERE draft->>'slug' = %s AND id <> %s LIMIT 1",
+                             (slug, article_id, slug, article_id)).fetchone())
+
+
+def create_article(db: Database, title: str, slug: str, admin_id: int) -> Dict[str, Any]:
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (ARTICLE_LOCK,))
+        free, n = slug, 1
+        while _article_slug_taken(conn, free, 0):
+            n += 1
+            free = "%s-%d" % (slug, n)
+        draft = {"title": title, "slug": free, "description": "", "body": "", "cover": ""}
+        return conn.execute("INSERT INTO articles (draft, saved_by) VALUES (%s, %s) RETURNING id",
+                            (Jsonb(draft), admin_id)).fetchone()
+
+
+def save_article(db: Database, article_id: int, draft: Dict[str, str], admin_id: int, seen: str, publish: bool,
+                 small: bool) -> str:
+    """Save the draft, and with publish also show it to visitors. small: keep the date of the last change.
+    Returns "ok", "missing", "taken" (the address) or "changed" (saved by someone since `seen`)."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (ARTICLE_LOCK,))
+        row = conn.execute("SELECT saved_at FROM articles WHERE id = %s FOR UPDATE", (article_id,)).fetchone()
+        if not row:
+            return "missing"
+        if row["saved_at"].isoformat() != seen:
+            return "changed"
+        if _article_slug_taken(conn, draft["slug"], article_id):
+            return "taken"
+        conn.execute("UPDATE articles SET draft = %s, saved_at = now(), saved_by = %s WHERE id = %s",
+                     (Jsonb(draft), admin_id, article_id))
+        if publish:
+            conn.execute("INSERT INTO article_addresses (slug, article_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                         (draft["slug"], article_id))
+            conn.execute("UPDATE articles SET live = draft, slug = draft->>'slug', published_at = coalesce(published_at, now()), "
+                         "updated_at = CASE WHEN %s AND updated_at IS NOT NULL THEN updated_at ELSE now() END WHERE id = %s",
+                         (small, article_id))
+    return "ok"
+
+
+def unpublish_article(db: Database, article_id: int) -> None:
+    db.run("UPDATE articles SET live = NULL WHERE id = %s", (article_id,))
+
+
+def discard_article_draft(db: Database, article_id: int, admin_id: int) -> None:
+    db.run("UPDATE articles SET draft = live, saved_at = now(), saved_by = %s WHERE id = %s AND live IS NOT NULL",
+           (admin_id, article_id))
+
+
+def delete_article(db: Database, article_id: int) -> None:
+    db.run("DELETE FROM articles WHERE id = %s", (article_id,))
+
+
+def article_images(db: Database, article_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT name FROM article_images WHERE article_id = %s ORDER BY created_at, name", (article_id,))
+
+
+def article_image(db: Database, name: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT image, preview FROM article_images WHERE name = %s", (name,))
+
+
+def add_article_image(db: Database, article_id: int, name: str, image: bytes, preview: bytes) -> None:
+    db.run("INSERT INTO article_images (name, article_id, image, preview) VALUES (%s, %s, %s, %s)",
+           (name, article_id, image, preview))
+
+
+def delete_article_image(db: Database, article_id: int, name: str) -> None:
+    db.run("DELETE FROM article_images WHERE name = %s AND article_id = %s", (name, article_id))

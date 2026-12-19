@@ -1,0 +1,95 @@
+{% extends "admin/base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}{{ form.title or "Article" }}{% endblock %}
+{% macro picture(name) %}
+<li data-picture="{{ name }}">
+  <img{% if name %} src="/articles/media/{{ name }}.jpg"{% endif %} alt="" width="120" height="63">
+  <div class="btn-row">
+    <button class="btn btn-sm" type="button" data-do="insert">Insert</button>
+    <button class="btn btn-sm" type="button" data-do="cover" aria-pressed="false">Main picture</button>
+    <button class="btn btn-sm btn-danger-ghost" type="button" data-do="delete" aria-label="Delete picture">{{ icon("trash", "i-sm") }}</button>
+  </div>
+</li>
+{% endmacro %}
+{% macro tool(do, label, text) %}<button class="btn btn-sm" type="button" data-tool="{{ do }}" title="{{ label }}" aria-label="{{ label }}">{{ text }}</button>{% endmacro %}
+{% block content %}
+<div class="container admin-main article-editor">
+  <a class="back-link" href="/articles">{{ icon("chevron-left", "i-sm") }} Articles</a>
+  <div class="article-editor-head">
+    <h1>{{ row.draft.title }}</h1>
+    {% if row.live %}<span class="badge badge-brand">Online</span>{% if changed %}<span class="badge badge-warn">Unpublished changes</span>{% endif %}
+    <a class="btn btn-sm" href="{{ site }}/articles/{{ row.slug }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open</a>
+    {% else %}<span class="badge">Draft</span>{% endif %}
+  </div>
+  {% if error %}<div class="alert alert-error mb-2" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+
+  <div class="article-cols{{ '' if can('editor') else ' read-only' }}">
+    {% if can('editor') %}
+    <div class="stack">
+      <form class="card" method="post" action="/articles/{{ row.id }}" id="article-form" data-id="{{ row.id }}" data-site="{{ site }}" data-picture-max="{{ picture_max }}"{% if error %} data-unsaved{% endif %} autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="seen" value="{{ seen }}">
+        <input type="hidden" name="cover" value="{{ form.cover }}">
+        <div class="card-body stack">
+          <div class="note-box article-backup" id="article-backup" role="status" hidden>{{ icon("info") }}<span>This browser has a text of this article that wasn't saved. <button class="btn btn-sm" type="button" id="backup-use">Use it</button> <button class="btn btn-sm" type="button" id="backup-drop">Forget it</button></span></div>
+          <div class="field">
+            <label for="a-title">Title</label>
+            <input class="input" id="a-title" name="title" type="text" maxlength="{{ limits.TITLE_MAX }}" value="{{ form.title }}" data-good="60" required{% if field == 'title' %} aria-invalid="true"{% endif %}>
+            <p class="help">Search engines show about 60 characters. <span data-count="a-title"></span></p>
+          </div>
+          <div class="field">
+            <label for="a-slug">Address</label>
+            <div class="address-input"><span aria-hidden="true">/articles/</span><input class="input" id="a-slug" name="slug" type="text" maxlength="{{ limits.SLUG_MAX }}" value="{{ form.slug }}" autocapitalize="none" spellcheck="false" required{% if field == 'slug' %} aria-invalid="true"{% endif %}></div>
+            {% if row.slug %}<p class="help">If you change it, the old address leads to the new one.</p>{% endif %}
+          </div>
+          <div class="field">
+            <label for="a-description">Short description</label>
+            <textarea class="textarea" id="a-description" name="description" rows="3" maxlength="{{ limits.DESCRIPTION_MAX }}" data-good="160"{% if field == 'description' %} aria-invalid="true"{% endif %}>{{ form.description }}</textarea>
+            <p class="help">For search results and link previews: what does the reader learn? Best under 160 characters. <span data-count="a-description"></span></p>
+          </div>
+          <div class="field">
+            <label for="a-body">Text</label>
+            <div class="article-tools" role="toolbar" aria-label="Format the text">
+              {{ tool("h2", "Heading", "Heading") }}{{ tool("h3", "Smaller heading", "Subheading") }}{{ tool("bold", "Bold", "Bold") }}{{ tool("italic", "Italic", "Italic") }}{{ tool("ul", "List with points", "List") }}{{ tool("ol", "Numbered list", "1. 2. 3.") }}{{ tool("quote", "Quote", "Quote") }}{{ tool("link", "Link", "Link") }}{{ tool("table", "Table", "Table") }}{{ tool("picture", "Upload a picture", "Picture") }}
+            </div>
+            <textarea class="textarea article-source" id="a-body" name="body" rows="26" spellcheck="true"{% if field == 'body' %} aria-invalid="true"{% endif %}>
+{{ form.body }}</textarea>
+            <p class="help">An empty line starts a new paragraph. Select some text and press a button to format it.</p>
+          </div>
+        </div>
+        <div class="article-actions">
+          <button class="btn" type="submit" name="action" value="save">Save draft</button>
+          <button class="btn btn-primary" type="submit" name="action" value="publish">{{ icon("check") }} {{ "Publish changes" if row.live else "Publish" }}</button>
+          {% if row.live %}<label class="check"><input type="checkbox" name="small" value="1"> Small correction: keep the date</label>{% endif %}
+        </div>
+      </form>
+
+      <section class="card" aria-labelledby="pictures-title">
+        <div class="card-head"><h2 id="pictures-title">Pictures</h2></div>
+        <div class="card-body stack">
+          <p class="help">PNG, JPG or WebP, made smaller automatically. The main picture is at the top of the article and in link previews.</p>
+          <ul class="article-pictures" id="article-pictures">{% for p in pictures %}{{ picture(p.name) }}{% endfor %}</ul>
+          <template id="picture-tpl">{{ picture("") }}</template>
+          <input type="file" id="picture-file" accept="image/png,image/jpeg,image/webp" hidden>
+          <div><button class="btn btn-sm" type="button" data-tool="upload">{{ icon("upload", "i-sm") }} Upload picture</button> <span class="small" id="picture-status" role="status"></span></div>
+        </div>
+      </section>
+
+      <form class="btn-row" method="post" action="/articles/{{ row.id }}/state">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if row.live %}
+        {% if changed %}<button class="btn btn-sm" type="submit" name="action" value="discard" data-confirm="Throw away the changes since you last published?">Undo unpublished changes</button>{% endif %}
+        <button class="btn btn-sm" type="submit" name="action" value="unpublish" data-confirm="Take this article offline? You can publish it again later.">Take offline</button>
+        {% endif %}
+        <button class="btn btn-sm btn-danger-ghost" type="submit" name="action" value="delete" data-confirm="Delete this article and its pictures? This can't be undone.">Delete article</button>
+      </form>
+    </div>
+    {% endif %}
+    <section class="card article-preview" aria-labelledby="preview-title">
+      <div class="card-head"><h2 id="preview-title">Preview</h2><span class="small muted" id="preview-status" role="status"></span></div>
+      <div class="card-body article-page" id="article-preview">{% include "articles/_article.html" %}</div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% if can('editor') %}<script src="{{ asset('js/admin-article.js') }}"></script>{% endif %}{% endblock %}

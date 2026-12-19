@@ -1,0 +1,6 @@
+{# One article, for visitors and for the preview in the admin panel. #}
+<h1>{{ article.title }}</h1>
+<p class="article-meta">Softcard · {% if article.updated %}{{ article.updated|date }} · {% endif %}{{ article.minutes }} minute{{ "" if article.minutes == 1 else "s" }} to read</p>
+{% if article.cover_size %}<img class="article-cover" src="/articles/media/{{ article.cover }}.webp" width="{{ article.cover_size[0] }}" height="{{ article.cover_size[1] }}" alt="">{% endif %}
+<div class="article-text legal-body">
+{{ article.html }}</div>

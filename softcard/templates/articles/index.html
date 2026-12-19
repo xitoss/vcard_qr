@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Articles about visiting cards and QR codes · Softcard{% endblock %}
+{% block description %}Practical articles about visiting cards, QR codes and sharing your contact details: what to print, what size, and what to avoid.{% endblock %}
+{% block content %}
+<div class="container container-sm article-index">
+  <div class="page-head">
+    <h1>Articles</h1>
+    <p>Practical answers about visiting cards and QR codes, for before you print.</p>
+  </div>
+  {% if articles %}
+  <ul class="article-list">
+    {% for a in articles %}
+    <li><a class="card{{ ' has-picture' if a.cover }}" href="/articles/{{ a.slug }}">
+      {% if a.cover %}<img src="/articles/media/{{ a.cover }}.jpg" width="1200" height="630" alt="" loading="lazy">{% endif %}
+      <div><h2>{{ a.title }}</h2><p>{{ a.description }}</p><span class="article-meta">{{ a.minutes }} minute{{ "" if a.minutes == 1 else "s" }} to read</span></div></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">The first articles are on their way.</p>
+  {% endif %}
+</div>
+{% endblock %}

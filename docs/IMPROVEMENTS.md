@@ -30,7 +30,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once, and works for 30 days after Premium ends. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 | **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
-| **Guides.** An overview and the first three articles | `feature/guides` | Read them, and add your own experience and photos |
+| **Articles.** Written, previewed and published in the admin panel, and shown at `/articles`. The first three are included as drafts | `feature/guides` | After deploying, open **Articles** in the admin panel, add your own experience to the three drafts and publish them |
 | **Easier to find.** A page for each of the 15 QR code types with its own guide, a new WhatsApp type, a sitemap, and pictures in link previews. Each profile has a switch to appear in search engines, off at first | `feature/seo` | After deploying, add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml` |
 
 ## Found, not fixed yet
@@ -63,8 +63,9 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | Done |
 | E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Done |
 | F | [New landing page](#f-new-landing-page) | Medium | Done |
-| G | [Google AdSense](#g-google-adsense) | Medium | Last: after the release and the first guides |
-| H | [Search engine optimization](#h-search-engine-optimization) | Medium | Done, guides to follow |
+| G | [Google AdSense](#g-google-adsense) | Medium | Last: after the release and the first articles |
+| H | [Search engine optimization](#h-search-engine-optimization) | Medium | Done |
+| I | [Articles in the admin panel](#i-articles-in-the-admin-panel) | Large | Done, more articles to follow |
 
 ### A. Save contact opens directly on the phone
 
@@ -196,7 +197,7 @@ Premium is the main income. Ads come second, and never where people may sign up 
 
 | Page | Ads |
 |---|---|
-| Guides (new articles, see H) | 2 to 3 on each |
+| Articles (see I) | 2 to 3 on each |
 | Static QR pages | None at first. Later perhaps one, below the tool |
 | Landing page | None at first |
 | Account, statistics, login, checkout | Never |
@@ -210,7 +211,7 @@ Premium is the main income. Ads come second, and never where people may sign up 
 **Steps:**
 
 1. Release `dev`.
-2. Write the guides: 10 to 15, such as "What to put on a visiting card" and "How big should a QR code be in print?". The owner checks them and adds their own experience, because Google wants [original, useful content](https://support.google.com/adsense/answer/7299563?hl=en).
+2. Write the articles: 10 to 15, such as "What to put on a visiting card" and "How big should a QR code be in print?". The owner checks them and adds their own experience, because Google wants [original, useful content](https://support.google.com/adsense/answer/7299563?hl=en).
 3. Wait until Google lists the pages and the first visitors arrive.
 4. Apply for AdSense.
 5. After the approval, build the ads: the ad places, a [consent message](https://support.google.com/adsense/answer/13554116?hl=en) for visitors from the EU, the UK and Switzerland, a new privacy policy, and [looser script rules](https://support.google.com/adsense/answer/16283098?hl=en) on pages with ads only.
@@ -230,6 +231,20 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Link previews:** links to the site show a title and a picture in chats. Each page names its one right address, so Google doesn't see copies.
 - **Profiles:** a switch under **Share > Link**, "Show in search engines", off at first and free for everyone. Only profiles with the switch on are in the sitemap. The privacy policy says so.
 
-**Guides** on `feature/guides`: an overview at `/guides` and the first three articles, about visiting cards, the size of printed QR codes, and static and dynamic codes. To add one: a template in `templates/guides/` and an entry in `guides.py`.
+**Next:** more articles (see I).
 
-**Next:** seven or more further guides (see G).
+### I. Articles in the admin panel
+
+- Articles instead of fixed guides, and the owner can keep adding them in the admin panel.
+
+**Done** on `feature/guides`:
+
+- **Writing:** buttons for headings, lists, links, tables and pictures, with a preview that looks like the public page. Text that wasn't saved is kept in the browser.
+- **Drafts:** an article is private until it is published. A published article can be changed without visitors seeing the unfinished version.
+- **Pictures** are made smaller, and lose the place where they were taken. One of them can be the main picture, also for link previews.
+- **Addresses:** if an article gets a new address, the old one leads to it.
+- **Sitemap, link previews and the links on the QR pages** follow by themselves. The footer shows "Articles" once the first one is published.
+- **Roles:** managers and editors write, viewers only look.
+- **Safety:** no HTML or scripts in the text, and no pictures from other websites.
+
+**Next:** publish the first three, then write 7 to 12 more before applying for AdSense (see G).
