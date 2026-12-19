@@ -92,6 +92,7 @@ The visiting cards (C) can carry the contact code too.
 - **Premium:** Simple, plus Classic, Bold, Portrait, Corner, Wave, Executive, Glass, Ribbon, Mono and Terminal. Classic and Bold used to be open to everyone.
 - Every design is shown with the owner's own details, including the locked ones on Basic.
 - **Code on the back:** the owner chooses between opening the profile and saving the contact. The front always has the profile code.
+- **Details:** the card shows the blood group and the full address (or only the city and country), and doesn't print the profile link as text.
 
 ### D. Prices managed in the admin panel
 

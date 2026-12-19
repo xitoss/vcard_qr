@@ -15,6 +15,7 @@
   'use strict';
   var QC = window.Softcard;
   var W = 1050, H = 600;
+  var LINE = 22;                     // between the two lines of a long address
   var SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   var SERIF = 'Georgia, "Times New Roman", "Noto Serif", serif';
   var MONO = 'ui-monospace, "SF Mono", Consolas, "Roboto Mono", Menlo, monospace';
@@ -36,8 +37,10 @@
     phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
     mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 7l-10 6L2 7',
     globe: 'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
-    pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0z'
+    pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0z',
+    drop: 'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7z'
   };
+  var LETTERS = { phone: 'T', mail: 'E', globe: 'W', pin: 'A', drop: 'B' };     // instead of icons, in Mono
 
   function mix(a, b, t) {
     var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
@@ -55,14 +58,14 @@
 
   // ------------------------------------------------------------- helpers
 
-  function wrap(ctx, text, maxW, maxLines) {
+  function wrap(ctx, text, maxW) {
     var words = text.split(/\s+/), lines = [], line = '';
     words.forEach(function (w) {
       var test = line ? line + ' ' + w : w;
       if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
     });
     if (line) lines.push(line);
-    return lines.slice(0, maxLines);
+    return lines;
   }
 
   function linear(ctx, x0, y0, x1, y1, colors) {
@@ -166,18 +169,44 @@
       ctx.fill();
     };
 
-    k.contacts = [['phone', card.phone], ['mail', card.email], ['globe', card.website], ['pin', card.location]]
+    var blood = card.blood_group && 'Blood group ' + card.blood_group;
+    k.contacts = [['phone', card.phone], ['mail', card.email], ['globe', card.website], ['pin', card.address], ['drop', blood]]
       .filter(function (c) { return c[1]; });
 
-    /** Contact rows with icons. Rows level with the front code stop before it. */
+    /** A full address is long: one line if it fits at a good size, else two. Returns {lines, size}. */
+    k.address = function (text, maxW, size, family) {
+      var lines, fit = function (max, min) {
+        for (var s = size; s >= min; s--) {
+          ctx.font = '500 ' + s + 'px ' + (family || SANS);
+          lines = wrap(ctx, text, maxW);
+          if (lines.length <= max) return { lines: lines, size: s };
+        }
+        return null;
+      };
+      return fit(1, 18) || fit(2, 14) || { lines: [lines[0], lines.slice(1).join(' ')], size: 14 };   // the rest is cut by text()
+    };
+
+    /** One contact row, centred on y. */
+    k.row = function (row, x, y, maxW, s) {
+      var r = s.iconBg ? 20 : 11, left = x + r * 2 + (s.letters ? 12 : 16), size = s.size || 21;
+      var block = row[0] === 'pin' ? k.address(row[1], x + maxW - left, size, s.family) : { lines: [row[1]], size: size };
+      if (s.iconBg) circle(ctx, x + r, y, r, s.iconBg);
+      if (s.letters) k.text(LETTERS[row[0]], x, y + 1, { size: 19, weight: 800, color: s.iconFg, middle: true });
+      else icon(ctx, row[0], x + r, y, s.iconBg ? 19 : 22, s.iconFg);
+      block.lines.forEach(function (line, i) {
+        k.text(line, left, y + 1 + (i - (block.lines.length - 1) / 2) * LINE,
+          { size: block.size, min: 13, maxW: x + maxW - left, color: s.color, middle: true, family: s.family });
+      });
+      return block.lines.length;
+    };
+
+    /** The contact rows, from y down to s.bottom at most. Rows level with the front code stop before it. */
     k.rows = function (x, y, maxW, s) {
-      var r = s.iconBg ? 20 : 11, left = x + r * 2 + 16;
+      var gap = Math.min(s.gap || 50, ((s.bottom || 548) - y) / Math.max(1, k.contacts.length - 1));
       k.contacts.forEach(function (row) {
-        var end = k.code && y + 20 > k.code.y ? Math.min(x + maxW, k.code.x - 18) : x + maxW;
-        if (s.iconBg) circle(ctx, x + r, y, r, s.iconBg);
-        icon(ctx, row[0], x + r, y, s.iconBg ? 19 : 22, s.iconFg);
-        k.text(row[1], left, y + 1, { size: s.size || 21, min: 14, maxW: end - left, color: s.color, middle: true, family: s.family });
-        y += s.gap || 50;
+        var end = y + 28 > k.code.y ? Math.min(x + maxW, k.code.x - 18) : x + maxW;
+        k.row(row, x, y, end - x, s);
+        y += gap;
       });
     };
 
@@ -369,7 +398,7 @@
     k.text(card.name, 64, y, { size: 50, weight: 800, color: '#0f172a', maxW: 500 });
     k.text(card.title, 64, y + 42, { size: 24, weight: 600, color: c.accent, maxW: 560 });
     k.text(card.org, 64, y + 76, { size: 20, color: '#64748b', maxW: 600 });
-    k.rows(64, 330, W - 128, { gap: 52, iconBg: c.soft, iconFg: c.accent, color: '#334155' });
+    k.rows(64, 330, W - 128, { gap: 52, bottom: 540, iconBg: c.soft, iconFg: c.accent, color: '#334155' });
     k.drawCode('#64748b');
   }
 
@@ -398,11 +427,12 @@
     k.text(card.title, x, y + 42, { size: 24, weight: 600, color: c.accent, maxW: maxW });
     k.text(card.org, x, y + 76, { size: 20, color: '#64748b', maxW: maxW });
     k.placeCode(CODE_X, CODE_Y, CODE);
-    k.contacts.forEach(function (row, i) {          // two columns on the wave
-      var cx = 64 + (i % 2) * 366, cy = 478 + Math.floor(i / 2) * 54;
-      icon(ctx, row[0], cx + 11, cy, 22, '#ffffff');
-      k.text(row[1], cx + 38, cy + 1, { size: 20, min: 13, maxW: 310, color: '#ffffff', middle: true });
-    });
+    // On the wave: two columns, then the address across both.
+    var white = { size: 20, iconFg: '#ffffff', color: '#ffffff' };
+    var short = k.contacts.filter(function (row) { return row[0] !== 'pin'; });
+    var rowsUsed = Math.ceil(short.length / 2), top = rowsUsed > 1 && card.address ? 450 : 478;
+    short.forEach(function (row, i) { k.row(row, 64 + (i % 2) * 366, top + Math.floor(i / 2) * 48, 348, white); });
+    if (card.address) k.row(['pin', card.address], 64, top + rowsUsed * 48 + 4, CODE_X - 18 - 64, white);
     k.drawCode('rgba(255,255,255,.85)');
   }
 
@@ -425,7 +455,7 @@
     polygon(k.ctx, [[mid - 7, y + 68], [mid, y + 61], [mid + 7, y + 68], [mid, y + 75]], c.accent);
     k.fill(c.accent, mid - 100, y + 67.5, 80, 1);
     k.fill(c.accent, mid + 20, y + 67.5, 80, 1);
-    [[card.phone, card.email], [card.website], [card.location]]
+    [[card.phone, card.email], [card.website, card.blood_group && 'Blood group ' + card.blood_group], [card.address]]
       .map(function (p) { return p.filter(Boolean).join('   ·   '); })
       .filter(Boolean)
       .forEach(function (text, i) {
@@ -462,7 +492,7 @@
     k.text(card.name, x, y, { size: 46, weight: 700, color: '#ffffff', maxW: maxW });
     k.text([card.title, card.org].filter(Boolean).join(' · '), x, y + 40, { size: 22, color: 'rgba(255,255,255,.88)', maxW: maxW });
     k.placeCode(W - 84 - 140, H - 108 - 140, 140);
-    k.rows(84, 334, W - 168, { gap: 52, iconBg: 'rgba(255,255,255,.18)', iconFg: '#ffffff', color: '#ffffff' });
+    k.rows(84, 322, W - 168, { gap: 52, bottom: 520, iconBg: 'rgba(255,255,255,.18)', iconFg: '#ffffff', color: '#ffffff' });
     k.drawCode('rgba(255,255,255,.85)');
   }
 
@@ -493,11 +523,7 @@
     k.fill(c.accent, 64, last ? 244 : 160, 46, 10);
     k.text([card.title, card.org].filter(Boolean).join(' / ').toUpperCase(), 130, last ? 256 : 172,
       { size: 18, weight: 700, spacing: 1.5, color: '#404040', maxW: W - 194 });
-    k.contacts.forEach(function (row, i) {
-      var y = 376 + i * 42;
-      k.text({ phone: 'T', mail: 'E', globe: 'W', pin: 'A' }[row[0]], 64, y, { size: 19, weight: 800, color: c.accent });
-      k.text(row[1], 98, y, { size: 20, min: 13, color: '#171717', maxW: k.code.x - 18 - 98 });
-    });
+    k.rows(64, 350, k.code.x - 18 - 64, { gap: 46, letters: true, size: 20, iconFg: c.accent, color: '#171717' });
     k.drawCode('#525252');
   }
 
@@ -534,8 +560,8 @@
 
   // ------------------------------------------------------------- backs
 
-  var ON_DARK = { head: '#ffffff', sub: 'rgba(255,255,255,.78)', text: 'rgba(255,255,255,.88)', url: 'rgba(255,255,255,.7)' };
-  var ON_LIGHT = { head: '#0f172a', sub: '#475569', text: '#334155', url: '#64748b' };
+  var ON_DARK = { head: '#ffffff', sub: 'rgba(255,255,255,.78)', text: 'rgba(255,255,255,.88)' };
+  var ON_LIGHT = { head: '#0f172a', sub: '#475569', text: '#334155' };
 
   function drawBack(k, design) {
     var card = k.card, x = 84, maxW = 480, size = 360;
@@ -552,8 +578,7 @@
     y += 32;
     k.rule(x, y, s.rule ? s.rule(k.c) : ['#ffffff', '#ffffff']);
     k.ctx.font = '500 20px ' + (s.family || SANS);
-    wrap(k.ctx, k.backText, 420, 3).forEach(function (line, i) { put(line, y + 56 + i * 30, { size: 20, color: s.text }); });
-    put(card.short_url, H - 78, { size: 17, weight: 600, min: 12, color: s.url });
+    wrap(k.ctx, k.backText, 420).forEach(function (line, i) { put(line, y + 56 + i * 30, { size: 20, color: s.text }); });
     k.backCode(W - 76 - size, (H - size) / 2, size);
   }
 

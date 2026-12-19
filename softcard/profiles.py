@@ -148,13 +148,14 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
     d = visible_profile(row["data"], row["premium"])
     p = present(d)
     links = urls(row)
-    location = full_address(d) if d["street"] else p["location"]
     return {
         "name": p["display_name"] or p["name"], "initials": p["initials"], "title": d["title"],
         "org": d["org"], "department": d["department"], "accent": d["accent"],
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
-        "website": display_url(d["website"]), "location": location,
-        "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"], "logo": links["logo"],
+        "website": display_url(d["website"]),
+        # Every part that is filled in: the full address, or just the city and country, or nothing.
+        "address": full_address(d), "blood_group": p["blood_group"],
+        "url": links["url"], "photo": links["photo"], "logo": links["logo"],
         "file": file_slug(d["name"]), "qr_design": effective_design(row), "contact": contact_qr_text(d, links["url"]),
     }
 

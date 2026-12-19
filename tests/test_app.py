@@ -1693,6 +1693,24 @@ class BillingTests(HttpTestCase):
         self.event("active", "subscription.created")
         self.assertEqual([k for k, locked in radios() if not locked], drawn)
 
+    def test_card_address_and_blood_group(self):
+        def card(**fields):
+            data = dict(PROFILE, city="", country="")
+            data.update(fields)
+            slug = self.client.post("/api/profiles", json={"label": "", "data": data}).json["slug"]
+            html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+            self.client.delete("/api/profiles/" + slug)
+            return json.loads(re.search(r'id="card-data">(.*?)</script>', html).group(1))
+        self.event("active", "subscription.created")
+        full = card(street="12 Road 3", city="Noakhali", region="Chattogram", postal_code="3800", country="Bangladesh", blood_group="B+")
+        self.assertEqual(full["address"], "12 Road 3, Noakhali, Chattogram, 3800, Bangladesh")
+        self.assertEqual(full["blood_group"], "B+")
+        self.assertEqual(card(city="Noakhali", postal_code="3800", country="Bangladesh")["address"], "Noakhali, 3800, Bangladesh")
+        self.assertEqual(card(city="Noakhali", country="Bangladesh")["address"], "Noakhali, Bangladesh")
+        self.assertEqual(card(country="Bangladesh")["address"], "Bangladesh")
+        empty = card()
+        self.assertEqual((empty["address"], empty["blood_group"]), ("", ""))
+
     def test_contact_qr_follows_the_plan(self):
         self.event("active", "subscription.created")
         data = dict(PROFILE, phone_work="+44 20 7946 0001")
