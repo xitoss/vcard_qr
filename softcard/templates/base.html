@@ -21,6 +21,9 @@
   {% else %}
   <meta name="robots" content="noindex">
   {% endif %}
+  {% set publisher = listing and ad_settings().publisher %}
+  {% if publisher %}<meta name="google-adsense-account" content="ca-{{ publisher }}">{% endif %}
+  {% if ad_nonce() %}<script nonce="{{ ad_nonce() }}" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-{{ publisher }}" crossorigin="anonymous"></script>{% endif %}
   {% block meta %}{% endblock %}
   {{ favicon_links(manifest=True) }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -96,6 +99,7 @@
             <li><a href="/terms">Terms of Use</a></li>
             <li><a href="/refunds">Refund Policy</a></li>
             <li><a href="mailto:{{ support_email }}">Contact us</a></li>
+            {% if ad_nonce() %}<li hidden><a href="/privacy#ads" data-ad-choices>Privacy and cookie settings</a></li>{% endif %}
           </ul>
         </nav>
       </div>
@@ -108,7 +112,8 @@
   {% endblock %}
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-  <script src="{{ asset('js/common.js') }}"></script>
+  <script{% if ad_nonce() %} nonce="{{ ad_nonce() }}"{% endif %} src="{{ asset('js/common.js') }}"></script>
+  {% if ad_nonce() %}<script nonce="{{ ad_nonce() }}" src="{{ asset('js/places.js') }}"></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

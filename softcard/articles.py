@@ -14,7 +14,7 @@ import functools
 import io
 import re
 import secrets
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Tuple
 from urllib.parse import urlsplit
 
 from flask import Blueprint, Response, abort, g, redirect, render_template
@@ -22,7 +22,7 @@ from markdown_it import MarkdownIt
 from markupsafe import Markup, escape
 from PIL import Image, ImageOps
 
-from . import repo
+from . import ads, repo
 from .auth import db
 from .photo import LOGO_FORMATS, MAX_LOGO_SOURCE_PIXELS
 from .profiles import base_url
@@ -38,6 +38,8 @@ CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 IMAGE_WIDTH = 1600
 PREVIEW_SIZE = (1200, 630)
 WORDS_PER_MINUTE = 220
+AD_WORDS = 200                   # at least this much text for each ad
+AD_INDEX = 3                     # the list of articles has an ad from this many articles on
 
 
 # ---------------------------------------------------------------- Markdown
@@ -91,6 +93,47 @@ MD = _markdown()
 @functools.lru_cache(maxsize=64)
 def render_body(body: str) -> Markup:
     return Markup(MD.render(body))
+
+
+@functools.lru_cache(maxsize=64)
+def _parts(body: str) -> List[Tuple[int, str]]:
+    """The text, cut before its headings, as (words, HTML)."""
+    env: Dict[str, Any] = {}
+    tokens = MD.parse(body, env)
+    cuts = [i for i, t in enumerate(tokens) if i and t.type == "heading_open" and t.level == 0
+            and tokens[i - 1].type != "heading_close"]
+    parts = []
+    for start, end in zip([0] + cuts, cuts + [len(tokens)]):
+        words = sum(len(t.content.split()) for t in tokens[start:end])
+        parts.append((words, MD.renderer.render(tokens[start:end], MD.options, env)))
+    return parts
+
+
+def body_with_ads(body: str, units: Dict[str, Markup]) -> Markup:
+    """The article with its ads: before headings, and only as many as the length
+    can carry. Short articles get none, because Google wants more text than ads."""
+    parts = _parts(body)
+    total = sum(words for words, _ in parts)
+    if total < AD_WORDS:
+        return render_body(body)
+    places, before, top = {}, 0, 0
+    middle = None
+    for i, (words, _) in enumerate(parts[:-1], 1):
+        before += words
+        if total - before < AD_WORDS:
+            break
+        if not top and before >= AD_WORDS // 2:
+            top, places[i] = before, "article_top"
+        elif top and before - top >= AD_WORDS:
+            distance = abs(before - (top + total) / 2)
+            if middle is None or distance < middle[0]:
+                middle = (distance, i)
+    if middle:
+        places[middle[1]] = "article_middle"
+    html = []
+    for i, (_, part) in enumerate(parts):
+        html += [units.get(places.get(i, ""), ""), part]
+    return Markup("".join(html + [units.get("article_end", "")]))
 
 
 def minutes(body: str) -> int:
@@ -190,7 +233,10 @@ def index():
     rows = repo.live_articles(db())
     if rows:
         g.public_page = {"url": base_url() + "/articles", "image": base_url() + "/assets/images/previews/home.jpg"}
-    return render_template("articles/index.html",
+    units = ads.units_for_page("index") if len(rows) >= AD_INDEX else {}
+    if units:
+        ads.use()
+    return render_template("articles/index.html", ad=units.get("index", ""),
                            articles=[dict(r["live"], slug=r["slug"], minutes=minutes(r["live"]["body"])) for r in rows])
 
 
@@ -211,7 +257,13 @@ def article(slug: str):
             "image": page["image"], "mainEntityOfPage": page["url"], "author": softcard, "publisher": softcard,
             "datePublished": row["published_at"].isoformat(), "dateModified": row["updated_at"].isoformat()}
     others = [r for r in repo.live_articles(db(), 6) if r["slug"] != slug][:5]
-    return render_template("articles/article.html", article=view(live, row["updated_at"]), data=data, others=others)
+    shown = view(live, row["updated_at"])
+    units = ads.units_for_page("article_top", "article_middle", "article_end")
+    if units:
+        shown["html"] = body_with_ads(live["body"], units)
+        if "adsbygoogle" in shown["html"]:
+            ads.use()
+    return render_template("articles/article.html", article=shown, data=data, others=others)
 
 
 @bp.get("/articles/media/<filename>")

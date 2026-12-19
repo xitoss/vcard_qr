@@ -84,6 +84,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `softcard/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
 | `softcard/admin.py` | admin panel, a separate app served only on the admin host |
 | `softcard/articles.py`, `softcard/admin_articles.py` | articles: Markdown, pictures and public pages; the editor in the admin panel |
+| `softcard/ads.py` | Google AdSense on the article pages, set up in the admin panel ([guide](docs/adsense_instructions.md)) |
 | `softcard/manage.py` | admin CLI (users, plans, admin accounts) |
 | `softcard/templates/`, `softcard/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
 | `tests/` | unit and HTTP tests (`test_app.py`), end-to-end smoke test (`smoke_test.py`) |
@@ -96,6 +97,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /`, `/qr`, `/qr/<type>`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
 | `GET /articles`, `/articles/<slug>`, `/articles/media/<name>` | published articles and their pictures |
 | `GET /robots.txt`, `/sitemap.xml` | for search engines; the sitemap has the public pages, the articles and the profiles switched on for it |
+| `GET /ads.txt` | for Google AdSense, once a publisher ID is saved in the admin panel |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
@@ -115,7 +117,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
 | `GET /healthz` | health check, including the database, plus the running version |
 
-The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/blocked`, `/prices` (managers), `/admins`, `/account` (change email and password), and signed out `/forgot-password`, `/reset-password`, `/confirm-email`. Admins sign in with email and password only (no Google). "Forgot password" sends a single-use link valid for 30 minutes. Changing the email needs the current password and a link sent to the new address, and the old address is told. Both end every admin session. The main site has no admin routes and no link to it.
+The admin panel answers only on the admin host (`admin.<domain>`): `/login`, `/` (overview), `/users`, `/users/<id>`, `/blocked`, `/prices` and `/ads` (managers), `/admins`, `/account` (change email and password), and signed out `/forgot-password`, `/reset-password`, `/confirm-email`. Admins sign in with email and password only (no Google). "Forgot password" sends a single-use link valid for 30 minutes. Changing the email needs the current password and a link sent to the new address, and the old address is told. Both end every admin session. The main site has no admin routes and no link to it.
 
 Validation errors come back as `{"error": "...", "field": "experience.2.title"}`. The editor uses the field path to place the message under the right input.
 
@@ -124,7 +126,7 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 - Passwords are hashed with scrypt. Sessions are signed, `HttpOnly` and `SameSite=Lax` cookies (`Secure` over HTTPS) that last 30 days. Changing the password invalidates every other session.
 - API writes must be same-origin `application/json` requests, with the `Origin` header checked.
 - Rate limits apply per IP to registration and login. Failed logins never reveal whether an email exists.
-- Every page has a strict CSP with no inline scripts or styles, and there are no third-party requests. Profile pages also block `connect-src`.
+- Every page has a strict CSP with no inline scripts or styles, and there are no third-party requests, with two exceptions: the checkout page loads Paddle's script, and article pages with ads load Google's under a nonce-based CSP, the only kind AdSense supports. Profile pages also block `connect-src`.
 - Photos are decoded and re-encoded by the server, which strips EXIF and GPS data.
 - The admin panel has its own cookie (`qrc_admin`, `SameSite=Strict`, 12 hours) signed with a key derived from `SECRET_KEY`, so a site session never works there. Its forms carry a CSRF token, logins are rate limited, and every page is `noindex`.
 - Suspended accounts cannot log in, and their profiles answer 404 until reactivated.

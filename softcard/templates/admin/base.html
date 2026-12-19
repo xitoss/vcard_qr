@@ -27,6 +27,7 @@
         <a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">{{ icon("file-text", "i-sm") }} Articles</a>
         <a href="/blocked" class="{{ 'active' if path == '/blocked' }}">{{ icon("x", "i-sm") }} Blocked</a>
         {% if can('manager') %}<a href="/prices" class="{{ 'active' if path == '/prices' }}">{{ icon("tag", "i-sm") }} Prices</a>
+        <a href="/ads" class="{{ 'active' if path == '/ads' }}">{{ icon("globe", "i-sm") }} Ads</a>
         <a href="/admins" class="{{ 'active' if path == '/admins' }}">{{ icon("shield", "i-sm") }} Admins</a>{% endif %}
         <a href="/account" class="{{ 'active' if path == '/account' }}" title="{{ admin.email }} ({{ roles[admin.role].name }})">{{ icon("lock", "i-sm") }} My account <span class="role-chip role-{{ admin.role }}">{{ roles[admin.role].name }}</span></a>
         <form method="post" action="/logout" class="nav-form">

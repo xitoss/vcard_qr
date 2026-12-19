@@ -38,7 +38,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import admin_articles, paddle, pricing, reconcile, repo, sponsors as sponsorship
+from . import admin_articles, ads, paddle, pricing, reconcile, repo, sponsors as sponsorship
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -67,7 +67,7 @@ SPONSOR_UNITS = ("day", "week", "month", "year")
 ROLES = {
     "viewer": {"level": 1, "name": "Viewer", "about": "Sees users, profiles and statistics. Cannot change anything."},
     "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users, manages sponsors and writes articles."},
-    "manager": {"level": 3, "name": "Manager", "about": "Also sets the prices, adds admins, changes their roles and removes them."},
+    "manager": {"level": 3, "name": "Manager", "about": "Also sets the prices and the ads, adds admins, changes their roles and removes them."},
 }
 ROLE_ORDER = ("manager", "editor", "viewer")
 
@@ -666,6 +666,35 @@ def create_admin_app(site_config, db: Database) -> Flask:
         else:
             flash("Compared with Paddle: everything is up to date.", "ok")
         return redirect(url_for("prices"))
+
+    # ----------------------------------------------------------------- ads
+
+    @app.route("/ads", methods=["GET", "POST"])
+    @manager_required
+    def ads_settings():
+        row = repo.ad_settings(db)
+        now, error, field = (row["data"] if row else ads.NOTHING), "", ""
+        form = dict({place: now["units"].get(place, "") for place in ads.PLACES}, publisher=now["publisher"], on=now["on"])
+        if request.method == "POST":
+            form = {key: request.form.get(key, "")[:ads.INPUT_MAX] for key in ("publisher", "on", *ads.PLACES)}
+            try:
+                new = ads.validate(form)
+            except ValidationError as exc:
+                error, field = exc.message, exc.field or ""
+            else:
+                base = request.form.get("base", "")
+                if new == now:
+                    flash("Nothing was changed.", "ok")
+                elif not repo.save_ad_settings(db, new, current_admin()["id"], int(base) if base.isdecimal() else -1):
+                    flash("Another admin changed the ads while you were here. These are the current settings: make your "
+                          "change again.", "error")
+                else:
+                    log.info("admin %s changed the ads: %s", current_admin()["id"], json.dumps(new, sort_keys=True))
+                    flash("Saved. The ads are on." if new["on"] else "Saved. The ads are off.", "ok")
+                return redirect(url_for("ads_settings"))
+        return render_template("admin/ads.html", form=form, error=error, field=field, now=now, base=row["id"] if row else 0,
+                               places=ads.PLACES, place_names=ads.names, input_max=ads.INPUT_MAX, site=site_url(),
+                               history=repo.ad_settings_history(db)), 400 if error else 200
 
     # -------------------------------------------------------------- admins
 

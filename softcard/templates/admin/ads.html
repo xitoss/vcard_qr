@@ -1,0 +1,67 @@
+{% extends "admin/base.html" %}
+{% block title %}Ads{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Ads</h1>
+    <p>Google AdSense on the article pages. Copy the IDs from AdSense, and switch the ads on after Google has approved the site.</p>
+    <p class="sp-spots">
+      {% if now.on %}<span class="badge badge-ok">Ads are on</span>
+      {% elif now.publisher %}<span class="badge badge-warn">Ads are off. Google can check the site</span>
+      {% else %}<span class="badge">Ads are off</span>{% endif %}
+      {% if now.publisher %}<a class="small" href="{{ site }}/ads.txt" target="_blank" rel="noopener">See ads.txt</a>{% endif %}
+    </p>
+  </div>
+
+  <section class="card sp-add">
+    <div class="card-head"><h2>Settings</h2></div>
+    <div class="card-body">
+      <form method="post" action="/ads" class="stack" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="base" value="{{ base }}">
+        {% if error %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label for="place-publisher">Publisher ID</label>
+          <input class="input mono" id="place-publisher" name="publisher" type="text" maxlength="{{ input_max }}" spellcheck="false" autocapitalize="off" placeholder="pub-…" value="{{ form.publisher }}" aria-describedby="h-publisher"{% if field == 'publisher' %} aria-invalid="true" autofocus{% endif %}>
+          <p class="help" id="h-publisher">Save this before you ask Google to check the site. It adds the ads.txt file and the meta tag, and shows no ads yet.</p>
+        </div>
+        <div class="grid-2">
+          {% for place, (name, about) in places.items() %}
+          <div class="field">
+            <label for="place-{{ place }}">{{ name }}</label>
+            <input class="input mono" id="place-{{ place }}" name="{{ place }}" type="text" maxlength="{{ input_max }}" spellcheck="false" inputmode="text" placeholder="Ad unit ID" value="{{ form[place] }}" aria-describedby="h-{{ place }}"{% if field == place %} aria-invalid="true" autofocus{% endif %}>
+            <p class="help" id="h-{{ place }}">{{ about }} Empty means no ad here.</p>
+          </div>
+          {% endfor %}
+        </div>
+        <label class="check"><input type="checkbox" name="on" value="1"{% if form.on %} checked{% endif %}> <span>Show ads on the website</span></label>
+        <div class="note-box">{{ icon("info") }}<span>Premium users see no ads. There are also none on profiles, the static QR pages, the home page, and the pages for signing up, paying and account settings. Never click the ads on your own site: Google can close the account for it.</span></div>
+        <div class="btn-row"><button class="btn btn-primary" type="submit">{{ icon("check") }} Save</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>History</h2></div>
+    {% if history %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Saved</th><th>Ads</th><th>Publisher ID</th><th>Places</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          <tr>
+            <td>{{ h.created_at|datetime }}<div class="small muted">By {{ h.admin_email or "a removed admin" }}</div></td>
+            <td>{{ "On" if h.data.on else "Off" }}</td>
+            <td class="mono small">{{ h.data.publisher or "—" }}</td>
+            <td class="muted">{{ place_names(h.data.units) or "—" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-body muted">Nothing saved yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
