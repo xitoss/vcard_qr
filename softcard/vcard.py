@@ -127,12 +127,12 @@ def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str],
 CONTACT_QR_BYTES = 350      # more than this makes a QR code too dense for a small printed card
 
 
-def contact_qr_text(c: Dict[str, str], profile_url: str) -> str:
+def contact_qr_text(c: Dict[str, str]) -> str:
     """A short vCard to put inside a QR code: the phone's camera opens the new
     contact form directly, without a website or a download.
 
-    Essentials only. If it is still long, the job title and then the company are
-    left out; the profile link leads to everything else."""
+    Essentials only, and no profile link. If it is still long, the job title and
+    then the company are left out."""
     get = lambda key: c.get(key) or ""  # noqa: E731
     given, family = split_name(c["name"])
 
@@ -143,7 +143,7 @@ def contact_qr_text(c: Dict[str, str], profile_url: str) -> str:
         lines += [optional[k] + escape_text(get(k)) for k in keys if get(k)]
         lines += [prefix + get(k) for k, prefix in (("phone", "TEL;TYPE=CELL:"), ("phone_work", "TEL;TYPE=WORK:"),
                                                     ("email", "EMAIL:")) if get(k)]
-        return "\r\n".join(lines + ["URL:" + profile_url, "END:VCARD"])
+        return "\r\n".join(lines + ["END:VCARD"])
 
     for keys in (("org", "title"), ("org",)):
         text = build(*keys)

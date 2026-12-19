@@ -156,7 +156,7 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
         # Every part that is filled in: the full address, or just the city and country, or nothing.
         "address": full_address(d), "blood_group": p["blood_group"],
         "url": links["url"], "photo": links["photo"], "logo": links["logo"],
-        "file": file_slug(d["name"]), "qr_design": effective_design(row), "contact": contact_qr_text(d, links["url"]),
+        "file": file_slug(d["name"]), "qr_design": effective_design(row), "contact": contact_qr_text(d),
     }
 
 
@@ -195,7 +195,7 @@ def share(slug: str):
     premium = profile_premium(user, row)
     qr = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
           "premium": premium, "design": row["qr_design"] or {},
-          "contact": contact_qr_text(visible_profile(row["data"], row["premium"]), urls(row)["url"])}
+          "contact": contact_qr_text(visible_profile(row["data"], row["premium"]))}
     resp = make_response(render_template(
         "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row)))

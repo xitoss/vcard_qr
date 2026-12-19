@@ -15,7 +15,6 @@
   'use strict';
   var QC = window.Softcard;
   var W = 1050, H = 600;
-  var LINE = 22;                     // between the two lines of a long address
   var SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   var SERIF = 'Georgia, "Times New Roman", "Noto Serif", serif';
   var MONO = 'ui-monospace, "SF Mono", Consolas, "Roboto Mono", Menlo, monospace';
@@ -59,14 +58,23 @@
   // ------------------------------------------------------------- helpers
 
   function wrap(ctx, text, maxW) {
-    var words = text.split(/\s+/), lines = [], line = '';
-    words.forEach(function (w) {
+    var lines = [], line = '';
+    text.split(/\s+/).forEach(function (w) {
       var test = line ? line + ' ' + w : w;
       if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+      while (line.length > 1 && ctx.measureText(line).width > maxW) {      // one word wider than the line
+        var n = line.length - 1;
+        while (n > 1 && ctx.measureText(line.slice(0, n)).width > maxW) n--;
+        lines.push(line.slice(0, n));
+        line = line.slice(n);
+      }
     });
     if (line) lines.push(line);
     return lines;
   }
+
+  /** From the left edge of a contact row to its text. */
+  function inset(s) { return s.iconBg ? 56 : s.letters ? 34 : 38; }
 
   function linear(ctx, x0, y0, x1, y1, colors) {
     var g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -173,40 +181,55 @@
     k.contacts = [['phone', card.phone], ['mail', card.email], ['globe', card.website], ['pin', card.address], ['drop', blood]]
       .filter(function (c) { return c[1]; });
 
-    /** A full address is long: one line if it fits at a good size, else two. Returns {lines, size}. */
-    k.address = function (text, maxW, size, family) {
-      var lines, fit = function (max, min) {
-        for (var s = size; s >= min; s--) {
-          ctx.font = '500 ' + s + 'px ' + (family || SANS);
-          lines = wrap(ctx, text, maxW);
-          if (lines.length <= max) return { lines: lines, size: s };
-        }
-        return null;
+    /** An address is never cut: it takes as many lines as it needs, and only gets smaller
+     *  than is comfortable when it would be taller than room. */
+    k.address = function (text, maxW, size, room, family) {
+      var fit = function (s) {
+        ctx.font = '500 ' + s + 'px ' + (family || SANS);
+        var lines = wrap(ctx, text, maxW), step = Math.round(s * 1.2);
+        return { lines: lines, size: s, step: step, height: lines.length * step };
       };
-      return fit(1, 18) || fit(2, 14) || { lines: [lines[0], lines.slice(1).join(' ')], size: 14 };   // the rest is cut by text()
+      var block, s;
+      [[1, 18], [2, 16], [3, 15], [99, 8]].some(function (t) {       // most lines, smallest size
+        for (s = size; s >= t[1]; s--) {
+          block = fit(s);
+          if (block.lines.length <= t[0] && (block.height <= room || block.lines.length === 1)) return true;
+        }
+        return false;
+      });
+      return block;
     };
 
-    /** One contact row, centred on y. */
-    k.row = function (row, x, y, maxW, s) {
-      var r = s.iconBg ? 20 : 11, left = x + r * 2 + (s.letters ? 12 : 16), size = s.size || 21;
-      var block = row[0] === 'pin' ? k.address(row[1], x + maxW - left, size, s.family) : { lines: [row[1]], size: size };
+    /** One contact row, centred on y. An address comes with its block of lines. */
+    k.row = function (row, x, y, maxW, s, block) {
+      var r = s.iconBg ? 20 : 11, left = x + inset(s), end = x + maxW - left;
       if (s.iconBg) circle(ctx, x + r, y, r, s.iconBg);
       if (s.letters) k.text(LETTERS[row[0]], x, y + 1, { size: 19, weight: 800, color: s.iconFg, middle: true });
       else icon(ctx, row[0], x + r, y, s.iconBg ? 19 : 22, s.iconFg);
-      block.lines.forEach(function (line, i) {
-        k.text(line, left, y + 1 + (i - (block.lines.length - 1) / 2) * LINE,
-          { size: block.size, min: 13, maxW: x + maxW - left, color: s.color, middle: true, family: s.family });
+      if (!block) k.text(row[1], left, y + 1, { size: s.size || 21, min: 13, maxW: end, color: s.color, middle: true, family: s.family });
+      else block.lines.forEach(function (line, i) {
+        k.text(line, left, y + 1 + (i - (block.lines.length - 1) / 2) * block.step,
+          { size: block.size, color: s.color, middle: true, family: s.family });
       });
-      return block.lines.length;
     };
 
-    /** The contact rows, from y down to s.bottom at most. Rows level with the front code stop before it. */
+    /** The contact rows, from y down to s.bottom at most. Rows level with the front code stop before it.
+     *  A tall address pushes the rows below it down, and all rows move closer together to make room. */
     k.rows = function (x, y, maxW, s) {
-      var gap = Math.min(s.gap || 50, ((s.bottom || 548) - y) / Math.max(1, k.contacts.length - 1));
+      var n = Math.max(1, k.contacts.length - 1), span = (s.bottom || 548) - y, tight = s.iconBg ? 42 : 34;
+      var gap = Math.min(s.gap || 50, span / n), narrow = Math.min(maxW, k.code.x - 18 - x), block = null, extra = 0;
+      k.contacts.forEach(function (row, i) {
+        if (row[0] !== 'pin') return;
+        var width = y + i * gap + 70 > k.code.y ? narrow : maxW;
+        block = k.address(row[1], width - inset(s), s.size || 21, 44 + span - n * tight, s.family);
+        extra = Math.max(0, block.height - 44);
+        gap = Math.min(gap, (span - extra) / n);
+      });
       k.contacts.forEach(function (row) {
-        var end = y + 28 > k.code.y ? Math.min(x + maxW, k.code.x - 18) : x + maxW;
-        k.row(row, x, y, end - x, s);
-        y += gap;
+        var tall = row[0] === 'pin' ? extra / 2 : 0;
+        y += tall;
+        k.row(row, x, y, y + 28 > k.code.y ? narrow : maxW, s, row[0] === 'pin' && block);
+        y += tall + gap;
       });
     };
 
@@ -432,7 +455,11 @@
     var short = k.contacts.filter(function (row) { return row[0] !== 'pin'; });
     var rowsUsed = Math.ceil(short.length / 2), top = rowsUsed > 1 && card.address ? 450 : 478;
     short.forEach(function (row, i) { k.row(row, 64 + (i % 2) * 366, top + Math.floor(i / 2) * 48, 348, white); });
-    if (card.address) k.row(['pin', card.address], 64, top + rowsUsed * 48 + 4, CODE_X - 18 - 64, white);
+    if (card.address) {
+      var wide = CODE_X - 18 - 64, from = top + rowsUsed * 48 - 34;
+      var block = k.address(card.address, wide - inset(white), white.size, H - 12 - from);
+      k.row(['pin', card.address], 64, Math.max(from + 38, from + block.height / 2), wide, white, block);
+    }
     k.drawCode('rgba(255,255,255,.85)');
   }
 
@@ -455,12 +482,16 @@
     polygon(k.ctx, [[mid - 7, y + 68], [mid, y + 61], [mid + 7, y + 68], [mid, y + 75]], c.accent);
     k.fill(c.accent, mid - 100, y + 67.5, 80, 1);
     k.fill(c.accent, mid + 20, y + 67.5, 80, 1);
-    [[card.phone, card.email], [card.website, card.blood_group && 'Blood group ' + card.blood_group], [card.address]]
+    var line = { size: 19, min: 13, weight: 400, family: SERIF, color: '#44403c', align: 'center', maxW: maxW };
+    y += 108;
+    [[card.phone, card.email], [card.website, card.blood_group && 'Blood group ' + card.blood_group]]
       .map(function (p) { return p.filter(Boolean).join('   ·   '); })
       .filter(Boolean)
-      .forEach(function (text, i) {
-        k.text(text, mid, y + 112 + i * 30, { size: 19, min: 13, weight: 400, family: SERIF, color: '#44403c', align: 'center', maxW: maxW });
-      });
+      .forEach(function (text) { k.text(text, mid, y, line); y += 29; });
+    if (card.address) {
+      var block = k.address(card.address, maxW, line.size, 388 - (y - 16), SERIF);
+      block.lines.forEach(function (text, i) { k.text(text, mid, y + i * block.step, Object.assign({}, line, { size: block.size, maxW: 0 })); });
+    }
     k.placeCode(mid - 64, 396, 128);
     k.drawCode('#78716c', SERIF);
   }
