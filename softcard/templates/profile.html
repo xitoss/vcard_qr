@@ -202,7 +202,7 @@
   <div class="p-sheet-face">{% if links.photo %}<img src="{{ links.photo }}" alt="" width="64" height="64">{% else %}<span>{{ p.initials }}</span>{% endif %}</div>
   <h2 id="sheet-title">Add {{ p.name.split()[0] if p.name else "this person" }} to your contacts</h2>
   <div data-step="1">
-    <p>The download is a small contact card with {{ p.name }}'s details. It isn't an app, and nothing gets installed.</p>
+    <p>This is a small contact card with {{ p.name }}'s details. Download and open the contact to save it in your phone.</p>
     <a class="p-btn p-btn-primary" id="sheet-get" href="{{ links.path }}.vcf?download=1">{{ icon("user-plus") }} Download contact</a>
     {% if p.phone_href %}<a class="p-btn" id="sheet-tel" href="{{ p.phone_href }}">{{ icon("phone") }} Open number in phone app</a>
     <p class="p-sheet-small">The phone app gets the number only, with no download.</p>{% endif %}
