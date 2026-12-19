@@ -11,6 +11,7 @@
   PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo, logo | remove_logo}
   PUT    /api/profiles/<slug>/qr-design   save the QR design (Premium) {fg, bg, eye, body, frame, ball, logo, logo_size}
   PUT    /api/profiles/<slug>/address     choose a custom address (Premium) {address}; DELETE removes it
+  PUT    /api/profiles/<slug>/listed      may search engines show it? {listed}; off at first
   DELETE /api/profiles/<slug>        delete
   GET    /p/<slug>                   the public profile (what the QR code opens)
   GET    /p/<slug>/contact.vcf       the profile's vCard, opened by Save contact (always inline)
@@ -84,7 +85,7 @@ def card_view(row: Dict[str, Any]) -> Dict[str, Any]:
     """What the dashboard shows for one profile."""
     data = row["data"]
     return dict(urls(row), slug=row["slug"], label=row["label"], name=data.get("name", ""),
-                title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"], saves=row["save_count"], premium=row["premium"],
+                title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"], saves=row["save_count"], premium=row["premium"], listed=row["listed"],
                 updated=row["updated_at"], initials=present(visible_profile(data, True))["initials"],
                 qr_design=effective_design(row))
 
@@ -392,6 +393,18 @@ def api_remove_address(slug: str):
     return jsonify(address="")
 
 
+@bp.put("/api/profiles/<slug>/listed")
+@api_login_required
+def api_set_listed(slug: str):
+    body = request.get_json(silent=True)
+    listed = body.get("listed") if isinstance(body, dict) else None
+    if not isinstance(listed, bool):
+        return api_error("Invalid request.", 400)
+    if not SLUG_RE.match(slug) or not repo.set_listed(db(), current_user()["id"], slug, listed):
+        return api_error("This profile does not exist.", 404)
+    return jsonify(listed=listed)
+
+
 @bp.delete("/api/profiles/<slug>")
 @api_login_required
 def api_delete(slug: str):
@@ -434,6 +447,8 @@ def _photo_response(slug: str, kind: str = "photo") -> Response:
         abort(404)
     resp = Response(bytes(row[kind]), mimetype="image/jpeg" if kind == "photo" else "image/png")
     resp.set_etag("%s-%d" % (slug, int(row["updated_at"].timestamp())))
+    if not row["listed"]:
+        resp.headers["X-Robots-Tag"] = "noindex"
     resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if request.args.get("v")
                                      else "public, max-age=300")
     return resp.make_conditional(request)
@@ -484,17 +499,31 @@ def public_profile(name: str):
             return resp
     data = visible_profile(row["data"], row["premium"])
     _count(row, saved=kind != "page")
-    if kind == "contact":
-        return _contact_response(row, data)
-    if kind == "vcf":
-        return _vcard_response(row, data, request.args.get("download") == "1")
+    if kind != "page":
+        resp = (_contact_response(row, data) if kind == "contact"
+                else _vcard_response(row, data, request.args.get("download") == "1"))
+        resp.headers["X-Robots-Tag"] = "noindex"                   # the page is what should be found, not the file
+        return resp
     return _profile_page(row, data)
 
 
+def _search_data(row: Dict[str, Any], p: Dict[str, Any], links: Dict[str, str]) -> Dict[str, Any]:
+    """The person described for search engines (schema.org). Phone, email and address are left to the page itself."""
+    person = {"@type": "Person", "name": p["name"], "jobTitle": p["title"], "description": p["bio"],
+              "image": base_url() + links["photo"] if links["photo"] else "",
+              "worksFor": {"@type": "Organization", "name": p["company"]} if p["company"] else None,
+              "sameAs": [s["url"] for s in p["socials"]]}
+    return {"@context": "https://schema.org", "@type": "ProfilePage", "url": links["link"],
+            "dateCreated": row["created_at"].isoformat(), "dateModified": row["updated_at"].isoformat(),
+            "mainEntity": {k: v for k, v in person.items() if v}}
+
+
 def _profile_page(row: Dict[str, Any], data: Dict[str, Any], preview: str = "") -> Response:
-    links = urls(row)
-    resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"], preview=preview,
-                                    vcf_name=file_slug(data["name"]) + ".vcf",
+    links, p = urls(row), present(data)
+    listed = row["listed"] and not preview
+    resp = Response(render_template("profile.html", p=p, links=links, branding=not row["premium"], preview=preview,
+                                    vcf_name=file_slug(data["name"]) + ".vcf", listed=listed,
+                                    search_data=_search_data(row, p, links) if listed else None,
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE
     resp.headers["Cache-Control"] = "no-cache"

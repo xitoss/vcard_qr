@@ -486,7 +486,6 @@ class PagesTests(HttpTestCase):
         health = self.client.get("/healthz").json
         self.assertEqual((health["status"], health["database"]), ("ok", True))
         self.assertEqual(self.client.get("/assets/js/editor.js").status_code, 200)
-        self.assertIn(b"Disallow: /p/", self.client.get("/robots.txt").data)
 
     def test_landing_page(self):
         html = self.client.get("/").data.decode()
@@ -532,9 +531,9 @@ class PagesTests(HttpTestCase):
     def test_static_qr_page(self):
         r = self.client.get("/vcard")
         self.assertEqual(r.status_code, 301)
-        self.assertTrue(r.headers["Location"].endswith("/qr#vcard"))
+        self.assertTrue(r.headers["Location"].endswith("/qr/vcard"))
         html = self.client.get("/qr").get_data(as_text=True)
-        for t in ("url", "text", "email", "phone", "sms", "vcard", "mecard", "location", "facebook", "twitter",
+        for t in ("url", "text", "email", "phone", "sms", "whatsapp", "vcard", "mecard", "location", "facebook", "twitter",
                   "youtube", "wifi", "event", "bitcoin"):
             self.assertIn('data-type="%s"' % t, html, t)
             self.assertIn('data-panel="%s"' % t, html, t)
@@ -546,7 +545,44 @@ class PagesTests(HttpTestCase):
         self.set_plan("ada@example.com", "premium")
         html = self.client.get("/qr").get_data(as_text=True)
         self.assertNotIn("qrd-locked", html)
-        self.assertIn('{"premium": true}', html)
+        self.assertIn('"premium": true', html)
+
+    def test_every_qr_type_has_its_own_page(self):
+        from softcard.qr_types import OVERVIEW, QR_TYPES
+        seen = {}
+        for t in QR_TYPES:
+            r = self.client.get("/qr/" + t["slug"])
+            self.assertEqual(r.status_code, 200, t["slug"])
+            html = r.get_data(as_text=True)
+            self.assertIn('<link rel="canonical" href="https://softcard.online/qr/%s">' % t["slug"], html)
+            self.assertIn('<section data-panel="%s" class="stack">' % t["key"], html)          # only this form is open
+            self.assertEqual(len(re.findall(r'<section data-panel="\w+" class="stack">', html)), 1)
+            self.assertEqual(re.findall(r'data-type="(\w+)" aria-current', html), [t["key"]])
+            self.assertNotIn("&amp;amp;", html)
+        for t in QR_TYPES + (OVERVIEW,):
+            self.assertLessEqual(len(t["title"] + " · Softcard"), 70, t["title"])
+            self.assertLessEqual(len(t["description"]), 165, t["description"])
+            for part in ("title", "h1", "description", "intro", "about") + tuple("uses tips questions".split()):
+                for text in ([t[part]] if isinstance(t[part], str) else t[part]):
+                    self.assertNotIn(text, seen, part)                                         # never the same text twice
+                    seen[text] = t["slug"]
+        self.assertEqual(self.client.get("/qr/nothing").status_code, 404)
+
+    def test_link_previews(self):
+        for path, picture in (("/", "home"), ("/qr", "qr"), ("/qr/wifi", "qr"), ("/register", "home"), ("/privacy", "home")):
+            html = self.client.get(path + "?utm_source=x").get_data(as_text=True)
+            self.assertIn('<link rel="canonical" href="https://softcard.online%s">' % path, html)
+            self.assertIn('<meta property="og:image" content="https://softcard.online/assets/images/previews/%s.jpg">' % picture, html)
+            title = re.search(r"<title>(.*?)</title>", html).group(1)
+            self.assertIn('<meta property="og:title" content="%s">' % title, html)
+            self.assertNotIn("noindex", html)
+            with Image.open(io.BytesIO(self.client.get("/assets/images/previews/%s.jpg" % picture).data)) as img:
+                self.assertEqual(img.size, (1200, 630))
+        self.register()
+        for path in ("/forgot-password", "/dashboard", "/account"):
+            html = self.client.get(path, follow_redirects=True).get_data(as_text=True)
+            self.assertIn('<meta name="robots" content="noindex">', html, path)
+            self.assertNotIn("canonical", html, path)
 
     def test_private_pages_redirect_to_login(self):
         for path in ("/dashboard", "/dashboard/new", "/account"):
@@ -1181,6 +1217,94 @@ class ProfileTests(HttpTestCase):
     def test_body_size_limit(self):
         r = self.client.post("/api/profiles", data="x" * (1100 * 1024), content_type="application/json")
         self.assertEqual(r.status_code, 413)
+
+
+class SearchTests(HttpTestCase):
+    """What search engines are told: robots.txt, sitemap.xml and the switch for each profile."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.slug = self.create_profile().json["slug"]
+        self.anon = self.app.test_client()
+
+    def listed(self, value, client=None):
+        return (client or self.client).put("/api/profiles/%s/listed" % self.slug, json={"listed": value})
+
+    def sitemap(self):
+        import xml.etree.ElementTree as ET
+        r = self.anon.get("/sitemap.xml")
+        self.assertEqual((r.status_code, r.mimetype), (200, "application/xml"))
+        return [e.text for e in ET.fromstring(r.data).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+
+    def test_robots_and_sitemap(self):
+        robots = self.anon.get("/robots.txt").get_data(as_text=True)
+        self.assertIn("Sitemap: https://softcard.online/sitemap.xml", robots)
+        self.assertIn("Disallow: /dashboard\n", robots)
+        self.assertNotIn("Disallow: /p", robots)                  # otherwise nobody could read the "noindex"
+        for url in self.sitemap():
+            path = url[len("https://softcard.online"):]
+            self.assertEqual(self.anon.get(path).status_code, 200, url)
+            self.assertNotIn("noindex", self.anon.get(path).get_data(as_text=True), url)
+            for private in re.findall(r"Disallow: (.*)", robots):
+                self.assertFalse(path.startswith(private), url)
+
+    def test_profiles_are_not_listed_at_first(self):
+        html = self.anon.get("/p/" + self.slug).get_data(as_text=True)
+        self.assertIn('content="noindex, nofollow"', html)
+        self.assertNotIn("ld+json", html)
+        self.assertEqual([u for u in self.sitemap() if "/p/" in u], [])
+        for path in ("photo.jpg", "contact.vcf"):
+            self.assertEqual(self.anon.get("/p/%s/%s" % (self.slug, path)).headers["X-Robots-Tag"], "noindex")
+
+    def test_switch(self):
+        self.assertEqual(self.listed(True).json, {"listed": True})
+        r = self.anon.get("/p/" + self.slug)
+        html = r.get_data(as_text=True)
+        self.assertIn('content="index, follow"', html)
+        self.assertIn('<link rel="canonical" href="https://softcard.online/p/%s">' % self.slug, html)
+        data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html).group(1))
+        self.assertEqual((data["@type"], data["mainEntity"]["name"]), ("ProfilePage", "Ada Lovelace"))
+        self.assertNotIn("tel", json.dumps(data).lower())
+        self.assertIn("https://softcard.online/p/" + self.slug, self.sitemap())
+        self.assertNotIn("X-Robots-Tag", self.anon.get("/p/%s/photo.jpg" % self.slug).headers)
+        self.assertEqual(self.anon.get("/p/%s.vcf" % self.slug).headers["X-Robots-Tag"], "noindex")
+        self.assertIn('id="listed" aria-describedby="listed-help" checked', self.client.get("/dashboard/p/%s/share" % self.slug).get_data(as_text=True))
+        self.assertIn("noindex", self.client.get("/dashboard/p/%s/preview?design=basic" % self.slug).get_data(as_text=True))
+        # Saving the profile doesn't change it.
+        self.client.put("/api/profiles/" + self.slug, json={"label": "", "data": PROFILE})
+        self.assertIn('content="index, follow"', self.anon.get("/p/" + self.slug).get_data(as_text=True))
+        self.assertEqual(self.listed(False).json, {"listed": False})
+        self.assertIn("noindex, nofollow", self.anon.get("/p/" + self.slug).get_data(as_text=True))
+        self.assertEqual([u for u in self.sitemap() if "/p/" in u], [])
+
+    def test_only_one_address_is_listed(self):
+        self.listed(True)
+        self.set_plan("ada@example.com", "premium")
+        self.client.put("/api/profiles/%s/address" % self.slug, json={"address": "ada-l"})
+        link = "https://softcard.online/p/ada-l"
+        self.assertEqual([u for u in self.sitemap() if "/p/" in u], [link])
+        self.assertIn('<link rel="canonical" href="%s">' % link, self.anon.get("/p/" + self.slug).get_data(as_text=True))
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual([u for u in self.sitemap() if "/p/" in u], ["https://softcard.online/p/" + self.slug])
+
+    def test_suspended_profiles_leave_the_sitemap(self):
+        self.listed(True)
+        self.app.extensions["softcard.db"].run("UPDATE users SET disabled_at = now()")
+        self.assertEqual([u for u in self.sitemap() if "/p/" in u], [])
+
+    def test_only_the_owner_can_switch(self):
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(self.listed(True, mallory).status_code, 404)
+        self.assertEqual(self.listed(True, self.anon).status_code, 401)
+        for bad in (None, 1, "true"):
+            self.assertEqual(self.listed(bad).status_code, 400)
+
+    def test_description_for_search_engines_is_safe(self):
+        self.client.put("/api/profiles/" + self.slug, json={"label": "", "data": dict(PROFILE, bio="</script><script>alert(1)</script>")})
+        self.listed(True)
+        self.assertNotIn("<script>alert", self.anon.get("/p/" + self.slug).get_data(as_text=True))
 
 
 class AddressTests(HttpTestCase):

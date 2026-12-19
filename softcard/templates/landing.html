@@ -2,6 +2,9 @@
 {% extends "base.html" %}
 {% block title %}Softcard · Digital business card with QR code{% endblock %}
 {% block description %}Create a free digital business card: a professional profile page, a QR code that never goes out of date, print-ready visiting cards and an email signature.{% endblock %}
+{% block meta %}
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Softcard", "url": qr_url}|tojson }}</script>
+{% endblock %}
 {% block content %}
 {% set user = current_user() %}
 <section class="hero">
@@ -136,7 +139,7 @@
       <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Always up to date</h3><p>New role or phone number? Edit your profile, and every printed card opens the new version.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Only about you</h3><p>No ads, banners or pop-ups on your profile page. Premium also removes the small Softcard footer.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("id-card") }}</div><h3>One for every role</h3><p>Make separate profiles, for example for work, freelance and your community, each with its own QR code.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Private by design</h3><p>Automatic links are random, and profiles aren't listed in search engines. We count views, not people.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Private by design</h3><p>Automatic links are random, and profiles stay out of search engines unless you choose otherwise. We count views, not people.</p></div>
     </div>
   </div>
 </section>

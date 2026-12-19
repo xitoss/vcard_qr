@@ -1,7 +1,7 @@
 """Softcard - professional profiles and contact cards behind a printable QR code.
 
 Two ways to use it:
-  /qr           Static QR codes (URL, text, vCard, Wi-Fi, event, ...), built
+  /qr           Static QR codes (/qr/wifi, /qr/vcard, /qr/event, ...), built
                 entirely in the browser. Nothing is sent to the server; the
                 QR code contains the content itself.
   /register     An account with dynamic profiles (PostgreSQL). The QR code
@@ -13,7 +13,8 @@ host (ADMIN_HOST, by default admin.<domain of PUBLIC_BASE_URL>); the main site
 has no link to it and no admin routes.
 
 Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
-public profile), profile_schema.py (content, plans, vCard), admin.py (admin
+public profile), profile_schema.py (content, plans, vCard), seo.py (static QR
+pages, sitemap), admin.py (admin
 panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
@@ -24,11 +25,11 @@ import secrets
 from typing import Optional
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, jsonify, redirect, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, auth, billing, legacy, pricing, profiles, reconcile, sponsors
+from . import admin, auth, billing, legacy, pricing, profiles, reconcile, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -55,14 +56,15 @@ FAQ = (
      "can edit the page at any time."),
     ("Can I take the visiting card to any print shop?", "Yes. You download a PDF with both sides at the exact size "
      "(3.5 x 2 in), with bleed and cut marks. Ask for one test card first and scan its codes."),
-    ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and we "
-     "ask search engines not to list profiles."),
+    ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and your "
+     "profile is kept out of search engines unless you switch that on."),
     ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/forgot-password")
-LEGAL_UPDATED = "6 December 2026"     # "Last updated" of the Privacy Policy and Terms of Use
+LEGAL_UPDATED = "6 December 2026"     # "Last updated" of the Terms of Use and Refund Policy
+PRIVACY_UPDATED = "20 December 2026"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -158,6 +160,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
     app.register_blueprint(sponsors.bp)
+    app.register_blueprint(seo.bp)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
@@ -189,6 +192,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "sponsor_offer": sponsors.offer(),
             "year": dt.date.today().year,
             "support_email": app.config["SUPPORT_EMAIL"],
+            "public_page": seo.public_page,
         }
 
     @app.template_filter("date")
@@ -238,17 +242,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"])
 
-    @app.get("/qr")
-    def static_qr():
-        return render_template("static_qr.html")
-
-    @app.get("/vcard")
-    def quick_vcard():                       # old address of the vCard tool
-        return redirect("/qr#vcard", code=301)
-
     @app.get("/privacy")
     def privacy():
-        return render_template("legal/privacy.html", updated=LEGAL_UPDATED)
+        return render_template("legal/privacy.html", updated=PRIVACY_UPDATED)
 
     @app.get("/refunds")
     def refunds():
@@ -257,11 +253,6 @@ def create_app(config: Optional[dict] = None) -> Flask:
     @app.get("/terms")
     def terms():
         return render_template("legal/terms.html", updated=LEGAL_UPDATED)
-
-    @app.get("/robots.txt")
-    def robots():
-        body = "User-agent: *\nDisallow: /p/\nDisallow: /c/\nDisallow: /dashboard\nDisallow: /account\nDisallow: /checkout\nDisallow: /api/\n"
-        return Response(body, mimetype="text/plain")
 
     @app.get("/favicon.ico")
     def favicon():

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
+  <meta name="robots" content="{{ "index, follow" if listed else "noindex, nofollow" }}">
+  <link rel="canonical" href="{{ links.link }}">
   {% set theme = {"teal": "#0f766e", "blue": "#1d4ed8", "indigo": "#4338ca", "violet": "#6d28d9", "rose": "#be123c", "amber": "#b45309", "emerald": "#047857", "slate": "#0f172a"} %}
   {% set plain = {"midnight": "#0a0f1e", "terminal": "#0b0f17", "minimal": "#ffffff", "elegant": "#fbf8f1", "magazine": "#faf9f6"} %}
   <meta name="theme-color" content="{{ plain.get(p.design, theme[p.accent]) }}">
@@ -11,10 +12,12 @@
   <title>{{ p.name }}{% if summary %} · {{ summary }}{% endif %}</title>
   <meta name="description" content="{{ p.bio or summary or p.name }}">
   <meta property="og:type" content="profile">
+  <meta name="twitter:card" content="summary">
   <meta property="og:title" content="{{ p.name }}">
   <meta property="og:description" content="{{ summary or p.bio }}">
   <meta property="og:url" content="{{ links.link }}">
   {% if photo_abs %}<meta property="og:image" content="{{ photo_abs }}">{% endif %}
+  {% if search_data %}<script type="application/ld+json">{{ search_data|tojson }}</script>{% endif %}
   <link rel="icon" href="{{ links.photo or '/assets/images/favicon.svg' }}">
   <link rel="stylesheet" href="{{ asset('css/profile.css') }}">
   {% if p.design != "basic" %}<link rel="stylesheet" href="{{ asset('css/profile-designs.css') }}">{% endif %}

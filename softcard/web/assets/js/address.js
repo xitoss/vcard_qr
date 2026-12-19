@@ -2,6 +2,7 @@
  * Softcard - the profile's own address, on the Share page (#link).
  * Saved with PUT /api/profiles/<slug>/address (Premium), removed with DELETE.
  * The page is loaded again afterwards: the link is also in the card and the signature.
+ * Below it: may search engines show the profile? PUT /api/profiles/<slug>/listed
  */
 (function () {
   'use strict';
@@ -46,6 +47,20 @@
       });
     });
   }
+
+  $('listed').addEventListener('change', async function () {
+    var box = this, on = box.checked;
+    box.disabled = true;
+    try {
+      await QC.api('PUT', api.replace(/address$/, 'listed'), { listed: on });
+      $('listed-state').textContent = on ? 'Shown' : 'Not shown';
+      QC.toast(on ? 'Search engines may show this profile' : 'Search engines are asked not to show this profile');
+    } catch (err) {
+      box.checked = !on;
+      QC.toast(err.message, 'error');
+    }
+    box.disabled = false;
+  });
 
   var dialog = $('address-dialog');
   if (dialog) {

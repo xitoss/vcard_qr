@@ -30,6 +30,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once, and works for 30 days after Premium ends. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 | **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
+| **Easier to find.** A page for each of the 15 QR code types with its own guide, a new WhatsApp type, a sitemap, and pictures in link previews. Each profile has a switch to appear in search engines, off at first | `feature/seo` | After deploying, add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml` |
 
 ## Found, not fixed yet
 
@@ -61,8 +62,8 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | Done |
 | E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Done |
 | F | [New landing page](#f-new-landing-page) | Medium | Done |
-| G | [Google AdSense](#g-google-adsense) | Medium | Last: Google has to approve the live site first |
-| H | [Search engine optimization](#h-search-engine-optimization) | Medium | Next |
+| G | [Google AdSense](#g-google-adsense) | Medium | Last: after the release and the first guides |
+| H | [Search engine optimization](#h-search-engine-optimization) | Medium | Done, guides to follow |
 
 ### A. Save contact opens directly on the phone
 
@@ -190,34 +191,42 @@ The visiting cards (C) can carry the contact code too.
 
 ### G. Google AdSense
 
-Getting users is more important than earning from ads.
+Premium is the main income. Ads come second, and never where people may sign up or pay. Premium users see no ads anywhere.
 
 | Page | Ads |
 |---|---|
+| Guides (new articles, see H) | 2 to 3 on each |
+| Static QR pages | None at first. Later perhaps one, below the tool |
+| Landing page | None at first |
+| Account, statistics, login, checkout | Never |
 | Profiles | Never |
-| Landing page | Very few |
-| Static QR generator | For everybody |
-| Account page | For Basic users |
-| Statistics page | For Basic users |
 
-**Today:** the site has no ads and allows no scripts from other companies.
+**Why:**
 
-**To consider:**
+- **Account and statistics** were planned for Basic users, but Google doesn't allow ads on pages [without real content, or that are used for navigation](https://support.google.com/publisherpolicies/answer/11112688?hl=en). They could put the whole AdSense account at risk.
+- **Static QR pages:** an ad script could technically read what people type there, such as a Wi-Fi password, while the page promises that nothing leaves the browser. An ad near the download buttons would also get clicks by mistake, and Google can [suspend accounts](https://support.google.com/adsense/answer/1346295?hl=en) for those.
 
-- **Google's rules:** ads aren't allowed on pages [without real content, or that are used for alerts or navigation](https://support.google.com/publisherpolicies/answer/11112688?hl=en). The account page is such a page, and the statistics page has little content. Ads there could put the whole AdSense account at risk. Better places: the static QR page, the landing page, and articles or help pages.
-- **Approval:** Google has to approve the live site first, so release before starting this.
-- **Consent:** visitors from some countries, such as those in the EU, have to be asked before ads use cookies. This needs a consent message, and changes to the privacy policy.
-- **Security rules:** the pages with ads need [looser script rules](https://support.google.com/adsense/answer/16283098?hl=en). Profiles, login and payment pages must stay strict.
+**Steps:**
 
-**To decide:** leave out the account and statistics pages?
+1. Release `dev`.
+2. Write the guides: 10 to 15, such as "What to put on a visiting card" and "How big should a QR code be in print?". The owner checks them and adds their own experience, because Google wants [original, useful content](https://support.google.com/adsense/answer/7299563?hl=en).
+3. Wait until Google lists the pages and the first visitors arrive.
+4. Apply for AdSense.
+5. After the approval, build the ads: the ad places, a [consent message](https://support.google.com/adsense/answer/13554116?hl=en) for visitors from the EU, the UK and Switzerland, a new privacy policy, and [looser script rules](https://support.google.com/adsense/answer/16283098?hl=en) on pages with ads only.
+6. Compare sign-ups for a month. If they drop, remove ads.
+
+**Good to know:** Google [posts a PIN](https://support.google.com/adsense/answer/157667?hl=en) to the payment address, which can take some weeks. Never click ads on your own site.
 
 ### H. Search engine optimization
 
 - The best possible pages for search: landing page, static QR generator and profiles.
 - A `sitemap.xml`.
 
-**Today:** the landing page and the static QR page can be found, but there is no sitemap, and links shared in chats have no preview picture. Profiles ask search engines not to list them, and the privacy policy promises that.
+**Done** on `feature/seo`:
 
-**To decide:** should profiles appear in search engines? They contain phone numbers and addresses, so the suggestion is a switch for each profile, off at first. The owner turns it on, and only those profiles are in the sitemap.
+- **Static QR pages:** each type has its own address, such as `/qr/wifi`, with the form open and its own guide, tips and questions. New type: **WhatsApp**. Old links such as `/qr#wifi` lead to the new pages.
+- **Sitemap** at `/sitemap.xml`. `robots.txt` points to it.
+- **Link previews:** links to the site show a title and a picture in chats. Each page names its one right address, so Google doesn't see copies.
+- **Profiles:** a switch under **Share > Link**, "Show in search engines", off at first and free for everyone. Only profiles with the switch on are in the sitemap. The privacy policy says so.
 
-Includes "Search and link previews" from the planned list.
+**Next:** the guides (see G).

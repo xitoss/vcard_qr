@@ -60,7 +60,7 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 
 **Visiting card.** The Share page draws a 3.5 × 2 in card in the browser, in the profile's colour theme, and exports it as PNG, or as a PDF for a print shop (`card-print.js`): front and back at actual size with 1/8 in bleed, cut marks, and trim and bleed boxes. The PDF holds 600 dpi RGB pictures; print shops convert them to their own ink colours. It shows the phone, email, website, address and blood group. The address is every part that is filled in, so it may be only the city and country. It wraps onto as many lines as it needs and is never cut. The profile link isn't printed as text. The front always has a small code with the profile link. The owner chooses what the large code on the back does: open the profile or save the contact. A contact code holds more text, so it is only offered there, 3 cm wide. The designs are in `card-designs.js`, and `CARD_DESIGNS` in `softcard/profiles.py` says which are Premium. The plan only limits the choices on the page, because the card is drawn from details that are already public.
 
-Profile IDs are random 8-character strings. Profile pages are `noindex`, and the owner's own visits are not counted.
+Profile IDs are random 8-character strings. Profile pages are `noindex` unless the owner switches on "Show in search engines", and the owner's own visits are not counted.
 
 **Statistics.** Softcard counts profile views and uses of Save contact, as a total on the profile and per day (UTC) in `profile_daily`. It stores numbers only, nothing about visitors. Bots, link previews, prefetching and the owner aren't counted, and the same visitor's contact download counts once in 20 seconds (some phones ask twice; this is remembered in memory only). Scans of a contact QR code never reach the server, so they can't be counted. `/dashboard/p/<id>/stats` shows the totals to everyone and the last 30 days to Premium owners.
 
@@ -73,7 +73,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Path | Purpose |
 |------|---------|
-| `softcard/__init__.py` | app factory, security headers, CSRF guard, landing and `/qr` pages (`/vcard` redirects to `/qr`) |
+| `softcard/__init__.py` | app factory, security headers, CSRF guard, landing and legal pages |
+| `softcard/seo.py`, `softcard/qr_types.py` | `/qr` and its page for each QR type with their texts, `/robots.txt`, `/sitemap.xml` |
 | `softcard/auth.py` | registration, login, sessions, account settings |
 | `softcard/profiles.py` | dashboard, editor, profile JSON API, public profile, vCard and photo |
 | `softcard/profile_schema.py` | profile fields, validation, plan gating, presentation, vCard mapping |
@@ -91,7 +92,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 
 | Method & path | Description |
 |---|---|
-| `GET /`, `/qr`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
+| `GET /`, `/qr`, `/qr/<type>`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
+| `GET /robots.txt`, `/sitemap.xml` | for search engines; the sitemap has the public pages and the profiles switched on for it |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
@@ -106,6 +108,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `POST /api/account/password` · `/password-link` · `DELETE /api/account` | change password (logs out other devices) · email a link to set/reset it · delete the account |
 | `POST /api/profiles` · `PUT/DELETE /api/profiles/<id>` | `{label, data, photo}`; on update, omit `photo` to keep it, or send `remove_photo: true` |
 | `PUT/DELETE /api/profiles/<id>/address` | `{address}`: the profile's own address (choosing one needs Premium) |
+| `PUT /api/profiles/<id>/listed` | `{listed}`: may search engines show the profile? |
 | `GET /p/<id>` · `/p/<id>/contact.vcf` (inline) · `/p/<id>.vcf` (`?download=1`) · `/p/<id>/photo.jpg` | public profile, vCard, photo |
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
 | `GET /healthz` | health check, including the database, plus the running version |
