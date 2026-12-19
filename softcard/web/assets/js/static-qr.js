@@ -1,11 +1,12 @@
 /*
- * Softcard - static QR code generator (/qr).
+ * Softcard - static QR code generator (/qr, and one page per type: /qr/wifi ...).
  *
  * Everything happens in the browser: the content is encoded directly in the
  * QR code and nothing is sent to the server. Each type turns its form into
  * the text format phones understand (URL, mailto:, tel:, SMSTO:, vCard,
  * MECARD:, geo:, WIFI:, VEVENT, bitcoin:). Premium accounts can also design
- * the code (colours, shapes, logo); the design is not saved.
+ * the code (colours, shapes, logo); the design is not saved, so choosing another
+ * type keeps this page open and only loads the other type's text.
  */
 (function () {
   'use strict';
@@ -19,9 +20,7 @@
   var URL_RE = /^https?:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}(?::[0-9]{1,5})?(?:[/?#]\S*)?$/;
   var BTC_RE = /^(bc1[02-9ac-hj-np-z]{11,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|tb1[02-9ac-hj-np-z]{11,87})$/;
 
-  var TITLES = { url: 'Website URL', text: 'Plain text', email: 'Email', phone: 'Phone call', sms: 'SMS message',
-    vcard: 'Contact (vCard)', mecard: 'Contact (MeCard)', location: 'Location', facebook: 'Facebook',
-    twitter: 'X (Twitter)', youtube: 'YouTube', wifi: 'Wi-Fi network', event: 'Calendar event', bitcoin: 'Bitcoin payment' };
+  var TITLES = cfg.titles;
 
   function Invalid(field, message) { this.field = field; this.message = message; }
 
@@ -67,6 +66,15 @@
     },
     phone: function (v) { return 'tel:' + phone('number', v.number, true); },
     sms: function (v) { return 'SMSTO:' + phone('number', v.number, true) + ':' + String(v.message || '').trim(); },
+    whatsapp: function (v) {
+      var n = phone('number', v.number, true);
+      if (/^00/.test(n)) n = n.slice(2);
+      n = n.replace(/\+/g, '');
+      if (n.charAt(0) === '0') throw new Invalid('number', 'Start with the country code, for example +880 17… instead of 017….');
+      if (n.length < 8) throw new Invalid('number', 'Enter the whole number with its country code.');
+      var text = String(v.message || '').trim();
+      return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
+    },
     vcard: function (v) {
       var name = required('name', clean(v.name), 'Enter a name.');
       var parts = name.split(' '), family = parts.length > 1 ? parts.pop() : '', given = parts.join(' ');
@@ -233,16 +241,32 @@
     setButtons(true);
   }
 
+  function link(test) { return Array.prototype.filter.call(document.querySelectorAll('.sq-type'), test)[0]; }
+
   function selectType(t) {
-    if (!BUILD[t]) t = 'url';
     type = t;
-    document.querySelectorAll('.sq-type').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-type') === t ? 'true' : 'false'); });
+    document.querySelectorAll('.sq-type').forEach(function (b) { 
+      if (b.getAttribute('data-type') === t) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
     document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== t; });
     $('sq-form-title').textContent = TITLES[t];
     $('sq-kind').textContent = TITLES[t];
     if (t === 'twitter') twitterMode();
-    if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
     update();
+  }
+
+  // The text around the tool belongs to the page's address: take it from that page.
+  var path = location.pathname;
+  function showPage() {
+    path = location.pathname;
+    var mine = path, a = link(function (b) { return b.pathname === mine; });
+    selectType(a ? a.getAttribute('data-type') : 'url');
+    fetch(mine).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (html) {
+      if (mine !== path) return;                       // another type was chosen meanwhile
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      ['sq-head', 'sq-guide'].forEach(function (id) { $(id).innerHTML = doc.getElementById(id).innerHTML; });
+      document.title = doc.title;
+    }).catch(function () { if (mine === path) location.reload(); });
   }
 
   function twitterMode() {
@@ -265,8 +289,15 @@
   $('sq-form').addEventListener('change', function (e) { if (e.target.name === 'tw-mode') { twitterMode(); update(); } });
   $('sq-form').addEventListener('submit', function (e) { e.preventDefault(); });
   document.querySelectorAll('.sq-type').forEach(function (b) {
-    b.addEventListener('click', function () { selectType(b.getAttribute('data-type')); });
+    b.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;     // a new tab or window
+      e.preventDefault();
+      if (b.pathname === path) return;
+      history.pushState(null, '', b.pathname);
+      showPage();
+    });
   });
+  window.addEventListener('popstate', function () { if (location.pathname !== path) showPage(); });
 
   function filename(ext) { return 'qr-' + QC.fileSlug(current.name) + '.' + ext; }
   $('sq-png').addEventListener('click', function () {
@@ -291,5 +322,8 @@
     QC.qrDesigner({}, function () {});         // previews only; the panel is locked
   }
 
-  selectType((location.hash || '').slice(1));
+  // Links from before every type had its own page: /qr#wifi
+  var old = link(function (b) { return '#' + b.getAttribute('data-type') === location.hash; });
+  if (old) history.replaceState(null, '', old.pathname);
+  if (old) showPage(); else selectType(link(function (b) { return b.hasAttribute('aria-current'); }).getAttribute('data-type'));
 })();

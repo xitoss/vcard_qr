@@ -109,6 +109,17 @@
             <p class="help">This is the link in your QR codes. It never changes.</p></div>
         </div>
       </section>
+
+      <section class="card" aria-labelledby="listed-title">
+        <div class="card-head">
+          <h2 id="listed-title">Search engines</h2>
+          <span class="badge" id="listed-state">{{ "Shown" if profile.listed else "Not shown" }}</span>
+        </div>
+        <div class="card-body stack">
+          <label class="check check-top"><input type="checkbox" id="listed" aria-describedby="listed-help"{{ " checked" if profile.listed }}><span><strong>Show in search engines</strong><br>Let people find this profile on Google, Bing and others, for example by your name.</span></label>
+          <p class="help" id="listed-help">Everything on the profile can then appear in search results, <strong>also your phone number and address</strong>. It can take some weeks until a search engine adds the profile, or removes it after you switch this off. Whether and where it appears is up to the search engine.</p>
+        </div>
+      </section>
     </div>
   </section>
   {% if address.value %}

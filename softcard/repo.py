@@ -13,7 +13,7 @@ from .db import Database, UniqueViolation
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.save_count, p.created_at, p.updated_at, "
-                   "p.qr_design, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
+                   "p.qr_design, p.listed, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
@@ -291,12 +291,12 @@ def remove_address(db: Database, user_id: int, slug: str) -> bool:
 
 
 def get_photo(db: Database, slug: str) -> Optional[Dict[str, Any]]:
-    return db.one("SELECT p.photo, p.updated_at FROM profiles p JOIN users u ON u.id = p.user_id "
+    return db.one("SELECT p.photo, p.updated_at, p.listed FROM profiles p JOIN users u ON u.id = p.user_id "
                   "WHERE p.slug = %s AND p.photo IS NOT NULL AND u.disabled_at IS NULL", (slug,))
 
 
 def get_logo(db: Database, slug: str) -> Optional[Dict[str, Any]]:
-    return db.one("SELECT p.logo, p.updated_at FROM profiles p JOIN users u ON u.id = p.user_id "
+    return db.one("SELECT p.logo, p.updated_at, p.listed FROM profiles p JOIN users u ON u.id = p.user_id "
                   "WHERE p.slug = %s AND p.logo IS NOT NULL AND u.disabled_at IS NULL", (slug,))
 
 
@@ -320,6 +320,18 @@ def create_profile(db: Database, user_id: int, max_profiles: int, label: str,
                 (user_id, slug, label, Jsonb(data), photo, premium, logo)).fetchone()
             return row
     raise RuntimeError("could not allocate a unique profile slug")
+
+
+def set_listed(db: Database, user_id: int, slug: str, listed: bool) -> bool:
+    """Whether search engines may show this profile."""
+    return db.run("UPDATE profiles SET listed = %s WHERE user_id = %s AND slug = %s", (listed, user_id, slug)) == 1
+
+
+def listed_profiles(db: Database, limit: int) -> List[Dict[str, Any]]:
+    """For the sitemap: the address each listed profile is shown at (as urls()["link"]), and its last change."""
+    return db.all("SELECT CASE WHEN p.premium THEN coalesce(p.address, p.slug) ELSE p.slug END AS name, p.updated_at "
+                  "FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.listed AND u.disabled_at IS NULL "
+                  "ORDER BY p.updated_at DESC LIMIT %s", (limit,))
 
 
 KEEP_PHOTO = object()

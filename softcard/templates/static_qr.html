@@ -1,8 +1,8 @@
 {% from "_macros.html" import icon %}
 {% from "_qr_designer.html" import qr_designer %}
 {% extends "base.html" %}
-{% block title %}Free QR code generator · Softcard{% endblock %}
-{% block description %}Make QR codes for links, text, email, phone, SMS, vCard, MeCard, location, Wi-Fi, events, Bitcoin and social profiles. Free, no account, nothing uploaded.{% endblock %}
+{% block title %}{{ page.title }} · Softcard{% endblock %}
+{% block description %}{{ page.description }}{% endblock %}
 {% macro f(type, key, label, kind="text", ph="", maxlength=200, required=False, help="", cls="", inputmode="", autocomplete="off") -%}
 <div class="field {{ cls }}">
   <label for="{{ type }}-{{ key }}">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
@@ -18,46 +18,47 @@
 {% block content %}
 {% set premium = user and user.verified and user.plan_info.premium %}
 <div class="container sq-page">
-  <div class="page-head">
-    <h1>Static QR code generator</h1>
-    <p>Choose what the QR code should do, fill in the details and download it. Everything is created in your browser: nothing is sent to our server or stored.</p>
+  <div class="page-head" id="sq-head">
+    <h1>{{ page.h1 }}</h1>
+    <p>{{ page.intro }}</p>
   </div>
 
   <nav class="sq-types" aria-label="QR code type">
-    {% for key, ico, name in [("url", "link", "URL"), ("text", "type", "Text"), ("email", "mail", "Email"), ("phone", "phone", "Phone"),
-                              ("sms", "message", "SMS"), ("vcard", "id-card", "vCard"), ("mecard", "user", "MeCard"), ("location", "map-pin", "Location"),
-                              ("facebook", "facebook", "Facebook"), ("twitter", "x-social", "X (Twitter)"), ("youtube", "youtube", "YouTube"),
-                              ("wifi", "wifi", "Wi-Fi"), ("event", "calendar", "Event"), ("bitcoin", "bitcoin", "Bitcoin")] %}
-    <button type="button" class="sq-type" data-type="{{ key }}" aria-pressed="false">{{ icon(ico) }}<span>{{ name }}</span></button>
+    {% for t in types %}
+    <a class="sq-type" href="/qr/{{ t.slug }}" data-type="{{ t.key }}"{% if t.key == page.key %} aria-current="true"{% endif %}>{{ icon(t.icon) }}<span>{{ t.name }}</span></a>
     {% endfor %}
   </nav>
 
   <div class="split">
     <div class="stack">
       <form class="card" id="sq-form" novalidate autocomplete="on">
-        <div class="card-head"><h2 id="sq-form-title">Website URL</h2><span class="badge">{{ icon("shield") }} Stays on your device</span></div>
+        <div class="card-head"><h2 id="sq-form-title">{{ page.form }}</h2><span class="badge">{{ icon("shield") }} Stays on your device</span></div>
         <div class="card-body">
-          <section data-panel="url" class="stack">
+          <section data-panel="url" class="stack"{{ " hidden" if page.key != "url" }}>
             {{ f("url", "url", "Website address", "url", "https://www.example.com", 1000, True, inputmode="url") }}
             <p class="help">Scanning opens this page in the phone's browser.</p>
           </section>
-          <section data-panel="text" class="stack" hidden>
+          <section data-panel="text" class="stack"{{ " hidden" if page.key != "text" }}>
             {{ f("text", "text", "Your text", "textarea", "Any text, up to 1000 characters.", 1000, True) }}
           </section>
-          <section data-panel="email" class="stack" hidden>
+          <section data-panel="email" class="stack"{{ " hidden" if page.key != "email" }}>
             {{ f("email", "to", "Email address", "email", "name@company.com", 254, True, autocomplete="email") }}
             {{ f("email", "subject", "Subject", "text", "Hello", 150) }}
             {{ f("email", "body", "Message", "textarea", "", 600) }}
             <p class="help">Scanning opens a new email in the phone's mail app, ready to send.</p>
           </section>
-          <section data-panel="phone" class="stack" hidden>
+          <section data-panel="phone" class="stack"{{ " hidden" if page.key != "phone" }}>
             {{ f("phone", "number", "Phone number", "tel", "+880 1XXX XXXXXX", 30, True, "Include the country code.", inputmode="tel", autocomplete="tel") }}
           </section>
-          <section data-panel="sms" class="stack" hidden>
+          <section data-panel="sms" class="stack"{{ " hidden" if page.key != "sms" }}>
             {{ f("sms", "number", "Phone number", "tel", "+880 1XXX XXXXXX", 30, True, "Include the country code.", inputmode="tel") }}
             {{ f("sms", "message", "Message", "textarea", "", 300) }}
           </section>
-          <section data-panel="vcard" class="stack" hidden>
+          <section data-panel="whatsapp" class="stack"{{ " hidden" if page.key != "whatsapp" }}>
+            {{ f("whatsapp", "number", "WhatsApp number", "tel", "+880 1XXX XXXXXX", 30, True, "With the country code, and without the zero after it.", inputmode="tel", autocomplete="tel") }}
+            {{ f("whatsapp", "message", "First message", "textarea", "Hello, I have a question about…", 500) }}
+          </section>
+          <section data-panel="vcard" class="stack"{{ " hidden" if page.key != "vcard" }}>
             <div class="grid-2">
               {{ f("vcard", "name", "Full name", "text", "Ismail Hossain", 100, True, cls="span-2", autocomplete="name") }}
               {{ f("vcard", "phone", "Mobile number", "tel", "+880 1XXX XXXXXX", 30, inputmode="tel", autocomplete="tel") }}
@@ -69,7 +70,7 @@
             </div>
             <div class="note-box">{{ icon("info") }}<span>Scanning adds you to the phone's contacts. The details are stored inside the code, so they can't be changed after printing. Want a code you can update any time, with your photo and full profile? <a href="/register">Create a free profile</a>.</span></div>
           </section>
-          <section data-panel="mecard" class="stack" hidden>
+          <section data-panel="mecard" class="stack"{{ " hidden" if page.key != "mecard" }}>
             <div class="grid-2">
               {{ f("mecard", "name", "Full name", "text", "Ismail Hossain", 100, True, cls="span-2") }}
               {{ f("mecard", "phone", "Phone", "tel", "+880 1XXX XXXXXX", 30, inputmode="tel") }}
@@ -80,17 +81,17 @@
             </div>
             <p class="help">MeCard is a compact contact format, so it makes a smaller code than a vCard. Android phones and most scanner apps read it.</p>
           </section>
-          <section data-panel="location" class="stack" hidden>
+          <section data-panel="location" class="stack"{{ " hidden" if page.key != "location" }}>
             <div class="grid-2">
               {{ f("location", "lat", "Latitude", "text", "23.8103", 20, True, inputmode="decimal") }}
               {{ f("location", "lng", "Longitude", "text", "90.4125", 20, True, inputmode="decimal") }}
             </div>
             <p class="help">In Google Maps, right-click (or long-press) a place and copy its coordinates. You can paste both numbers into Latitude.</p>
           </section>
-          <section data-panel="facebook" class="stack" hidden>
+          <section data-panel="facebook" class="stack"{{ " hidden" if page.key != "facebook" }}>
             {{ f("facebook", "url", "Facebook page or profile", "text", "facebook.com/yourpage or yourpage", 300, True) }}
           </section>
-          <section data-panel="twitter" class="stack" hidden>
+          <section data-panel="twitter" class="stack"{{ " hidden" if page.key != "twitter" }}>
             <div class="sq-mode" role="radiogroup" aria-label="What the code does">
               <label><input type="radio" name="tw-mode" value="profile" checked><span>Open a profile</span></label>
               <label><input type="radio" name="tw-mode" value="post"><span>Write a post</span></label>
@@ -98,10 +99,10 @@
             {{ f("twitter", "user", "Username", "text", "@username", 50) }}
             {{ f("twitter", "text", "Post text", "textarea", "Text for the post…", 280) }}
           </section>
-          <section data-panel="youtube" class="stack" hidden>
+          <section data-panel="youtube" class="stack"{{ " hidden" if page.key != "youtube" }}>
             {{ f("youtube", "url", "YouTube video or channel", "url", "https://www.youtube.com/watch?v=…", 300, True, inputmode="url") }}
           </section>
-          <section data-panel="wifi" class="stack" hidden>
+          <section data-panel="wifi" class="stack"{{ " hidden" if page.key != "wifi" }}>
             <div class="grid-2">
               {{ f("wifi", "ssid", "Network name (SSID)", "text", "MyWiFi", 32, True) }}
               {{ f("wifi", "password", "Password", "text", "", 63) }}
@@ -117,7 +118,7 @@
             </div>
             <p class="help">Scanning joins the network without typing the password. The password is stored inside the code, so share it only with people you trust.</p>
           </section>
-          <section data-panel="event" class="stack" hidden>
+          <section data-panel="event" class="stack"{{ " hidden" if page.key != "event" }}>
             <div class="grid-2">
               {{ f("event", "title", "Event title", "text", "Product launch", 100, True, cls="span-2") }}
               {{ f("event", "location", "Location", "text", "Dhaka", 150, cls="span-2") }}
@@ -127,7 +128,7 @@
             </div>
             <p class="help">Scanning offers to add the event to the phone's calendar, in the phone's own time zone.</p>
           </section>
-          <section data-panel="bitcoin" class="stack" hidden>
+          <section data-panel="bitcoin" class="stack"{{ " hidden" if page.key != "bitcoin" }}>
             {{ f("bitcoin", "address", "Bitcoin address", "text", "bc1q…", 100, True) }}
             <div class="grid-2">
               {{ f("bitcoin", "amount", "Amount (BTC)", "text", "0.001", 20, inputmode="decimal") }}
@@ -150,7 +151,7 @@
           {% elif user %}
             {{ qr_designer(locked=True, lock_html='<strong>Custom QR designs are a Premium feature.</strong> Choose colours and shapes and add your logo. <a href="/account#plan">Upgrade to Premium</a>') }}
           {% else %}
-            {{ qr_designer(locked=True, lock_html='<strong>Custom QR designs are a Premium feature.</strong> Choose colours and shapes and add your logo. <a href="/login?next=/qr">Log in</a> or <a href="/register">create an account</a> to upgrade.') }}
+            {{ qr_designer(locked=True, lock_html='<strong>Custom QR designs are a Premium feature.</strong> Choose colours and shapes and add your logo. <a href="/login?next={{ request.path }}">Log in</a> or <a href="/register">create an account</a> to upgrade.') }}
           {% endif %}
         </div>
       </section>
@@ -161,7 +162,7 @@
       <div class="qr-frame" id="sq-preview">
         <div class="qr-empty" id="sq-empty">{{ icon("qr") }}<span>Fill in the details to see your QR code.</span></div>
       </div>
-      <div class="qr-meta"><span id="sq-kind">URL</span><span id="sq-bytes"></span></div>
+      <div class="qr-meta"><span id="sq-kind">{{ page.form }}</span><span id="sq-bytes"></span></div>
       <p class="field-error mt-1" id="sq-error" role="alert" hidden></p>
       <div class="btn-row mt-2">
         <button class="btn btn-primary" type="button" id="sq-png" disabled>{{ icon("download") }} PNG</button>
@@ -171,8 +172,24 @@
       <p class="help center mt-2">Use the SVG for print: it stays sharp at any size. Print it at least 2 cm (0.8 in) wide, and test it with your phone before printing.</p>
     </aside>
   </div>
+
+  <section class="sq-guide" id="sq-guide" aria-labelledby="sq-guide-title">
+    <h2 id="sq-guide-title">{{ page.about_title }}</h2>
+    <p>{{ page.about }}</p>
+    <div class="sq-guide-lists">
+      <div><h3>Good for</h3><ul>{% for x in page.uses %}<li>{{ x }}</li>{% endfor %}</ul></div>
+      <div><h3>Tips</h3><ul>{% for x in page.tips %}<li>{{ x }}</li>{% endfor %}</ul></div>
+    </div>
+    <h3>Questions</h3>
+    <div class="faq">
+      {% for q, a in page.questions %}
+      <details><summary>{{ q }}</summary><p>{{ a }}</p></details>
+      {% endfor %}
+    </div>
+    <div class="note-box sq-guide-more">{{ icon("qr") }}<span><strong>Want a code you can change after printing?</strong> A free Softcard profile has its own page and QR code. Edit the page at any time, and the code stays the same. <a href="/">See how it works</a></span></div>
+  </section>
 </div>
-<script type="application/json" id="sq-data">{{ {"premium": true if premium else false}|tojson }}</script>
+<script type="application/json" id="sq-data">{{ {"premium": true if premium else false, "titles": titles}|tojson }}</script>
 {% endblock %}
 {% block scripts %}
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>

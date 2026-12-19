@@ -5,8 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b3d3a">
   <meta name="description" content="{% block description %}Create a professional digital profile and share it with a QR code on your business card, flyer or email signature.{% endblock %}">
-  {% block meta %}{% endblock %}
   <title>{% block title %}Softcard{% endblock %}</title>
+  {% set listing = public_page() %}
+  {% if listing %}
+  <link rel="canonical" href="{{ listing.url }}">
+  <meta property="og:site_name" content="Softcard">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ self.description() }}">
+  <meta property="og:url" content="{{ listing.url }}">
+  <meta property="og:image" content="{{ listing.image }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  {% else %}
+  <meta name="robots" content="noindex">
+  {% endif %}
+  {% block meta %}{% endblock %}
   {{ favicon_links(manifest=True) }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
@@ -26,13 +41,13 @@
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% elif user %}
           <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') }}">{{ icon("qr", "i-sm") }} My profiles</a>
-          <a href="/qr" class="{{ 'active' if path == '/qr' }}">{{ icon("qr", "i-sm") }} Static QR</a>
+          <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">{{ icon("qr", "i-sm") }} Static QR</a>
           <a href="/account" class="{{ 'active' if path == '/account' }}">{{ icon("user", "i-sm") }} Account</a>
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% else %}
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
-          <a href="/qr" class="{{ 'active' if path == '/qr' }}">Static QR</a>
+          <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">Static QR</a>
           <a href="/login" class="{{ 'active' if path == '/login' }}">Log in</a>
           <a class="btn btn-primary btn-sm" href="/register">Create free account</a>
         {% endif %}
