@@ -99,7 +99,7 @@
     <a href="#sec-certifications">{{ icon("award") }} Certifications{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
     <a href="#sec-languages">{{ icon("languages") }} Languages{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
     <a href="#sec-links">{{ icon("link") }} Links{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
-    <a href="#sec-appearance">{{ icon("droplet") }} Appearance{% if not premium %}{{ icon("lock", "lock") }}{% endif %}</a>
+    <a href="#sec-appearance">{{ icon("droplet") }} Appearance</a>
     {% if profile %}
     <div class="card nav-qr">
       <div class="qr-box"><span data-qr="{{ profile.url }}"{% if profile.qr_design %} data-qr-design="{{ profile.qr_design|tojson|forceescape }}"{% endif %}></span></div>
@@ -244,17 +244,38 @@
     {{ list_section("languages", "languages", "Languages", "Languages you speak.", "Add language", "List the languages you speak.") }}
     {{ list_section("links", "link", "Links", "Portfolio, booking page, publications: any link with a label.", "Add link", "Add custom links such as your portfolio or a booking page.") }}
 
-    {% if premium %}
-      {% call section("appearance", "droplet", "Appearance", "The colour of your profile page.", premium_badge=True) %}
-        <div class="swatches" role="radiogroup" aria-label="Colour theme">
+    {% call section("appearance", "droplet", "Appearance", "The design and colour of your profile page.", premium_badge=premium) %}
+      <fieldset class="pd-set">
+        <legend>Design</legend>
+        <div class="pd-grid">
+          {% for key, name in designs.items() %}
+          {% set locked = not premium and not loop.first %}
+          <div class="pd-item{{ ' is-locked' if locked }}">
+            <label>
+              <input type="radio" name="design" value="{{ key }}" data-design{{ ' disabled' if locked }}{{ ' checked' if loop.first }}>
+              <img src="{{ asset('images/designs/' ~ key ~ '.webp') }}" alt="" width="260" height="420" loading="lazy">
+              <span class="pd-name">{{ name }}{% if locked %} {{ icon("lock", "i-xs") }}<span class="visually-hidden">(Premium)</span>{% endif %}</span>
+            </label>
+            {% if profile %}<a class="pd-preview" data-design-preview href="{{ profile.edit }}/preview?design={{ key }}" target="_blank" rel="noopener">Preview<span class="visually-hidden"> the {{ name }} design</span></a>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        <p class="help">{% if profile %}<strong>Preview</strong> opens your own profile in that design, with the details you last saved.{% else %}Once you save this profile, you can preview every design with your own details.{% endif %}</p>
+        <p class="field-error" id="e-design" hidden></p>
+      </fieldset>
+      {% if premium %}
+      <fieldset class="pd-set">
+        <legend>Colour</legend>
+        <div class="swatches">
           {% for key, name in accents.items() %}
           <label class="swatch"><input type="radio" name="accent" value="{{ key }}" data-accent><span class="chip chip-{{ key }}">{{ icon("check") }}</span>{{ name }}</label>
           {% endfor %}
         </div>
-      {% endcall %}
-    {% else %}
-      {% call section("appearance", "droplet", "Appearance", "The colour of your profile page.", locked=True) %}Choose from {{ accents|length }} colour themes to match your brand.{% endcall %}
-    {% endif %}
+      </fieldset>
+      {% else %}
+      <div class="pd-upsell">{{ icon("lock") }}<p><strong>{{ designs|length - 1 }} more designs and {{ accents|length }} colour themes</strong> come with Premium.</p><a class="btn btn-sm btn-dark" href="/account#plan">Upgrade</a></div>
+      {% endif %}
+    {% endcall %}
   </div>
 </div>
 

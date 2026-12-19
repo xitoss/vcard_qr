@@ -343,7 +343,7 @@ class ProfileSchema(unittest.TestCase):
         d = ps.validate_profile(PROFILE, premium=False)
         self.assertEqual(d["github"], "")
         self.assertEqual(d["experience"], [])
-        self.assertEqual(d["accent"], "teal")
+        self.assertEqual((d["accent"], d["design"]), ("teal", "basic"))
         self.assertEqual(d["linkedin"], "https://www.linkedin.com/in/adalovelace")
         previous = ps.validate_profile(PROFILE, premium=True)
         kept = ps.validate_profile(dict(PROFILE, github="someone-else", experience=[]), premium=False, previous=previous)
@@ -370,6 +370,8 @@ class ProfileSchema(unittest.TestCase):
             ({"name": ""}, "name"),
             ({"email": "bad@"}, "email"),
             ({"accent": "neon"}, "accent"),
+            ({"design": "neon"}, "design"),
+            ({"design": ["pop"]}, "design"),
             ({"experience": [{"title": "x", "company": ""}]}, "experience.0.company"),
             ({"experience": [{"title": "x", "company": "y", "start": "2020", "end": "2019"}]}, "experience.0.end"),
             ({"experience": [{"title": "x", "company": "y", "start": "13/2020"}]}, "experience.0.start"),
@@ -1689,6 +1691,48 @@ class BillingTests(HttpTestCase):
         self.assertEqual([k for k, locked in radios() if not locked], ["simple"])
         self.event("active", "subscription.created")
         self.assertEqual([k for k, locked in radios() if not locked], drawn)
+
+    def test_profile_designs_follow_the_plan(self):
+        from softcard.profile_schema import DESIGNS
+        assets = Path(__file__).parent.parent / "softcard/web/assets"
+        css = (assets / "css/profile-designs.css").read_text(encoding="utf-8")
+        self.assertEqual(len(DESIGNS), 11)
+        for key in DESIGNS:
+            self.assertTrue((assets / "images/designs" / (key + ".webp")).exists(), key)
+            self.assertEqual("design-" + key in css, key != "basic", key)
+
+        data = dict(PROFILE, design="pop")
+        slug = self.client.post("/api/profiles", json={"label": "", "data": data}).json["slug"]
+        edit, public = "/dashboard/p/" + slug, "/p/" + slug
+
+        def page(client, path):
+            return client.get(path).data.decode()
+
+        def choices():
+            return re.findall(r'name="design" value="(\w+)" data-design( disabled)?', page(self.client, edit))
+        visitor = self.app.test_client()
+        # Basic: only the basic design, whatever the browser sends; the others can be previewed.
+        self.assertEqual([k for k, locked in choices() if not locked], ["basic"])
+        self.assertIn("design-basic", page(visitor, public))
+        self.assertNotIn("profile-designs.css", page(visitor, public))
+        preview = page(self.client, edit + "/preview?design=glass&accent=rose")
+        self.assertIn("accent-teal design-glass", preview)           # colours are Premium too
+        self.assertIn("Preview of the", preview)
+        # Premium: every design.
+        self.event("active", "subscription.created")
+        self.assertEqual([k for k, locked in choices() if not locked], list(DESIGNS))
+        self.assertEqual(self.client.put("/api/profiles/" + slug, json={"label": "", "data": data}).status_code, 200)
+        self.assertIn("accent-indigo design-pop", page(visitor, public))
+        self.assertNotIn("Preview of the", page(visitor, public))
+        self.assertIn("accent-rose design-glass", page(self.client, edit + "/preview?design=glass&accent=rose"))
+        self.assertIn("accent-indigo design-pop", page(visitor, public))     # a preview changes nothing
+        # Previews are the owner's only, and only of designs that exist.
+        self.assertEqual(self.client.get(edit + "/preview?design=neon").status_code, 404)
+        self.assertEqual(self.client.get(edit + "/preview").status_code, 404)
+        self.assertEqual(visitor.get(edit + "/preview?design=pop").status_code, 302)
+        # Back to Basic: the choice is kept for later.
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        self.assertIn("design-basic", page(visitor, public))
 
     def test_card_address_and_blood_group(self):
         def card(**fields):

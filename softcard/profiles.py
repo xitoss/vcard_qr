@@ -3,6 +3,7 @@
   GET    /dashboard                  the owner's profiles with their QR codes
   GET    /dashboard/new              editor for a new profile
   GET    /dashboard/p/<slug>         editor for an existing profile
+  GET    /dashboard/p/<slug>/preview the owner's profile in any design (?design=&accent=), without saving it
   GET    /dashboard/p/<slug>/share   share kit: QR code (design is Premium), visiting card, email
                                      signature; /card and /qr redirect to its tabs
   POST   /api/profiles               create   {label, data, photo, logo}
@@ -34,8 +35,8 @@ from . import repo
 from .auth import api_error, api_login_required, current_user, db, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
-from .profile_schema import (ACCENTS, BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT, SKILLS_MAX,
-                             blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
+from .profile_schema import (ACCENTS, BLOOD_GROUPS, DESIGNS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT,
+                             SKILLS_MAX, blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
                              visible_profile)
 from .validation import ValidationError, check_text, normalize_text
 from .vcard import contact_qr_text, file_slug
@@ -120,7 +121,7 @@ def new_profile():
     if repo.count_profiles(db(), user["id"]) >= user["plan_info"]["max_profiles"]:
         return redirect("/dashboard?limit=1")
     return render_template("app/editor.html", user=user, config=editor_config(user), profile=None,
-                           accents=ACCENTS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
+                           accents=ACCENTS, designs=DESIGNS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
 
 
 @bp.get("/dashboard/p/<slug>")
@@ -131,7 +132,21 @@ def edit_profile(slug: str):
     if not row:
         abort(404)
     return render_template("app/editor.html", user=user, config=editor_config(user, row), profile=card_view(row),
-                           accents=ACCENTS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
+                           accents=ACCENTS, designs=DESIGNS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
+
+
+@bp.get("/dashboard/p/<slug>/preview")
+@login_required
+def preview_design(slug: str):
+    """Basic owners can look at the Premium designs too, with the content their plan shows."""
+    row = repo.get_own_profile(db(), current_user()["id"], slug) if SLUG_RE.match(slug) else None
+    design, accent = request.args.get("design", ""), request.args.get("accent", "")
+    if not row or design not in DESIGNS:
+        abort(404)
+    data = dict(visible_profile(row["data"], row["premium"]), design=design)
+    if row["premium"] and accent in ACCENTS:
+        data["accent"] = accent
+    return _profile_page(row, data, preview=DESIGNS[design])
 
 
 # Visiting card designs: (key, name, Premium only). They are drawn by card-designs.js.
@@ -382,8 +397,12 @@ def public_profile(name: str):
     viewer = current_user()
     if not viewer or viewer["id"] != row["user_id"]:
         repo.count_view(db(), row["id"])
+    return _profile_page(row, data)
+
+
+def _profile_page(row: Dict[str, Any], data: Dict[str, Any], preview: str = "") -> Response:
     links = urls(row)
-    resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"],
+    resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"], preview=preview,
                                     vcf_name=file_slug(data["name"]) + ".vcf",
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE
