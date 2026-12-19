@@ -181,23 +181,23 @@
     k.contacts = [['phone', card.phone], ['mail', card.email], ['globe', card.website], ['pin', card.address], ['drop', blood]]
       .filter(function (c) { return c[1]; });
 
-    /** An address is never cut: it takes as many lines as it needs, and only gets smaller
-     *  than is comfortable when it would be taller than room. */
-    k.address = function (text, maxW, size, room, family) {
-      var fit = function (s) {
-        ctx.font = '500 ' + s + 'px ' + (family || SANS);
-        var lines = wrap(ctx, text, maxW), step = Math.round(s * 1.2);
-        return { lines: lines, size: s, step: step, height: lines.length * step };
-      };
+    /** Text that is never cut: it takes as many lines as it needs. steps = [most lines, smallest size]
+     *  in order of preference; the last one shrinks the text until it is no taller than room. */
+    k.fit = function (text, maxW, size, room, steps, weight, family) {
       var block, s;
-      [[1, 18], [2, 16], [3, 15], [99, 8]].some(function (t) {       // most lines, smallest size
+      steps.some(function (t) {
         for (s = size; s >= t[1]; s--) {
-          block = fit(s);
-          if (block.lines.length <= t[0] && (block.height <= room || block.lines.length === 1)) return true;
+          ctx.font = weight + ' ' + s + 'px ' + (family || SANS);
+          var lines = wrap(ctx, text, maxW), step = Math.round(s * 1.2);
+          block = { lines: lines, size: s, step: step, height: lines.length * step };
+          if (lines.length <= t[0] && (block.height <= room || lines.length === 1)) return true;
         }
         return false;
       });
       return block;
+    };
+    k.address = function (text, maxW, size, room, family) {
+      return k.fit(text, maxW, size, room, [[1, 18], [2, 16], [3, 15], [99, 8]], 500, family);
     };
 
     /** One contact row, centred on y. An address comes with its block of lines. */
@@ -261,7 +261,8 @@
       ctx.restore();
     };
 
-    /** The company logo on a white plate; x is its left, right or centre. Returns its height (0 without a logo). */
+    /** The company logo on a white plate; x is its left, right or centre, y its top (its centre for 'middle').
+     *  Returns its height (0 without a logo). */
     k.logo = function (x, y, maxW, maxH, align) {
       var img = k.brand;
       if (!img) return 0;
@@ -269,7 +270,8 @@
       var z = Math.min((maxW - 2 * pad) / img.naturalWidth, (maxH - 2 * pad) / img.naturalHeight);
       var w = img.naturalWidth * z, h = img.naturalHeight * z;
       var pw = w + 2 * pad, ph = h + 2 * pad;
-      var px = align === 'right' ? x - pw : align === 'center' ? x - pw / 2 : x;
+      var px = align === 'right' ? x - pw : align === 'center' || align === 'middle' ? x - pw / 2 : x;
+      if (align === 'middle') y -= ph / 2;
       ctx.save();
       ctx.shadowColor = 'rgba(2,6,23,.16)';
       ctx.shadowBlur = 14;
@@ -354,7 +356,7 @@
     k.drawCode('#64748b');
   }
 
-  // Classic (light, with a colour panel) and Bold (dark).
+  // Classic (light, with a colour panel) and Bold (dark): the company on the left, the person on the right.
   function panelled(dark) {
     return function (k) {
       var PANEL = 370, c = k.c, card = k.card, ctx = k.ctx;
@@ -372,23 +374,29 @@
         k.sweep([c.accent, c.ink], 0, 0, PANEL, H);
         decorations(ctx, 0, 0, PANEL, H, '#ffffff');
       }
-      k.avatar(PANEL / 2, card.org ? 250 : 300, 100, dark
-        ? { ring: c.accent2, glow: c.accent2, bg: [mix(c.ink, '#020617', 0.55), mix(c.accent, '#020617', 0.3)] } : {});
-      var mid = { align: 'center', maxW: PANEL - 70 };
-      k.text(card.org, PANEL / 2, 420, Object.assign({ size: 26, weight: 700, min: 16, color: '#ffffff' }, mid));
-      if (card.org) k.text(card.department, PANEL / 2, 452, Object.assign({ size: 18, min: 13, color: 'rgba(255,255,255,.72)' }, mid));
-
-      var x = 420, maxW = W - x - 50, y = k.contacts.length > 3 ? 138 : 158;
-      if (k.logo(W - 44, 34, 190, 64, 'right')) y += 26;
-      k.text(card.name, x, y, { size: 50, weight: 800, maxW: maxW, color: t.name });
-      if (card.title) {
-        y += 44;
-        k.text(card.title, x, y, { size: 24, weight: 600, min: 16, maxW: maxW, color: t.title });
+      // The company: logo and name. Without a logo its place stays empty.
+      var logo = k.logo(PANEL / 2, card.org ? 260 : 300, 270, 170, 'middle');
+      if (card.org) {
+        var org = k.fit(card.org, PANEL - 70, 28, 130, [[1, 22], [2, 18], [99, 12]], 700);
+        org.lines.forEach(function (line, i) {
+          k.text(line, PANEL / 2, 260 + (logo || 140) / 2 + 54 + i * org.step, { size: org.size, weight: 700, color: '#ffffff', align: 'center' });
+        });
       }
-      y += 32;
+
+      // The person: photo, with the name, job title and department beside it.
+      var x = 420, maxW = W - x - 50, r = 60, mid = 126, tx = x + 2 * r + 34, tw = W - 46 - tx;
+      k.avatar(x + r + 7, mid, r, dark
+        ? { ring: c.accent2, glow: c.accent2, bg: [mix(c.ink, '#020617', 0.55), mix(c.accent, '#020617', 0.3)] } : { ring: c.accent2 });
+      var name = k.fit(card.name, tw, 44, 84, [[1, 32], [2, 24], [99, 14]], 800);
+      var y = mid - (name.height + (card.title ? 34 : 0) + (card.department ? 30 : 0)) / 2 + name.size * 0.95;
+      name.lines.forEach(function (line, i) { k.text(line, tx, y + i * name.step, { size: name.size, weight: 800, color: t.name }); });
+      y += (name.lines.length - 1) * name.step;
+      if (card.title) k.text(card.title, tx, y += 36, { size: 23, weight: 600, min: 14, maxW: tw, color: t.title });
+      if (card.department) k.text(card.department, tx, y + 30, { size: 19, min: 13, maxW: tw, color: t.muted });
+      y = 224;
       k.rule(x, y, t.rule);
       k.placeCode(W - 50 - 132, H - 200, 132);
-      k.rows(x, y + 62, maxW, { gap: 54, iconBg: t.iconBg, iconFg: t.iconFg, color: t.text });
+      k.rows(x, y + 54, maxW, { gap: 54, iconBg: t.iconBg, iconFg: t.iconFg, color: t.text });
       k.drawCode(t.muted);
     };
   }
