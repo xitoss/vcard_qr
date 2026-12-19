@@ -33,6 +33,10 @@ Waiting for the planned changes to how Softcard works with Paddle.
 | **One free trial per account.** Returning subscribers are sold prices without a trial | Built and tested on `fix/repeat-free-trials`, not merged. Needs two new prices in Paddle, monthly and yearly, and a real sandbox checkout test |
 | **Fallback for missed webhooks.** Confirm payments through the Paddle API and check subscriptions daily. Keep unpaid sponsors for longer than Paddle's two days of retries | Not started |
 
+## Found, not fixed yet
+
+- **Paddle's card update links don't open on our site.** They go to `/account`, which needs a login and doesn't load Paddle for Premium accounts. **Manage subscription** works. The [checkout page](#e-one-checkout-page-for-all-payments) will fix it. Details in the [Paddle guide](pg_instructions.md#known-limit-updating-a-card-from-a-paddle-link).
+
 ## Planned
 
 In the suggested order.
@@ -60,6 +64,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | C2 | [New profile designs](#c2-new-profile-designs) | Large | Done |
 | C3 | [Print-ready visiting cards](#c3-print-ready-visiting-cards) | Medium | Done |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
+| E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Next, before D |
 
 ### A. Save contact opens directly on the phone
 
@@ -122,11 +127,53 @@ The visiting cards (C) can carry the contact code too.
 
 ### D. Prices managed in the admin panel
 
-- Store the products, their prices and their Paddle price IDs in the database.
-- Change them from the admin panel.
+- Store the prices, their Paddle price IDs and the sponsorship settings in the database.
+- Change them from the admin panel, without a new deployment.
 
 **Today:** they are settings in `.env` on the server, and every change needs a new deployment.
 
-**To decide:** whether the admin panel only stores IDs of prices created in Paddle, or also creates the prices in Paddle.
+**What moves to the admin panel:**
 
-This also prepares the free trial fix that is on hold, because its two extra price IDs would be managed here too.
+| Setting | Today in `.env` |
+|---|---|
+| Premium price IDs, monthly and yearly | `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY` |
+| The same two without a trial, for returning subscribers | New, for the free trial fix that is on hold |
+| Sponsorship price ID | `PADDLE_SPONSOR` |
+| Prices and trial shown on the site | `PREMIUM_PRICE_MONTHLY`, `PREMIUM_PRICE_YEARLY`, `PREMIUM_TRIAL_DAYS`, `SPONSOR_PRICE` |
+| How long a logo stays, and how many sponsors | `SPONSOR_DURATION`, `SPONSOR_MAX` |
+
+**How it will work:**
+
+1. The owner creates the price in Paddle and pastes its `pri_` ID in the admin panel.
+2. Softcard asks Paddle for that price and shows its amount, billing period and trial. The site then shows those values, so they can't differ from what Paddle charges.
+3. A wrong ID is refused: one that doesn't exist, belongs to the other Paddle account, or has the wrong billing period.
+4. The change is live after **Save**. The panel keeps a record of who changed what, and when.
+
+- The first time, the values are copied from `.env`, so nothing stops working.
+- Only admins with full access can change prices.
+- The API key needs one more permission, **Prices: Read**.
+
+**Stays in `.env`:** `PADDLE_ENV`, `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET`.
+
+**Sandbox or live:** the admin panel clearly shows which one is in use, but doesn't switch it. In sandbox mode anyone can get Premium on the real site with Paddle's public test card, and real subscribers can't manage their subscription. The PC always uses sandbox and softcard.online always uses live. Each has its own database, so each keeps its own prices.
+
+**First step:** set up Paddle again with the [Paddle guide](pg_instructions.md), so the IDs to store are clean.
+
+### E. One checkout page for all payments
+
+- Every payment is completed on one page, `/checkout`: Premium monthly, Premium yearly and sponsorships.
+
+**Today:** Premium is paid on the account page and sponsorships on the sponsor page, each with its own payment code. Paddle's default payment link points to the account page, which caused confusion during the setup.
+
+**How it will work:**
+
+1. The account page and the sponsor form send the buyer to the checkout page.
+2. It shows what they are buying, the price, the trial and the date of the next payment.
+3. **Pay** opens Paddle's secure window on that page.
+4. The same page confirms the payment, then says that Premium is active or that the logo is live.
+
+- **Login:** needed to buy Premium, so that the right account is upgraded. Not needed for sponsorships or for links from Paddle.
+- **Links from Paddle**, such as updating a card, open on this page too, also for people who already have Premium.
+- **The account page** keeps showing the plan and **Manage subscription**.
+
+**When it is released:** set the default payment link in the live Paddle account to `https://softcard.online/checkout`, and update the [Paddle guide](pg_instructions.md).

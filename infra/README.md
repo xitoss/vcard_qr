@@ -227,13 +227,15 @@ The database is recreated because restoring over an existing one leaves behind t
 
 ## Payments (Paddle) maintenance
 
+Setting Paddle up for the first time, or starting over? Follow the [step-by-step Paddle guide](../docs/pg_instructions.md). This section is the short reference.
+
 Premium is sold through Paddle Billing. Six settings in `.env` connect the site to Paddle. Leave them all empty to switch payments off: the site then shows prices but no checkout.
 
 | Setting | What it is | Where to get it (live dashboard: vendors.paddle.com) | Expires? |
 |---|---|---|---|
 | `PADDLE_ENV` | `production` on the VPS (`sandbox` only for testing on your PC) | | |
-| `PADDLE_CLIENT_TOKEN` | Opens the checkout in the browser. Public, starts with `live_` | Developer tools > Authentication > Client-side tokens | No |
-| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | Developer tools > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
+| `PADDLE_CLIENT_TOKEN` | Opens the checkout in the browser. Public, starts with `live_` | My account > Settings > Authentication > Client-side tokens | No |
+| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
 | `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Events > Notifications > the Softcard destination | No |
 | `PADDLE_PRICE_MONTHLY` / `PADDLE_PRICE_YEARLY` | Which prices the checkout sells (`pri_...`) | Catalog > Products > Softcard Premium | No |
 
@@ -258,7 +260,7 @@ The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't
 
 The API key and the webhook secret are independent: replacing the API key does **not** change the webhook secret or the notification destination.
 
-1. Paddle > Developer tools > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**. Copy the `pdl_live_...` key.
+1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**, and read access to **prices** (for the planned prices page in the admin panel). Copy the `pdl_live_...` key.
 2. On the VPS: `sudo nano .env` and replace the value of `PADDLE_API_KEY=`.
 3. `sudo ./deploy.sh`.
 4. Test: log in with a subscribed account, Account > **Manage subscription** should open Paddle's portal.
