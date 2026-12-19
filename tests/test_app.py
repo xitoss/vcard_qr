@@ -2505,6 +2505,7 @@ class ArticleTests(HttpTestCase):
     def test_first_articles(self):
         """Migration 018: three drafts, ready to publish."""
         from softcard.articles import render_body, validate_article
+        self.db.run("DELETE FROM articles", None)            # they are there already in a new database
         self.db.run((Path(__file__).parents[1] / "softcard/migrations/018_first_articles.sql").read_text(encoding="utf-8"), None)
         rows = self.db.all("SELECT id, draft FROM articles")
         self.assertEqual(len(rows), 3)

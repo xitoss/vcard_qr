@@ -1,0 +1,2 @@
+# Only for the browser tests (test_browser.py). Not installed into the Docker image.
+playwright==1.66.0

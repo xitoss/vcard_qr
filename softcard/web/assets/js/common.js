@@ -68,7 +68,7 @@
   function fieldError(input, message, errorEl) {
     if (typeof input === 'string') input = document.getElementById(input);
     if (!input) return null;
-    var err = errorEl || document.getElementById('e-' + (input.id || ''));
+    var err = errorEl || document.getElementById('e-' + (input.id || '').replace(/^f-/, ''));
     input.setAttribute('aria-invalid', 'true');
     if (err) { err.textContent = message; err.hidden = false; }
     return input;
