@@ -737,14 +737,12 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 
 .sponsors { text-align: center; }
 .sponsors-title { font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--subtle); margin: 0 0 20px; }
-/* Even rows: 6 logos per row on desktop, 4 on tablets, 3 on phones; a short last row is centred. */
-.sponsor-logos { --cols: 6; --gap: 24px; list-style: none; margin: 0 auto; padding: 0; max-width: 1040px; display: flex; flex-wrap: wrap; justify-content: center; gap: 28px var(--gap); }
-.sponsor-logos li { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); min-width: 0; height: 56px; display: flex; align-items: center; justify-content: center; }
-.sponsor-logos a { display: flex; align-items: center; justify-content: center; max-width: 100%; height: 100%; }
-.sponsor-logos img { display: block; max-height: 44px; max-width: 100%; width: auto; height: auto; object-fit: contain; filter: grayscale(1); opacity: .7; transition: filter .2s, opacity .2s; }
-@media (max-width: 900px) { .sponsor-logos { --cols: 4; } }
-@media (max-width: 560px) { .sponsor-logos { --cols: 3; --gap: 16px; row-gap: 20px; } .sponsor-logos li { height: 44px; } .sponsor-logos img { max-height: 34px; } }
-.sponsor-logos a:hover img, .sponsor-logos a:focus-visible img { filter: none; opacity: 1; }
+/* A compact, centred group: each logo takes its own width, in full colour. */
+.sponsor-logos { list-style: none; margin: 0 auto; padding: 0; max-width: 920px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px 32px; }
+.sponsor-logos li { min-width: 0; }
+.sponsor-logos a { display: block; }
+.sponsor-logos img { display: block; max-height: 44px; max-width: 150px; width: auto; height: auto; object-fit: contain; }
+@media (max-width: 560px) { .sponsor-logos { gap: 16px 24px; } .sponsor-logos img { max-height: 36px; max-width: 110px; } }
 .sp-wall { padding: 36px 28px; }
 .sp-wait { max-width: 640px; margin: 0 auto; }
 .sp-page .kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--brand-700); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 8px; }
