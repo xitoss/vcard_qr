@@ -3,6 +3,9 @@
 The browser already crops and compresses the photo, but nothing from the
 client is trusted: the image is decoded and re-encoded with Pillow, which
 proves it is a real image and strips EXIF/GPS metadata and any appended data.
+
+Image.open always gets an explicit list of formats. Without it, Pillow tries
+every parser it has (dozens, some with a history of security bugs) on the file.
 """
 
 import base64
@@ -11,7 +14,7 @@ import io
 import re
 from typing import Any, Optional
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from .validation import ValidationError
 
@@ -20,6 +23,8 @@ MIN_DIMENSION = 32
 MAX_DIMENSION = 1024
 MAX_OUTPUT_BYTES = 160_000
 QUALITIES = (88, 82, 75, 68, 60)
+PHOTO_FORMATS = ("JPEG",)
+LOGO_FORMATS = ("PNG", "JPEG", "WEBP")
 
 MAX_LOGO_SOURCE_PIXELS = 4096 * 4096
 Image.MAX_IMAGE_PIXELS = MAX_LOGO_SOURCE_PIXELS     # decompression-bomb guard (photos are checked more strictly)
@@ -43,8 +48,8 @@ def process_photo(b64: Optional[str]) -> Optional[bytes]:
     if raw[:3] != b"\xff\xd8\xff":
         raise ValidationError("The profile photo must be a JPEG image.", "photo")
     try:
-        with Image.open(io.BytesIO(raw)) as img:
-            if img.format != "JPEG":
+        with Image.open(io.BytesIO(raw), formats=PHOTO_FORMATS) as img:
+            if img.format not in PHOTO_FORMATS:
                 raise ValidationError("The profile photo must be a JPEG image.", "photo")
             width, height = img.size
             if not (MIN_DIMENSION <= width <= MAX_DIMENSION and MIN_DIMENSION <= height <= MAX_DIMENSION):
@@ -96,8 +101,8 @@ def logo_from_bytes(raw: bytes, field: str = "logo", max_px: int = 400, max_byte
                     label: str = "The logo", trim: bool = True) -> bytes:
     """The image file itself (see process_logo) -> clean PNG bytes."""
     try:
-        with Image.open(io.BytesIO(raw)) as img:
-            if img.format not in ("PNG", "JPEG", "WEBP"):
+        with Image.open(io.BytesIO(raw), formats=LOGO_FORMATS) as img:
+            if img.format not in LOGO_FORMATS:
                 raise ValidationError("%s must be a PNG, JPG or WebP image." % label, field)
             if img.width * img.height > MAX_LOGO_SOURCE_PIXELS:
                 raise ValidationError("%s has too many pixels." % label, field)
@@ -105,6 +110,8 @@ def logo_from_bytes(raw: bytes, field: str = "logo", max_px: int = 400, max_byte
             clean = img.convert("RGBA")
     except ValidationError:
         raise
+    except UnidentifiedImageError:
+        raise ValidationError("%s must be a PNG, JPG or WebP image." % label, field)
     except Exception:
         raise ValidationError("%s could not be read." % label, field)
     if trim:
