@@ -26,6 +26,13 @@ ACCENTS = {
     "rose": "Rose", "amber": "Amber", "emerald": "Emerald", "slate": "Graphite",
 }
 DEFAULT_ACCENT = "teal"
+# Profile page designs: key -> name shown in the editor. All but the default are Premium.
+# To add one: style it in profile-designs.css and add its picture, images/designs/<key>.webp.
+DESIGNS = {
+    "basic": "Basic", "split": "Split", "midnight": "Midnight", "minimal": "Minimal", "portrait": "Portrait",
+    "glass": "Glass", "elegant": "Elegant", "pop": "Pop", "terminal": "Terminal", "magazine": "Magazine", "stack": "Stack",
+}
+DEFAULT_DESIGN = "basic"
 LANGUAGE_LEVELS = ("Native", "Fluent", "Professional", "Intermediate", "Basic")
 BLOOD_GROUPS = ("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")
 
@@ -116,7 +123,7 @@ PREMIUM_KEYS = frozenset(
     + [k for k, v in EMAIL_FIELDS.items() if v[1]]
     + [k for k in SOCIAL_FIELDS if k not in FREE_SOCIALS]
     + [k for k, v in MULTILINE_FIELDS.items() if v[2]]
-    + list(LISTS) + ["skills", "accent"]
+    + list(LISTS) + ["skills", "accent", "design"]
 )
 
 PERIOD_RE = re.compile(r"^([0-9]{4})(?:-(0[1-9]|1[0-2]))?$")
@@ -131,11 +138,13 @@ def _default(key: str) -> Any:
         return []
     if key == "accent":
         return DEFAULT_ACCENT
+    if key == "design":
+        return DEFAULT_DESIGN
     return ""
 
 
 ALL_KEYS = tuple(list(TEXT_FIELDS) + ["blood_group"] + list(PHONE_FIELDS) + list(EMAIL_FIELDS) + ["website"]
-                 + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "skills"] + list(LISTS))
+                 + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "design", "skills"] + list(LISTS))
 
 
 def blank_profile() -> Dict[str, Any]:
@@ -270,6 +279,10 @@ def validate_profile(raw: Any, premium: bool, previous: Optional[Dict[str, Any]]
         if accent not in ACCENTS:
             raise ValidationError("Choose a colour theme from the list.", "accent")
         out["accent"] = accent
+        design = raw.get("design") or DEFAULT_DESIGN
+        if not isinstance(design, str) or design not in DESIGNS:
+            raise ValidationError("Choose a design from the list.", "design")
+        out["design"] = design
         out["skills"] = _validate_skills(raw.get("skills"))
         for section in LISTS:
             out[section] = _validate_list(section, raw.get(section))
@@ -288,6 +301,8 @@ def visible_profile(data: Dict[str, Any], premium: bool) -> Dict[str, Any]:
             out[key] = data[key]
     if out["accent"] not in ACCENTS:
         out["accent"] = DEFAULT_ACCENT
+    if out["design"] not in DESIGNS:
+        out["design"] = DEFAULT_DESIGN
     return out
 
 
@@ -364,6 +379,7 @@ def present(d: Dict[str, Any]) -> Dict[str, Any]:
         "bio": d["bio"],
         "about": _paragraphs(d["about"]),
         "accent": d["accent"],
+        "design": d["design"],
         "contacts": contacts,
         "phone_href": contacts[0]["href"] if contacts and contacts[0]["icon"] == "phone" else "",
         "website_href": d["website"],

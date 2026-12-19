@@ -46,6 +46,15 @@
 
   var accent = data.accent || 'teal';
   document.querySelectorAll('[data-accent]').forEach(function (r) { r.checked = r.value === accent; });
+  if (cfg.premium) document.querySelectorAll('[data-design]').forEach(function (r) { r.checked = r.value === (data.design || 'basic'); });
+
+  // Previews use the colour chosen here, even before it is saved.
+  document.querySelectorAll('[data-design-preview]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var colour = document.querySelector('[data-accent]:checked');
+      if (colour) a.href = a.href.split('&')[0] + '&accent=' + colour.value;
+    });
+  });
 
   // --------------------------------------------------------------- lists
 
@@ -354,6 +363,7 @@
       });
       var checked = document.querySelector('[data-accent]:checked');
       d.accent = checked ? checked.value : 'teal';
+      d.design = document.querySelector('[data-design]:checked').value;
     }
     var body = { label: $('f-label').value, data: d };
     if (state.photo) body.photo = state.photo.base64;
