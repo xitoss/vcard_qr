@@ -54,6 +54,9 @@ FAQ = (
     ("What is the difference between a static QR code and a profile?", "A static QR code holds the content itself, such as a link "
      "or a Wi-Fi password, so it can't be changed later. A profile is a web page: its QR code only holds the link, and you "
      "can edit the page at any time."),
+    ("Can I get the contact details of the people who scan my code?", "Yes, if they want to share them. Switch on the “Share your "
+     "details” button for your profile. Visitors can then send you their name, phone number or email and a message, and you find "
+     "them under Contacts. Softcard never collects details of visitors without asking them."),
     ("Can I take the visiting card to any print shop?", "Yes. You download a PDF with both sides at the exact size "
      "(3.5 x 2 in), with bleed and cut marks. Ask for one test card first and scan its codes."),
     ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and your "
@@ -255,7 +258,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ, ad=ads.banner("home"),
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
-                               trial_days=pricing.offer_to(auth.current_user())["trial_days"])
+                               trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN)
 
     @app.get("/privacy")
     def privacy():

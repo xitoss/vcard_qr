@@ -521,7 +521,7 @@ class PagesTests(HttpTestCase):
 
     def test_landing_page(self):
         html = self.client.get("/").data.decode()
-        for part in ('id="designs"', 'id="cards"', 'id="features"', 'id="how"', 'id="paths"', 'id="pricing"', 'id="faq"'):
+        for part in ('id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="features"', 'id="how"', 'id="paths"', 'id="pricing"', 'id="faq"'):
             self.assertIn(part, html)
         self.assertIn("choose from 10 more", html)
         self.assertIn("10 more, including these", html)
