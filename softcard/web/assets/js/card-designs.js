@@ -9,6 +9,9 @@
  * large one (3 cm) with the link or the contact itself; a contact holds more
  * text, so its code is only readable at that size.
  *
+ * For printing, keep text, frames and codes at least 30 units from the edge: a
+ * cut can be a little off, and card-print.js continues the background past it.
+ *
  * To add a design: add it to DESIGNS here and to CARD_DESIGNS in profiles.py.
  */
 (function () {
@@ -345,7 +348,7 @@
   function simple(k) {
     var c = k.c, card = k.card;
     k.fill('#ffffff');
-    k.fill(c.accent, 0, H - 12, W, 12);
+    k.fill(c.accent, 0, H - 20, W, 20);
     k.placeCode(CODE_X, CODE_Y, CODE);
     k.logo(W - 56, 48, 200, 76, 'right');
     var maxW = k.brand ? 660 : W - 128;
@@ -461,11 +464,11 @@
     // On the wave: two columns, then the address across both.
     var white = { size: 20, iconFg: '#ffffff', color: '#ffffff' };
     var short = k.contacts.filter(function (row) { return row[0] !== 'pin'; });
-    var rowsUsed = Math.ceil(short.length / 2), top = rowsUsed > 1 && card.address ? 450 : 478;
+    var rowsUsed = Math.ceil(short.length / 2), top = rowsUsed > 1 && card.address ? 440 : 478;
     short.forEach(function (row, i) { k.row(row, 64 + (i % 2) * 366, top + Math.floor(i / 2) * 48, 348, white); });
     if (card.address) {
       var wide = CODE_X - 18 - 64, from = top + rowsUsed * 48 - 34;
-      var block = k.address(card.address, wide - inset(white), white.size, H - 12 - from);
+      var block = k.address(card.address, wide - inset(white), white.size, H - 36 - from);
       k.row(['pin', card.address], 64, Math.max(from + 38, from + block.height / 2), wide, white, block);
     }
     k.drawCode('rgba(255,255,255,.85)');
@@ -474,9 +477,9 @@
   function frame(ctx, color) {
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
-    ctx.strokeRect(26, 26, W - 52, H - 52);
+    ctx.strokeRect(36, 36, W - 72, H - 72);
     ctx.lineWidth = 1;
-    ctx.strokeRect(34, 34, W - 68, H - 68);
+    ctx.strokeRect(43, 43, W - 86, H - 86);
   }
 
   function executive(k) {
@@ -497,10 +500,10 @@
       .filter(Boolean)
       .forEach(function (text) { k.text(text, mid, y, line); y += 29; });
     if (card.address) {
-      var block = k.address(card.address, maxW, line.size, 388 - (y - 16), SERIF);
+      var block = k.address(card.address, maxW, line.size, 383 - (y - 16), SERIF);
       block.lines.forEach(function (text, i) { k.text(text, mid, y + i * block.step, Object.assign({}, line, { size: block.size, maxW: 0 })); });
     }
-    k.placeCode(mid - 64, 396, 128);
+    k.placeCode(mid - 64, 390, 128);
     k.drawCode('#78716c', SERIF);
   }
 
@@ -627,7 +630,7 @@
   var DESIGNS = {
     simple: { front: simple, back: { light: true, rule: brandRule, paint: function (k) {
       k.fill('#ffffff');
-      k.fill(k.c.accent, 0, H - 12, W, 12);
+      k.fill(k.c.accent, 0, H - 20, W, 20);
     } } },
     classic: { front: panelled(false), back: { paint: function (k) {
       k.sweep([k.c.accent, k.c.ink]);

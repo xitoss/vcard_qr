@@ -1687,6 +1687,8 @@ class BillingTests(HttpTestCase):
         def radios():
             html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
             self.assertIn("BEGIN:VCARD", json.loads(re.search(r'id="card-data">(.*?)</script>', html).group(1))["contact"])
+            self.assertIn('data-card-download="print"', html)          # the print shop's PDF is on both plans
+            self.assertLess(html.index("js/card-print.js"), html.index("js/card.js"))
             return re.findall(r'name="card-style" value="(\w+)"( disabled)?', html)
         self.assertEqual([k for k, locked in radios() if not locked], ["simple"])
         self.event("active", "subscription.created")

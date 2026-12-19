@@ -3,7 +3,8 @@
  *
  * The designs are in card-designs.js. This file loads the images, shows the
  * previews and exports PNG at twice the drawing size (2100 x 1200 px), sharp
- * enough to share online or print. A card shows only public profile content,
+ * enough to share online or print. The print shop's PDF comes from
+ * card-print.js. A card shows only public profile content,
  * in the profile's colour theme. Basic has the Simple design; the others are
  * Premium (their radio buttons are disabled on Basic).
  */
@@ -109,8 +110,13 @@
     side($('card-back'), style, 'back', SCALE);
   }
 
+  /** The file for a download button: 'print' (PDF), 'both', 'front' or 'back' (PNG). */
   async function image(which) {
     await ready;
+    if (which === 'print') {
+      var pdf = await QC.cardPdf(function (ctx, which) { D.draw(ctx, style, which, options()); });
+      return { blob: pdf, name: card.file + '-card-print.pdf' };
+    }
     var canvas = which === 'both' ? combined() : side(document.createElement('canvas'), style, which, SCALE);
     var name = card.file + '-card' + (which === 'both' ? '' : '-' + which) + '.png';
     return { blob: await toBlob(canvas), name: name };

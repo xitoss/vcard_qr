@@ -22,6 +22,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Easier contact saving.** A contact QR code that phone cameras open as a new contact. On Android, the Save contact button explains the download and also offers to open the number in the phone app. Contact photos are under 20 KB | `feature/save-contact` | Nothing |
 | **Visiting card designs.** One simple design on Basic, ten more on Premium, and a choice of code for the back | `feature/visiting-cards` | Basic users lose Classic and Bold: consider telling them |
 | **Profile designs.** Today's page on Basic, ten more on Premium, with a preview of each | `feature/profile-designs` | Nothing |
+| **Print-ready visiting cards.** A PDF for the print shop, with exact size, bleed and cut marks | `feature/print-ready-cards` | Print one card and scan both sides |
 
 ## On hold
 
@@ -57,6 +58,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | B | [Supporter logos on the home page](#b-supporter-logos-on-the-home-page) | Small | Done |
 | C | [New visiting card designs](#c-new-visiting-card-designs) | Large | Done |
 | C2 | [New profile designs](#c2-new-profile-designs) | Large | Done |
+| C3 | [Print-ready visiting cards](#c3-print-ready-visiting-cards) | Medium | Done |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
 
 ### A. Save contact opens directly on the phone
@@ -106,6 +108,17 @@ The visiting cards (C) can carry the contact code too.
 - **Basic:** the profile page as it was, so nobody loses anything.
 - **Premium:** Basic, plus Split, Midnight, Minimal, Portrait, Glass, Elegant, Pop, Terminal, Magazine and Stack. They all follow the colour theme.
 - The owner chooses in the profile editor, under Appearance, from a picture of each design. **Preview** shows their own profile in that design before saving, also for the locked designs on Basic.
+
+### C3. Print-ready visiting cards
+
+- A **Download for printing** button that gives a file the user can send to a print shop.
+
+**Done** on `feature/print-ready-cards`:
+
+- A PDF with the front and back at the exact size, 3.5 × 2 in (88.9 × 50.8 mm), 1/8 in (3.2 mm) bleed and cut marks, at 600 dpi. It works for every design, on Basic and Premium.
+- Text, frames and codes stay clear of the edges, so a cut that is slightly off doesn't touch them.
+
+**Limit:** colours are RGB, like on a screen. Print shops convert them to ink, so very bright colours can look a little duller on paper.
 
 ### D. Prices managed in the admin panel
 
