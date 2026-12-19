@@ -22,9 +22,9 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | Profiles | 3 (`FREE_MAX_PROFILES`) | 25 (`PREMIUM_MAX_PROFILES`) |
 | Photo, name, job title, company, department | ✓ | ✓ |
 | Mobile, email, website, city, country, short bio | ✓ | ✓ |
-| LinkedIn | ✓ | ✓ |
+| LinkedIn, WhatsApp | ✓ | ✓ |
 | Prefix, suffix, pronouns, work phone, second email, full address | | ✓ |
-| X, GitHub, Instagram, Facebook, YouTube, TikTok | | ✓ |
+| Telegram, X, GitHub, Instagram, Facebook, YouTube, TikTok | | ✓ |
 | About, experience, education, skills, projects, certifications, languages, custom links | | ✓ |
 | Profile page designs | Basic | Basic and ten more |
 | Colour themes for the profile page | | ✓ |
@@ -41,14 +41,14 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 `/p/<id>` shows **only the profile**, without the site header or navigation. On Basic, a small "Made with Softcard" footer links to the site; Premium profiles have no Softcard branding. The page has:
 
 - the photo, name, role and company, location and bio;
-- a **Save contact** button, plus Call, Email and Share;
+- a **Save contact** button, plus Share and the first three of Call, WhatsApp, Telegram, Email and Website;
 - the sections the plan allows.
 
 **Designs.** The owner picks the page's design in the profile editor, under Appearance. Every design shows the same page: the template adds `design-<key>` to `<body>`, and `profile-designs.css` restyles it, in the profile's colour theme. The designs are listed in `DESIGNS` in `softcard/profile_schema.py`; all but `basic` are Premium, and a profile goes back to `basic` while its owner is on Basic. `/dashboard/p/<id>/preview?design=<key>` shows the owner their own profile in any design, locked ones included. The pictures in the editor are screenshots (`images/designs/<key>.webp`, 260 × 420), so take new ones after changing a design.
 
 **Custom addresses.** Premium owners can choose an address such as `/p/jane-doe` on the Share page, under Link. The rules are in `softcard/addresses.py`, and the primary key of `profile_addresses` makes sure that an address belongs to one profile only. Copied links, the email signature and link previews use it; QR codes always keep the permanent `/p/<id>`. After a change, the last three addresses redirect to the new one. After the owner's Premium ends, the address works for 30 more days (`GRACE_DAYS`); then it doesn't open the profile any more but stays reserved. Removing it, or deleting the profile, makes it free for others.
 
-**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles and custom links, but not the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. Its photo is kept under 20 KB. Android browsers download contact files, and Chrome refuses links to the contact form (several `intent:` forms were tried on a phone). So on Android the button opens a sheet with two options: **Download contact**, followed by the instruction to tap **Open**, or **Open number in phone app**.
+**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, WhatsApp and Telegram links, emails, address, website, social profiles and custom links, but not the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. Its photo is kept under 20 KB. Android browsers download contact files, and Chrome refuses links to the contact form (several `intent:` forms were tried on a phone). So on Android the button opens a sheet with two options: **Download contact**, followed by the instruction to tap **Open**, or **Open number in phone app**.
 
 **Testing Save contact on a real phone.** Emulated phones in desktop browsers can't show this. Put the phone on the same Wi-Fi as the PC, run `docker compose up -d` in `infra`, and open `http://<PC address>:18000/p/<id>` (or test on the live site).
 

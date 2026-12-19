@@ -31,6 +31,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 | **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
 | **Articles.** Written, previewed and published in the admin panel, and shown at `/articles`. The first three are included as drafts | `feature/guides` | After deploying, open **Articles** in the admin panel, add your own experience to the three drafts and publish them |
+| **WhatsApp and Telegram on profiles.** Buttons that open a chat, also saved in the contact. WhatsApp for everyone, Telegram with Premium | `feature/chat-links` | Nothing |
 | **Change the email address.** On the account page, with the password and a code sent to the new address. The old address is told and can undo the change for 3 days. Paddle's receipts follow | `feature/change-email` | The live API key also needs **Customers: Write** |
 | **Google ads, switched off.** Managers enter the AdSense IDs and switch the ads on in the admin panel, without a new release. On articles, and as a low banner at the bottom of the home page and the static QR pages. Never for Premium users. The Privacy Policy and Terms explain them | `feature/adsense` | After 10 to 15 articles are online, follow the [AdSense guide](adsense_instructions.md) |
 | **Easier to find.** A page for each of the 15 QR code types with its own guide, a new WhatsApp type, a sitemap, and pictures in link previews. Each profile has a switch to appear in search engines, off at first | `feature/seo` | After deploying, add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml` |
@@ -45,10 +46,9 @@ In the suggested order.
 
 | # | Improvement | Notes |
 |---|---|---|
-| 1 | **WhatsApp and Telegram** on profiles | |
-| 2 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
-| 3 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
-| 4 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
+| 1 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
+| 2 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
+| 3 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
 
 ## Owner's improvements
 

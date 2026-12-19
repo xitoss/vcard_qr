@@ -173,6 +173,8 @@
     {% call section("contact", "phone", "Contact", "How people reach you. These details go into the saved contact.") %}
       <div class="grid-2">
         {{ field("phone", "Mobile number", type="tel", maxlength=30, autocomplete="tel", inputmode="tel", placeholder="+880 1XXX XXXXXX", help="Include the country code.") }}
+        {{ field("whatsapp", "WhatsApp", maxlength=300, inputmode="tel", placeholder="+880 1XXX XXXXXX", help="With the country code. A button on your profile opens a chat with you.") }}
+        {% if premium %}{{ field("telegram", "Telegram", maxlength=300, placeholder="@username", help="Your username. A button on your profile opens a chat with you.") }}{% endif %}
         {{ field("email", "Email", type="email", maxlength=254, autocomplete="email", placeholder="you@company.com") }}
         {{ field("website", "Website", type="url", maxlength=300, autocomplete="url", inputmode="url", placeholder="www.company.com", cls="span-2") }}
         {{ field("city", "City", maxlength=100, autocomplete="address-level2", placeholder="Noakhali") }}
@@ -193,7 +195,7 @@
         {% endif %}
       </div>
       {% if not premium %}
-      <div class="note-box">{{ icon("lock") }}<span>X, GitHub, Instagram, Facebook, YouTube and TikTok are available with <a href="/account#plan">Premium</a>.</span></div>
+      <div class="note-box">{{ icon("lock") }}<span>Telegram, X, GitHub, Instagram, Facebook, YouTube and TikTok are available with <a href="/account#plan">Premium</a>.</span></div>
       {% endif %}
     {% endcall %}
 
