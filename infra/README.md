@@ -189,12 +189,41 @@ All commands are run in `/opt/qrcontact/infra`.
 | Restart | `sudo docker compose restart` |
 | Stop | `sudo docker compose down` (data in `data/` is kept) |
 | Update these infra files | `cd /opt/qrcontact && sudo git pull` |
-| Manual backup | `sudo ./backup.sh` → `backups/qrcontact-db-*.dump` and `backups/qrcontact-data-*.tar.gz` |
-| Restore the database | `sudo docker compose exec -T db pg_restore -U qrcontact -d qrcontact --clean --if-exists < backups/qrcontact-db-XXXX.dump` |
+| Manual backup | `sudo ./backup.sh` (also runs daily and before every deployment) → `backups/qrcontact-db-*.dump` and `backups/qrcontact-data-*.tar.gz` |
+| Restore the database | See [Restoring the database](#restoring-the-database) |
 | Restore 1.x cards | `sudo tar -xzf backups/qrcontact-data-XXXX.tar.gz` |
 | Remove a 1.x card (admin) | `sudo rm data/contacts/<id>.vcf data/meta/<id>.json` |
 
-Copy `backups/` off the server regularly (for example with `rsync` or your provider's snapshots).
+### Backups
+
+`backup.sh` runs every day at 03:15, and `deploy.sh` runs it before each update. If that backup fails, nothing is deployed (`sudo SKIP_BACKUP=1 ./deploy.sh` deploys anyway). Backups are kept on the server for 30 days.
+
+**Copy them to another place**, or losing the server loses the backups too. [rclone](https://rclone.org) supports most storage services (Backblaze B2, Amazon S3, Google Drive, another server over SFTP):
+
+1. `sudo apt install rclone`
+2. `sudo rclone config` and follow the questions to add your storage. Use `sudo`: the daily job runs as root.
+3. In `.env`: `BACKUP_REMOTE=<the name you chose>:softcard-backups`
+4. `sudo ./backup.sh`. It should end with "backups copied to ...".
+
+The backups contain your users' personal data and password hashes, so use a private location that only you can open. An rclone "crypt" remote also encrypts them. Files are never deleted from the remote: set an expiry rule in your storage service. Results of the daily job are in `/var/log/qrcontact-backup.log`.
+
+### Restoring the database
+
+This **replaces everything** in the database with the backup: accounts, profiles and payments recorded after it are lost. Run `sudo ./backup.sh --local` first if the database still works.
+
+```bash
+cd /opt/qrcontact/infra
+ls -l backups/                                   # choose a backup
+sudo docker compose stop app
+sudo docker compose exec -T db dropdb -U qrcontact --force qrcontact
+sudo docker compose exec -T db createdb -U qrcontact qrcontact
+sudo docker compose exec -T db pg_restore -U qrcontact -d qrcontact < backups/qrcontact-db-XXXX.dump
+sudo docker compose start app
+```
+
+The database is recreated because restoring over an existing one leaves behind tables that a newer version added, and the next update then fails.
+
+**When an update goes wrong**, going back with `deploy.sh <old version>` does not undo database changes. Restore the backup made just before the update as above, but replace the last command with `sudo SKIP_BACKUP=1 ./deploy.sh <old version>`.
 
 ## Payments (Paddle) maintenance
 
