@@ -488,6 +488,17 @@ class PagesTests(HttpTestCase):
         self.assertEqual(self.client.get("/assets/js/editor.js").status_code, 200)
         self.assertIn(b"Disallow: /p/", self.client.get("/robots.txt").data)
 
+    def test_landing_page(self):
+        html = self.client.get("/").data.decode()
+        for part in ('id="designs"', 'id="cards"', 'id="features"', 'id="how"', 'id="paths"', 'id="pricing"', 'id="faq"'):
+            self.assertIn(part, html)
+        self.assertIn("choose from 10 more", html)
+        self.assertIn("10 more, including these", html)
+        self.assertIn('data-qr="https://softcard.online/"', html)          # the examples lead to a page that exists
+        self.assertNotIn("/p/demo2026", html)
+        for path in set(re.findall(r'src="(/assets/[^"]+)"', html)):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
     def test_legal_pages_and_footer(self):
         for path in ("/privacy", "/terms"):
             html = self.client.get(path).get_data(as_text=True)

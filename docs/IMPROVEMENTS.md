@@ -29,6 +29,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Fallback for missed webhooks.** The checkout page asks Paddle when the webhook is late, and once a day subscriptions and recent payments are compared with Paddle. Unpaid sponsor forms are kept for about a week | `feature/missed-webhooks` | The live API key needs **Transactions: Read** |
 | **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once, and works for 30 days after Premium ends. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
 | **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
+| **New landing page.** Shows the profile and card designs, contact saving, statistics, own addresses and the email signature, and answers common questions | `feature/landing-page` | Nothing |
 
 ## Found, not fixed yet
 
@@ -41,11 +42,10 @@ In the suggested order.
 | # | Improvement | Notes |
 |---|---|---|
 | 1 | **Let users change their email address** | Today only admins can change theirs |
-| 2 | **Search and link previews**: preview tags and a sitemap for public pages | Also: `robots.txt` stops search engines from seeing the "noindex" on profiles |
-| 3 | **WhatsApp and Telegram** on profiles | |
-| 4 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
-| 5 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
-| 6 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
+| 2 | **WhatsApp and Telegram** on profiles | |
+| 3 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
+| 4 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
+| 5 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
 
 ## Owner's improvements
 
@@ -60,6 +60,9 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | C3 | [Print-ready visiting cards](#c3-print-ready-visiting-cards) | Medium | Done |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | Done |
 | E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Done |
+| F | [New landing page](#f-new-landing-page) | Medium | Done |
+| G | [Google AdSense](#g-google-adsense) | Medium | Last: Google has to approve the live site first |
+| H | [Search engine optimization](#h-search-engine-optimization) | Medium | Next |
 
 ### A. Save contact opens directly on the phone
 
@@ -172,3 +175,49 @@ The visiting cards (C) can carry the contact code too.
 - **The account page** keeps showing the plan and **Manage subscription**.
 
 **When it is released:** set the default payment link in the live Paddle account to `https://softcard.online/checkout`. See step C3 of the [Paddle guide](pg_instructions.md#c3-settings).
+
+### F. New landing page
+
+- Show the many new features.
+- Make the page attractive for new users.
+
+**Done** on `feature/landing-page`:
+
+- **Pictures of the real designs:** six profile designs and six visiting cards, with a made-up person.
+- **Features:** saving the contact in one tap, the contact QR code, QR codes in your own style, statistics, an address with your name, and the email signature. Each one that needs Premium says so.
+- **Questions and answers** about the price, changes, printing and privacy.
+- The example QR codes open the home page. Before, the example code led to a page that doesn't exist.
+
+### G. Google AdSense
+
+Getting users is more important than earning from ads.
+
+| Page | Ads |
+|---|---|
+| Profiles | Never |
+| Landing page | Very few |
+| Static QR generator | For everybody |
+| Account page | For Basic users |
+| Statistics page | For Basic users |
+
+**Today:** the site has no ads and allows no scripts from other companies.
+
+**To consider:**
+
+- **Google's rules:** ads aren't allowed on pages [without real content, or that are used for alerts or navigation](https://support.google.com/publisherpolicies/answer/11112688?hl=en). The account page is such a page, and the statistics page has little content. Ads there could put the whole AdSense account at risk. Better places: the static QR page, the landing page, and articles or help pages.
+- **Approval:** Google has to approve the live site first, so release before starting this.
+- **Consent:** visitors from some countries, such as those in the EU, have to be asked before ads use cookies. This needs a consent message, and changes to the privacy policy.
+- **Security rules:** the pages with ads need [looser script rules](https://support.google.com/adsense/answer/16283098?hl=en). Profiles, login and payment pages must stay strict.
+
+**To decide:** leave out the account and statistics pages?
+
+### H. Search engine optimization
+
+- The best possible pages for search: landing page, static QR generator and profiles.
+- A `sitemap.xml`.
+
+**Today:** the landing page and the static QR page can be found, but there is no sitemap, and links shared in chats have no preview picture. Profiles ask search engines not to list them, and the privacy policy promises that.
+
+**To decide:** should profiles appear in search engines? They contain phone numbers and addresses, so the suggestion is a switch for each profile, off at first. The owner turns it on, and only those profiles are in the sitemap.
+
+Includes "Search and link previews" from the planned list.
