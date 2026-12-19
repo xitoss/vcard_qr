@@ -20,6 +20,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **No Softcard branding on Premium profiles.** Basic profiles keep the "Made with Softcard" footer | `feature/premium-no-branding` | Nothing |
 | **Supporter logos on the home page.** Closer together, always in full colour, no hover effect. Also applies to the sponsor page | `feature/supporter-logos` | Nothing |
 | **Easier contact saving.** A contact QR code that phone cameras open as a new contact. On Android, the Save contact button explains the download and also offers to open the number in the phone app. Contact photos are under 20 KB | `feature/save-contact` | Nothing |
+| **Visiting card designs.** One simple design on Basic, ten more on Premium, and a choice of code for the back | `feature/visiting-cards` | Basic users lose Classic and Bold: consider telling them |
 
 ## On hold
 
@@ -53,7 +54,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 |---|---|---|---|
 | A | [Save contact opens directly on the phone](#a-save-contact-opens-directly-on-the-phone) | Medium | Done, with a limit on Android |
 | B | [Supporter logos on the home page](#b-supporter-logos-on-the-home-page) | Small | Done |
-| C | [New visiting card designs](#c-new-visiting-card-designs) | Large | 3rd |
+| C | [New visiting card designs](#c-new-visiting-card-designs) | Large | Done |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
 
 ### A. Save contact opens directly on the phone
@@ -71,7 +72,7 @@ When a visitor taps **Save contact** on a profile:
 
 **Limit:** Chrome on Android doesn't let a web page open the contact form. On a real phone (Chrome 158), every direct link we tried did nothing, asked to install an app, or fell back to the download. Scanning a contact QR code did open the form.
 
-**Next:** offer the contact code on the new visiting cards (C).
+The visiting cards (C) can carry the contact code too.
 
 ### B. Supporter logos on the home page
 
@@ -85,9 +86,13 @@ When a visitor taps **Save contact** on a profile:
 - **Basic:** one simple design.
 - **Premium:** ten designs.
 
-**Today:** there are two designs, Classic and Bold, and everyone can use both.
+**Done** on `feature/visiting-cards`:
 
-**To decide:** whether Basic users keep Classic and Bold or get only the new simple design.
+- **Basic:** Simple, a new design without a photo.
+- **Premium:** Simple, plus Classic, Bold, Portrait, Corner, Wave, Executive, Glass, Ribbon, Mono and Terminal. Classic and Bold used to be open to everyone.
+- Every design is shown with the owner's own details, including the locked ones on Basic.
+- **Code on the back:** the owner chooses between opening the profile and saving the contact. The front always has the profile code.
+- **Details:** the card shows the blood group and the full address (or only the city and country), and doesn't print the profile link as text.
 
 ### D. Prices managed in the admin panel
 

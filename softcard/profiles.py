@@ -134,19 +134,29 @@ def edit_profile(slug: str):
                            accents=ACCENTS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
 
 
+# Visiting card designs: (key, name, Premium only). They are drawn by card-designs.js.
+CARD_DESIGNS = (
+    ("simple", "Simple", False), ("classic", "Classic", True), ("bold", "Bold", True),
+    ("portrait", "Portrait", True), ("corner", "Corner", True), ("wave", "Wave", True),
+    ("executive", "Executive", True), ("glass", "Glass", True), ("ribbon", "Ribbon", True),
+    ("mono", "Mono", True), ("terminal", "Terminal", True),
+)
+
+
 def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
     """What the visiting card shows: the public profile content, never more."""
     d = visible_profile(row["data"], row["premium"])
     p = present(d)
     links = urls(row)
-    location = full_address(d) if d["street"] else p["location"]
     return {
         "name": p["display_name"] or p["name"], "initials": p["initials"], "title": d["title"],
         "org": d["org"], "department": d["department"], "accent": d["accent"],
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
-        "website": display_url(d["website"]), "location": location,
-        "url": links["url"], "short_url": display_url(links["url"]), "photo": links["photo"], "logo": links["logo"],
-        "file": file_slug(d["name"]), "qr_design": effective_design(row),
+        "website": display_url(d["website"]),
+        # Every part that is filled in: the full address, or just the city and country, or nothing.
+        "address": full_address(d), "blood_group": p["blood_group"],
+        "url": links["url"], "photo": links["photo"], "logo": links["logo"],
+        "file": file_slug(d["name"]), "qr_design": effective_design(row), "contact": contact_qr_text(d),
     }
 
 
@@ -185,9 +195,9 @@ def share(slug: str):
     premium = profile_premium(user, row)
     qr = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
           "premium": premium, "design": row["qr_design"] or {},
-          "contact": contact_qr_text(visible_profile(row["data"], row["premium"]), urls(row)["url"])}
+          "contact": contact_qr_text(visible_profile(row["data"], row["premium"]))}
     resp = make_response(render_template(
-        "app/share.html", user=user, profile=card_view(row), card=card_data(row), qr=qr, premium=premium,
+        "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row)))
     resp.headers["Content-Security-Policy"] = CSP_SHARE
     return resp

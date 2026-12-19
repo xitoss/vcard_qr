@@ -130,6 +130,7 @@
           <li>{{ icon("check") }} Mobile, email, website and LinkedIn</li>
           <li>{{ icon("check") }} City, country and a short bio</li>
           <li>{{ icon("check") }} Save-contact button and vCard download</li>
+          <li>{{ icon("check") }} A simple visiting card to download and print</li>
         </ul>
         <a class="btn btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open dashboard' if user else 'Get started' }}</a>
       </div>
@@ -145,6 +146,7 @@
           <li>{{ icon("check") }} Work phone, second email and full address</li>
           <li>{{ icon("check") }} Colour themes for your profile page</li>
           <li>{{ icon("check") }} Custom QR codes: your colours, shapes and logo</li>
+          <li>{{ icon("check") }} Ten more visiting card designs</li>
           <li>{{ icon("check") }} No Softcard branding on your profile page</li>
         </ul>
         <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{% if checkout_enabled and trial_days %}Start free trial{% else %}{{ 'Upgrade' if user else 'Get Premium' }}{% endif %}</a>
