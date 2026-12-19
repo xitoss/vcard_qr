@@ -8,6 +8,8 @@ about subscriptions through signed webhooks (notifications).
   portal_url()         a signed link to Paddle's customer portal (manage plan,
                        payment method, invoices, cancel)
   get_price()          reads a price (admin panel)
+  get_transaction(), get_subscription(), list_payments(), list_subscriptions()
+                       read what happened (reconcile.py)
   cancel_now()         cancels a subscription immediately (account deletion)
 
 Standard library only.
@@ -18,10 +20,12 @@ import hmac
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 API_URLS = {"sandbox": "https://sandbox-api.paddle.com", "production": "https://api.paddle.com"}
+MAX_PAGES = 200
 SIGNATURE_TOLERANCE = 300        # seconds; older webhook timestamps are rejected (replay protection)
 SYMBOLS = {"USD": "$", "EUR": "\u20ac", "GBP": "\u00a3"}
 ZERO_DECIMAL = ("JPY", "KRW", "CLP", "VND")
@@ -87,10 +91,45 @@ def portal_url(env: str, api_key: str, customer_id: str, subscription_ids: List[
 
 def get_price(env: str, api_key: str, price_id: str) -> Dict[str, Any]:
     """A price of the catalog. The key needs the price.read permission."""
-    data = _request(env, api_key, "GET", "/prices/" + price_id).get("data")
-    if not isinstance(data, dict) or data.get("id") != price_id:
-        raise PaddleError("unexpected price response")
+    return _get(env, api_key, "/prices", price_id)
+
+
+def _list(env: str, api_key: str, path: str, query: Dict[str, str]) -> List[Dict[str, Any]]:
+    """Every entity of a list, page by page."""
+    found: List[Dict[str, Any]] = []
+    for _ in range(MAX_PAGES):
+        page = _request(env, api_key, "GET", path + "?" + urllib.parse.urlencode(query))
+        found.extend(page.get("data") or [])
+        pagination = (page.get("meta") or {}).get("pagination") or {}
+        after = urllib.parse.parse_qs(urllib.parse.urlsplit(pagination.get("next") or "").query).get("after")
+        if not pagination.get("has_more") or not after:
+            break
+        query = dict(query, after=after[0])
+    return found
+
+
+def _get(env: str, api_key: str, path: str, entity_id: str) -> Dict[str, Any]:
+    data = _request(env, api_key, "GET", "%s/%s" % (path, entity_id)).get("data")
+    if not isinstance(data, dict) or data.get("id") != entity_id:
+        raise PaddleError("unexpected response for " + entity_id)
     return data
+
+
+def get_transaction(env: str, api_key: str, transaction_id: str) -> Dict[str, Any]:
+    return _get(env, api_key, "/transactions", transaction_id)
+
+
+def get_subscription(env: str, api_key: str, subscription_id: str) -> Dict[str, Any]:
+    return _get(env, api_key, "/subscriptions", subscription_id)
+
+
+def list_subscriptions(env: str, api_key: str, ids: List[str]) -> List[Dict[str, Any]]:
+    return _list(env, api_key, "/subscriptions", {"id": ",".join(ids), "per_page": "200"})
+
+
+def list_payments(env: str, api_key: str, since: str) -> List[Dict[str, Any]]:
+    """Paid transactions created since a time (2026-12-19T10:00:00Z)."""
+    return _list(env, api_key, "/transactions", {"status": "completed,paid", "created_at[GTE]": since, "per_page": "30"})
 
 
 def price_label(amount: int, currency: str) -> str:

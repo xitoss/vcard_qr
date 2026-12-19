@@ -26,12 +26,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **One checkout page.** Premium and sponsorships are paid on `/checkout`, and links made by Paddle open there too | `feature/checkout-page` | Test payments in sandbox. After deploying, set the live default payment link to `https://softcard.online/checkout` ([guide](pg_instructions.md#c3-settings)) |
 | **Prices in the admin panel.** Managers paste a price ID, and the amount, billing period and trial are read from Paddle. With a history of who changed what | `feature/admin-prices` | After deploying, set the live prices under **Prices** ([guide](pg_instructions.md#d3-apply-them)). Until then the prices in `.env` are used |
 | **One free trial per account.** Whoever has subscribed before is sold the same prices without a trial | `feature/one-free-trial` | Create the two live prices without a trial and set them under **Prices**. Until then, returning subscribers get the trial again |
-
-## On hold
-
-| Change | Status |
-|---|---|
-| **Fallback for missed webhooks.** Confirm payments through the Paddle API and check subscriptions daily. Keep unpaid sponsors for longer than Paddle's two days of retries | Not started |
+| **Fallback for missed webhooks.** The checkout page asks Paddle when the webhook is late, and once a day subscriptions and recent payments are compared with Paddle. Unpaid sponsor forms are kept for about a week | `feature/missed-webhooks` | The live API key needs **Transactions: Read** |
 
 ## Found, not fixed yet
 

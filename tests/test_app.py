@@ -422,7 +422,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users, admins, paddle_events, sponsors RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -2104,6 +2104,211 @@ class SponsorTests(HttpTestCase):
             with self.make_app(SPONSOR_DURATION=value).test_request_context():
                 d = sponsors.duration()
                 self.assertEqual(d["interval"] if d else None, expected, value)
+
+
+class ReconcileTests(HttpTestCase):
+    """Webhooks that never arrive. Paddle's API is replaced by self.paddle: {path: entity or HTTP status}."""
+    PADDLE = dict(SponsorTests.PADDLE, **BillingTests.PADDLE)
+    event, logo, webhook = BillingTests.event, SponsorTests.logo, SponsorTests.webhook
+    post, get, login, add_admin, ADMIN = (AdminTests.post, AdminTests.get, AdminTests.login, AdminTests.add_admin,
+                                          AdminTests.ADMIN)
+    TXN, SUB = "txn_01h0j589qt1nee24210teqtz57", "sub_01h0j589qt1nee24210teqtz57"
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        from urllib.parse import parse_qs, urlsplit
+        from softcard import paddle
+        self.app = self.make_app(**self.PADDLE)
+        self.client, self.admin = self.app.test_client(), self.app.test_client()
+        self.db = self.app.extensions["softcard.db"]
+        self.seq, self.paddle, self.requests = 0, {}, []
+
+        def request(env, key, method, path, body=None):
+            self.assertEqual((env, key, method), ("sandbox", "pdl_sdbx_key", "GET"))
+            self.requests.append(path)
+            url = urlsplit(path)
+            if url.query:                                    # a list, two per page
+                query = {k: v[0] for k, v in parse_qs(url.query).items()}
+                answer = self.paddle.get(url.path, [])
+                if isinstance(answer, int):
+                    raise paddle.PaddleError("answered %d" % answer, answer)
+                rows = [r for r in answer if ("id" not in query or r["id"] in query["id"].split(","))
+                        and ("status" not in query or r["status"] in query["status"].split(","))]
+                at = int(query.get("after", 0))
+                return {"data": rows[at:at + 2], "meta": {"pagination": {
+                    "has_more": at + 2 < len(rows), "next": "https://sandbox-api.paddle.com%s?after=%d" % (url.path, at + 2)}}}
+            answer = self.paddle.get(path, 404)
+            if isinstance(answer, int):
+                raise paddle.PaddleError("answered %d" % answer, answer)
+            return {"data": answer}
+
+        patch = mock.patch.object(paddle, "_request", side_effect=request)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def time(days=0):
+        from datetime import datetime, timedelta, timezone
+        return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+    def subscription(self, sub_id=None, status="trialing", user_id="1", created=None, updated=None):
+        sub = {"id": sub_id or self.SUB, "status": status, "customer_id": "ctm_01", "custom_data": {"user_id": user_id},
+               "items": [{"price": {"id": "pri_month", "billing_cycle": {"interval": "month", "frequency": 1},
+                                    "unit_price": {"amount": "200", "currency_code": "USD"}}}],
+               "current_billing_period": {"ends_at": self.time(7)}, "scheduled_change": None,
+               "created_at": created or self.time(), "updated_at": updated or self.time()}
+        self.paddle["/subscriptions/" + sub["id"]] = sub
+        return sub
+
+    def payment(self, txn=None, custom=None, sub_id=None, price="pri_month", status="completed"):
+        data = {"id": txn or self.TXN, "status": status, "subscription_id": sub_id, "custom_data": custom,
+                "items": [{"price": {"id": price}, "quantity": 1}]}
+        self.paddle["/transactions/" + data["id"]] = data
+        return data
+
+    def confirm(self, txn=None):
+        return self.app.test_client().post("/api/checkout/confirm", json={"transaction": txn or self.TXN})
+
+    def premium(self):
+        return self.client.get("/api/account/plan").json["premium"]
+
+    def check(self):
+        from softcard import reconcile
+        with self.app.app_context():
+            return reconcile.check_all()
+
+    def test_confirm_premium(self):
+        self.register()
+        self.subscription()
+        self.payment(custom={"user_id": "1"}, sub_id=self.SUB, status="ready")
+        self.assertEqual(self.confirm().json, {"ok": True})
+        self.assertFalse(self.premium())                     # opened, not paid
+        self.payment(custom={"user_id": "1"}, sub_id=self.SUB)
+        self.assertEqual(self.confirm().json, {"ok": True})
+        self.assertTrue(self.premium())
+        self.assertIn("$2 per month (monthly)", self.client.get("/account").data.decode())
+        self.confirm()                                       # again: nothing changes
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM subscriptions")["n"], 1)
+        # The webhooks arrive after all, the first one older than what Paddle answered.
+        self.assertEqual(self.event("trialing", "subscription.created", sub_id=self.SUB).json["result"], "stale")
+        self.assertTrue(self.premium())
+        self.assertEqual(self.event("canceled", sub_id=self.SUB, occurred=self.time(1)).json["result"], "ok")
+        self.assertFalse(self.premium())
+
+    def test_confirm_sponsor(self):
+        token = self.client.post("/api/sponsors", json={"name": "Acme", "logo": self.logo(), "accept": True}).json["token"]
+        self.payment(custom={"sponsor_token": token}, price="pri_other")
+        self.confirm()
+        self.assertFalse(self.client.get("/api/sponsors/" + token).json["active"])
+        self.payment(custom={"sponsor_token": token}, price="pri_sponsor")
+        self.confirm()
+        self.assertTrue(self.client.get("/api/sponsors/" + token).json["active"])
+        ends = self.db.one("SELECT ends_at FROM sponsors")["ends_at"]
+        self.assertEqual(self.webhook(token, txn=self.TXN).json["result"], "already-active")
+        self.confirm()
+        self.assertEqual(self.db.one("SELECT ends_at FROM sponsors")["ends_at"], ends)      # it starts once
+
+    def test_confirm_is_safe(self):
+        self.register()
+        for body in ({}, {"transaction": "txn_x/../../customers"}, {"transaction": 5}, []):
+            self.assertEqual(self.client.post("/api/checkout/confirm", json=body).status_code, 400, body)
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.confirm().json, {"ok": False})                                # Paddle doesn't know it
+        self.paddle["/transactions/" + self.TXN] = 403
+        self.assertEqual(self.confirm().json, {"ok": False})                                # no permission: webhooks only
+        # A subscription from before the account existed (a new database): not this person's.
+        self.subscription(created=self.time(-2))
+        self.payment(custom={"user_id": "1"}, sub_id=self.SUB)
+        self.confirm()
+        self.assertFalse(self.premium())
+        for _ in range(40):
+            last = self.confirm()
+        self.assertEqual(last.status_code, 429)
+        self.app = self.make_app(**dict(self.PADDLE, PADDLE_API_KEY=""))
+        self.assertEqual(self.confirm().json, {"ok": False})
+
+    def test_daily_check(self):
+        self.register()
+        users = [self.app.test_client() for _ in range(3)]
+        for i, client in enumerate(users):
+            self.register(client, email="user%d@example.com" % i)
+        # 1: cancelled at Paddle. 2: unchanged. 3: paid and unknown here. 4: never paid.
+        old = "2026-12-06T10:00:00Z"
+        self.event("active", sub_id="sub_1", user_id="1", occurred=old)
+        self.event("active", sub_id="sub_2", user_id="2", occurred=old)
+        self.event("active", sub_id="sub_gone", user_id="2", occurred=old)                  # e.g. of the other account
+        token = self.client.post("/api/sponsors", json={"name": "Acme", "logo": self.logo(), "accept": True}).json["token"]
+        self.db.run("UPDATE sponsors SET created_at = now() - interval '5 days'")
+        self.client.post("/api/sponsors", json={"name": "Never paid", "logo": self.logo(), "accept": True})
+        self.paddle["/subscriptions"] = [self.subscription("sub_1", "canceled", "1"),
+                                         self.subscription("sub_2", "active", "2", updated="2026-12-06T09:59:59Z")]
+        self.subscription("sub_3", "active", "3")
+        self.paddle["/transactions"] = [
+            self.payment("txn_1", {"user_id": "1"}, "sub_1"), self.payment("txn_2", {"user_id": "2"}, "sub_2"),
+            self.payment("txn_3", {"user_id": "3"}, "sub_3"), self.payment("txn_4", {"sponsor_token": token}, price="pri_sponsor"),
+            self.payment("txn_5", None), self.payment("txn_6", {"user_id": "4"}, None, status="ready")]
+        self.assertEqual(self.check(), {"subscriptions": 2, "payments": 5, "corrected": 3, "errors": []})
+        plans = [c.get("/api/account/plan").json["premium"] for c in [self.client] + users]
+        self.assertEqual(plans, [False, True, True, False])
+        self.assertTrue(self.client.get("/api/sponsors/" + token).json["active"])
+        self.assertEqual(self.check()["corrected"], 0)                                      # nothing left to do
+        self.assertTrue(any("created_at%5BGTE%5D=" in r for r in self.requests))
+
+    def test_daily_check_problems(self):
+        self.register()
+        self.event("active", sub_id="sub_1")
+        self.paddle["/subscriptions"] = [self.subscription("sub_1", "canceled")]
+        self.paddle["/transactions"] = 403
+        result = self.check()
+        self.assertEqual((result["corrected"], len(result["errors"])), (1, 1))              # the rest still works
+        self.assertIn("Transactions: Read", result["errors"][0])
+        self.paddle["/subscriptions"] = 500
+        self.event("active", sub_id="sub_2", occurred=self.time(1))
+        self.assertEqual(len(self.check()["errors"]), 2)
+        self.assertTrue(self.premium())                                                     # no answer: nothing is taken away
+
+    def test_when_the_daily_check_runs(self):
+        from softcard import reconcile
+
+        def due():
+            with self.app.app_context():
+                return reconcile.run_if_due()
+        self.assertTrue(due())
+        self.assertFalse(due())
+        self.db.run("UPDATE jobs SET started_at = now() - interval '2 hours'")
+        self.assertFalse(due())
+        self.db.run("UPDATE jobs SET started_at = now() - interval '24 hours'")
+        self.paddle["/transactions"] = 500
+        self.assertTrue(due())
+        self.assertFalse(due())
+        self.db.run("UPDATE jobs SET started_at = now() - interval '1 hour'")               # it failed: again after an hour
+        self.assertTrue(due())
+        self.db.run("UPDATE jobs SET started_at = now() - interval '1 hour', finished_at = NULL")   # the server stopped
+        self.assertTrue(due())
+        self.app = self.make_app(**dict(self.PADDLE, PADDLE_API_KEY=""))
+        self.db.run("DELETE FROM jobs")
+        self.assertFalse(due())
+
+    def test_check_payments_in_the_admin_panel(self):
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.db, "boss@example.com", generate_password_hash("first admin password"), "manager")
+        self.login()
+        editor = self.add_admin("editor@example.com", "editor")
+        self.assertEqual(self.post("/prices/check-payments", {}, editor).status_code, 403)
+        self.assertIn("Not checked yet", self.get("/prices").data.decode())
+        self.register()
+        self.event("active", sub_id="sub_1")
+        self.paddle["/subscriptions"] = [self.subscription("sub_1", "canceled")]
+        self.assertEqual(self.post("/prices/check-payments").status_code, 302)
+        html = self.get("/prices").data.decode()
+        self.assertIn("Compared with Paddle: 1 corrected.", html)
+        self.assertIn("1 subscription and 0 payments compared, 1 corrected.", html)
+        self.assertFalse(self.premium())
+        self.paddle["/transactions"] = 403
+        self.post("/prices/check-payments")
+        self.assertIn("Transactions: Read", self.get("/prices").data.decode())
 
 
 def price_key(name):

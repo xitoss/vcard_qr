@@ -507,6 +507,19 @@ def latest_subscription(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
                   "ORDER BY created_at DESC LIMIT 1", (user_id,))
 
 
+def subscription_exists(db: Database, paddle_id: str) -> bool:
+    return db.one("SELECT 1 AS x FROM subscriptions WHERE paddle_subscription_id = %s", (paddle_id,)) is not None
+
+
+def open_subscription_ids(db: Database) -> List[str]:
+    """Paddle's ids of the subscriptions that aren't over."""
+    return [r["id"] for r in db.all("SELECT paddle_subscription_id AS id FROM subscriptions WHERE status <> 'canceled' ORDER BY id")]
+
+
+def user_existed(db: Database, user_id: int, at: str) -> bool:
+    return db.one("SELECT 1 AS x FROM users WHERE id = %s AND created_at <= %s::timestamptz", (user_id, at)) is not None
+
+
 def apply_subscription_event(db: Database, event_id: str, event_type: str, occurred_at: str,
                              fields: Dict[str, Any], user_hint: Optional[int]) -> str:
     """Store a subscription webhook. Returns "ok", "duplicate", "stale" or "unknown-user".
@@ -549,6 +562,29 @@ def apply_subscription_event(db: Database, event_id: str, event_type: str, occur
         if user_id is not None:
             _sync_premium(conn, user_id)
     return "ok"
+
+
+# ======================================================== BACKGROUND CHECKS
+
+def claim_job(db: Database, name: str) -> bool:
+    """True if the job is due, and then it counts as started: once a day, or an
+    hour after a run that failed or never finished."""
+    return db.one("""
+        INSERT INTO jobs (name, started_at) VALUES (%s, now())
+        ON CONFLICT (name) DO UPDATE SET started_at = now(), finished_at = NULL
+            WHERE jobs.started_at < now() - interval '23 hours 30 minutes'
+               OR (jobs.started_at < now() - interval '50 minutes'
+                   AND (jobs.finished_at IS NULL OR jsonb_array_length(jobs.result->'errors') > 0))
+        RETURNING name""", (name,)) is not None
+
+
+def finish_job(db: Database, name: str, result: Dict[str, Any]) -> None:
+    db.run("INSERT INTO jobs (name, started_at, finished_at, result) VALUES (%s, now(), now(), %s) "
+           "ON CONFLICT (name) DO UPDATE SET finished_at = now(), result = EXCLUDED.result", (name, Jsonb(result)))
+
+
+def job(db: Database, name: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT started_at, finished_at, result FROM jobs WHERE name = %s", (name,))
 
 
 # =================================================== PRICES (see pricing.py)
@@ -599,10 +635,11 @@ ACTIVE_SPONSOR = "status = 'active' AND NOT hidden AND ends_at > now()"
 
 
 def create_sponsor(db: Database, name: str, website: str, email: str, logo: bytes) -> Dict[str, Any]:
-    """A sponsor waiting for payment. Unpaid ones older than a day are removed here too."""
+    """A sponsor waiting for payment. Unpaid ones are removed here after a week:
+    Paddle can confirm a payment days later, and reconcile.py looks back as long."""
     token = secrets.token_urlsafe(24)
     with db.transaction() as conn:
-        conn.execute("DELETE FROM sponsors WHERE status = 'pending' AND created_at < now() - interval '1 day'")
+        conn.execute("DELETE FROM sponsors WHERE status = 'pending' AND created_at < now() - interval '8 days'")
         return conn.execute("INSERT INTO sponsors (token, name, website, email, logo) VALUES (%s, %s, %s, %s, %s) "
                             "RETURNING token, " + SPONSOR_COLUMNS, (token, name, website, email, logo)).fetchone()
 
@@ -659,7 +696,7 @@ def sponsor_logo(db: Database, sponsor_id: int, public: bool = True) -> Optional
 
 
 def list_sponsors(db: Database) -> List[Dict[str, Any]]:
-    """For the admin panel: paid sponsors (newest first), then unpaid ones from the last day."""
+    """For the admin panel: paid sponsors (newest first), then unpaid ones from the last week."""
     return db.all("SELECT " + SPONSOR_COLUMNS + ", (" + ACTIVE_SPONSOR + ") AS live, "
                   "(SELECT a.email FROM admins a WHERE a.id = sponsors.added_by) AS added_by_email FROM sponsors "
                   "ORDER BY (status = 'active') DESC, coalesce(starts_at, created_at) DESC LIMIT 500")

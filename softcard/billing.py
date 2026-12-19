@@ -2,6 +2,7 @@
 
   GET  /checkout                     the page where every payment is completed (see checkout_page)
   POST /api/paddle/webhook           Paddle notifications (signed); keeps subscriptions in sync
+  POST /api/checkout/confirm         {transaction}; asks Paddle about a payment whose webhook isn't here yet
   GET  /api/account/plan             {"premium": bool}; polled after checkout until the webhook lands
   POST /api/account/billing-portal   {"url": ...} one-time link to Paddle's customer portal
 
@@ -29,8 +30,8 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request
 
-from . import paddle, pricing, repo, sponsors
-from .auth import api_error, api_login_required, current_user, db, login_required
+from . import paddle, pricing, reconcile, repo, sponsors
+from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 
 bp = Blueprint("billing", __name__)
 
@@ -129,7 +130,7 @@ def checkout_page():
       ?sponsor=<token>        a sponsorship created by the form on /sponsor
       ?plan=month|year        Premium; needs a login, so that the right account is upgraded
 
-    js/checkout.js adds &paid=1 when Paddle has taken the payment, so that
+    js/checkout.js adds &paid=1&txn=txn_... when Paddle has taken the payment, so that
     reloading the page keeps waiting for the webhook instead of offering to
     pay again.
     """
@@ -229,6 +230,26 @@ def paddle_webhook():
         result, fields["status"])
     # Always 200 for a valid, signed event, so Paddle does not retry it forever.
     return jsonify(ok=True, result=result)
+
+
+@bp.post("/api/checkout/confirm")
+def api_confirm():
+    """The answer says nothing about the payment: the page keeps polling as before."""
+    body = request.get_json(silent=True)
+    transaction = body.get("transaction") if isinstance(body, dict) else None
+    if not isinstance(transaction, str) or not TRANSACTION_RE.match(transaction):
+        return api_error("Invalid request.", 400)
+    if not _cfg("PADDLE_API_KEY"):
+        return jsonify(ok=False)
+    if limited("confirm", client_ip()):
+        return api_error("Too many requests. Please try again later.", 429)
+    try:
+        result = reconcile.confirm(transaction)
+    except paddle.PaddleError as exc:
+        current_app.logger.warning("could not confirm %s: %s", transaction, exc)
+        return jsonify(ok=False)
+    current_app.logger.info("asked Paddle about %s: %s", transaction, result)
+    return jsonify(ok=True)
 
 
 @bp.get("/api/account/plan")
