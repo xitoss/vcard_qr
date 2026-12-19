@@ -1,2 +1,4 @@
 # vCards use CRLF line endings; the fixture is compared byte for byte.
 tests/fixtures/*.vcf -text
+# cmd.exe needs CRLF.
+*.cmd text eol=crlf

@@ -90,7 +90,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `softcard/ads.py` | Google AdSense, set up in the admin panel ([guide](docs/adsense_instructions.md)) |
 | `softcard/manage.py` | admin CLI (users, plans, admin accounts) |
 | `softcard/templates/`, `softcard/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
-| `tests/` | unit and HTTP tests (`test_app.py`), end-to-end smoke test (`smoke_test.py`) |
+| `tests/` | unit and HTTP tests (`test_app.py`), browser tests of the editor and checkout (`test_browser.py`), end-to-end smoke test (`smoke_test.py`) |
 | `infra/` | **everything for the VPS**: Compose, Caddy, install, deploy and backup scripts ([infra/README.md](infra/README.md)) |
 
 ### Routes
@@ -182,13 +182,23 @@ sudo docker compose exec app python -m softcard.manage admin-password you@compan
 
 ## CI/CD and versioning
 
-Every push to `main` runs `.github/workflows/ci-cd.yml`:
+Every push to `main`, and every pull request, runs `.github/workflows/ci-cd.yml`:
 
 1. **Test:** unit tests and HTTP tests against a PostgreSQL service, plus a JavaScript syntax check.
 2. **Build:** builds the image, starts it next to PostgreSQL and runs `tests/smoke_test.py`. The smoke test registers an account, creates a profile, checks the page, vCard and photo, edits the profile, and deletes the account.
 3. **Publish** (only if everything passed): pushes a multi-arch image to **`ghcr.io/xitoss/qr-contact`** and creates a GitHub release `v<version>`.
 
 Version numbers are `MAJOR.MINOR.BUILD`. `MAJOR.MINOR` comes from `VERSION` (now `2.0`) and `BUILD` is the workflow run number. Pull requests run steps 1 and 2 only.
+
+The browser tests don't run on GitHub: run `run_tests.cmd` on your PC before merging into `main` (see [Tests](#tests)).
+
+### Library updates
+
+Dependabot (`.github/dependabot.yml`) looks for new versions of the Python packages every Monday, and of the GitHub Actions once a month. It opens pull requests into `dev`, and GitHub runs the tests on them. Nothing changes until you merge one.
+
+- It starts once the file is on `main`.
+- For known security holes, switch on **Dependabot alerts** and **Dependabot security updates** once, in the repository's settings on GitHub. GitHub always opens those pull requests into `main`, and merging one there publishes a release. Merge `main` back into `dev` afterwards.
+- A new major version (`13.x` to `14.x`) gets its own pull request. Read its release notes first.
 
 ## Deploying on the VPS
 
@@ -208,15 +218,19 @@ python -m softcard                                   # http://127.0.0.1:8000
 python -m softcard.manage set-plan you@example.com premium   # with DATABASE_URL set, to try Premium
 ```
 
-Tests:
+### Tests
 
-```bash
-docker run -d --name qrc-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test postgres:17-alpine
-TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres python -m unittest discover -s tests -v
-python tests/smoke_test.py http://127.0.0.1:8000      # end-to-end against a running server
-```
+On Windows, with Docker Desktop running, in the project folder:
 
-The HTTP tests wipe the database they are given. Without `TEST_DATABASE_URL`, only the unit tests run.
+| Command | What it does |
+|---|---|
+| `run_tests.cmd` | Everything, about 3 minutes |
+| `run_tests.cmd browser` | Only the browser tests: a real browser uses the editor and the checkout, with a stand-in for Paddle. About 1 minute |
+| `run_tests.cmd app` | Only the unit and HTTP tests |
+
+In PowerShell, write `.\run_tests.cmd`. It ends with **ALL TESTS PASSED** or with what failed; pictures of the pages that failed are put in `test-pictures`. It uses its own empty database, so your local accounts and profiles are safe. The first run downloads a browser and takes a few minutes longer.
+
+On macOS and Linux, see the top of `tests/test_app.py` and `tests/test_browser.py`. They wipe the database they are given.
 
 ## Roadmap
 

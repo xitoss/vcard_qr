@@ -1,0 +1,30 @@
+# New versions of the libraries we use, offered as pull requests to dev on
+# Mondays. Nothing is updated until a pull request is merged.
+#
+# GitHub reads this file from main only. Fixes for known security holes come at
+# any time and go to main, whatever is set here (see "Library updates" in the README).
+
+version: 2
+updates:
+  - package-ecosystem: pip
+    directories: ["/", "/tests"]
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7             # a broken or hijacked release is usually found within days
+    groups:
+      small-python-updates:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

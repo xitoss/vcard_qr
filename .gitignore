@@ -16,3 +16,6 @@ infra/.env
 infra/data/
 infra/backups/
 /infra/pgdata/
+
+# Pictures of failed browser tests (run_tests.cmd)
+/test-pictures/
