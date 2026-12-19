@@ -12,7 +12,7 @@ from .db import Database, UniqueViolation
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
-PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
+PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.save_count, p.created_at, p.updated_at, "
                    "p.qr_design, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
@@ -348,8 +348,28 @@ def delete_profile(db: Database, user_id: int, slug: str) -> bool:
     return db.run("DELETE FROM profiles WHERE user_id = %s AND slug = %s", (user_id, slug)) == 1
 
 
-def count_view(db: Database, profile_id: int) -> None:
-    db.run("UPDATE profiles SET view_count = view_count + 1 WHERE id = %s", (profile_id,))
+def count_visit(db: Database, profile_id: int, saved: bool = False) -> None:
+    """Count a view, or a saved contact: the total and today's number."""
+    views, saves = (0, 1) if saved else (1, 0)
+    db.run("WITH counted AS (UPDATE profiles SET view_count = view_count + %(v)s, save_count = save_count + %(s)s "
+           "WHERE id = %(id)s RETURNING id) "
+           "INSERT INTO profile_daily AS d (profile_id, day, views, saves) "
+           "SELECT id, (now() AT TIME ZONE 'UTC')::date, %(v)s, %(s)s FROM counted "
+           "ON CONFLICT (profile_id, day) DO UPDATE SET views = d.views + EXCLUDED.views, saves = d.saves + EXCLUDED.saves",
+           {"id": profile_id, "v": views, "s": saves})
+
+
+def daily_stats(db: Database, profile_id: int, days: int) -> List[Dict[str, Any]]:
+    """[{"day", "views", "saves"}] for each of the last days, today last (UTC)."""
+    return db.all("SELECT s::date AS day, coalesce(d.views, 0) AS views, coalesce(d.saves, 0) AS saves "
+                  "FROM generate_series((now() AT TIME ZONE 'UTC')::date - %s, (now() AT TIME ZONE 'UTC')::date, "
+                  "interval '1 day') AS s LEFT JOIN profile_daily d ON d.profile_id = %s AND d.day = s::date ORDER BY s",
+                  (days - 1, profile_id))
+
+
+def daily_stats_since(db: Database) -> Any:
+    """The day this installation began to count per day, and to count saved contacts (migration 015)."""
+    return db.one("SELECT (applied_at AT TIME ZONE 'UTC')::date AS day FROM schema_migrations WHERE version = 15")["day"]
 
 
 # =================================================================== ADMIN
@@ -371,7 +391,8 @@ def stats(db: Database) -> Dict[str, Any]:
           (SELECT count(*) FROM users WHERE last_login_at > now() - interval '30 days') AS active_30d,
           (SELECT count(*) FROM profiles)                                             AS profiles,
           (SELECT count(*) FROM profiles WHERE premium)                               AS premium_profiles,
-          (SELECT coalesce(sum(view_count), 0) FROM profiles)                         AS views
+          (SELECT coalesce(sum(view_count), 0) FROM profiles)                         AS views,
+          (SELECT coalesce(sum(save_count), 0) FROM profiles)                         AS saves
     """)
 
 

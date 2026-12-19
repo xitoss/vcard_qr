@@ -29,6 +29,7 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | Profile page designs | Basic | Basic and ten more |
 | Colour themes for the profile page | | ✓ |
 | Own profile address (`/p/jane-doe`) | | ✓ |
+| Statistics: profile views and contact saves | Totals | Totals and charts per day |
 | Custom QR design (colours, body and eye shapes, logo) for profiles and static codes | | ✓ |
 | Visiting card designs | Simple | Simple and ten more |
 | No "Made with Softcard" footer on the profile page | | ✓ |
@@ -59,7 +60,9 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 
 **Visiting card.** The Share page draws a 3.5 × 2 in card in the browser, in the profile's colour theme, and exports it as PNG, or as a PDF for a print shop (`card-print.js`): front and back at actual size with 1/8 in bleed, cut marks, and trim and bleed boxes. The PDF holds 600 dpi RGB pictures; print shops convert them to their own ink colours. It shows the phone, email, website, address and blood group. The address is every part that is filled in, so it may be only the city and country. It wraps onto as many lines as it needs and is never cut. The profile link isn't printed as text. The front always has a small code with the profile link. The owner chooses what the large code on the back does: open the profile or save the contact. A contact code holds more text, so it is only offered there, 3 cm wide. The designs are in `card-designs.js`, and `CARD_DESIGNS` in `softcard/profiles.py` says which are Premium. The plan only limits the choices on the page, because the card is drawn from details that are already public.
 
-Profile IDs are random 8-character strings. Profile pages are `noindex`, and the owner's own visits are not added to the view counter.
+Profile IDs are random 8-character strings. Profile pages are `noindex`, and the owner's own visits are not counted.
+
+**Statistics.** Softcard counts profile views and uses of Save contact, as a total on the profile and per day (UTC) in `profile_daily`. It stores numbers only, nothing about visitors. Bots, link previews, prefetching and the owner aren't counted, and the same visitor's contact download counts once in 20 seconds (some phones ask twice; this is remembered in memory only). Scans of a contact QR code never reach the server, so they can't be counted. `/dashboard/p/<id>/stats` shows the totals to everyone and the last 30 days to Premium owners.
 
 ## Architecture
 
@@ -92,6 +95,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
+| `GET /dashboard/p/<id>/stats` | views and contact saves; per day with Premium |
 | `GET /dashboard/p/<id>/share` | share kit: QR code and its design, visiting card, email signature |
 | `GET /checkout?plan=month\|year`, `?sponsor=<token>`, `?_ptxn=<id>` | every payment is completed here, in Paddle's window; a login is needed for `plan` only |
 | `GET /sponsor`, `POST /api/sponsors` | sponsorship: one-time Paddle payment, logo on the home page |
