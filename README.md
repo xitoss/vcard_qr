@@ -40,11 +40,11 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 - a **Save contact** button, plus Call, Email and Share;
 - the sections the plan allows.
 
-**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. On Android, `profile.js` replaces the link with an `intent:` URL that asks for the phone's "new contact" screen. If the browser can't open that screen, it falls back to the vCard, which Android downloads.
+**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. Its photo is kept under 20 KB. Android browsers download contact files, and Chrome refuses links to the contact form (several `intent:` forms were tried on a phone). So on Android the button opens a sheet with two options: **Download contact**, followed by the instruction to tap **Open**, or **Open number in phone app**.
 
 **Testing Save contact on a real phone.** Emulated phones in desktop browsers can't show this. Put the phone on the same Wi-Fi as the PC, run `docker compose up -d` in `infra`, and open `http://<PC address>:18000/p/<id>` (or test on the live site).
 
-- *Android (Chrome, then Samsung Internet if you have it):* tap **Save contact**. Pass: the new contact screen opens, filled in, and you only tap Save. Fail: a `.vcf` file downloads, which means the browser refused the intent and used the fallback.
+- *Android (Chrome, then Samsung Internet if you have it):* tap **Save contact**, then **Download contact**, then **Open** on the browser's message. Pass: the contact opens, filled in, with the photo. Tap **Save contact** again and choose **Open number in phone app**. Pass: the dialer shows the number.
 - *iPhone (Safari):* tap **Save contact**. Pass: a contact preview opens with **Create New Contact**.
 - Check the name, phone, email, company, job title, address and note. Repeat with a profile that has only a name and phone, and with one that has accents or Bangla text.
 

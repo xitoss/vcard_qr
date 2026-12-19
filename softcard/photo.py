@@ -71,7 +71,8 @@ def process_photo(b64: Optional[str]) -> Optional[bytes]:
     return out
 
 
-CONTACT_PHOTO_BYTES = 72_000      # under 100 KB once base64-encoded in a vCard
+CONTACT_PHOTO_BYTES = 14_900      # under 20 KB once base64-encoded in a vCard
+CONTACT_PHOTO_STEPS = ((320, 82), (320, 70), (240, 72), (240, 58), (160, 60), (96, 50))     # (pixels, quality)
 
 
 def contact_photo(jpeg: bytes) -> bytes:
@@ -80,14 +81,15 @@ def contact_photo(jpeg: bytes) -> bytes:
         return jpeg
     out = jpeg
     with Image.open(io.BytesIO(jpeg), formats=PHOTO_FORMATS) as img:
-        for size in (480, 360, 240):
-            small = img.convert("RGB")
-            small.thumbnail((size, size))
-            buf = io.BytesIO()
-            small.save(buf, "JPEG", quality=80, optimize=True)
-            out = buf.getvalue()
-            if len(out) <= CONTACT_PHOTO_BYTES:
-                break
+        full = img.convert("RGB")
+    for size, quality in CONTACT_PHOTO_STEPS:
+        small = full.copy()
+        small.thumbnail((size, size), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        small.save(buf, "JPEG", quality=quality, optimize=True)
+        out = buf.getvalue()
+        if len(out) <= CONTACT_PHOTO_BYTES:
+            break
     return out
 
 

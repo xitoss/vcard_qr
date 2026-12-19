@@ -245,7 +245,7 @@ class Photos(unittest.TestCase):
         buf = io.BytesIO()
         Image.frombytes("RGB", (1024, 1024), os.urandom(1024 * 1024 * 3)).save(buf, "JPEG", quality=60)
         out = photo_mod.contact_photo(buf.getvalue())
-        self.assertLess(len(base64.b64encode(out)), 100_000)
+        self.assertLess(len(base64.b64encode(out)), 20_000)
         self.assertEqual(Image.open(io.BytesIO(out)).format, "JPEG")
 
     def test_rejections(self):
@@ -957,8 +957,13 @@ class ProfileTests(HttpTestCase):
         for a in buttons:
             self.assertIn('href="/p/%s/contact.vcf"' % slug, a)
             self.assertNotIn("download", a)
-            self.assertIn('data-name="Ada &#34;A&#34; Lovelace"', a)
-            self.assertIn("data-phone=", a)
+        sheet = html.split('id="save-sheet"')[1]            # Android: two options
+        self.assertIn('id="sheet-get" href="/p/%s.vcf?download=1"' % slug, sheet)
+        self.assertIn('id="sheet-tel" href="tel:', sheet)
+        self.assertNotIn("intent:", html)
+
+        slug = self.create_profile(phone="").json["slug"]
+        self.assertNotIn('id="sheet-tel"', anon.get("/p/" + slug).data.decode())
 
     def test_create_and_view_basic_profile(self):
         r = self.create_profile()
@@ -1665,7 +1670,7 @@ class BillingTests(HttpTestCase):
         data = dict(PROFILE, phone="", phone_work="+44 20 7946 0001")
         slug = self.client.post("/api/profiles", json={"label": "", "data": data}).json["slug"]
         anon = self.app.test_client()
-        self.assertIn('data-phone="+44 20 7946 0001"', anon.get("/p/" + slug).data.decode())
+        self.assertIn("+44 20 7946 0001", anon.get("/p/%s/contact.vcf" % slug).data.decode())
         self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
         for path in ("/p/" + slug, "/p/%s/contact.vcf" % slug):
             self.assertNotIn("7946 0001", anon.get(path).data.decode())

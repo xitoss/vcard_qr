@@ -11,7 +11,7 @@
   DELETE /api/profiles/<slug>        delete
   GET    /p/<slug>                   the public profile (what the QR code opens)
   GET    /p/<slug>/contact.vcf       the profile's vCard, opened by Save contact (always inline)
-  GET    /p/<slug>.vcf               the same vCard at its older address (?download=1 = attachment)
+  GET    /p/<slug>.vcf               the same vCard named after the person (?download=1 = attachment, for Android)
   GET    /p/<slug>/photo.jpg         the profile photo
   GET    /p/<slug>/logo.png          the company logo
 
@@ -322,12 +322,6 @@ def _contact_response(row: Dict[str, Any], data: Dict[str, Any]) -> Response:
     return resp
 
 
-def contact_intent(d: Dict[str, Any]) -> Dict[str, str]:
-    """The details profile.js puts in the Android "new contact" link."""
-    return {"name": d["name"], "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
-            "company": d["org"], "title": d["title"], "address": full_address(d), "note": d["bio"]}
-
-
 def _vcard_response(row: Dict[str, Any], data: Dict[str, Any], download: bool) -> Response:
     resp = Response(_vcard_text(row, data), mimetype="text/x-vcard")
     resp.headers["Content-Type"] = VCARD_MIME
@@ -380,7 +374,7 @@ def public_profile(name: str):
         repo.count_view(db(), row["id"])
     links = urls(row)
     resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"],
-                                    contact=contact_intent(data),
+                                    vcf_name=file_slug(data["name"]) + ".vcf",
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE
     resp.headers["Cache-Control"] = "no-cache"
