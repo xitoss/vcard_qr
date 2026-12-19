@@ -130,6 +130,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "verify": RateLimiter(30, 900),        # code guesses per IP
         "email": RateLimiter(10, 3600),        # codes and password links per IP and per account
         "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
+        "address": RateLimiter(30, 3600),      # choosing a profile address, per account
         "confirm": RateLimiter(40, 900),       # questions to Paddle about a payment, per IP
     }
 

@@ -7,11 +7,12 @@
   <div class="page-head">
     <a class="crumbs" href="/dashboard">{{ icon("chevron-left", "i-sm") }} My profiles</a>
     <h1>Share {{ profile.name or profile.label }}</h1>
-    <p>Everything you need to hand out this profile: the QR code, a visiting card and an email signature. They open your profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>. Only the contact QR code has fixed details.</p>
+    <p>Everything you need to hand out this profile: the QR code, the link, a visiting card and an email signature. They open your profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>. Only the contact QR code has fixed details.</p>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Share options">
     <button type="button" role="tab" class="tab" id="tab-qr" data-tab="qr" aria-controls="panel-qr" aria-selected="true">{{ icon("qr", "i-sm") }} QR code</button>
+    <button type="button" role="tab" class="tab" id="tab-link" data-tab="link" aria-controls="panel-link" aria-selected="false" tabindex="-1">{{ icon("link", "i-sm") }} Link</button>
     <button type="button" role="tab" class="tab" id="tab-card" data-tab="card" aria-controls="panel-card" aria-selected="false" tabindex="-1">{{ icon("id-card", "i-sm") }} Visiting card</button>
     <button type="button" role="tab" class="tab" id="tab-signature" data-tab="signature" aria-controls="panel-signature" aria-selected="false" tabindex="-1">{{ icon("mail", "i-sm") }} Email signature</button>
   </div>
@@ -57,6 +58,69 @@
       </aside>
     </div>
   </section>
+
+  {# ---------------------------------------------------------------- link #}
+  <section class="tab-panel" id="panel-link" role="tabpanel" aria-labelledby="tab-link" data-slug="{{ profile.slug }}" hidden>
+    <div class="address-cards stack">
+      <section class="card" aria-labelledby="address-title">
+        <div class="card-head">
+          <h2 id="address-title">Your own address</h2>
+          <span class="badge badge-premium">{{ icon("star") }} Premium</span>
+        </div>
+        <div class="card-body stack">
+          {% if premium %}
+          <p class="muted">Choose an address that is easy to remember and to say. Every address exists only once, so nobody else can have the same one.</p>
+          <form id="address-form" class="field" novalidate>
+            <label for="address">Address</label>
+            <div class="address-row">
+              <div class="address-input"><span aria-hidden="true">{{ address.prefix }}</span><input class="input" id="address" name="address" value="{{ address.value }}" maxlength="60" placeholder="jane-doe" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="address-help e-address"></div>
+              <button class="btn btn-primary" type="submit" id="address-save" data-busy-text="Saving…">{{ icon("check") }} Save address</button>
+            </div>
+            <p class="field-error" id="e-address" role="alert" hidden></p>
+            <p class="help" id="address-help">{{ address.min }} to {{ address.max }} characters: the letters a to z, numbers, and hyphens between them.</p>
+          </form>
+          <ul class="ticks">
+            <li>{{ icon("check") }} Your QR codes don't change. Printed codes keep working, whatever address you choose.</li>
+            <li>{{ icon("check") }} If you change it, your last {{ address.earlier }} addresses still lead to your profile.</li>
+            <li>{{ icon("check") }} If your Premium ends, the address works for {{ address.grace }} more days. After that it stays reserved for you.</li>
+          </ul>
+          {% if not address.value %}<div class="note-box">{{ icon("info") }}<span>An address with your name is easier to guess than the automatic one, so more people could find your profile.</span></div>{% endif %}
+          {% else %}
+          <div class="note-box">{{ icon("lock") }}<span>
+            {%- if address.value %}<strong>{{ address.prefix }}{{ address.value }}</strong> {% if address.until %}still opens your profile until {{ address.until|date }}, because you were Premium. After that it stays reserved for you, but works only with Premium.{% else %}is reserved for you. It opens your profile again as soon as you're Premium.{% endif %} <a href="/account#plan">Upgrade to Premium</a>
+            {%- else %}<strong>Available with Premium.</strong> Replace the random letters in your link with your name, such as {{ address.prefix }}jane-doe. <a href="/account#plan">Upgrade to Premium</a>{% endif -%}
+          </span></div>
+          {% endif %}
+          {% if address.value %}
+          <div><button type="button" class="btn btn-sm btn-danger-ghost" id="address-remove">{{ icon("trash", "i-sm") }} Remove address</button></div>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="links-title">
+        <div class="card-head"><h2 id="links-title">Links to this profile</h2></div>
+        <div class="card-body stack">
+          {% if profile.link != profile.url %}
+          <div><p class="address-label">Your address</p>
+            <div class="link-box"><code>{{ profile.link }}</code><button type="button" class="btn btn-sm" data-copy="{{ profile.link }}">{{ icon("copy", "i-sm") }} Copy</button></div></div>
+          {% endif %}
+          <div><p class="address-label">Permanent link</p>
+            <div class="link-box"><code>{{ profile.url }}</code><button type="button" class="btn btn-sm" data-copy="{{ profile.url }}">{{ icon("copy", "i-sm") }} Copy</button></div>
+            <p class="help">This is the link in your QR codes. It never changes.</p></div>
+        </div>
+      </section>
+    </div>
+  </section>
+  {% if address.value %}
+  <dialog class="modal" id="address-dialog" aria-labelledby="address-dialog-title">
+    <div class="modal-head"><h2 id="address-dialog-title">Remove this address?</h2></div>
+    <div class="modal-body"><p><strong>{{ address.prefix }}{{ address.value }}</strong> and your earlier addresses stop working, and <strong>somebody else can take them</strong>. Your QR codes and the permanent link keep working.</p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn btn-danger" id="address-remove-confirm" data-busy-text="Removing…">{{ icon("trash") }} Remove address</button>
+    </div>
+  </dialog>
+  {% endif %}
 
   {# ------------------------------------------------------- visiting card #}
   <section class="tab-panel" id="panel-card" role="tabpanel" aria-labelledby="tab-card" hidden>
@@ -179,4 +243,5 @@
 <script src="{{ asset('js/card.js') }}"></script>
 <script src="{{ asset('js/signature.js') }}"></script>
 <script src="{{ asset('js/share.js') }}"></script>
+<script src="{{ asset('js/address.js') }}"></script>
 {% endblock %}

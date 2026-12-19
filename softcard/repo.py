@@ -7,15 +7,13 @@ from typing import Any, Dict, List, Optional
 
 from psycopg.types.json import Jsonb
 
+from .addresses import EARLIER_KEPT, GRACE_DAYS, SLUG_ALPHABET, SLUG_LENGTH
 from .db import Database, UniqueViolation
-
-SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # no look-alike characters
-SLUG_LENGTH = 8
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
                 "disabled_at, google_sub")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.created_at, p.updated_at, "
-                   "p.qr_design, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
+                   "p.qr_design, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
 
 
@@ -24,7 +22,11 @@ class LimitReached(Exception):
 
 
 def new_slug() -> str:
-    return "".join(secrets.choice(SLUG_ALPHABET) for _ in range(SLUG_LENGTH))
+    """A random permanent address. It always has a digit, so it can't be somebody's custom address (addresses.py)."""
+    while True:
+        slug = "".join(secrets.choice(SLUG_ALPHABET) for _ in range(SLUG_LENGTH))
+        if any(c.isdigit() for c in slug):
+            return slug
 
 
 # ------------------------------------------------------------------- users
@@ -145,9 +147,11 @@ def _sync_premium(conn, user_id: int) -> None:
     """Make the account's profiles follow its current Premium status: a
     complimentary grant (users.plan) or an active subscription. Premium content
     is never deleted; it is hidden while the account is not Premium."""
-    conn.execute("UPDATE profiles SET premium = (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
-                 "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") FROM users u WHERE u.id = %s) "
-                 "WHERE user_id = %s", (user_id, user_id))
+    conn.execute("UPDATE profiles p SET premium = now_premium, premium_ended_at = CASE WHEN now_premium THEN NULL "
+                 "WHEN p.premium THEN now() ELSE p.premium_ended_at END "
+                 "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
+                 "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
+                 "WHERE p.user_id = %s", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -240,6 +244,50 @@ def get_public_profile(db: Database, slug: str) -> Optional[Dict[str, Any]]:
     """A profile for the public page (None if missing or its owner is suspended)."""
     return db.one("SELECT " + PROFILE_COLUMNS + " FROM profiles p JOIN users u ON u.id = p.user_id "
                   "WHERE p.slug = %s AND u.disabled_at IS NULL", (slug,))
+
+
+def get_profile_by_address(db: Database, address: str) -> Optional[Dict[str, Any]]:
+    """The public profile with this custom address, now or earlier (then row["address"] is another one).
+    None if its owner hasn't been Premium for GRACE_DAYS."""
+    return db.one("SELECT " + PROFILE_COLUMNS + " FROM profile_addresses a JOIN profiles p ON p.id = a.profile_id "
+                  "JOIN users u ON u.id = p.user_id "
+                  "WHERE a.address = %s AND (p.premium OR p.premium_ended_at > now() - make_interval(days => %s)) "
+                  "AND u.disabled_at IS NULL", (address, GRACE_DAYS))
+
+
+def set_address(db: Database, user_id: int, slug: str, address: str) -> str:
+    """Give a profile its own address: "ok", "taken", "yours" (another profile of this account has it)
+    or "missing" (no such profile). The profile's last EARLIER_KEPT addresses stay reserved for it."""
+    with db.transaction() as conn:
+        profile = conn.execute("SELECT id FROM profiles WHERE user_id = %s AND slug = %s FOR UPDATE",
+                               (user_id, slug)).fetchone()
+        if not profile:
+            return "missing"
+        if conn.execute("SELECT 1 FROM profiles WHERE slug = %s", (address,)).fetchone():
+            return "taken"
+        # Of two requests for the same address at the same time, the second one waits here and gets no row.
+        mine = conn.execute("INSERT INTO profile_addresses AS a (address, profile_id) VALUES (%s, %s) "
+                            "ON CONFLICT (address) DO UPDATE SET chosen_at = now() WHERE a.profile_id = EXCLUDED.profile_id "
+                            "RETURNING address", (address, profile["id"])).fetchone()
+        if not mine:
+            other = conn.execute("SELECT 1 FROM profile_addresses a JOIN profiles p ON p.id = a.profile_id "
+                                 "WHERE a.address = %s AND p.user_id = %s", (address, user_id)).fetchone()
+            return "yours" if other else "taken"
+        conn.execute("UPDATE profiles SET address = %s WHERE id = %s", (address, profile["id"]))
+        conn.execute("DELETE FROM profile_addresses WHERE profile_id = %s AND address NOT IN "
+                     "(SELECT address FROM profile_addresses WHERE profile_id = %s ORDER BY chosen_at DESC LIMIT %s)",
+                     (profile["id"], profile["id"], EARLIER_KEPT + 1))
+    return "ok"
+
+
+def remove_address(db: Database, user_id: int, slug: str) -> bool:
+    """Back to the permanent address only. The custom ones, also earlier ones, become free for everyone."""
+    with db.transaction() as conn:
+        profile = conn.execute("UPDATE profiles SET address = NULL WHERE user_id = %s AND slug = %s RETURNING id",
+                               (user_id, slug)).fetchone()
+        if profile:
+            conn.execute("DELETE FROM profile_addresses WHERE profile_id = %s", (profile["id"],))
+    return profile is not None
 
 
 def get_photo(db: Database, slug: str) -> Optional[Dict[str, Any]]:

@@ -9,15 +9,18 @@
   POST   /api/profiles               create   {label, data, photo, logo}
   PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo, logo | remove_logo}
   PUT    /api/profiles/<slug>/qr-design   save the QR design (Premium) {fg, bg, eye, body, frame, ball, logo, logo_size}
+  PUT    /api/profiles/<slug>/address     choose a custom address (Premium) {address}; DELETE removes it
   DELETE /api/profiles/<slug>        delete
   GET    /p/<slug>                   the public profile (what the QR code opens)
   GET    /p/<slug>/contact.vcf       the profile's vCard, opened by Save contact (always inline)
   GET    /p/<slug>.vcf               the same vCard named after the person (?download=1 = attachment, for Android)
+  GET    /p/<address>                the same profile at its custom address (addresses.py); earlier ones redirect
   GET    /p/<slug>/photo.jpg         the profile photo
   GET    /p/<slug>/logo.png          the company logo
 
 The QR code holds only /p/<slug>, so the owner can edit the profile at any
-time without reprinting the code.
+time without reprinting the code. That includes the custom address: links that
+people copy and share use it (urls()["link"]), the QR code never does.
 
 profiles.premium follows the owner's current plan (repo._sync_premium): when
 the owner stops being Premium, premium content is kept but hidden, and shown
@@ -26,13 +29,15 @@ again when the owner is Premium again. The same goes for the QR design
 """
 
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
 from urllib.parse import quote
 
 from flask import Blueprint, Response, abort, current_app, jsonify, make_response, redirect, render_template, request
 
 from . import repo
-from .auth import api_error, api_login_required, current_user, db, login_required
+from .addresses import ADDRESS_RE, EARLIER_KEPT, GRACE_DAYS, MAX_LENGTH, MIN_LENGTH, validate_address
+from .auth import api_error, api_login_required, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, DESIGNS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT,
@@ -57,8 +62,10 @@ def base_url() -> str:
 def urls(row: Dict[str, Any]) -> Dict[str, str]:
     slug = row["slug"]
     version = int(row["updated_at"].timestamp())
+    public = row["address"] if row["premium"] and row["address"] else slug
     return {
-        "url": "%s/p/%s" % (base_url(), slug),
+        "url": "%s/p/%s" % (base_url(), slug),            # permanent: for the QR code
+        "link": "%s/p/%s" % (base_url(), public),         # to show, copy and share
         "path": "/p/" + slug,
         "vcf": "/p/%s/contact.vcf" % slug,
         "edit": "/dashboard/p/" + slug,
@@ -170,7 +177,7 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
         "website": display_url(d["website"]),
         # Every part that is filled in: the full address, or just the city and country, or nothing.
         "address": full_address(d), "blood_group": p["blood_group"],
-        "url": links["url"], "photo": links["photo"], "logo": links["logo"],
+        "url": links["url"], "link": links["link"], "photo": links["photo"], "logo": links["logo"],
         "file": file_slug(d["name"]), "qr_design": effective_design(row), "contact": contact_qr_text(d),
     }
 
@@ -186,7 +193,7 @@ def signature_data(row: Dict[str, Any]) -> Dict[str, Any]:
         "name": p["display_name"] or p["name"], "title": d["title"], "org": d["org"], "department": d["department"],
         "phone": phone, "phone_href": ("tel:" + re.sub(r"[^0-9+]", "", phone)) if phone else "",
         "email": d["email"] or d["email2"], "website": display_url(d["website"]), "website_href": d["website"],
-        "url": links["url"], "short_url": display_url(links["url"]),
+        "url": links["link"], "short_url": display_url(links["link"]),
         "photo": base + links["photo"] if links["photo"] else "",
         "logo": base + links["logo"] if links["logo"] else "",
         "accent": d["accent"], "socials": [{"label": s["label"], "url": s["url"]} for s in p["socials"]],
@@ -211,9 +218,14 @@ def share(slug: str):
     qr = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
           "premium": premium, "design": row["qr_design"] or {},
           "contact": contact_qr_text(visible_profile(row["data"], row["premium"]))}
+    # After Premium ended, the custom address works until this day.
+    until = row["premium_ended_at"] and row["premium_ended_at"] + timedelta(days=GRACE_DAYS)
     resp = make_response(render_template(
         "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
-        saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row)))
+        saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row),
+        address={"value": row["address"] or "", "prefix": display_url(base_url()) + "/p/", "min": MIN_LENGTH, "max": MAX_LENGTH,
+                 "earlier": EARLIER_KEPT, "grace": GRACE_DAYS,
+                 "until": until if until and until > datetime.now(timezone.utc) else None}))
     resp.headers["Content-Security-Policy"] = CSP_SHARE
     return resp
 
@@ -321,6 +333,42 @@ def api_qr_design(slug: str):
     return jsonify(design=row["qr_design"])
 
 
+@bp.put("/api/profiles/<slug>/address")
+@api_login_required
+def api_set_address(slug: str):
+    user = current_user()
+    if not SLUG_RE.match(slug) or not repo.get_own_profile(db(), user["id"], slug):
+        return api_error("This profile does not exist.", 404)
+    if not profile_premium(user):
+        return api_error("Your own profile address is a Premium feature.", 403)
+    body = request.get_json(silent=True)
+    try:
+        address = validate_address(body.get("address") if isinstance(body, dict) else None)
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    if limited("address", str(user["id"])):
+        return api_error("Too many tries. Please try again later.", 429, "address")
+    result = repo.set_address(db(), user["id"], slug, address)
+    if result == "missing":
+        return api_error("This profile does not exist.", 404)
+    if result == "yours":
+        return api_error("Another profile of yours uses this address. Remove it there first.", 409, "address")
+    if result == "taken":
+        return api_error("This address is already taken. Try another one, for example with your middle name or company.",
+                         409, "address")
+    current_app.logger.info("user %s: profile %s has the address %s", user["id"], slug, address)
+    return jsonify(address=address, link="%s/p/%s" % (base_url(), address))
+
+
+@bp.delete("/api/profiles/<slug>/address")
+@api_login_required
+def api_remove_address(slug: str):
+    """Also on Basic: the owner may want the name to stop leading to them."""
+    if not SLUG_RE.match(slug) or not repo.remove_address(db(), current_user()["id"], slug):
+        return api_error("This profile does not exist.", 404)
+    return jsonify(address="")
+
+
 @bp.delete("/api/profiles/<slug>")
 @api_login_required
 def api_delete(slug: str):
@@ -380,14 +428,19 @@ def public_profile(name: str):
         slug, kind = name[:-9], "logo"
     else:
         slug, kind = name, "page"
-    if not SLUG_RE.match(slug):
-        abort(404)
     if kind in ("photo", "logo"):
-        return _photo_response(slug, kind)
+        return _photo_response(slug, kind) if SLUG_RE.match(slug) else abort(404)
 
-    row = repo.get_public_profile(db(), slug)
+    row = repo.get_public_profile(db(), slug) if SLUG_RE.match(slug) else None
     if not row:
-        abort(404)
+        address = slug.lower()
+        row = repo.get_profile_by_address(db(), address) if ADDRESS_RE.match(address) else None
+        if not row:
+            abort(404)
+        if kind == "page" and slug != row["address"]:              # an earlier address, or typed with capitals
+            resp = redirect("/p/" + row["address"])
+            resp.headers["Cache-Control"] = "no-cache"
+            return resp
     data = visible_profile(row["data"], row["premium"])
     if kind == "contact":
         return _contact_response(row, data)
