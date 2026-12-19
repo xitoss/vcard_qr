@@ -105,5 +105,15 @@ a.stat:hover { text-decoration: none; color: var(--ink-3); box-shadow: var(--sha
 .table td.muted { white-space: nowrap; }
 .sp-spots { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .sp-add { margin-bottom: 24px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.input.mono { font-size: 14px; }
+@media (max-width: 640px) {          /* the new prices must be visible without scrolling sideways */
+  .price-review thead { display: none; }
+  .price-review, .price-review tbody, .price-review tr, .price-review td { display: block; }
+  .price-review { min-width: 0; }
+  .price-review tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .price-review td { padding: 3px 0; border: 0; white-space: normal; }
+  .price-review td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+}
 .sp-duration { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
 .admin-sponsor-logo { display: block; max-height: 36px; max-width: 120px; object-fit: contain; }

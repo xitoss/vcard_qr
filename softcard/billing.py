@@ -15,8 +15,9 @@ One-time sponsorships (sponsors.py) use the same webhook: transaction.completed
 events that carry a sponsor token are passed to sponsors.handle_transaction.
 
 Settings (environment): PADDLE_ENV (sandbox | production), PADDLE_CLIENT_TOKEN,
-PADDLE_PRICE_MONTHLY, PADDLE_PRICE_YEARLY, PADDLE_WEBHOOK_SECRET and
-PADDLE_API_KEY (customer portal, and cancelling when an account is deleted).
+PADDLE_WEBHOOK_SECRET and PADDLE_API_KEY (customer portal, reading prices, and
+cancelling when an account is deleted). The prices are set in the admin panel
+(pricing.py).
 """
 
 import base64
@@ -28,9 +29,8 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request
 
-from . import paddle, repo, sponsors
+from . import paddle, pricing, repo, sponsors
 from .auth import api_error, api_login_required, current_user, db, login_required
-from .plans import PRICES, TRIAL_DAYS
 
 bp = Blueprint("billing", __name__)
 
@@ -52,19 +52,26 @@ def _cfg(key: str) -> str:
 
 
 def checkout_enabled() -> bool:
-    return bool(_cfg("PADDLE_CLIENT_TOKEN") and _cfg("PADDLE_PRICE_MONTHLY") and _cfg("PADDLE_PRICE_YEARLY"))
+    return bool(_cfg("PADDLE_CLIENT_TOKEN") and pricing.price_id("month") and pricing.price_id("year"))
 
 
 def page_context(user: Dict[str, Any]) -> Dict[str, Any]:
     """What the account page needs to show the plan and offer Premium."""
     sub = user["plan_info"]["subscription"]
+    prices = pricing.premium_prices()
+    paying = None
+    if sub and sub["billing_interval"] in prices:
+        # What this subscriber pays, which can differ from the price sold now.
+        interval = sub["billing_interval"]
+        sold = prices[interval]["amount"] if sub["price_id"] == pricing.price_id(interval) else ""
+        paying = dict(prices[interval], amount=sub["price_label"] or sold)
     return {
         "enabled": checkout_enabled(),
         "portal": bool(_cfg("PADDLE_API_KEY")),
-        "trial_days": TRIAL_DAYS,
-        "prices": PRICES,
+        "trial_days": pricing.trial_days(),
+        "prices": prices,
         "subscription": sub,
-        "interval": PRICES.get((sub or {}).get("billing_interval") or "", None),
+        "interval": paying,
     }
 
 
@@ -101,12 +108,13 @@ def _checkout(view: str, open_options: Optional[Dict[str, Any]] = None, poll: Op
     """Render the checkout page. With open_options (for Paddle.Checkout.open)
     the page loads Paddle; poll says how to find out that the webhook arrived."""
     config = {
-        "environment": "production" if _cfg("PADDLE_ENV") == "production" else "sandbox",
+        "environment": pricing.environment(),
         "token": _cfg("PADDLE_CLIENT_TOKEN"),
         "open": open_options,
         "poll": poll,
     } if open_options else None
-    resp = make_response(render_template("checkout.html", view=view, config=config, trial_days=TRIAL_DAYS, **context))
+    resp = make_response(render_template("checkout.html", view=view, config=config, trial_days=pricing.trial_days(),
+                                         **context))
     if config:
         resp.headers["Content-Security-Policy"] = CSP_BILLING
     return resp
@@ -131,7 +139,7 @@ def checkout_page():
         return _checkout("link", {"transactionId": transaction})
     if request.args.get("sponsor"):
         return _sponsor_checkout(request.args["sponsor"])
-    if request.args.get("plan") in PRICES:
+    if request.args.get("plan") in ("month", "year"):
         return _premium_checkout()
     return _checkout("choose")
 
@@ -145,14 +153,15 @@ def _premium_checkout():
     if not checkout_enabled():
         upgrade_url = current_app.config["UPGRADE_URL"]
         return redirect(upgrade_url) if upgrade_url else _checkout("unavailable")
+    prices = pricing.premium_prices()
     return _checkout("plan", {
-        "items": [{"priceId": _cfg("PADDLE_PRICE_" + PRICES[plan]["name"].upper()), "quantity": 1}],
+        "items": [{"priceId": pricing.price_id(plan), "quantity": 1}],
         "customer": {"email": user["email"]},
         "customData": {"user_id": str(user["id"])},
         "settings": {"allowLogout": False},
-    }, {"url": "/api/account/plan", "key": "premium"}, paid=paid, price=PRICES[plan],
-        other=PRICES["month" if plan == "year" else "year"],
-        charge_on=first_charge(plan, datetime.now(timezone.utc).date(), TRIAL_DAYS))
+    }, {"url": "/api/account/plan", "key": "premium"}, paid=paid, price=prices[plan],
+        other=prices["month" if plan == "year" else "year"],
+        charge_on=first_charge(plan, datetime.now(timezone.utc).date(), pricing.trial_days()))
 
 
 def _sponsor_checkout(token: str):
@@ -169,7 +178,7 @@ def _sponsor_checkout(token: str):
         return _checkout("full")
     logo = repo.sponsor_logo(db(), sponsor["id"], public=False)
     options = {
-        "items": [{"priceId": _cfg("PADDLE_SPONSOR"), "quantity": 1}],
+        "items": [{"priceId": pricing.price_id("sponsor"), "quantity": 1}],
         "customData": {"sponsor_token": token},
     }
     if sponsor["email"]:
