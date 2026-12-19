@@ -104,7 +104,7 @@
     <div class="features mt-4">
       <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Always up to date</h3><p>New role or phone number? Edit your profile and every printed card shows the change.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("printer") }}</div><h3>Made for print</h3><p>Vector SVG with high error correction stays sharp at any size and scans reliably on matte or glossy cards.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Distraction-free page</h3><p>Your profile page shows only you. No ads, no banners, no sign-up prompts for your contacts.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Distraction-free page</h3><p>Your profile page is all about you: no ads, no banners, no pop-ups. Premium also removes the small Softcard footer.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("user-plus") }}</div><h3>Real contact files</h3><p>Standard vCard with your photo, phones, emails, address and links, ready for any contacts app.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Private by design</h3><p>Profile links are random and not indexed by search engines. No tracking or third-party scripts.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("chart") }}</div><h3>See it working</h3><p>A simple view counter shows how often your profile has been opened.</p></div>
@@ -145,6 +145,7 @@
           <li>{{ icon("check") }} Work phone, second email and full address</li>
           <li>{{ icon("check") }} Colour themes for your profile page</li>
           <li>{{ icon("check") }} Custom QR codes: your colours, shapes and logo</li>
+          <li>{{ icon("check") }} No Softcard branding on your profile page</li>
         </ul>
         <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{% if checkout_enabled and trial_days %}Start free trial{% else %}{{ 'Upgrade' if user else 'Get Premium' }}{% endif %}</a>
       </div>

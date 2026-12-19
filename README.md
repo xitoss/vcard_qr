@@ -28,12 +28,13 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | About, experience, education, skills, projects, certifications, languages, custom links | | ✓ |
 | Colour themes for the profile page | | ✓ |
 | Custom QR design (colours, body and eye shapes, logo) for profiles and static codes | | ✓ |
+| No "Made with Softcard" footer on the profile page | | ✓ |
 
 The server enforces the plan. `profiles.premium` follows the owner's current Premium status: when Premium ends, premium content and the QR design are kept but hidden (the plain QR code is shown), and they come back when the account is Premium again.
 
 ## The profile page
 
-`/p/<id>` shows **only the profile**: no site header, footer or links back to Softcard. It has:
+`/p/<id>` shows **only the profile**, without the site header or navigation. On Basic, a small "Made with Softcard" footer links to the site; Premium profiles have no Softcard branding. The page has:
 
 - the photo, name, role and company, location and bio;
 - a **Save contact** button, plus Call, Email and Share;

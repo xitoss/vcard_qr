@@ -1597,6 +1597,21 @@ class BillingTests(HttpTestCase):
         self.assertEqual(self.make_app(PADDLE_WEBHOOK_SECRET="").test_client().post(
             "/api/paddle/webhook", data=body, content_type="application/json").status_code, 503)
 
+    def test_branding_only_on_basic_profiles(self):
+        self.client.post("/api/profiles", json={"label": "", "data": PROFILE})
+        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+
+        def page():
+            return self.app.test_client().get("/p/" + slug).data.decode()
+        for text in ("Made with", 'href="/register"'):
+            self.assertIn(text, page())
+        self.event("active", "subscription.created")
+        for text in ("Made with", 'href="/register"', "Create your own digital card"):
+            self.assertNotIn(text, page())
+        self.assertIn("Save contact", page())
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        self.assertIn("Made with", page())
+
     def test_subscription_lifecycle(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE, "photo": jpeg_b64()})
         slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
