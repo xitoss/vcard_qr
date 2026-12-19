@@ -29,7 +29,7 @@ Checked against Paddle's documentation and the Softcard code in December 2026. P
 4. Paddle sends Softcard a message, called a **webhook**: "this account now has a subscription".
 5. Softcard checks that the message is really from Paddle and turns Premium on.
 
-Renewals, failed payments and cancellations also arrive as webhooks. **If webhooks don't arrive, people pay but stay on Basic.** That makes it the most important thing to test.
+Renewals, failed payments and cancellations also arrive as webhooks. That makes webhooks the most important thing to test. If one gets lost, Softcard still finds out: the checkout page asks Paddle about the payment after some seconds, and once a day Softcard compares everything with Paddle.
 
 ### Two separate Paddle accounts
 
@@ -205,6 +205,7 @@ If a price form asks about **tax**, keep the account default. Set the **quantity
    - **Customer portal sessions: Write**, for the Manage subscription button
    - **Subscriptions: Write**, to cancel a subscription when its account is deleted
    - **Prices: Read**, so that the admin panel can read your prices
+   - **Transactions: Read**, to notice a payment when Paddle's webhook gets lost
 4. **Expiry:** Paddle suggests 90 days and allows up to one year. Choose the longest, and note the date.
 5. Leave **Rotatable** off.
 6. Click **Save** and copy the key **now**. Paddle shows it only once. If you lose it, revoke it and create another.
@@ -333,6 +334,11 @@ To see what Softcard received:
 ```bat
 docker compose logs app | findstr /i paddle
 ```
+
+**Test a lost webhook:** stop Hookdeck, then buy Premium with another Basic account.
+
+- [ ] After about 10 seconds the checkout page says **Premium is active** anyway.
+- [ ] Start Hookdeck again. In the admin panel, **Prices > Check payments now** says that everything is up to date.
 
 ### B5. Test the sponsorship
 
@@ -549,14 +555,14 @@ See [Renew the API key](../infra/README.md#renew-the-api-key-before-it-expires).
 | It says Test Mode on softcard.online | The VPS has `PADDLE_ENV=sandbox` |
 | "Paddle's payment window could not load" | An ad blocker stops Paddle's script |
 | "We are unable to take payment at this time" | This message doesn't give the reason. In Paddle, open **Transactions**, then that transaction, and look at its payment attempts for an error. Test cards never work on live, and real cards never work in sandbox. If the error isn't clear, send the transaction ID (`txn_...`) to sellers@paddle.com |
-| "This payment link isn't valid any more" | The sponsor form was filled in more than a day ago, or the sponsorship has ended. Fill in the form again |
+| "This payment link isn't valid any more" | The sponsor form was filled in more than a week ago, or the sponsorship has ended. Fill in the form again |
 | The price is different from our site | The price was edited in Paddle: check it again in the admin panel, under **Prices**. Or tax is added on top |
 
 ### After the payment
 
 | Problem | Check |
 |---|---|
-| Paid, but still Basic | In Paddle, open **Events > Notifications** and look at the answer our site gave, using the table below |
+| Paid, but still Basic | In the admin panel, open **Prices** and click **Check payments now**. That corrects it. Then find out why the webhook didn't arrive: in Paddle, open **Events > Notifications** and look at the answer our site gave, using the table below |
 | Sponsor paid, but no logo | `transaction.completed` isn't ticked, or a price was bought that was never set in the admin panel |
 | Manage subscription fails | The API key is wrong, expired, or misses the customer portal permission |
 | An account can't be deleted | The API key is wrong, expired, or misses the subscriptions permission |

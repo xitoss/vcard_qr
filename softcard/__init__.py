@@ -28,7 +28,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, auth, billing, legacy, pricing, profiles, sponsors
+from . import admin, auth, billing, legacy, pricing, profiles, reconcile, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -130,6 +130,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "verify": RateLimiter(30, 900),        # code guesses per IP
         "email": RateLimiter(10, 3600),        # codes and password links per IP and per account
         "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
+        "confirm": RateLimiter(40, 900),       # questions to Paddle about a payment, per IP
     }
 
     app.register_blueprint(auth.bp)
@@ -147,6 +148,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
         # Behind exactly one reverse proxy (Caddy): trust its X-Forwarded-* headers.
         # Outermost, so the admin host check sees the real host and scheme.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    if not app.config["TESTING"]:
+        reconcile.start(app)
 
     # ------------------------------------------------------------ templates
 

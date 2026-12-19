@@ -38,7 +38,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import paddle, pricing, repo, sponsors as sponsorship
+from . import paddle, pricing, reconcile, repo, sponsors as sponsorship
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -607,7 +607,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
                         duration_unit=d["unit"], sponsor_max=str(now["sponsor_max"]))
         return render_template("admin/prices.html", form=form, error=error, field=field, now=now, review=review,
                                warnings=warnings, names=pricing.NAMES, kinds=pricing.KINDS,
-                               intervals=pricing.INTERVALS, units=SPONSOR_UNITS,
+                               intervals=pricing.INTERVALS, job=repo.job(db, reconcile.JOB), units=SPONSOR_UNITS,
                                base=row["id"] if row else 0, live=pricing.environment() == "production",
                                has_key=bool(app.config["PADDLE_API_KEY"]), seen=json.dumps(review, sort_keys=True),
                                history=[dict(h, data=pricing.complete(h["data"]))
@@ -644,6 +644,20 @@ def create_admin_app(site_config, db: Database) -> Flask:
             return redirect(url_for("prices"))
         log.info("admin %s changed the %s prices: %s", current_admin()["id"], env, json.dumps(new, sort_keys=True))
         flash("Saved. The website now uses these prices.", "ok")
+        return redirect(url_for("prices"))
+
+    @app.post("/prices/check-payments")
+    @manager_required
+    def check_payments():
+        """The daily check (reconcile.py), now."""
+        result = reconcile.run()
+        log.info("admin %s checked the payments", current_admin()["id"])
+        if result["errors"]:
+            flash("The check wasn't complete. " + " ".join(result["errors"]), "error")
+        elif result["corrected"]:
+            flash("Compared with Paddle: %d corrected." % result["corrected"], "ok")
+        else:
+            flash("Compared with Paddle: everything is up to date.", "ok")
         return redirect(url_for("prices"))
 
     # -------------------------------------------------------------- admins

@@ -235,7 +235,7 @@ Premium is sold through Paddle Billing. Four settings in `.env` connect the site
 |---|---|---|---|
 | `PADDLE_ENV` | `production` on the VPS (`sandbox` only for testing on your PC) | | |
 | `PADDLE_CLIENT_TOKEN` | Opens the checkout in the browser. Public, starts with `live_` | My account > Settings > Authentication > Client-side tokens | No |
-| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, reading prices in the admin panel, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
+| `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, reading prices in the admin panel, checking payments, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
 | `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Events > Notifications > the Softcard destination | No |
 
 **Prices** are set in the admin panel, under **Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
@@ -258,7 +258,7 @@ The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't
 
 The API key and the webhook secret are independent: replacing the API key does **not** change the webhook secret or the notification destination.
 
-1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**, and read access to **prices** (for the Prices page in the admin panel). Copy the `pdl_live_...` key.
+1. Paddle > My account > Settings > Authentication > **New API key**. Permissions: write access to **customer portal sessions** and **subscriptions**, and read access to **prices** (for the Prices page in the admin panel) and **transactions** (for the payments check). Copy the `pdl_live_...` key.
 2. On the VPS: `sudo nano .env` and replace the value of `PADDLE_API_KEY=`.
 3. `sudo ./deploy.sh`.
 4. Test: log in with a subscribed account, Account > **Manage subscription** should open Paddle's portal.
@@ -293,7 +293,7 @@ $r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-se
 | Symptom | Check |
 |---|---|
 | Checkout says "Something went wrong" | Checkout > Checkout settings > **Default payment link** must be set (`https://softcard.online/checkout`); the token and price IDs must be from the same environment (all live or all sandbox) |
-| Paid, but the account stays Basic | `sudo docker compose logs app \| grep -i paddle`: no lines means the notification did not arrive (wrong destination URL); "invalid signature" means `PADDLE_WEBHOOK_SECRET` is wrong. Paddle retries failed notifications, and they can be resent from the destination's logs |
+| Paid, but the account stays Basic | Admin panel > **Prices** > **Check payments now** corrects it (this also happens by itself once a day). To find the cause: `sudo docker compose logs app \| grep -i paddle`: no lines means the notification did not arrive (wrong destination URL); "invalid signature" means `PADDLE_WEBHOOK_SECRET` is wrong. Paddle retries failed notifications, and they can be resent from the destination's logs |
 | "Manage subscription" fails | `PADDLE_API_KEY` is missing, expired or lacks the customer portal permission |
 | Sponsor paid, but no logo on the home page | The destination is missing the `transaction.completed` event, or a price was bought that was never set in the admin panel. `sudo docker compose logs app \| grep -i sponsor` |
 

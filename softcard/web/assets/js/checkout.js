@@ -6,7 +6,8 @@
  * window and switches between the steps of the page ([data-step]):
  *
  *   pay    the order, with the pay button
- *   wait   Paddle took the payment; polls until the webhook has arrived
+ *   wait   Paddle took the payment; polls until the webhook has arrived. If that
+ *          takes long, the server asks Paddle (POST /api/checkout/confirm)
  *   done   confirmed
  *   late   the webhook is taking long: nothing to do but wait
  *
@@ -21,6 +22,7 @@
   var cfg = JSON.parse(dataEl.textContent);
   var button = document.getElementById('checkout-pay');
   var completed = false;
+  var ASK_PADDLE = [4, 9, 16, 30, 60, 110];       // at which tries, one every 2 seconds
 
   function show(step) {
     document.querySelectorAll('[data-step]').forEach(function (el) {
@@ -29,11 +31,14 @@
     window.scrollTo(0, 0);
   }
 
-  function waitForWebhook() {
+  function waitForWebhook(transaction) {
     show('wait');
     var tries = 0;
     var timer = setInterval(async function () {
       tries += 1;
+      if (transaction && ASK_PADDLE.indexOf(tries) !== -1) {
+        QC.api('POST', '/api/checkout/confirm', { transaction: transaction }).catch(function () { /* the webhook can still come */ });
+      }
       try {
         var res = await QC.api('GET', cfg.poll.url);
         if (res[cfg.poll.key]) {
@@ -48,20 +53,21 @@
     }, 2000);
   }
 
-  function complete() {
+  function complete(transaction) {
     if (completed) return;
     completed = true;
     if (!cfg.poll) { show('done'); return; }
     // Reloading the page must not offer to pay again (see billing.checkout_page).
     var url = new URL(window.location.href);
     url.searchParams.set('paid', '1');
+    if (transaction) url.searchParams.set('txn', transaction);
     history.replaceState(null, '', url.pathname + url.search);
-    waitForWebhook();
+    waitForWebhook(transaction);
   }
 
   if (cfg.poll && /[?&]paid=1(&|$)/.test(window.location.search)) {
     completed = true;
-    waitForWebhook();
+    waitForWebhook(new URL(window.location.href).searchParams.get('txn'));
     return;
   }
 
@@ -77,7 +83,7 @@
     token: cfg.token,
     checkout: { settings: settings },
     eventCallback: function (event) {
-      if (event && event.name === 'checkout.completed') complete();
+      if (event && event.name === 'checkout.completed') complete(event.data && event.data.transaction_id);
     }
   });
   button.disabled = false;
