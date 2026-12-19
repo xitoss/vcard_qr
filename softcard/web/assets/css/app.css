@@ -953,3 +953,18 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .faq details:first-child { border-top: 1px solid var(--line); }
 .faq summary { padding: 18px 4px; font-size: 16.5px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .faq details p { padding: 0 4px 20px 22px; color: var(--muted); }
+
+/* Contacts: details that visitors shared */
+.nav-count { min-width: 18px; padding: 2px 5px; border-radius: 999px; background: var(--brand-700); color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; }
+.contact-list { list-style: none; margin: 0; padding: 0; }
+.contact { display: flex; align-items: flex-start; gap: 16px; padding: 18px 24px; }
+.contact + .contact { border-top: 1px solid var(--line); }
+.contact-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.contact h2 { font-size: 16px; }
+.contact-ways { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; font-size: 14.5px; }
+.contact-ways a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.contact-note { margin-top: 8px; font-size: 14.5px; color: var(--ink-3); white-space: pre-line; }
+.contact-when { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.contact-do { display: flex; gap: 6px; flex: none; }
+.contact-pages { align-items: center; justify-content: center; margin-top: 16px; }
+@media (max-width: 600px) { .contact { flex-direction: column; gap: 12px; padding: 16px; } }

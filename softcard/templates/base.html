@@ -43,7 +43,9 @@
         {% if user and not user.verified %}
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% elif user %}
-          <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') }}">{{ icon("qr", "i-sm") }} My profiles</a>
+          <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') and path != '/dashboard/contacts' }}">{{ icon("qr", "i-sm") }} My profiles</a>
+          {% set new = new_contacts() %}
+          <a href="/dashboard/contacts" class="{{ 'active' if path == '/dashboard/contacts' }}">{{ icon("users", "i-sm") }} Contacts{% if new %} <span class="nav-count"><span class="visually-hidden">new: </span>{{ new if new < 100 else "99+" }}</span>{% endif %}</a>
           <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">{{ icon("qr", "i-sm") }} Static QR</a>
           <a href="/account" class="{{ 'active' if path == '/account' }}">{{ icon("user", "i-sm") }} Account</a>
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
@@ -85,6 +87,7 @@
           <ul>
             {% if user and user.verified %}
             <li><a href="/dashboard">My profiles</a></li>
+            <li><a href="/dashboard/contacts">Contacts</a></li>
             <li><a href="/account">Account settings</a></li>
             {% else %}
             <li><a href="/register">Create free account</a></li>

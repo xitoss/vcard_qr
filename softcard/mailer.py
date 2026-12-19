@@ -46,6 +46,8 @@ EMAILS: Dict[str, EmailType] = {
                                "Security notice to the old address, with a link that undoes the change."),
     "google_linked": EmailType("Google sign-in was added to your Softcard account",
                                "Security notice when a Google account is connected to an existing account."),
+    "contact_received": EmailType("{name} shared their details with you on Softcard",
+                                  "To the owner of a profile, when a visitor used 'Share your details'."),
     # Admin panel accounts (separate from user accounts).
     "admin_password_reset": EmailType("Reset your Softcard admin password",
                                       "Link to choose a new admin password ('Forgot password' on the admin login)."),

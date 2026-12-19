@@ -1092,7 +1092,7 @@ class EmailAuthTests(HttpTestCase):
         mailer = self.app.extensions["softcard.mailer"]
         values = dict(code="123456", minutes=15, url="https://softcard.online/reset-password?token=t", when="now",
                       has_google=True, was_set=False, password_removed=False, base_url="https://softcard.online",
-                      support_email="support@softcard.online")
+                      name="Sara Khan", profile="Ada Lovelace", support_email="support@softcard.online")
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -1721,6 +1721,198 @@ class StatisticsTests(HttpTestCase):
         self.client.delete("/api/profiles/" + self.slug, json={})
         self.assertEqual(self.client.get(self.page).status_code, 404)
         self.assertEqual(self.db.one("SELECT count(*) AS n FROM profile_daily")["n"], 0)
+
+
+class SharedDetailsTests(HttpTestCase):
+    """Visitors share their details with the owner of a profile."""
+    SARA = {"name": "Sara Khan", "phone": "+880 1812-345678", "email": "sara@example.com", "note": "Need 20 chairs.\nCall me Sunday"}
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.slug = self.create_profile().json["slug"]
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.contacts.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def switch(self, on=True, slug=None, client=None):
+        return (client or self.client).put("/api/profiles/%s/share-back" % (slug or self.slug), json={"on": on})
+
+    def token(self, slug=None):
+        page = self.app.test_client().get("/p/" + (slug or self.slug)).data.decode()
+        found = re.search(r'data-token="([^"]+)"', page)
+        return found and found.group(1)
+
+    def send(self, slug=None, ip="10.0.0.1", **data):
+        body = dict(self.SARA, token=self.token(slug), **{})
+        body.update(data)
+        return self.app.test_client().post("/api/share-back/" + (slug or self.slug), json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def stored(self):
+        return self.db.all("SELECT * FROM received_contacts ORDER BY id")
+
+    def test_off_until_the_owner_switches_it_on(self):
+        r = self.app.test_client().get("/p/" + self.slug)
+        self.assertNotIn(b"back-btn", r.data)
+        self.assertNotIn(b"share-back.js", r.data)
+        self.assertIn("connect-src 'none'", r.headers["Content-Security-Policy"])
+        self.assertEqual(self.send(token="x").status_code, 404)
+        self.assertEqual(self.switch().json, {"on": True})
+        r = self.app.test_client().get("/p/" + self.slug)
+        self.assertIn(b"back-btn", r.data)
+        self.assertIn("connect-src 'self'", r.headers["Content-Security-Policy"])
+        token = self.token()
+        self.switch(False)
+        self.assertEqual(self.send(token=token).status_code, 404)
+        self.assertEqual(self.stored(), [])
+        # Only the owner can switch it, and only with true or false.
+        other = self.app.test_client()
+        self.assertEqual(self.switch(client=other).status_code, 401)
+        self.register(other, "bob@example.com")
+        self.assertEqual(self.switch(client=other).status_code, 404)
+        self.assertEqual(self.client.put("/api/profiles/%s/share-back" % self.slug, json={"on": "yes"}).status_code, 400)
+
+    def test_the_owner_receives_them(self):
+        self.switch()
+        self.assertEqual(self.send().json, {"sent": True})
+        msg = self.outbox[-1]
+        self.assertEqual((msg["To"], msg["Subject"]), ("ada@example.com", "Sara Khan shared their details with you on Softcard"))
+        for part in ("plain", "html"):
+            text = msg.get_body((part,)).get_content()
+            self.assertIn("https://softcard.online/dashboard/contacts", text)
+            self.assertNotIn("chairs", text)
+            self.assertNotIn("1812", text)
+        self.assertIn('class="nav-count"', self.client.get("/dashboard").data.decode())
+        page = self.client.get("/dashboard/contacts").data.decode()
+        for text in ("Sara Khan", "tel:+8801812345678", "mailto:sara@example.com", "Call me Sunday", ">New<"):
+            self.assertIn(text, page)
+        self.assertNotIn('class="nav-count"', page)
+        self.assertNotIn(">New<", self.client.get("/dashboard/contacts").data.decode())
+        r = self.client.get("/dashboard/contacts/%d.vcf" % self.stored()[0]["id"])
+        self.assertIn("text/vcard", r.headers["Content-Type"])
+        for line in ("FN:Sara Khan", "1812-345678", "sara@example.com", "NOTE:Need 20 chairs.\\nCall me Sunday"):
+            self.assertIn(line, r.data.decode())
+        # Sent twice by mistake: kept once. Markup is only text.
+        self.send()
+        self.assertEqual(len(self.stored()), 1)
+        self.send(name="<b>Eve</b>", note="<script>alert(1)</script>")
+        self.assertNotIn("<script>alert", self.client.get("/dashboard/contacts").data.decode())
+
+    def test_what_is_refused(self):
+        self.switch()
+        for field, data in (("name", {"name": " "}), ("name", {"name": "x" * 81}), ("phone", {"phone": "", "email": ""}),
+                            ("phone", {"phone": "call me"}), ("email", {"email": "sara@"}), ("note", {"note": "x" * 501}),
+                            ("note", {"note": "see https://evil.example"}), ("note", {"note": "go to www.evil.example"}),
+                            ("note", {"note": "win at evil.com now"}), ("note", {"note": "evil.zz/login"}), ("name", {"name": "Evil.com"})):
+            r = self.send(**data)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), data)
+        for note in ("My other mail is me@company.com", "20 chairs.call me", "Size 3.5 x 2.5, price 10.000"):
+            self.assertEqual(self.send(note=note).status_code, 200, note)
+        self.assertEqual(self.send(phone="", note="").status_code, 200)
+        self.assertEqual(self.send(email="", note="").status_code, 200)
+        self.assertEqual(len(self.stored()), 5)
+        for body in ([], "x"):
+            self.assertEqual(self.client.post("/api/share-back/" + self.slug, json=body).status_code, 400)
+        self.assertEqual(self.send(name=5).status_code, 400)
+        self.assertEqual(self.client.post("/api/share-back/" + self.slug, data=self.SARA).status_code, 415)
+
+    def test_programs_are_stopped(self):
+        self.switch()
+        other = self.create_profile().json["slug"]
+        self.switch(slug=other)
+        for token in (None, 5, "", "made.up.token", self.token(other)):
+            self.assertEqual(self.send(token=token).status_code, 400)
+        self.assertEqual(self.send(company_site="https://spam.example").json, {"sent": True})     # it isn't told
+        with mock.patch("softcard.contacts.FORM_MIN_SECONDS", 60):
+            self.assertEqual(self.send().status_code, 429)
+        with mock.patch("softcard.contacts.FORM_MAX_SECONDS", -5):
+            self.assertIn("Reload", self.send().json["error"])
+        self.assertEqual(self.stored(), [])
+        codes = [self.send(note="n%d" % i).status_code for i in range(31)]
+        self.assertEqual((codes.count(200), codes[-1]), (30, 429))
+        self.assertEqual(self.send(ip="10.0.0.2").status_code, 200)
+        mails = [m for m in self.outbox if "shared their details" in m["Subject"]]
+        self.assertEqual(len(mails), 10)                                                           # not one for each
+        with mock.patch("softcard.contacts.KEPT_MAX", 31):
+            self.assertEqual(self.send(ip="10.0.0.3", note="one more").status_code, 409)
+
+    def test_basic_shows_the_newest_ten(self):
+        self.switch()
+        for i in range(12):
+            self.assertEqual(self.send(name="Visitor %02d" % i).status_code, 200)
+        first, last = self.stored()[0]["id"], self.stored()[-1]["id"]
+        page = self.client.get("/dashboard/contacts").data.decode()
+        self.assertEqual(page.count('class="contact"'), 10)
+        self.assertIn("2 older contacts", page)
+        self.assertNotIn("Visitor 01", page)
+        self.assertNotIn('class="nav-count"', page)                                                # the hidden ones don't count as new
+        self.assertEqual(self.client.get("/dashboard/contacts/%d.vcf" % first).status_code, 404)
+        self.assertEqual(self.client.get("/dashboard/contacts/%d.vcf" % last).status_code, 200)
+        self.assertEqual(self.client.get("/dashboard/contacts.xlsx").status_code, 302)
+        self.set_plan("ada@example.com", "premium")
+        page = self.client.get("/dashboard/contacts").data.decode()
+        self.assertEqual(page.count('class="contact"'), 12)
+        with mock.patch("softcard.contacts.PER_PAGE", 5):
+            page = self.client.get("/dashboard/contacts?page=3").data.decode()
+            self.assertIn("Page 3 of 3", page)
+            self.assertIn("Visitor 00", page)
+            for bad in ("0", "4", "-1", "x"):
+                self.assertIn(self.client.get("/dashboard/contacts?page=" + bad).status_code, (200, 302))
+
+    def test_spreadsheet(self):
+        import xml.etree.ElementTree as ET
+        import zipfile
+        self.switch()
+        self.set_plan("ada@example.com", "premium")
+        self.send(name="=1+1", note="Müller & <Söhne>\n\"ok\" বাংলা")
+        r = self.client.get("/dashboard/contacts.xlsx")
+        self.assertIn("softcard-contacts.xlsx", r.headers["Content-Disposition"])
+        with zipfile.ZipFile(io.BytesIO(r.data)) as z:
+            self.assertIsNone(z.testzip())
+            parts = {n: ET.fromstring(z.read(n)) for n in z.namelist()}                            # all of it is valid XML
+        sheet = parts["xl/worksheets/sheet1.xml"]
+        ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+        rows = [["".join(t.itertext()) for t in row.iter(ns + "is")] for row in sheet.iter(ns + "row")]
+        self.assertEqual(rows[0], ["Name", "Phone", "Email", "Message", "Profile", "Received (UTC)"])
+        self.assertEqual(rows[1][:4], ["=1+1", "+880 1812-345678", "sara@example.com", 'Müller & <Söhne>\n"ok" বাংলা'])
+        self.assertEqual({c.get("t") for c in sheet.iter(ns + "c")}, {"inlineStr"})                # text, never a formula
+
+    def test_deleting(self):
+        self.switch()
+        for i in range(3):
+            self.send(name="Visitor %d" % i)
+        ids = [c["id"] for c in self.stored()]
+        other = self.app.test_client()
+        self.assertEqual(other.get("/dashboard/contacts").status_code, 302)
+        self.assertEqual(other.delete("/api/received/%d" % ids[0], json={}).status_code, 401)
+        self.register(other, "bob@example.com")
+        self.assertEqual(other.delete("/api/received/%d" % ids[0], json={}).status_code, 404)
+        self.assertEqual(other.get("/dashboard/contacts/%d.vcf" % ids[0]).status_code, 404)
+        self.assertEqual(other.delete("/api/received", json={}).json, {"deleted": 0})
+        self.assertNotIn("Visitor 1", other.get("/dashboard/contacts").data.decode())
+        self.assertEqual(self.client.delete("/api/received/%d" % ids[0], json={}).json, {"deleted": 1})
+        self.assertEqual(self.client.delete("/api/received/%d" % ids[0], json={}).status_code, 404)
+        self.client.delete("/api/profiles/" + self.slug, json={})                                   # they stay without the profile
+        self.assertIn("deleted profile", self.client.get("/dashboard/contacts").data.decode())
+        self.assertEqual(self.client.delete("/api/received", json={}).json, {"deleted": 2})
+        # A visitor asks for it, by email address or phone number; and the account is closed.
+        from softcard import repo
+        self.slug = self.create_profile().json["slug"]
+        self.switch()
+        self.send()
+        self.send(name="Other", email="other@example.com", phone="+880 1999 999999")
+        self.assertEqual([repo.forget_visitor(self.db, x) for x in ("", "12", "nobody@example.com", "SARA@example.com")], [0, 0, 0, 1])
+        self.assertEqual(repo.forget_visitor(self.db, "8801999999999"), 1)
+        self.send(name="Last")
+        self.client.delete("/api/account", json={"password": "correct horse battery"})
+        self.assertEqual(self.stored(), [])
+
+    def test_suspended_owner(self):
+        self.switch()
+        token = self.token()
+        self.db.run("UPDATE users SET disabled_at = now()")
+        self.assertEqual(self.send(token=token).status_code, 404)
 
 
 class LegacyCardTests(HttpTestCase):

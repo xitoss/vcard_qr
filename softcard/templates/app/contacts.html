@@ -1,0 +1,86 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Contacts · Softcard{% endblock %}
+{% block content %}
+{% set premium = user.plan_info.premium %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Contacts</h1>
+      <p>People who shared their details with you on your profile.</p>
+    </div>
+    {% if total %}
+    <div class="btn-row">
+      {% if premium %}<a class="btn" href="/dashboard/contacts.xlsx" download>{{ icon("download", "i-sm") }} Download as spreadsheet</a>{% endif %}
+      <button type="button" class="btn btn-danger-ghost" id="delete-all">{{ icon("trash", "i-sm") }} Delete all</button>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if items %}
+  <ul class="card contact-list" id="contacts">
+    {% for c in items %}
+    <li class="contact" data-id="{{ c.id }}" data-name="{{ c.name }}">
+      <div class="contact-main">
+        <h2>{{ c.name }}{% if not c.seen %} <span class="badge badge-ok">New</span>{% endif %}</h2>
+        <p class="contact-ways">
+          {% if c.phone %}<a href="tel:{{ c.tel }}">{{ icon("phone", "i-sm") }} {{ c.phone }}</a>{% endif %}
+          {% if c.email %}<a href="mailto:{{ c.email }}">{{ icon("mail", "i-sm") }} {{ c.email }}</a>{% endif %}
+        </p>
+        {% if c.note %}<p class="contact-note">{{ c.note }}</p>{% endif %}
+        <p class="contact-when">{{ c.created_at|date }}{% if c.profile %}{% if several %} · {{ c.profile }}{% endif %}{% else %} · deleted profile{% endif %}</p>
+      </div>
+      <div class="contact-do">
+        <a class="btn btn-sm" href="/dashboard/contacts/{{ c.id }}.vcf">{{ icon("user-plus", "i-sm") }} Save to phone</a>
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-delete title="Delete" aria-label="Delete {{ c.name }}">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if pages > 1 %}
+  <nav class="btn-row contact-pages" aria-label="Pages">
+    {% if page > 1 %}<a class="btn btn-sm" href="/dashboard/contacts?page={{ page - 1 }}">{{ icon("chevron-left", "i-sm") }} Newer</a>{% endif %}
+    <span class="muted small">Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-sm" href="/dashboard/contacts?page={{ page + 1 }}">Older {{ icon("arrow-right", "i-sm") }}</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% if hidden %}
+  <div class="note-box mt-2">{{ icon("lock") }}<span><strong>{{ hidden }} older contact{{ '' if hidden == 1 else 's' }}</strong> {{ 'is' if hidden == 1 else 'are' }} kept for you. Basic shows the newest {{ shown }}; Premium shows all of them, and you can download them as a spreadsheet. <a href="/account#plan">Upgrade to Premium</a></span></div>
+  {% endif %}
+  {% else %}
+  <div class="card empty">
+    <div class="empty-icon">{{ icon("users") }}</div>
+    <h2>No contacts yet</h2>
+    <p>Switch on “Share your details” for a profile below. Its visitors can then send you their name, phone number or email and a short message, without an account.</p>
+  </div>
+  {% endif %}
+
+  <section class="card mt-2" aria-labelledby="share-back-title">
+    <div class="card-head"><h2 id="share-back-title">“Share your details” button</h2></div>
+    <div class="card-body stack">
+      {% if profiles %}
+      <p class="muted small">Choose the profiles that show this button. We email you when somebody uses it.</p>
+      {% for p in profiles %}
+      <label class="check"><input type="checkbox" data-share-back="{{ p.slug }}"{{ " checked" if p.on }}><span>{{ p.name }}</span></label>
+      {% endfor %}
+      <p class="help">{% if not premium %}Basic shows your newest {{ shown }} contacts, Premium all of them. {% endif %}Use the details only to reply to the person, and delete them if they ask you to. See the <a href="/terms#received">terms</a>.</p>
+      {% else %}
+      <p class="muted"><a href="/dashboard/new">Create a profile</a> first.</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<dialog class="modal" id="contact-dialog" aria-labelledby="contact-dialog-title">
+  <div class="modal-head"><h2 id="contact-dialog-title">Delete this contact?</h2></div>
+  <div class="modal-body">
+    <p data-one><strong id="contact-dialog-name"></strong> will be deleted permanently.</p>
+    <p data-all hidden><strong>All {{ total }} contact{{ '' if total == 1 else 's' }}</strong> will be deleted permanently{% if hidden %}, also the {{ hidden }} that {{ 'is' if hidden == 1 else 'are' }} not shown on Basic{% endif %}.</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="contact-delete" data-busy-text="Deleting…">{{ icon("trash") }} Delete</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/contacts.js') }}"></script>{% endblock %}

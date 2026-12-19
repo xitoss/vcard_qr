@@ -39,6 +39,7 @@ from flask import Blueprint, Response, abort, current_app, jsonify, make_respons
 
 from . import repo
 from .addresses import ADDRESS_RE, EARLIER_KEPT, GRACE_DAYS, MAX_LENGTH, MIN_LENGTH, validate_address
+from . import contacts
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
@@ -53,7 +54,7 @@ bp = Blueprint("profiles", __name__)
 SLUG_RE = re.compile(r"^[a-z0-9]{8}$")
 LABEL_LIMIT = 60
 VCARD_MIME = "text/x-vcard; charset=utf-8"
-CSP_PROFILE = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; "
+CSP_PROFILE = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src %s; "
                "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
@@ -524,7 +525,8 @@ def _profile_page(row: Dict[str, Any], data: Dict[str, Any], preview: str = "") 
     resp = Response(render_template("profile.html", p=p, links=links, branding=not row["premium"], preview=preview,
                                     vcf_name=file_slug(data["name"]) + ".vcf", listed=listed,
                                     search_data=_search_data(row, p, links) if listed else None,
+                                    share_token=contacts.form_token(row["slug"]) if row["share_back"] else "",
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
-    resp.headers["Content-Security-Policy"] = CSP_PROFILE
+    resp.headers["Content-Security-Policy"] = CSP_PROFILE % ("'self'" if row["share_back"] else "'none'")
     resp.headers["Cache-Control"] = "no-cache"
     return resp

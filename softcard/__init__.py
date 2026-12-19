@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, auth, billing, legacy, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, auth, billing, contacts, legacy, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -154,11 +154,15 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
         "save": RateLimiter(1, 20),            # counts one saved contact per profile and visitor in 20 seconds
         "address": RateLimiter(30, 3600),      # choosing a profile address, per account
+        "share_visitor": RateLimiter(30, 3600),    # details sent to profile owners, per IP
+        "share_profile": RateLimiter(100, 3600),   # and per profile
+        "share_email": RateLimiter(10, 3600),      # emails about them, per owner
         "confirm": RateLimiter(40, 900),       # questions to Paddle about a payment, per IP
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
+    app.register_blueprint(contacts.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
     app.register_blueprint(sponsors.bp)
@@ -198,6 +202,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "support_email": app.config["SUPPORT_EMAIL"],
             "public_page": seo.public_page,
             "ad_settings": ads.settings,
+            "new_contacts": contacts.new_contacts,
             "ad_nonce": ads.nonce,
             "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),
