@@ -240,6 +240,8 @@ Premium is sold through Paddle Billing. Four settings in `.env` connect the site
 
 **Prices** are set in the admin panel, under **Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
 
+In Paddle, a free trial belongs to the price. So that nobody can cancel and start another trial, create the monthly and yearly price a second time **without** a trial, and set them on the same page. Accounts that have had a subscription before are sold those.
+
 Servers set up before this page existed have prices in `.env` (`PADDLE_PRICE_*`, `PREMIUM_*`, `PADDLE_SPONSOR`, `SPONSOR_*`). They are used until the first save in the admin panel, and never after it. The sandbox and live accounts keep separate prices.
 
 After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` does not reload `.env`).

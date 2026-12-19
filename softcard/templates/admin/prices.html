@@ -1,9 +1,9 @@
 {% extends "admin/base.html" %}
 {% block title %}Prices{% endblock %}
 {% macro price_text(kind, p) -%}
-{%- if not p.id -%}Not for sale
+{%- if not p.id -%}{{ "Not set" if "no_trial" in kind else "Not for sale" }}
 {%- elif kind == "sponsor" -%}{{ p.label or "No label" }}, one time
-{%- else -%}{{ p.label }} per {{ kind }}{% if p.trial_days %}, {{ p.trial_days }}-day free trial{% else %}, no trial{% endif %}
+{%- else -%}{{ p.label }} per {{ intervals[kind] }}{% if p.trial_days %}, {{ p.trial_days }}-day free trial{% else %}, no trial{% endif %}
 {%- endif -%}
 {%- endmacro %}
 {% macro sponsors_text(s) -%}{{ s.sponsor_duration or "No duration" }}, {{ "up to %d at once"|format(s.sponsor_max) if s.sponsor_max else "no limit" }}{%- endmacro %}
@@ -76,6 +76,8 @@
         <div class="grid-2">
           {{ price_field("month", "Billed every month.") }}
           {{ price_field("year", "Billed every year.") }}
+          {{ price_field("month_no_trial", "For people who have subscribed before: the same amount, without a free trial.") }}
+          {{ price_field("year_no_trial", "The same for the yearly price. Without these two, people can get a free trial again and again.") }}
           {{ price_field("sponsor", "A one-time price.") }}
           <div class="field">
             <label for="pr-duration">A sponsor's logo stays for</label>
@@ -97,7 +99,7 @@
           <button class="btn btn-primary" type="submit" name="step" value="check">Check with Paddle</button>
           <span class="muted small">Nothing changes yet: you see the result first.</span>
         </div>
-        <p class="help">To stop selling Premium, empty both Premium fields. To stop selling sponsorships, empty that field. Current subscribers and sponsors aren't affected. If you change the amount of a price in Paddle itself, check it here again, so that the website shows the new amount.</p>
+        <p class="help">To stop selling Premium, empty the first two fields. To stop selling sponsorships, empty that field. Current subscribers and sponsors aren't affected. If you change the amount of a price in Paddle itself, check it here again, so that the website shows the new amount.</p>
       </form>
     </div>
   </section>
@@ -108,13 +110,17 @@
     {% if history %}
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Saved</th>{% for kind in kinds %}<th>{{ names[kind] }}</th>{% endfor %}<th>Sponsor logos</th></tr></thead>
+        <thead><tr><th>Saved</th><th>Premium monthly</th><th>Premium yearly</th><th>Without a trial</th><th>Sponsorship</th><th>Sponsor logos</th></tr></thead>
         <tbody>
         {% for h in history %}
           <tr>
             <td>{{ h.created_at|datetime }}{% if loop.first %} <span class="badge badge-brand">In use</span>{% endif %}
               <div class="small muted">{{ "Copied from .env" if h.from_env else "By " ~ (h.admin_email or "a removed admin") }}</div></td>
-            {% for kind in kinds %}<td>{{ price_text(kind, h.data[kind]) }}<div class="small mono muted">{{ h.data[kind].id }}</div></td>{% endfor %}
+            {% for group in (("month",), ("year",), ("month_no_trial", "year_no_trial"), ("sponsor",)) %}
+            <td>{% if group|length > 1 and not h.data[group[0]].id %}<span class="muted">Not set</span>{% else %}
+              {%- for kind in group %}<div>{{ price_text(kind, h.data[kind]) }}</div><div class="small mono muted">{{ h.data[kind].id }}</div>{% endfor %}
+            {%- endif %}</td>
+            {% endfor %}
             <td class="muted">{{ sponsors_text(h.data) }}</td>
           </tr>
         {% endfor %}

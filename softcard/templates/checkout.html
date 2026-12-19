@@ -40,7 +40,7 @@
           <dt class="due">Due today</dt><dd class="due">{{ "Nothing" if trial_days else price.amount }}</dd>
         </dl>
         {{ pay_button("Start %d-day free trial" % trial_days if trial_days else "Pay " ~ price.amount) }}
-        <p class="help center">{% if trial_days %}You enter your card now. Cancel before {{ charge_on|date }} and you pay nothing. {% else %}Cancel any time. {% endif %}Payments are processed by Paddle, our reseller and merchant of record, which may add tax depending on your country. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
+        <p class="help center">{% if trial_days %}You enter your card now. Cancel before {{ charge_on|date }} and you pay nothing. {% else %}{% if trial_used %}You have already had your free trial. {% endif %}Cancel any time. {% endif %}Payments are processed by Paddle, our reseller and merchant of record, which may add tax depending on your country. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
         <p class="center small"><a href="/checkout?plan={{ other.id }}">Pay {{ other.name|lower }} instead: {{ other.amount }} per {{ other.per }}</a></p>
       </div>
     </section>

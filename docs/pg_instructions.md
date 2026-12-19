@@ -125,8 +125,8 @@ Make two lists, **Sandbox** and **Live**, each with these lines:
 |---|---|---|---|
 | Monthly price ID | Admin panel, **Prices** | No | A4 / C4 |
 | Yearly price ID | Admin panel, **Prices** | No | A4 / C4 |
-| Monthly price ID, no trial | Not used yet, see step A4 | No | A4 / C4 |
-| Yearly price ID, no trial | Not used yet, see step A4 | No | A4 / C4 |
+| Monthly price ID, no trial | Admin panel, **Prices** | No | A4 / C4 |
+| Yearly price ID, no trial | Admin panel, **Prices** | No | A4 / C4 |
 | Sponsorship price ID | Admin panel, **Prices** | No | A5 / C4 |
 | Client-side token | `PADDLE_CLIENT_TOKEN` | No | A6 / C5 |
 | API key, and its expiry date | `PADDLE_API_KEY` | **Yes** | A7 / C6 |
@@ -176,7 +176,7 @@ Open **My account > Settings > Sales tax** and choose what you decided in part 2
 
 If a price form asks about **tax**, keep the account default. Set the **quantity** to minimum 1 and maximum 1. Otherwise buyers can change it in the payment window and pay several times.
 
-**Why the prices without a trial?** In Paddle a trial belongs to the price, so someone can cancel, subscribe again and get another free trial. Softcard has a fix waiting that sells returning people the prices without a trial. It isn't active yet, but creating these prices now saves doing this again.
+**Why the prices without a trial?** In Paddle a trial belongs to the price, so someone can cancel, subscribe again and get another free trial. So Softcard sells the prices without a trial to everybody who has subscribed before. They must cost the same as the prices with a trial.
 
 4. Copy the **price** IDs: click **…** next to each price, then **Copy price ID**.
 
@@ -294,7 +294,7 @@ docker compose up -d
 
 1. Open the admin panel, http://admin.localhost:18000, and log in as a **Manager**. No admin yet? Create one as described in the [local setup](../infra/README.md).
 2. Open **Prices**. It must say **Sandbox Paddle account**.
-3. Paste the IDs of the monthly and yearly price **with** the trial, and of the sponsorship price. Enter how long a sponsor's logo stays and how many sponsors can be live at once.
+3. Paste the IDs of the five prices: monthly and yearly **with** the trial, monthly and yearly **without** it, and the sponsorship. Enter how long a sponsor's logo stays and how many sponsors can be live at once.
 4. Click **Check with Paddle**. Softcard reads the amounts and the trial from Paddle and shows them next to the current ones. Nothing has changed yet.
 5. Compare them with your decisions from part 2, then click **Save and use these prices**.
 
@@ -325,6 +325,8 @@ Open http://localhost:18000 and log in with a **Basic** account. An account with
 - [ ] **Manage subscription** opens Paddle's customer portal.
 - [ ] After cancelling there, the account page says Cancelled, with the date Premium ends.
 - [ ] In Paddle, cancel the subscription **immediately**. The account goes back to Basic.
+- [ ] With the same account, open the checkout page again. It no longer offers a free trial, and the full price is due today.
+- [ ] Pay again. In Paddle the new subscription is `active`, not `trialing`.
 
 To see what Softcard received:
 
@@ -511,7 +513,7 @@ Archiving hides something and stops new sales, and you can undo it. Revoking a k
 
 1. In Paddle, **create a new price** with the new amount. Don't edit the old one, so that you can always see who pays what.
 2. Do the same for the version without a trial, and in the sandbox account.
-3. In the admin panel, open **Prices**, paste the new ID and click **Check with Paddle**. Check the result and save it. No deployment is needed.
+3. In the admin panel, open **Prices**, paste the new IDs and click **Check with Paddle**. Check the result and save it. No deployment is needed.
 4. Buy it once to check it.
 5. Archive the old price in Paddle only if nobody is subscribed to it.
 
@@ -521,7 +523,7 @@ Did you edit an existing price in Paddle anyway? Open **Prices** and check it ag
 
 | In the admin panel | Stays in `.env` |
 |---|---|
-| Price IDs: monthly, yearly, sponsorship | `PADDLE_ENV` (sandbox or live) |
+| Price IDs: monthly, yearly, the same without a trial, sponsorship | `PADDLE_ENV` (sandbox or live) |
 | Sponsorship duration and number of sponsors | `PADDLE_CLIENT_TOKEN` |
 | | `PADDLE_API_KEY` |
 | | `PADDLE_WEBHOOK_SECRET` |
@@ -541,6 +543,7 @@ See [Renew the API key](../infra/README.md#renew-the-api-key-before-it-expires).
 | Problem | Check |
 |---|---|
 | No buy button on the account page | `PADDLE_CLIENT_TOKEN` is empty, the prices aren't set in the admin panel, or the account already has Premium |
+| Somebody gets a free trial a second time | The prices without a trial aren't set in the admin panel. Or the person used a new account: the trial is once per account |
 | The admin panel refuses a price | The message says why. "No price with this ID" usually means that it belongs to the other Paddle account. "Refused our API key" means that the key is wrong, expired, or misses **Prices: Read** |
 | "Something went wrong" | The default payment link is missing. Or sandbox and live values are mixed. Or a `pro_` ID was used instead of `pri_`. Or, on live, the website or account isn't approved |
 | It says Test Mode on softcard.online | The VPS has `PADDLE_ENV=sandbox` |
