@@ -89,6 +89,11 @@ def portal_url(env: str, api_key: str, customer_id: str, subscription_ids: List[
         raise PaddleError("unexpected portal session response") from exc
 
 
+def set_customer_email(env: str, api_key: str, customer_id: str, email: str) -> None:
+    """Where Paddle sends receipts. The key needs the customer.write permission."""
+    _request(env, api_key, "PATCH", "/customers/" + customer_id, {"email": email})
+
+
 def get_price(env: str, api_key: str, price_id: str) -> Dict[str, Any]:
     """A price of the catalog. The key needs the price.read permission."""
     return _get(env, api_key, "/prices", price_id)

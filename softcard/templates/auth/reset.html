@@ -8,8 +8,8 @@
   <div class="auth-main">
     <div class="auth-card">
       {% if account %}
-      <h1>{{ "Choose a new password" if account.password_hash else "Set a password" }}</h1>
-      <p class="sub">For <strong>{{ account.email }}</strong>. {% if account.password_hash %}You'll be logged out on your other devices.{% else %}You can keep signing in with Google too.{% endif %}</p>
+      <h1>{{ "Set a password" if account.google_sub and not account.password_hash else "Choose a new password" }}</h1>
+      <p class="sub">For <strong>{{ account.email }}</strong>. {% if account.google_sub and not account.password_hash %}You can keep signing in with Google too.{% else %}You'll be logged out on your other devices.{% endif %}</p>
       <div class="alert alert-error" id="form-error" role="alert" tabindex="-1" hidden></div>
       <form id="reset-form" method="post" novalidate data-token="{{ token }}">
         <input type="email" autocomplete="username" value="{{ account.email }}" hidden readonly>

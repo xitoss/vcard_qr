@@ -1,0 +1,11 @@
+{% extends "email/_base.txt" %}
+{% block content %}Confirm your new email address
+
+Enter this code on your Softcard account page to use {{ to }} for your account from now on:
+
+    {{ code }}
+
+The code expires in {{ minutes }} minutes. Never share it with anyone. Softcard will never ask you for it.
+
+If you didn't ask for this, ignore this email. Nothing changes without the code.{% endblock %}
+{% block reason %}You're receiving this email because someone entered {{ to }} as the new address of a Softcard account.{% endblock %}

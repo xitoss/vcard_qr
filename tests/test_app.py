@@ -823,6 +823,147 @@ class EmailAuthTests(HttpTestCase):
         self.assertIn("was changed", self.last_email("ada@example.com", "password_changed")
                       .get_body(("plain",)).get_content())
 
+    # ------------------------------------------------ change the email address
+
+    PASSWORD = "correct horse battery"
+
+    def ask_change(self, email="new@example.com", client=None, password=PASSWORD):
+        return (client or self.client).post("/api/account/email", json={"email": email, "password": password})
+
+    def confirm_change(self, email="new@example.com", client=None):
+        code = re.match(r"(\d{6}) is your", self.last_email(email, "email_change")["Subject"]).group(1)
+        return (client or self.client).post("/api/account/email/confirm", json={"code": code})
+
+    def undo_token(self, email="ada@example.com"):
+        body = self.last_email(email, "email_changed").get_body(("plain",)).get_content()
+        return re.search(r"https://softcard\.online/restore-email\?token=([A-Za-z0-9_%-]+)", body).group(1)
+
+    def sign_in(self, email, password=PASSWORD):
+        client = self.app.test_client()
+        return client, client.post("/api/auth/login", json={"email": email, "password": password}).status_code
+
+    def test_change_email(self):
+        self.register()
+        other, _ = self.sign_in("ada@example.com")
+        self.client.post("/api/auth/forgot", json={"email": "ada@example.com"})
+        reset = self.link_token("ada@example.com")
+        self.assertEqual(self.ask_change(" NEW@Example.com ").json, {"ok": True, "email": "new@example.com"})
+        self.assertIn("new@example.com", self.client.get("/account").get_data(as_text=True))      # can be continued
+        self.assertEqual(self.user()["email"], "ada@example.com")                                 # nothing changed yet
+        self.assertEqual(self.confirm_change().json, {"ok": True, "email": "new@example.com", "receipts": True})
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)                          # this device stays logged in
+        self.assertEqual(other.get("/dashboard").status_code, 302)
+        self.assertEqual([self.sign_in(e)[1] for e in ("new@example.com", "ada@example.com")], [200, 401])
+        self.assertIn("This link has expired", self.client.get("/reset-password?token=" + reset).get_data(as_text=True))
+        self.assertEqual(self.confirm_change().status_code, 400)                                  # the code works once
+        self.assertIn("new@example.com", self.last_email("ada@example.com", "email_changed").get_body(("plain",)).get_content())
+        # The old address is free again.
+        self.assertEqual(self.register(self.app.test_client()).status_code, 201)
+
+    def test_change_email_refused(self):
+        from softcard import repo
+        self.register()
+        self.register(self.app.test_client(), "bob@example.com")
+        repo.block_email(self.db(), "bad@example.com", "spam", None)
+        for email, password, status, field in (
+                ("new@example.com", "wrong password", 400, "email_password"), ("new@example.com", None, 400, "email_password"),
+                ("nonsense", self.PASSWORD, 400, "new_email"), ("ADA@example.com", self.PASSWORD, 400, "new_email"),
+                ("bob@example.com", self.PASSWORD, 409, "new_email"), ("bad@example.com", self.PASSWORD, 409, "new_email")):
+            r = self.ask_change(email, password=password)
+            self.assertEqual((r.status_code, r.json["field"]), (status, field), email)
+        self.assertIsNone(self.last_email("new@example.com"))
+        anon = self.app.test_client()
+        self.assertEqual((self.ask_change(client=anon).status_code, self.ask_change(client=anon).status_code), (401, 401))
+        # One code a minute, five guesses, and a code is only good for its own address.
+        self.ask_change("first@example.com")
+        self.assertEqual(self.ask_change().status_code, 429)
+        self.age_tokens()
+        self.ask_change()
+        code = re.match(r"(\d{6})", self.last_email("new@example.com")["Subject"]).group(1)
+        wrong = "%06d" % ((int(code) + 1) % 1000000)
+        for left in ("4 attempts", "3 attempts", "2 attempts", "1 attempt", "new code"):
+            r = self.client.post("/api/account/email/confirm", json={"code": wrong})
+            self.assertEqual(r.json["field"], "email_code")
+            self.assertIn(left, r.json["error"])
+        self.assertEqual(self.confirm_change().status_code, 400)
+        # Somebody else confirms the address first.
+        self.age_tokens()
+        self.ask_change()
+        self.register(self.app.test_client(), "new@example.com")
+        self.assertEqual(self.confirm_change().status_code, 409)
+        self.assertEqual(self.user()["email"], "ada@example.com")
+
+    def test_change_email_replaces_an_unconfirmed_account(self):
+        self.register()
+        self.register(self.app.test_client(), "new@example.com", verify=False)
+        self.ask_change()
+        self.assertEqual(self.confirm_change().status_code, 200)
+        self.assertEqual(self.db().one("SELECT count(*) AS n FROM users")["n"], 1)
+
+    def test_undo_change_of_email(self):
+        """Somebody who knows the password takes the account, and changes the address twice."""
+        self.register()
+        thief, _ = self.sign_in("ada@example.com")
+        self.ask_change("thief@example.com", thief)
+        self.confirm_change("thief@example.com", thief)
+        token = self.undo_token()
+        self.ask_change("thief2@example.com", thief)
+        self.confirm_change("thief2@example.com", thief)
+        # Resetting the password doesn't remove the owner's link.
+        thief.post("/api/auth/forgot", json={"email": "thief2@example.com"})
+        thief.post("/api/auth/reset", json={"token": self.link_token("thief2@example.com"), "password": "thief password"})
+        page = self.client.get("/restore-email?token=" + token)
+        self.assertIn("Bring back my old address", page.get_data(as_text=True))
+        self.assertEqual((page.headers["Referrer-Policy"], page.headers["Cache-Control"]), ("no-referrer", "no-store"))
+        self.assertIsNone(self.user())                                          # opening the link changes nothing
+        owner = self.app.test_client()
+        r = owner.post("/api/auth/restore-email", json={"token": token})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(thief.get("/dashboard").status_code, 302)
+        self.assertEqual(self.sign_in("ada@example.com", "thief password")[1], 400)
+        self.assertIn("Choose a new password", owner.get(r.json["redirect"]).get_data(as_text=True))
+        self.assertNotIn("Google", owner.get(r.json["redirect"]).get_data(as_text=True).split("auth-card")[1])
+        new = {"token": r.json["redirect"].split("token=")[1], "password": "the owner's new one"}
+        self.assertEqual(owner.post("/api/auth/reset", json=new).status_code, 200)
+        self.assertEqual(owner.get("/dashboard").status_code, 200)
+        # Every link is used up, the thief's too.
+        for old in (token, self.undo_token("thief@example.com")):
+            self.assertEqual(owner.post("/api/auth/restore-email", json={"token": old}).status_code, 400)
+            self.assertIn("This link has expired", owner.get("/restore-email?token=" + old).get_data(as_text=True))
+        for bad in (None, 5, "", "x"):
+            self.assertEqual(owner.post("/api/auth/restore-email", json={"token": bad}).status_code, 400)
+
+    def test_undo_limits(self):
+        self.register()
+        self.ask_change()
+        self.confirm_change()
+        token = self.undo_token()
+        self.register(self.app.test_client())                                   # the old address has a new account
+        self.assertEqual(self.client.post("/api/auth/restore-email", json={"token": token}).status_code, 409)
+        self.db().run("UPDATE email_tokens SET expires_at = now() - interval '2 days'")
+        self.assertEqual(self.client.post("/api/auth/restore-email", json={"token": token}).status_code, 400)
+        self.age_tokens()
+        self.ask_change("third@example.com")
+        self.assertEqual(self.db().one("SELECT count(*) AS n FROM email_tokens WHERE purpose = 'email_undo'")["n"], 0)
+
+    def test_change_email_and_google(self):
+        self.google_login()
+        self.client.post("/api/auth/google/finish", json={"accept_terms": True})
+        self.assertIn("Set a password first", self.client.get("/account").get_data(as_text=True))
+        self.assertEqual(self.ask_change().status_code, 400)
+        self.client.post("/api/account/password-link", json={})
+        self.client.post("/api/auth/reset", json={"token": self.link_token("ada@example.com"), "password": self.PASSWORD})
+        self.ask_change()
+        self.assertEqual(self.confirm_change().status_code, 200)
+        uid = self.user("new@example.com")["id"]
+        self.assertIsNone(self.user("new@example.com")["google_sub"])
+        # The old Google account no longer opens this account; the one of the new address does.
+        r = self.google_login(self.app.test_client())
+        self.assertEqual(r.headers["Location"], "/auth/google/finish")
+        r = self.google_login(self.app.test_client(), sub="g-new", email="new@example.com")
+        self.assertEqual(r.headers["Location"], "/dashboard")
+        self.assertEqual(self.user("new@example.com")["id"], uid)
+
     # ------------------------------------------------------------ Google
 
     def test_google_sign_up(self):
@@ -2340,6 +2481,20 @@ class BillingTests(HttpTestCase):
         sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
         return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
                                            headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def test_receipts_follow_a_new_email(self):
+        from unittest import mock
+        from softcard import paddle
+        self.event()
+        ask, confirm = EmailAuthTests.ask_change, EmailAuthTests.confirm_change
+        with mock.patch.object(paddle, "_request", return_value={}) as sent:
+            ask(self)
+            self.assertTrue(confirm(self).json["receipts"])
+        sent.assert_called_once_with("sandbox", "pdl_sdbx_key", "PATCH", "/customers/ctm_01", {"email": "new@example.com"})
+        with mock.patch.object(paddle, "_request", side_effect=paddle.PaddleError("no permission", 403)):
+            ask(self, "third@example.com")
+            self.assertEqual(confirm(self, "third@example.com").json, {"ok": True, "email": "third@example.com", "receipts": False})
+        self.assertIn("receipts still go", self.client.get("/account?email=receipts").get_data(as_text=True))
 
     def premium_visible(self, slug):
         return "Analyst" in self.app.test_client().get("/p/" + slug).data.decode()

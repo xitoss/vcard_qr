@@ -95,6 +95,21 @@ def cancel_before_delete(user_id: int) -> None:
                             sub["paddle_subscription_id"], user_id)
 
 
+def move_receipts(user_id: int, email: str) -> bool:
+    """After a change of the account's address: tell Paddle, which sends the receipts.
+    False if the account has a subscription and Paddle still has the old address."""
+    sub = repo.current_subscription(db(), user_id)
+    if not sub or not sub["paddle_customer_id"]:
+        return True
+    try:
+        paddle.set_customer_email(_cfg("PADDLE_ENV") or "sandbox", _cfg("PADDLE_API_KEY"), sub["paddle_customer_id"], email)
+    except paddle.PaddleError as exc:
+        current_app.logger.error("Paddle still has the old email of user %s (customer %s): %s",
+                                 user_id, sub["paddle_customer_id"], exc)
+        return False
+    return True
+
+
 # ------------------------------------------------------------ checkout page
 
 def first_charge(plan: str, today: date, trial_days: int) -> date:
