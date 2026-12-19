@@ -46,7 +46,6 @@
         {% if p.website_href %}<a class="p-tile" href="{{ p.website_href }}" target="_blank" rel="noopener noreferrer nofollow"><span class="p-tile-ico">{{ icon("globe") }}</span>Website</a>{% endif %}
         <button class="p-tile" type="button" id="share-btn"><span class="p-tile-ico">{{ icon("share") }}</span><span>Share</span></button>
       </div>
-      <p class="p-hint" id="android-hint" hidden>Your phone downloads the contact. Tap <strong>Open</strong> in the download notice and choose <strong>Contacts</strong> to add it, photo included.</p>
     </div>
   </header>
 
@@ -198,6 +197,21 @@
 <div class="p-dock" id="dock" hidden>
   <a class="p-btn p-btn-primary" data-save href="{{ links.vcf }}">{{ icon("user-plus") }} Save {{ p.name.split()[0] if p.name else "contact" }}'s contact</a>
 </div>
+{# Android browsers can only hand over a contact as a file: say what it is before it arrives. #}
+<dialog class="p-sheet" id="save-sheet" aria-labelledby="sheet-title">
+  <div class="p-sheet-face">{% if links.photo %}<img src="{{ links.photo }}" alt="" width="64" height="64">{% else %}<span>{{ p.initials }}</span>{% endif %}</div>
+  <h2 id="sheet-title">Add {{ p.name.split()[0] if p.name else "this person" }} to your contacts</h2>
+  <div data-step="1">
+    <p>Your phone will receive a small contact card with {{ p.name }}'s details. It isn't an app, and nothing gets installed.</p>
+    <a class="p-btn p-btn-primary" id="sheet-get" href="{{ links.vcf }}?download=1">{{ icon("user-plus") }} Get contact card</a>
+    {% if p.phone_href %}<a class="p-btn" href="{{ p.phone_href }}">{{ icon("phone") }} Open the number in my phone app</a>{% endif %}
+  </div>
+  <div data-step="2" role="status" hidden>
+    <p>Now tap <strong>Open</strong> on the message from your browser, then save the contact.</p>
+    <p class="p-sheet-small">No message? Pull down from the top of the screen and tap <strong>{{ vcf_name }}</strong>.</p>
+  </div>
+  <button type="button" class="p-sheet-close" id="sheet-close">Close</button>
+</dialog>
 <div class="p-toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="{{ asset('js/profile.js') }}"></script>
 </body>

@@ -40,7 +40,9 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 - a **Save contact** button, plus Call, Email and Share;
 - the sections the plan allows.
 
-**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. iPhone opens it as a contact card. On Android it downloads, and a hint explains the single **Open** tap that imports it.
+**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. iPhone opens it as a contact card. Android browsers can only download it, because no link opens the contact form the way `tel:` opens the dialer. So on Android a sheet first explains what the file is, then shows the single **Open** tap that is left.
+
+**Contact QR code.** On the Share page, the owner can choose what a scan does: open the profile (the link, editable after printing) or save the contact. The contact code holds a short vCard with the name, company, job title, phone, email and profile link, so the phone's camera opens the contact form with no website or download. Its details are fixed once printed. Long details are shortened (`contact_qr_text` in `softcard/vcard.py`) so that the code stays easy to scan.
 
 Profile IDs are random 8-character strings. Profile pages are `noindex`, and the owner's own visits are not added to the view counter.
 

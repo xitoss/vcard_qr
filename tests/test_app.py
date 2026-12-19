@@ -140,6 +140,37 @@ FULL = dict(
 )
 
 
+class ContactQr(unittest.TestCase):
+    URL = "https://softcard.online/p/abcd2345"
+
+    def test_short_contact(self):
+        text = vc.contact_qr_text(contact(phone_work="+44 20 7946 0000", website="https://example.com"), self.URL)
+        card = vc.read_vcard(text)
+        self.assertEqual((card["name"], card["phone"], card["email"], card["org"], card["title"]),
+                         ("Ada Lovelace", "+44 20 7946 0958", "ada@example.com", "Analytical Engines, Ltd.", "Engineer"))
+        self.assertIn("N:Lovelace;Ada;;;", text)
+        self.assertIn("URL:" + self.URL, text)
+        self.assertIn("TEL;TYPE=WORK:+44 20 7946 0000", text)
+        self.assertNotIn("PHOTO", text)
+        self.assertNotIn("example.com\r\nURL:https://example.com", text)      # the profile link is enough
+
+    def test_long_details_are_left_out(self):
+        """Title first, then company; never the name, phone, email or profile link."""
+        text = vc.contact_qr_text(contact(title="T" * 200), self.URL)
+        self.assertNotIn("TITLE:", text)
+        self.assertIn("ORG:", text)
+        text = vc.contact_qr_text(contact(title="T", org="\u0985" * 150), self.URL)
+        self.assertNotIn("ORG:", text)
+        self.assertLessEqual(len(text.encode("utf-8")), vc.CONTACT_QR_BYTES)
+        for part in ("FN:Ada Lovelace", "TEL;TYPE=CELL:", "EMAIL:", self.URL):
+            self.assertIn(part, text)
+
+    def test_values_cannot_add_lines(self):
+        text = vc.contact_qr_text(contact(org="A;B, C\nTEL:+1999"), self.URL)
+        self.assertNotIn("\nTEL:+1999", text)
+        self.assertEqual(vc.read_vcard(text)["org"], "A;B, C\nTEL:+1999")
+
+
 class MoreFields(unittest.TestCase):
     def test_normalisation(self):
         v = validate_contact(FULL)
@@ -1596,6 +1627,24 @@ class BillingTests(HttpTestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(self.make_app(PADDLE_WEBHOOK_SECRET="").test_client().post(
             "/api/paddle/webhook", data=body, content_type="application/json").status_code, 503)
+
+    def test_contact_qr_follows_the_plan(self):
+        self.event("active", "subscription.created")
+        data = dict(PROFILE, phone_work="+44 20 7946 0001")
+        self.client.post("/api/profiles", json={"label": "", "data": data})
+        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+
+        def contact_text():
+            html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+            self.assertIn('name="qr-kind" value="contact"', html)
+            return json.loads(re.search(r'id="qd-data">(.*?)</script>', html).group(1))["contact"]
+        self.assertIn("URL:https://softcard.online/p/" + slug, contact_text())
+        self.assertIn("+44 20 7946 0001", contact_text())
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        self.assertNotIn("+44 20 7946 0001", contact_text())         # work phone is Premium
+        page = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertIn('id="save-sheet"', page)
+        self.assertNotIn("+44 20 7946 0001", page)
 
     def test_branding_only_on_basic_profiles(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE})

@@ -2,8 +2,9 @@
  * Softcard - public profile (/p/<slug>) and 1.x card (/c/<id>) pages.
  *
  * "Save contact" links to the vCard. iPhone/iPad Safari opens it in place as
- * a contact card. Android browsers always download vCard files, so the link
- * asks for a named download and a hint explains the single "Open" tap.
+ * a contact card. Android browsers always download vCard files, and a website
+ * cannot open the contact form itself. So on profiles a sheet first says what
+ * is coming, then shows the one tap that is left; 1.x cards show a hint.
  * On 1.x cards, iPadOS Safari (which reports a Mac user agent) is sent to the
  * vCard directly, as iPhone Safari is by the server.
  */
@@ -22,7 +23,20 @@
   }
   if (isAndroid) {
     document.querySelectorAll('[data-save], #save-btn').forEach(function (a) { a.href = vcf + '?download=1'; });
-    document.getElementById('android-hint').hidden = false;
+    var hint = document.getElementById('android-hint');
+    if (hint) hint.hidden = false;
+    var sheet = document.getElementById('save-sheet');
+    if (sheet && typeof sheet.showModal === 'function') {
+      var step = function (n) {
+        sheet.querySelectorAll('[data-step]').forEach(function (el) { el.hidden = el.getAttribute('data-step') !== n; });
+      };
+      document.querySelectorAll('[data-save]').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); step('1'); sheet.showModal(); });
+      });
+      document.getElementById('sheet-get').addEventListener('click', function () { step('2'); });
+      document.getElementById('sheet-close').addEventListener('click', function () { sheet.close(); });
+      sheet.addEventListener('click', function (e) { if (e.target === sheet) sheet.close(); });   // the backdrop
+    }
   }
 
   // Once the main "Save contact" button scrolls away, keep one docked at the bottom.

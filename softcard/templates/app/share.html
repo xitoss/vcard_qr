@@ -7,7 +7,7 @@
   <div class="page-head">
     <a class="crumbs" href="/dashboard">{{ icon("chevron-left", "i-sm") }} My profiles</a>
     <h1>Share {{ profile.name or profile.label }}</h1>
-    <p>Everything you need to hand out this profile: the QR code, a visiting card and an email signature. They all open the same profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>.</p>
+    <p>Everything you need to hand out this profile: the QR code, a visiting card and an email signature. They open your profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>. Only the contact QR code has fixed details.</p>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Share options">
@@ -38,8 +38,14 @@
 
       <aside class="card qr-panel sticky" aria-labelledby="qr-title">
         <h2 id="qr-title" class="visually-hidden">QR code preview</h2>
+        <fieldset class="vc-styles qr-kinds">
+          <legend>What should a scan do?</legend>
+          <label class="vc-style"><input type="radio" name="qr-kind" value="profile" checked>{{ icon("id-card") }}<span><strong>Open my profile</strong><small>Your full page. You can edit it after printing.</small></span></label>
+          <label class="vc-style"><input type="radio" name="qr-kind" value="contact">{{ icon("user-plus") }}<span><strong>Save my contact</strong><small>The phone offers to add you to contacts. No website, no download.</small></span></label>
+        </fieldset>
         <div class="qr-frame" id="qd-preview"></div>
-        <div class="qr-meta"><span>Opens {{ profile.url|replace("https://", "")|replace("http://", "") }}</span><span id="qd-status"></span></div>
+        <div class="note-box mt-2" id="qd-contact-note" hidden>{{ icon("info") }}<span>These details are fixed once printed: your name, company, job title, phone and email. If they change, print a new code. The contact also includes your profile link, which always stays up to date. Print it at least 3 cm (1.2 in) wide. Your logo is left out so it scans easily.</span></div>
+        <div class="qr-meta"><span id="qd-opens">Opens {{ profile.url|replace("https://", "")|replace("http://", "") }}</span><span id="qd-status"></span></div>
         {% if premium %}
         <button class="btn btn-primary btn-block mt-2" type="button" id="qd-save" data-busy-text="Saving…" disabled>{{ icon("check") }} Save design</button>
         {% endif %}

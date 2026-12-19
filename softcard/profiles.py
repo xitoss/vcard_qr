@@ -37,7 +37,7 @@ from .profile_schema import (ACCENTS, BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, PREM
                              blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
                              visible_profile)
 from .validation import ValidationError, check_text, normalize_text
-from .vcard import file_slug
+from .vcard import contact_qr_text, file_slug
 
 bp = Blueprint("profiles", __name__)
 
@@ -183,7 +183,8 @@ def share(slug: str):
         abort(404)
     premium = profile_premium(user, row)
     qr = {"slug": row["slug"], "url": urls(row)["url"], "name": row["data"].get("name", "") or row["label"],
-          "premium": premium, "design": row["qr_design"] or {}}
+          "premium": premium, "design": row["qr_design"] or {},
+          "contact": contact_qr_text(visible_profile(row["data"], row["premium"]), urls(row)["url"])}
     resp = make_response(render_template(
         "app/share.html", user=user, profile=card_view(row), card=card_data(row), qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row)))
@@ -356,6 +357,7 @@ def public_profile(name: str):
         repo.count_view(db(), row["id"])
     links = urls(row)
     resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"],
+                                    vcf_name=file_slug(data["name"]) + ".vcf",
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE
     resp.headers["Cache-Control"] = "no-cache"
