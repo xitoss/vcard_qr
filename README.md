@@ -182,8 +182,7 @@ The HTTP tests wipe the database they are given. Without `TEST_DATABASE_URL`, on
 
 ## Roadmap
 
-- Payments for Premium. Until then, `UPGRADE_URL` and the admin CLI cover upgrades.
-- Optional custom profile addresses for Premium, such as `/p/jane-doe`.
+See [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) for what is done, on hold and planned, and for how changes get from a branch to production.
 
 ## Credits
 
