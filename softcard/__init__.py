@@ -66,7 +66,7 @@ NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "
 # "Last updated" of the legal pages
 PRIVACY_UPDATED = "20 December 2026"
 TERMS_UPDATED = "20 December 2026"
-REFUNDS_UPDATED = "6 December 2026"
+REFUNDS_UPDATED = "20 December 2026"
 
 
 def _env_int(name: str, default: int) -> int:
