@@ -18,6 +18,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Safer image uploads.** Pillow updated from 11.1.0 to 13.0.0. Uploads are only read as JPEG (photos) or PNG, JPG and WebP (logos) | `fix/image-upload-security` | Nothing |
 | **Safer backups.** `deploy.sh` backs up the database before every update and stops if that fails. Dumps are checked, they can be copied off the server, and the restore instructions are corrected | `fix/backups` | Run `git pull` on the VPS to get the new scripts. Optional: set up `BACKUP_REMOTE` ([instructions](../infra/README.md#backups)) |
 | **No Softcard branding on Premium profiles.** Basic profiles keep the "Made with Softcard" footer | `feature/premium-no-branding` | Nothing |
+| **Supporter logos on the home page.** Closer together, always in full colour, no hover effect. Also applies to the sponsor page | `feature/supporter-logos` | Nothing |
 
 ## On hold
 
@@ -50,7 +51,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | # | Improvement | Size | Suggested order |
 |---|---|---|---|
 | A | [Save contact opens directly on the phone](#a-save-contact-opens-directly-on-the-phone) | Medium, test on real phones first | 2nd |
-| B | [Supporter logos on the home page](#b-supporter-logos-on-the-home-page) | Small | 1st |
+| B | [Supporter logos on the home page](#b-supporter-logos-on-the-home-page) | Small | Done |
 | C | [New visiting card designs](#c-new-visiting-card-designs) | Large | 3rd |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
 
@@ -70,7 +71,7 @@ When a visitor taps **Save contact** on a profile:
 - Place the logos closer together, in a compact layout.
 - Always show the logos fully visible and in their own colours, with no hover effect.
 
-**Today:** logos sit in six wide columns, grey and faded until the mouse is over them.
+**Done** on `feature/supporter-logos`.
 
 ### C. New visiting card designs
 
