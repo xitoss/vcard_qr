@@ -19,6 +19,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Safer backups.** `deploy.sh` backs up the database before every update and stops if that fails. Dumps are checked, they can be copied off the server, and the restore instructions are corrected | `fix/backups` | Run `git pull` on the VPS to get the new scripts. Optional: set up `BACKUP_REMOTE` ([instructions](../infra/README.md#backups)) |
 | **No Softcard branding on Premium profiles.** Basic profiles keep the "Made with Softcard" footer | `feature/premium-no-branding` | Nothing |
 | **Supporter logos on the home page.** Closer together, always in full colour, no hover effect. Also applies to the sponsor page | `feature/supporter-logos` | Nothing |
+| **Easier contact saving.** A contact QR code that phone cameras open as a new contact. On Android, the Save contact button explains the download and also offers to open the number in the phone app. Contact photos are under 20 KB | `feature/save-contact` | Nothing |
 
 ## On hold
 
@@ -50,7 +51,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 
 | # | Improvement | Size | Suggested order |
 |---|---|---|---|
-| A | [Save contact opens directly on the phone](#a-save-contact-opens-directly-on-the-phone) | Medium, test on real phones first | 2nd |
+| A | [Save contact opens directly on the phone](#a-save-contact-opens-directly-on-the-phone) | Medium | Done, with a limit on Android |
 | B | [Supporter logos on the home page](#b-supporter-logos-on-the-home-page) | Small | Done |
 | C | [New visiting card designs](#c-new-visiting-card-designs) | Large | 3rd |
 | D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
@@ -62,9 +63,15 @@ When a visitor taps **Save contact** on a profile:
 - The contact opens directly on the phone, without downloading and opening a `.vcf` file.
 - The profile photo is made small enough to fit in the contact with the other details. If the photo can't be included, the contact may open without it.
 
-**Today:** iPhone opens the contact directly. Android downloads the `.vcf` file, and the visitor has to tap **Open**.
+**Done** on `feature/save-contact`, as far as Android allows:
 
-**To decide:** whether Android browsers allow this at all. Try it on real Android phones before building it.
+- **Contact QR code.** On the Share page, the owner chooses what a scan does: open the profile, or save the contact. Phone cameras open a contact code as a new contact, with no website and no download. Its details are fixed once it is printed, and it has no photo.
+- **Save contact button on Android.** A sheet offers two options: download the contact, with the instruction to tap **Open**, or open the number in the phone app. Test steps are in the [README](../README.md#the-profile-page).
+- **iPhone** is unchanged: it opens the contact directly.
+
+**Limit:** Chrome on Android doesn't let a web page open the contact form. On a real phone (Chrome 158), every direct link we tried did nothing, asked to install an app, or fell back to the download. Scanning a contact QR code did open the form.
+
+**Next:** offer the contact code on the new visiting cards (C).
 
 ### B. Supporter logos on the home page
 

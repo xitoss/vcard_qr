@@ -71,6 +71,28 @@ def process_photo(b64: Optional[str]) -> Optional[bytes]:
     return out
 
 
+CONTACT_PHOTO_BYTES = 14_900      # under 20 KB once base64-encoded in a vCard
+CONTACT_PHOTO_STEPS = ((320, 82), (320, 70), (240, 72), (240, 58), (160, 60), (96, 50))     # (pixels, quality)
+
+
+def contact_photo(jpeg: bytes) -> bytes:
+    """A stored profile photo, made small enough for a contact file."""
+    if len(jpeg) <= CONTACT_PHOTO_BYTES:
+        return jpeg
+    out = jpeg
+    with Image.open(io.BytesIO(jpeg), formats=PHOTO_FORMATS) as img:
+        full = img.convert("RGB")
+    for size, quality in CONTACT_PHOTO_STEPS:
+        small = full.copy()
+        small.thumbnail((size, size), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        small.save(buf, "JPEG", quality=quality, optimize=True)
+        out = buf.getvalue()
+        if len(out) <= CONTACT_PHOTO_BYTES:
+            break
+    return out
+
+
 # ------------------------------------------------------------------ logos
 
 LOGO_MAX_INPUT = 700_000          # characters of the data URL / base64 (~500 KB image)

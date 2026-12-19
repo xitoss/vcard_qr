@@ -1,6 +1,9 @@
 /*
  * Softcard - QR code design of a profile (/dashboard/p/<slug>/qr).
  * Saved with PUT /api/profiles/<slug>/qr-design (Premium only).
+ *
+ * The code holds either the profile link, or the contact itself (a short vCard
+ * from the server), which phone cameras open as a new contact.
  */
 (function () {
   'use strict';
@@ -15,8 +18,29 @@
 
   function same(a, b) { return JSON.stringify(S.normalize(a)) === JSON.stringify(S.normalize(b)); }
 
+  var kind = 'profile';
+  var opens = $('qd-opens').textContent;
+
+  // What to draw. A contact code holds more text, so it uses a lower error
+  // correction level and no logo: that keeps the modules large enough to scan.
+  function code() {
+    if (kind !== 'contact') return { text: cfg.url, design: design, level: 'Q' };
+    return { text: cfg.contact, design: Object.assign({}, design, { logo: '' }), level: 'M' };
+  }
+
+  document.querySelectorAll('[name="qr-kind"]').forEach(function (radio) {
+    radio.checked = radio.value === kind;          // browsers may restore the last choice on reload
+    radio.addEventListener('change', function () {
+      kind = radio.value;
+      $('qd-contact-note').hidden = kind !== 'contact';
+      $('qd-opens').textContent = kind === 'contact' ? 'Adds you to contacts' : opens;
+      render();
+    });
+  });
+
   function render() {
-    $('qd-preview').innerHTML = S.svg(cfg.url, design, { inline: true, level: 'Q' });
+    var c = code();
+    $('qd-preview').innerHTML = S.svg(c.text, c.design, { inline: true, level: c.level });
     if (save) {
       var dirty = !same(design, saved);
       save.disabled = !dirty;
@@ -45,14 +69,16 @@
     });
   }
 
-  function name() { return 'qr-' + QC.fileSlug(cfg.name || 'profile'); }
+  function name() { return (kind === 'contact' ? 'qr-contact-' : 'qr-') + QC.fileSlug(cfg.name || 'profile'); }
   $('qd-png').addEventListener('click', function () {
-    S.pngBlob(cfg.url, design, { level: 'Q', px: 1200 })
+    var c = code();
+    S.pngBlob(c.text, c.design, { level: c.level, px: 1200 })
       .then(function (b) { QC.downloadBlob(b, name() + '.png'); })
       .catch(function (e) { QC.toast(e.message, 'error'); });
   });
   $('qd-svg').addEventListener('click', function () {
-    QC.downloadBlob(new Blob([S.svg(cfg.url, design, { level: 'Q', title: cfg.name })], { type: 'image/svg+xml' }), name() + '.svg');
+    var c = code();
+    QC.downloadBlob(new Blob([S.svg(c.text, c.design, { level: c.level, title: cfg.name })], { type: 'image/svg+xml' }), name() + '.svg');
   });
 
   render();

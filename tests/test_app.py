@@ -140,6 +140,37 @@ FULL = dict(
 )
 
 
+class ContactQr(unittest.TestCase):
+    URL = "https://softcard.online/p/abcd2345"
+
+    def test_short_contact(self):
+        text = vc.contact_qr_text(contact(phone_work="+44 20 7946 0000", website="https://example.com"), self.URL)
+        card = vc.read_vcard(text)
+        self.assertEqual((card["name"], card["phone"], card["email"], card["org"], card["title"]),
+                         ("Ada Lovelace", "+44 20 7946 0958", "ada@example.com", "Analytical Engines, Ltd.", "Engineer"))
+        self.assertIn("N:Lovelace;Ada;;;", text)
+        self.assertIn("URL:" + self.URL, text)
+        self.assertIn("TEL;TYPE=WORK:+44 20 7946 0000", text)
+        self.assertNotIn("PHOTO", text)
+        self.assertNotIn("example.com\r\nURL:https://example.com", text)      # the profile link is enough
+
+    def test_long_details_are_left_out(self):
+        """Title first, then company; never the name, phone, email or profile link."""
+        text = vc.contact_qr_text(contact(title="T" * 200), self.URL)
+        self.assertNotIn("TITLE:", text)
+        self.assertIn("ORG:", text)
+        text = vc.contact_qr_text(contact(title="T", org="\u0985" * 150), self.URL)
+        self.assertNotIn("ORG:", text)
+        self.assertLessEqual(len(text.encode("utf-8")), vc.CONTACT_QR_BYTES)
+        for part in ("FN:Ada Lovelace", "TEL;TYPE=CELL:", "EMAIL:", self.URL):
+            self.assertIn(part, text)
+
+    def test_values_cannot_add_lines(self):
+        text = vc.contact_qr_text(contact(org="A;B, C\nTEL:+1999"), self.URL)
+        self.assertNotIn("\nTEL:+1999", text)
+        self.assertEqual(vc.read_vcard(text)["org"], "A;B, C\nTEL:+1999")
+
+
 class MoreFields(unittest.TestCase):
     def test_normalisation(self):
         v = validate_contact(FULL)
@@ -207,6 +238,15 @@ class Photos(unittest.TestCase):
 
     def test_data_url_prefix_accepted(self):
         self.assertTrue(photo_mod.process_photo("data:image/jpeg;base64," + jpeg_b64()))
+
+    def test_contact_photo_is_small(self):
+        small = base64.b64decode(jpeg_b64())
+        self.assertEqual(photo_mod.contact_photo(small), small)
+        buf = io.BytesIO()
+        Image.frombytes("RGB", (1024, 1024), os.urandom(1024 * 1024 * 3)).save(buf, "JPEG", quality=60)
+        out = photo_mod.contact_photo(buf.getvalue())
+        self.assertLess(len(base64.b64encode(out)), 20_000)
+        self.assertEqual(Image.open(io.BytesIO(out)).format, "JPEG")
 
     def test_rejections(self):
         png = io.BytesIO()
@@ -357,7 +397,7 @@ class ProfileSchema(unittest.TestCase):
         self.assertIn("FN:Ada Lovelace", text)
         self.assertIn("NOTE:First programmer.", text)
         self.assertIn("URL:https://ada.example.com", text)
-        self.assertIn("X-ABLabel:Profile", text)
+        self.assertNotIn("softcard.online/p/", text)
         self.assertIn("X-ABLabel:Portfolio", text)
         self.assertIn("UID:urn:uuid:", text)
         self.assertNotIn("PHOTO", text)
@@ -506,7 +546,7 @@ class PagesTests(HttpTestCase):
         self.assertEqual(self.client.post("/api/profiles", json={}).status_code, 401)
 
     def test_unknown_profile_is_404(self):
-        for path in ("/p/abcdefgh", "/p/abcdefgh.vcf", "/p/abcdefgh/photo.jpg", "/p/../x", "/p/ABC"):
+        for path in ("/p/abcdefgh", "/p/abcdefgh.vcf", "/p/abcdefgh/contact.vcf", "/p/abcdefgh/photo.jpg", "/p/../x", "/p/ABC"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
 
 
@@ -897,6 +937,34 @@ class ProfileTests(HttpTestCase):
         super().setUp()
         self.register()
 
+    def test_save_contact(self):
+        slug = self.create_profile(name='Ada "A" Lovelace', org="Engines; Ltd, \\ Co", bio="One\nTwo").json["slug"]
+        anon = self.app.test_client()
+        r = anon.get("/p/%s/contact.vcf" % slug)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["Content-Type"], "text/vcard; charset=utf-8")
+        self.assertEqual(r.headers["Content-Disposition"], 'inline; filename="%s.vcf"' % slug)
+        text = r.data.decode()
+        self.assertTrue(text.startswith("BEGIN:VCARD\r\nVERSION:3.0\r\n"))
+        self.assertNotIn("\n", text.replace("\r\n", ""))
+        self.assertIn("ORG:Engines\\; Ltd\\, \\\\ Co", text)
+        self.assertIn("NOTE:One\\nTwo", text)
+        self.assertIn("PHOTO;ENCODING=b;TYPE=JPEG:", text)
+
+        html = anon.get("/p/" + slug).data.decode()
+        buttons = re.findall(r"<a [^>]*data-save[^>]*>", html)
+        self.assertEqual(len(buttons), 2)                   # the main button and the docked one
+        for a in buttons:
+            self.assertIn('href="/p/%s/contact.vcf"' % slug, a)
+            self.assertNotIn("download", a)
+        sheet = html.split('id="save-sheet"')[1]            # Android: two options
+        self.assertIn('id="sheet-get" href="/p/%s.vcf?download=1"' % slug, sheet)
+        self.assertIn('id="sheet-tel" href="tel:', sheet)
+        self.assertNotIn("intent:", html)
+
+        slug = self.create_profile(phone="").json["slug"]
+        self.assertNotIn('id="sheet-tel"', anon.get("/p/" + slug).data.decode())
+
     def test_create_and_view_basic_profile(self):
         r = self.create_profile()
         self.assertEqual(r.status_code, 201, r.json)
@@ -909,7 +977,7 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(page.status_code, 200)
         html = page.data.decode()
         self.assertIn("Ada Lovelace", html)
-        self.assertIn('href="/p/%s.vcf"' % slug, html)
+        self.assertIn('href="/p/%s/contact.vcf"' % slug, html)
         self.assertNotIn("Analyst", html)                  # premium content hidden on Basic
         self.assertNotIn("she/her", html)
         self.assertNotIn("site-header", html)              # nothing but the profile
@@ -921,7 +989,7 @@ class ProfileTests(HttpTestCase):
         self.assertIn('attachment; filename="Ada-Lovelace.vcf"', vcf.headers["Content-Disposition"])
         text = vcf.data.decode()
         self.assertIn("PHOTO;ENCODING=b;TYPE=JPEG:", text)
-        self.assertIn("https://softcard.online/p/" + slug, text)
+        self.assertNotIn("/p/" + slug, text)
         self.assertNotIn("github", text)
 
         photo = anon.get(r.json["photo"])
@@ -1596,6 +1664,33 @@ class BillingTests(HttpTestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(self.make_app(PADDLE_WEBHOOK_SECRET="").test_client().post(
             "/api/paddle/webhook", data=body, content_type="application/json").status_code, 503)
+
+    def test_save_contact_hides_premium_details(self):
+        self.event("active", "subscription.created")
+        data = dict(PROFILE, phone="", phone_work="+44 20 7946 0001")
+        slug = self.client.post("/api/profiles", json={"label": "", "data": data}).json["slug"]
+        anon = self.app.test_client()
+        self.assertIn("+44 20 7946 0001", anon.get("/p/%s/contact.vcf" % slug).data.decode())
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        for path in ("/p/" + slug, "/p/%s/contact.vcf" % slug):
+            self.assertNotIn("7946 0001", anon.get(path).data.decode())
+
+    def test_contact_qr_follows_the_plan(self):
+        self.event("active", "subscription.created")
+        data = dict(PROFILE, phone_work="+44 20 7946 0001")
+        self.client.post("/api/profiles", json={"label": "", "data": data})
+        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+
+        def contact_text():
+            html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+            self.assertIn('name="qr-kind" value="contact"', html)
+            return json.loads(re.search(r'id="qd-data">(.*?)</script>', html).group(1))["contact"]
+        self.assertIn("URL:https://softcard.online/p/" + slug, contact_text())
+        self.assertIn("+44 20 7946 0001", contact_text())
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        self.assertNotIn("+44 20 7946 0001", contact_text())         # work phone is Premium
+        page = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertNotIn("+44 20 7946 0001", page)
 
     def test_branding_only_on_basic_profiles(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE})

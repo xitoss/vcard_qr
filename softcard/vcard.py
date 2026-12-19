@@ -66,7 +66,7 @@ def fold_line(line: str) -> str:
 def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str],
                 extra_urls: Iterable[Tuple[str, str]] = ()) -> str:
     """Build a vCard 3.0. `extra_urls` are (label, url) pairs written after the
-    social profiles, e.g. the public profile link or custom links."""
+    social profiles, e.g. custom links."""
     get = lambda key: c.get(key) or ""  # noqa: E731
     given, family = split_name(c["name"])
     lines = [
@@ -122,6 +122,34 @@ def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str],
     lines.append("UID:urn:uuid:" + uid)
     lines.append("END:VCARD")
     return "\r\n".join(fold_line(line) for line in lines) + "\r\n"
+
+
+CONTACT_QR_BYTES = 350      # more than this makes a QR code too dense for a small printed card
+
+
+def contact_qr_text(c: Dict[str, str], profile_url: str) -> str:
+    """A short vCard to put inside a QR code: the phone's camera opens the new
+    contact form directly, without a website or a download.
+
+    Essentials only. If it is still long, the job title and then the company are
+    left out; the profile link leads to everything else."""
+    get = lambda key: c.get(key) or ""  # noqa: E731
+    given, family = split_name(c["name"])
+
+    def build(*keys: str) -> str:
+        optional = {"org": "ORG:", "title": "TITLE:"}
+        lines = ["BEGIN:VCARD", "VERSION:3.0", "N:%s;%s;;;" % (escape_text(family), escape_text(given)),
+                 "FN:" + escape_text(c["name"])]
+        lines += [optional[k] + escape_text(get(k)) for k in keys if get(k)]
+        lines += [prefix + get(k) for k, prefix in (("phone", "TEL;TYPE=CELL:"), ("phone_work", "TEL;TYPE=WORK:"),
+                                                    ("email", "EMAIL:")) if get(k)]
+        return "\r\n".join(lines + ["URL:" + profile_url, "END:VCARD"])
+
+    for keys in (("org", "title"), ("org",)):
+        text = build(*keys)
+        if len(text.encode("utf-8")) <= CONTACT_QR_BYTES:
+            return text
+    return build()
 
 
 def _parse(text: str) -> List[Tuple[str, str, str, str]]:

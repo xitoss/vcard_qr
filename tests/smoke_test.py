@@ -109,10 +109,14 @@ def main(base):
 
     anon = Client(base)
     status, headers, page = anon.call("GET", "/p/" + slug, ua=ANDROID_UA)
-    check(status == 200 and b"Smoke Test" in page and ("/p/%s.vcf" % slug).encode() in page, "public profile page")
+    check(status == 200 and b"Smoke Test" in page and ("/p/%s/contact.vcf" % slug).encode() in page, "public profile page")
     status, headers, vcf = anon.call("GET", "/p/%s.vcf?download=1" % slug)
     check(status == 200 and headers.get("Content-Type", "").startswith("text/x-vcard")
           and b"FN:Smoke Test" in vcf and b"PHOTO;ENCODING=b;TYPE=JPEG:" in vcf, "vCard download with photo")
+    status, headers, vcf = anon.call("GET", "/p/%s/contact.vcf" % slug)
+    check(status == 200 and headers.get("Content-Type") == "text/vcard; charset=utf-8"
+          and headers.get("Content-Disposition") == 'inline; filename="%s.vcf"' % slug
+          and b"FN:Smoke Test" in vcf, "Save contact opens the vCard inline")
     status, headers, _ = anon.call("GET", created["photo"])
     check(status == 200 and headers.get("Content-Type") == "image/jpeg", "profile photo")
 

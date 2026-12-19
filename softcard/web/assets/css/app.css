@@ -721,6 +721,8 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .sig-thumb-compact b { left: 8px; }
 .sig-thumb-compact b:nth-of-type(1) { width: 36px; }
 .sig-thumb-compact b:nth-of-type(2) { width: 28px; }
+.qr-kinds { margin-bottom: 18px; }
+.qr-kinds .i { flex: none; color: var(--brand-700); }
 .vc-style.is-locked { opacity: .55; cursor: not-allowed; }
 .badge-xs { font-size: 10.5px; padding: 1px 6px; vertical-align: 1px; }
 .badge-xs .i { width: 10px; height: 10px; }

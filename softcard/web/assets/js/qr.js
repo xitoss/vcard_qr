@@ -4,7 +4,8 @@
  * Encoding is done by qrcode-generator (MIT, assets/vendor/qrcode-generator).
  * Error correction level Q (~25% recovery) suits printed business cards: it
  * tolerates wear and small marks, and a short URL keeps the symbol small.
- * The QR code contains only the public URL, never the vCard itself.
+ * A profile code contains only the public URL. The optional contact code on the
+ * Share page (qr-design-page.js) contains a short vCard.
  */
 (function (root) {
   'use strict';
