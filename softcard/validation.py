@@ -65,6 +65,7 @@ EMAIL_RE = re.compile(
 URL_RE = re.compile(r"^https?://[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*"
                     r"\.[A-Za-z]{2,}(?::[0-9]{1,5})?(?:[/?#][^\s<>\"'\\`]*)?$")
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+TELEGRAM_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 BIRTHDAY_RE = re.compile(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
 
 
@@ -145,6 +146,43 @@ def validate_url(field: str, label: str, value: str, required: bool = False) -> 
     if not re.match(r"^https?://", value, re.I):
         value = "https://" + value
     return _finish_url(field, label, value)
+
+
+def validate_whatsapp(field: str, value: str) -> str:
+    """A number with its country code, or a wa.me link -> "+8801712345678"."""
+    value = check_text(field, "WhatsApp", value, URL_LIMIT, False)
+    if not value:
+        return ""
+    link = re.match(r"^(?:https?://)?(?:wa\.me/|(?:api|web)\.whatsapp\.com/send/?\?(?:[^#]*&)?phone=)(?:\+|%2B)?([0-9]+)(?:[/?&#]|$)",
+                    value, re.I)
+    if link:
+        digits = link.group(1)
+    else:
+        if not PHONE_RE.match(value):
+            raise ValidationError("WhatsApp: enter a phone number, or a wa.me link.", field)
+        digits = re.sub(r"[^0-9]", "", value)
+        if digits.startswith("00"):
+            digits = digits[2:]
+        elif not value.startswith("+"):
+            digits = ""
+    if not digits or digits.startswith("0"):
+        raise ValidationError("WhatsApp: start with + and the country code, for example +880 17… instead of 017….", field)
+    if not 8 <= len(digits) <= 15:
+        raise ValidationError("WhatsApp: enter the whole number with its country code.", field)
+    return "+" + digits
+
+
+def validate_telegram(field: str, value: str) -> str:
+    """A username or a t.me link -> "username"."""
+    value = check_text(field, "Telegram", value, URL_LIMIT, False)
+    if not value:
+        return ""
+    name = re.sub(r"^(?:https?://)?(?:www\.)?(?:t|telegram)\.me/", "", value, flags=re.I).lstrip("@")
+    name = re.split(r"[/?#]", name)[0]
+    if not TELEGRAM_RE.match(name):
+        raise ValidationError("Telegram: enter your username, for example @username. You can set one in Telegram under "
+                              "Settings.", field)
+    return name
 
 
 def validate_multiline(field: str, label: str, value, limit: int, required: bool = False) -> str:

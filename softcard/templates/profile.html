@@ -46,10 +46,8 @@
     </div>
     <div class="p-actions">
       <a class="p-btn p-btn-primary" id="save-btn" data-save href="{{ links.vcf }}">{{ icon("user-plus") }} Save contact</a>
-      <div class="p-quick">
-        {% if p.phone_href %}<a class="p-tile" href="{{ p.phone_href }}"><span class="p-tile-ico">{{ icon("phone") }}</span>Call</a>{% endif %}
-        {% if p.email_href %}<a class="p-tile" href="{{ p.email_href }}"><span class="p-tile-ico">{{ icon("mail") }}</span>Email</a>{% endif %}
-        {% if p.website_href %}<a class="p-tile" href="{{ p.website_href }}" target="_blank" rel="noopener noreferrer nofollow"><span class="p-tile-ico">{{ icon("globe") }}</span>Website</a>{% endif %}
+      <div class="p-quick{% if p.quick|selectattr("icon", "in", ("whatsapp", "telegram"))|list %} p-quick-chat{% endif %}">
+        {% for c in p.quick %}<a class="p-tile" href="{{ c.href }}"{% if c.external %} target="_blank" rel="noopener noreferrer nofollow"{% endif %}><span class="p-tile-ico">{{ icon(c.icon) }}</span>{{ c.label }}</a>{% endfor %}
         <button class="p-tile" type="button" id="share-btn"><span class="p-tile-ico">{{ icon("share") }}</span><span>Share</span></button>
       </div>
     </div>

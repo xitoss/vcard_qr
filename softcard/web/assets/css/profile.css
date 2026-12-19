@@ -153,6 +153,12 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 
 /* social */
 .p-socials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* "WhatsApp" and "Telegram" are long words for a quarter of a phone. :not(#_) wins over the designs' own tiles */
+@media (max-width: 480px) {
+  body:not(.design-magazine) .p-quick-chat:not(#_) { gap: 6px; }
+  .p-quick-chat .p-tile:not(#_) { flex-direction: column; gap: 5px; padding: 10px 1px 8px; font-size: 12px; letter-spacing: -.01em; }
+}
+@media (max-width: 350px) { .p-quick-chat:not(#_) { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 380px) { .p-socials { grid-template-columns: 1fr; } }
 .p-social { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--tint-2); color: var(--ink-2); min-width: 0; transition: transform .12s, box-shadow .15s, border-color .15s; }
 .p-social:hover { text-decoration: none; border-color: var(--raised-line); background: var(--raised); box-shadow: 0 6px 18px -8px rgba(11, 18, 32, .2); transform: translateY(-1px); }

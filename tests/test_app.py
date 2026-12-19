@@ -357,6 +357,38 @@ class ProfileSchema(unittest.TestCase):
             ps.validate_profile(dict(PROFILE, blood_group="C+"), premium=False)
         self.assertEqual(ctx.exception.field, "blood_group")
 
+    def test_chat_apps(self):
+        def check(key, value):
+            return ps.validate_profile(dict(PROFILE, **{key: value}), premium=True)[key]
+        for value in ("+880 1712-345678", "+88 01712 345678", "008801712345678", "https://wa.me/8801712345678", "wa.me/+8801712345678?text=hi",
+                      "https://api.whatsapp.com/send?lang=en&phone=8801712345678&text=x"):
+            self.assertEqual(check("whatsapp", value), "+8801712345678", value)
+        for value in ("ada_l", "@ada_l", "https://t.me/ada_l", "t.me/ada_l?start=1", "telegram.me/ada_l/"):
+            self.assertEqual(check("telegram", value), "ada_l", value)
+        self.assertEqual((check("whatsapp", " "), check("telegram", "")), ("", ""))
+        for key, value in (("whatsapp", "01712345678"), ("whatsapp", "8801712345678"), ("whatsapp", "+01712345678"), ("whatsapp", "+880 17"),
+                           ("whatsapp", "ada"), ("whatsapp", "https://evil.example/wa.me/8801712345678"), ("whatsapp", "javascript:alert(1)"),
+                           ("whatsapp", "+" + "1" * 16), ("telegram", "+8801712345678"), ("telegram", "a b"), ("telegram", "abc"),
+                           ("telegram", "https://evil.example/ada_l")):
+            with self.assertRaises(ValidationError, msg=value) as ctx:
+                check(key, value)
+            self.assertEqual(ctx.exception.field, key)
+        d = ps.validate_profile(dict(PROFILE, whatsapp="+8801712345678", telegram="ada_l"), premium=True)
+        view = ps.present(ps.visible_profile(d, premium=True))
+        self.assertEqual([(c["label"], c["value"], c["href"]) for c in ps.chats(d)],
+                         [("WhatsApp", "+8801712345678", "https://wa.me/8801712345678"), ("Telegram", "@ada_l", "https://t.me/ada_l")])
+        self.assertEqual([c["label"] for c in view["contacts"]], ["Mobile", "WhatsApp", "Telegram", "Email", "Website"])
+        text = ps.profile_vcard(d, None, "https://softcard.online/p/abcdefgh")
+        for line in ("URL:https://wa.me/8801712345678", "X-ABLabel:WhatsApp", "URL:https://t.me/ada_l", "X-ABLabel:Telegram"):
+            self.assertIn(line, text)
+        # Basic: WhatsApp only. A profile saved before these fields existed still opens.
+        self.assertEqual([c["label"] for c in ps.present(ps.visible_profile(d, premium=False))["quick"]], ["Call", "WhatsApp", "Email"])
+        self.assertEqual([c["label"] for c in view["quick"]], ["Call", "WhatsApp", "Telegram"])
+        self.assertTrue(view["phone_href"].startswith("tel:+"))  # the Android save sheet needs it
+        self.assertEqual(ps.present(dict(ps.visible_profile(d, premium=True), phone=""))["phone_href"], "")
+        old = {k: v for k, v in d.items() if k not in ps.CHAT_FIELDS}
+        self.assertEqual([c["label"] for c in ps.present(ps.visible_profile(old, premium=True))["quick"]], ["Call", "Email", "Website"])
+
     def test_visible_profile_hides_premium_for_basic(self):
         d = ps.validate_profile(PROFILE, premium=True)
         shown = ps.visible_profile(d, premium=False)

@@ -17,7 +17,8 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 from .validation import (SOCIAL_FIELDS, ValidationError, check_text, normalize_text, validate_email,
-                         validate_multiline, validate_phone, validate_social, validate_url)
+                         validate_multiline, validate_phone, validate_social, validate_telegram, validate_url,
+                         validate_whatsapp)
 from .vcard import build_vcard
 
 # Profile colour themes: key -> name shown in the editor.
@@ -53,6 +54,9 @@ TEXT_FIELDS = {
 }
 PHONE_FIELDS = {"phone": ("Mobile number", False), "phone_work": ("Work phone", True)}
 EMAIL_FIELDS = {"email": ("Email", False), "email2": ("Second email", True)}
+# Chat apps: key -> (label, premium, check, address of a chat without the stored value)
+CHAT_FIELDS = {"whatsapp": ("WhatsApp", False, validate_whatsapp, "https://wa.me/"),
+               "telegram": ("Telegram", True, validate_telegram, "https://t.me/")}
 FREE_SOCIALS = ("linkedin",)
 # key -> (label, max length, premium)
 MULTILINE_FIELDS = {"bio": ("Short bio", 300, False), "about": ("About", 3000, True)}
@@ -121,6 +125,7 @@ PREMIUM_KEYS = frozenset(
     [k for k, v in TEXT_FIELDS.items() if v[2]]
     + [k for k, v in PHONE_FIELDS.items() if v[1]]
     + [k for k, v in EMAIL_FIELDS.items() if v[1]]
+    + [k for k, v in CHAT_FIELDS.items() if v[1]]
     + [k for k in SOCIAL_FIELDS if k not in FREE_SOCIALS]
     + [k for k, v in MULTILINE_FIELDS.items() if v[2]]
     + list(LISTS) + ["skills", "accent", "design"]
@@ -143,7 +148,7 @@ def _default(key: str) -> Any:
     return ""
 
 
-ALL_KEYS = tuple(list(TEXT_FIELDS) + ["blood_group"] + list(PHONE_FIELDS) + list(EMAIL_FIELDS) + ["website"]
+ALL_KEYS = tuple(list(TEXT_FIELDS) + ["blood_group"] + list(PHONE_FIELDS) + list(CHAT_FIELDS) + list(EMAIL_FIELDS) + ["website"]
                  + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "design", "skills"] + list(LISTS))
 
 
@@ -263,6 +268,9 @@ def validate_profile(raw: Any, premium: bool, previous: Optional[Dict[str, Any]]
     for key, (label, _) in PHONE_FIELDS.items():
         if allowed(key):
             out[key] = validate_phone(key, label, normalize_text(raw.get(key)), False)
+    for key, (_, _, check, _) in CHAT_FIELDS.items():
+        if allowed(key):
+            out[key] = check(key, normalize_text(raw.get(key)))
     for key, (label, _) in EMAIL_FIELDS.items():
         if allowed(key):
             out[key] = validate_email(key, label, normalize_text(raw.get(key)))
@@ -342,6 +350,27 @@ def full_address(d: Dict[str, Any]) -> str:
                                   d.get("postal_code"), d.get("country")) if x)
 
 
+def chats(d: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The chat apps of a profile, with links that open a chat."""
+    return [{"icon": key, "label": label, "value": d[key] if key == "whatsapp" else "@" + d[key],
+             "href": address + d[key].lstrip("+"), "external": True}
+            for key, (label, _, _, address) in CHAT_FIELDS.items() if d.get(key)]
+
+
+def quick_actions(d: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The tiles under the Save button. Three and Share fit beside each other on a phone; the rest is in the Contact list."""
+    tiles = []
+    if d["phone"]:
+        tiles.append({"icon": "phone", "label": "Call", "href": "tel:" + re.sub(r"[^0-9+]", "", d["phone"])})
+    tiles += chats(d)
+    email = d["email"] or d["email2"]
+    if email:
+        tiles.append({"icon": "mail", "label": "Email", "href": "mailto:" + email})
+    if d["website"]:
+        tiles.append({"icon": "globe", "label": "Website", "href": d["website"], "external": True})
+    return tiles[:3]
+
+
 def present(d: Dict[str, Any]) -> Dict[str, Any]:
     """A display-ready view of visible profile content (for the profile page)."""
     contacts = []
@@ -351,6 +380,7 @@ def present(d: Dict[str, Any]) -> Dict[str, Any]:
     if d["phone_work"]:
         contacts.append({"icon": "phone", "label": "Work", "value": d["phone_work"],
                          "href": "tel:" + re.sub(r"[^0-9+]", "", d["phone_work"])})
+    contacts += chats(d)
     for key, label in (("email", "Email"), ("email2", "Email")):
         if d[key]:
             contacts.append({"icon": "mail", "label": label, "value": d[key], "href": "mailto:" + d[key]})
@@ -381,9 +411,8 @@ def present(d: Dict[str, Any]) -> Dict[str, Any]:
         "accent": d["accent"],
         "design": d["design"],
         "contacts": contacts,
-        "phone_href": contacts[0]["href"] if contacts and contacts[0]["icon"] == "phone" else "",
-        "website_href": d["website"],
-        "email_href": next((c["href"] for c in contacts if c["icon"] == "mail"), ""),
+        "quick": quick_actions(d),
+        "phone_href": contacts[0]["href"] if d["phone"] else "",
         "socials": [{"key": k, "label": label, "url": d[k], "handle": display_url(d[k])}
                     for k, (label, _, _) in SOCIAL_FIELDS.items() if d.get(k)],
         "experience": [dict(e, period=_range(e["start"], e["end"], e["current"]),
@@ -405,7 +434,7 @@ def profile_vcard(d: Dict[str, Any], photo: Optional[bytes], profile_url: str) -
     show it as the person's website. It only makes the UID stable."""
     contact = {k: d.get(k) or "" for k in ALL_KEYS if isinstance(d.get(k), str)}
     contact["note"] = d.get("bio") or ""
-    extra = [(link["label"], link["url"]) for link in d.get("links", [])]
+    extra = [(c["label"], c["href"]) for c in chats(d)] + [(link["label"], link["url"]) for link in d.get("links", [])]
     uid = str(uuid.uuid5(uuid.NAMESPACE_URL, profile_url))
     photo_b64 = base64.b64encode(photo).decode("ascii") if photo else None
     return build_vcard(contact, uid, photo_b64, extra)
