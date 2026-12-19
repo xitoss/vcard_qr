@@ -45,8 +45,49 @@ In the suggested order.
 
 ## Owner's improvements
 
-To be added by the owner, then ordered together with the list above.
+Requested by the owner. "Today" and "To decide" are notes from checking the current code.
 
-| Improvement | What it should do | Priority |
-|---|---|---|
-| | | |
+| # | Improvement | Size | Suggested order |
+|---|---|---|---|
+| A | [Save contact opens directly on the phone](#a-save-contact-opens-directly-on-the-phone) | Medium, test on real phones first | 2nd |
+| B | [Supporter logos on the home page](#b-supporter-logos-on-the-home-page) | Small | 1st |
+| C | [New visiting card designs](#c-new-visiting-card-designs) | Large | 3rd |
+| D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
+
+### A. Save contact opens directly on the phone
+
+When a visitor taps **Save contact** on a profile:
+
+- The contact opens directly on the phone, without downloading and opening a `.vcf` file.
+- The profile photo is made small enough to fit in the contact with the other details. If the photo can't be included, the contact may open without it.
+
+**Today:** iPhone opens the contact directly. Android downloads the `.vcf` file, and the visitor has to tap **Open**.
+
+**To decide:** whether Android browsers allow this at all. Try it on real Android phones before building it.
+
+### B. Supporter logos on the home page
+
+- Place the logos closer together, in a compact layout.
+- Always show the logos fully visible and in their own colours, with no hover effect.
+
+**Today:** logos sit in six wide columns, grey and faded until the mouse is over them.
+
+### C. New visiting card designs
+
+- **Basic:** one simple design.
+- **Premium:** ten designs.
+
+**Today:** there are two designs, Classic and Bold, and everyone can use both.
+
+**To decide:** whether Basic users keep Classic and Bold or get only the new simple design.
+
+### D. Prices managed in the admin panel
+
+- Store the products, their prices and their Paddle price IDs in the database.
+- Change them from the admin panel.
+
+**Today:** they are settings in `.env` on the server, and every change needs a new deployment.
+
+**To decide:** whether the admin panel only stores IDs of prices created in Paddle, or also creates the prices in Paddle.
+
+This also prepares the free trial fix that is on hold, because its two extra price IDs would be managed here too.
