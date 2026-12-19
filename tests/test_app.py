@@ -1965,6 +1965,195 @@ class AdminTests(HttpTestCase):
 WEBHOOK_SECRET = "pdl_ntfset_test_secret"
 
 
+class ArticleTests(HttpTestCase):
+    """Written in the admin panel, read at /articles."""
+    ADMIN = AdminTests.ADMIN
+    get, post, login, add_admin = AdminTests.get, AdminTests.post, AdminTests.login, AdminTests.add_admin
+
+    def setUp(self):
+        super().setUp()
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        self.db = self.app.extensions["softcard.db"]
+        repo.create_admin(self.db, "boss@example.com", generate_password_hash("first admin password"), "manager")
+        self.admin, self.anon = self.app.test_client(), self.app.test_client()
+        self.login()
+
+    def page(self, aid, client=None):
+        return self.get("/articles/%d" % aid, client).get_data(as_text=True)
+
+    def seen(self, aid):
+        return re.search(r'name="seen" value="([^"]+)"', self.page(aid)).group(1).replace("&#43;", "+")
+
+    def new(self, title="How to scan a code"):
+        r = self.post("/articles", {"title": title})
+        self.assertEqual(r.status_code, 302)
+        return int(r.headers["Location"].rsplit("/", 1)[1])
+
+    def save(self, aid, action="save", **fields):
+        data = {"title": "How to scan a code", "slug": "scan", "description": "", "body": "", "cover": "", "action": action,
+                "seen": self.seen(aid)}
+        return self.post("/articles/%d" % aid, dict(data, **fields))
+
+    def publish(self, aid, **fields):
+        return self.save(aid, "publish", **dict({"description": "Short", "body": "Some text."}, **fields))
+
+    def read(self, path, status=200):
+        r = self.anon.get(path)
+        self.assertEqual(r.status_code, status, path)
+        return r.get_data(as_text=True)
+
+    def test_draft_publish_change_unpublish(self):
+        aid = self.new("It's big: how big?")
+        self.assertIn('value="its-big-how-big"', self.page(aid))
+        self.assertEqual(self.save(aid, body="First words").status_code, 302)
+        self.read("/articles/scan", 404)
+        self.assertNotIn("/articles", self.read("/sitemap.xml"))
+        self.assertNotIn('href="/articles"', self.read("/"))
+        r = self.save(aid, "publish", body="First words")
+        self.assertEqual(r.status_code, 400)                                  # no description yet
+        self.assertIn("First words</textarea>", r.get_data(as_text=True))     # nothing typed is lost
+        self.assertEqual(self.publish(aid, body="First words").status_code, 302)
+        html = self.read("/articles/scan")
+        self.assertIn("<p>First words</p>", html)
+        self.assertIn('<link rel="canonical" href="https://softcard.online/articles/scan">', html)
+        data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S).group(1))
+        self.assertEqual((data["@type"], data["headline"]), ("Article", "How to scan a code"))
+        self.assertIn("https://softcard.online/articles/scan<", self.read("/sitemap.xml"))
+        for path in ("/articles", "/qr/wifi"):
+            self.assertIn('href="/articles/scan"', self.read(path))
+        self.assertIn('href="/articles"', self.read("/"))
+        # The draft of the next version isn't shown.
+        self.save(aid, body="Second words", description="Short")
+        self.assertIn("First words", self.read("/articles/scan"))
+        self.assertIn("Unpublished changes", self.get("/articles").get_data(as_text=True))
+        self.post("/articles/%d/state" % aid, {"action": "discard"})
+        self.assertNotIn("Second words", self.page(aid))
+        self.post("/articles/%d/state" % aid, {"action": "unpublish"})
+        self.read("/articles/scan", 404)
+        self.assertIn("noindex", self.read("/articles"))
+        self.post("/articles/%d/state" % aid, {"action": "delete"})
+        self.assertEqual(self.get("/articles/%d" % aid).status_code, 404)
+
+    def test_addresses(self):
+        a, b = self.new(), self.new()
+        self.assertIn('value="how-to-scan-a-code-2"', self.page(b))
+        self.publish(a, slug="one")
+        self.publish(a, slug="two")
+        r = self.anon.get("/articles/one")
+        self.assertEqual((r.status_code, r.headers["Location"]), (301, "/articles/two"))
+        for slug in ("one", "two"):
+            self.assertEqual(self.publish(b, slug=slug).status_code, 409)
+        for bad in ("", "media", "a b", "-a", "a--b", "x" * 81, "ক"):
+            self.assertEqual(self.save(b, slug=bad).status_code, 400, bad)
+        self.publish(a, slug="one")                                           # back again
+        self.read("/articles/one")
+        self.assertEqual(self.anon.get("/articles/two").headers["Location"], "/articles/one")
+        self.assertIn('value="article"', self.page(self.new("স্ক্যান")))
+        # A link to an article that isn't published is pointed out.
+        self.publish(a, slug="one", body="[b](/articles/not-there) and [a](/articles/one)")
+        self.assertIn("published: not-there.", self.page(a))
+
+    def test_text_is_safe(self):
+        from softcard.articles import render_body
+        html = render_body('# Big\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1)) '
+                           '[y](data:text/html,x) [z](https://example.com)\n\n'
+                           '![a"b](/articles/media/abcdefghijkl-800x600.webp "Say \\"hi\\" <b>")\n\n'
+                           '![no](https://evil.example/x.png) ![no](//evil.example/x.png)\n\n| a | b |\n|---|--:|\n| 1 | 2 |')
+        for bad in ("<script", "<img src=x", 'href="javascript', 'href="data:', "evil.example", "style=", "<b>", "<h1"):
+            self.assertNotIn(bad, html)
+        self.assertIn("<h2>Big</h2>", html)
+        self.assertIn('<a href="https://example.com" target="_blank" rel="noopener">z</a>', html)
+        self.assertIn('<figure><img src="/articles/media/abcdefghijkl-800x600.webp" alt="a&#34;b" width="800" height="600" loading="lazy">'
+                      "<figcaption>Say &#34;hi&#34; &lt;b&gt;</figcaption></figure>", html)
+        self.assertIn('<td class="al-right">2</td>', html)
+        r = self.save(self.new(), body="![x](https://evil.example/x.png)")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Upload the picture", r.get_data(as_text=True))
+        html = self.post("/articles/preview", {"title": "<script>1</script>", "body": "<script>2</script>**b**"}).get_data(as_text=True)
+        self.assertNotIn("<script", html)
+        self.assertIn("<strong>b</strong>", html)
+
+    def upload(self, aid, raw):
+        return self.post("/articles/%d/pictures" % aid, {"picture": (io.BytesIO(raw), "a.jpg")})
+
+    def test_pictures(self):
+        aid = self.new()
+        buf, exif = io.BytesIO(), Image.Exif()
+        exif[0x0112] = 6                                                      # taken with the phone turned
+        Image.effect_noise((2000, 1000), 60).convert("RGB").save(buf, "JPEG", quality=90, exif=exif)
+        self.assertGreater(len(buf.getvalue()), 64 * 1024)
+        r = self.upload(aid, buf.getvalue())
+        self.assertEqual(r.status_code, 201)
+        name = r.json["name"]
+        self.assertRegex(name, r"^[a-z0-9]{12}-1000x2000$")
+        for kind, size in (("webp", (1000, 2000)), ("jpg", (1200, 630))):
+            with Image.open(io.BytesIO(self.anon.get("/articles/media/%s.%s" % (name, kind)).data)) as img:
+                self.assertEqual((img.size, dict(img.getexif())), (size, {}))
+        self.assertEqual(self.get("/articles/media/%s.jpg" % name).status_code, 200)
+        self.publish(aid, cover=name, body="![x](/articles/media/%s.webp)" % name)
+        self.assertIn('content="https://softcard.online/articles/media/%s.jpg"' % name, self.read("/articles/scan"))
+        self.assertIn("/articles/media/%s.jpg" % name, self.read("/articles"))
+        self.assertEqual(self.post("/articles/%d/pictures/%s/delete" % (aid, name)).status_code, 409)
+        self.publish(aid)
+        self.assertEqual(self.post("/articles/%d/pictures/%s/delete" % (aid, name)).status_code, 200)
+        self.assertEqual(self.anon.get("/articles/media/%s.webp" % name).status_code, 404)
+        self.assertEqual(self.upload(aid, b"<svg xmlns='http://www.w3.org/2000/svg'/>").status_code, 400)
+        self.assertEqual(self.upload(aid, b"x" * (13 * 1024 * 1024)).status_code, 413)
+
+    def test_two_editors(self):
+        aid = self.new()
+        old = self.seen(aid)
+        self.save(aid, body="Theirs")
+        r = self.save(aid, body="Mine", seen=old)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Mine</textarea>", r.get_data(as_text=True))
+        self.assertIn("Theirs</textarea>", self.page(aid))
+
+    def test_dates(self):
+        aid = self.new()
+        self.publish(aid)
+        self.db.run("UPDATE articles SET published_at = '2026-01-02', updated_at = '2026-01-03 12:00'")
+        self.publish(aid, small="1", body="Typo fixed")
+        self.assertIn("3 Jan 2026", self.read("/articles/scan"))
+        self.publish(aid, body="New part")
+        self.assertNotIn("3 Jan 2026", self.read("/articles/scan"))
+        self.assertIn('"datePublished": "2026-01-02', self.read("/articles/scan"))
+
+    def test_roles(self):
+        aid = self.new()
+        self.save(aid, body="Only to look at")
+        eve = self.add_admin("eve@example.com", "viewer")
+        self.assertIn("Only to look at", self.page(aid, eve))
+        self.assertNotIn("<textarea", self.page(aid, eve))
+        for path in ("/articles", "/articles/%d" % aid, "/articles/%d/state" % aid, "/articles/preview", "/articles/%d/pictures" % aid):
+            self.assertEqual(self.post(path, {"title": "x", "action": "delete"}, eve).status_code, 403, path)
+        self.assertEqual(self.post("/articles/%d/state" % aid, {"action": "delete"}, csrf=False).status_code, 403)
+        self.assertEqual(self.get("/articles", self.app.test_client()).status_code, 302)
+
+    def test_long_text_in_another_script(self):
+        aid, text = self.new(), "ক" * 39_000
+        self.assertEqual(self.publish(aid, body=text).status_code, 302)
+        self.assertIn(text, self.read("/articles/scan"))
+        self.assertEqual(self.save(aid, body="a" * 40_001).status_code, 400)
+
+    def test_first_articles(self):
+        """Migration 018: three drafts, ready to publish."""
+        from softcard.articles import render_body, validate_article
+        self.db.run((Path(__file__).parents[1] / "softcard/migrations/018_first_articles.sql").read_text(encoding="utf-8"), None)
+        rows = self.db.all("SELECT id, draft FROM articles")
+        self.assertEqual(len(rows), 3)
+        for r in rows:
+            self.assertEqual(validate_article(r["draft"], True), r["draft"])
+            self.assertEqual(self.save(r["id"], "publish", **r["draft"]).status_code, 302)
+        for r in rows:
+            html = self.read("/articles/" + r["draft"]["slug"])
+            self.assertIn(str(render_body(r["draft"]["body"])), html)
+            for link in set(re.findall(r'(?:href|src)="(/[^"#]*)', html)):
+                with self.anon.get(link) as r:
+                    self.assertEqual(r.status_code, 200, link)
+
+
 class PaddleSignatureTests(unittest.TestCase):
     def test_verify_signature(self):
         from softcard import paddle

@@ -1,0 +1,39 @@
+{% extends "admin/base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Articles{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Articles</h1>
+    <p>Articles appear at <a href="{{ site }}/articles" target="_blank" rel="noopener">{{ site|replace("https://", "")|replace("http://", "") }}/articles</a> when you publish them. Drafts are only visible here.</p>
+  </div>
+  {% if can('editor') %}
+  <form class="card article-new" method="post" action="/articles" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="field"><label for="new-title">New article</label>
+      <input class="input" id="new-title" name="title" type="text" maxlength="{{ title_max }}" placeholder="Title, for example: How to save a contact from a QR code" required></div>
+    <button class="btn btn-primary" type="submit">{{ icon("plus") }} Start writing</button>
+  </form>
+  {% endif %}
+  <section class="card">
+    <div class="card-head"><h2>All articles</h2><span class="badge">{{ rows|length }}</span></div>
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Title</th><th>Status</th><th>Published</th><th>Last saved</th></tr></thead>
+        <tbody>
+        {% for a in rows %}
+          <tr>
+            <td><a href="/articles/{{ a.id }}"><strong>{{ a.draft.title }}</strong></a><div class="small muted">/articles/{{ a.slug if a.live else a.draft.slug }}</div></td>
+            <td>{% if not a.live %}<span class="badge">Draft</span>{% else %}<span class="badge badge-brand">Online</span>{% if a.live != a.draft %} <span class="badge badge-warn">Unpublished changes</span>{% endif %}{% endif %}</td>
+            <td class="muted">{{ a.published_at|date if a.live else "—" }}</td>
+            <td class="muted">{{ a.saved_at|ago }}{% if a.saved_by_email %}<div class="small">{{ a.saved_by_email }}</div>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="card-body muted">No articles yet.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

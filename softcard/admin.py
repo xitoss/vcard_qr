@@ -38,7 +38,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import paddle, pricing, reconcile, repo, sponsors as sponsorship
+from . import admin_articles, paddle, pricing, reconcile, repo, sponsors as sponsorship
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -52,6 +52,8 @@ log = logging.getLogger(__name__)
 
 CSP_ADMIN = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; "
              "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+# The article editor asks for previews and uploads pictures without loading the page again.
+CSP_EDITOR = CSP_ADMIN.replace("connect-src 'none'", "connect-src 'self'")
 PAGE_SIZE = 50
 RESET_TTL = 30 * 60           # admin password links are valid for 30 minutes
 EMAIL_CHANGE_TTL = 60 * 60    # links confirming a new admin email, 1 hour
@@ -64,7 +66,7 @@ SPONSOR_UNITS = ("day", "week", "month", "year")
 # Each role can do everything the roles below it can.
 ROLES = {
     "viewer": {"level": 1, "name": "Viewer", "about": "Sees users, profiles and statistics. Cannot change anything."},
-    "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users, and manages sponsors."},
+    "editor": {"level": 2, "name": "Editor", "about": "Also changes plans, suspends, reactivates and deletes users, manages sponsors and writes articles."},
     "manager": {"level": 3, "name": "Manager", "about": "Also sets the prices, adds admins, changes their roles and removes them."},
 }
 ROLE_ORDER = ("manager", "editor", "viewer")
@@ -205,6 +207,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
             abort(403)
         if request.endpoint == "sponsor_add":          # carries a logo file
             request.max_content_length = SPONSOR_LOGO_UPLOAD_MAX + 64 * 1024
+        elif request.endpoint in admin_articles.UPLOAD_LIMITS and can("editor"):
+            request.max_content_length = admin_articles.UPLOAD_LIMITS[request.endpoint]
         sent = request.form.get("csrf", "")
         if not sent or not session.get("csrf") or not hmac.compare_digest(sent, session["csrf"]):
             if request.endpoint == "login":
@@ -220,8 +224,9 @@ def create_admin_app(site_config, db: Database) -> Flask:
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         if resp.mimetype == "text/html":
-            resp.headers["Content-Security-Policy"] = CSP_ADMIN
-        if not request.path.startswith("/assets/"):
+            editor = request.endpoint in ("article_edit", "article_save")
+            resp.headers["Content-Security-Policy"] = CSP_EDITOR if editor else CSP_ADMIN
+        if not request.path.startswith(("/assets/", "/articles/media/")):
             resp.headers["Cache-Control"] = "no-store"
         return resp
 
@@ -593,6 +598,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
             log.info("admin %s deleted sponsor %s", current_admin()["id"], sponsor_id)
             flash("Sponsor deleted.", "ok")
         return redirect(url_for("sponsors"))
+
+    admin_articles.register(app, db, login_required, editor_required, current_admin, site_url)
 
     # -------------------------------------------------------------- prices
 

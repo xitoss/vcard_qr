@@ -186,6 +186,7 @@
       <details><summary>{{ q }}</summary><p>{{ a }}</p></details>
       {% endfor %}
     </div>
+    {% if articles %}<p class="sq-guide-read">Read more: {% for a in articles %}<a href="/articles/{{ a.slug }}">{{ a.live.title }}</a>{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
     <div class="note-box sq-guide-more">{{ icon("qr") }}<span><strong>Want a code you can change after printing?</strong> A free Softcard profile has its own page and QR code. Edit the page at any time, and the code stays the same. <a href="/">See how it works</a></span></div>
   </section>
 </div>

@@ -1,0 +1,21 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ article.title }} · Softcard{% endblock %}
+{% block description %}{{ article.description }}{% endblock %}
+{% block meta %}
+<script type="application/ld+json">{{ data|tojson }}</script>
+{% endblock %}
+{% block content %}
+<div class="container container-sm article-page">
+  <a class="crumbs" href="/articles">{{ icon("chevron-left", "i-sm") }} All articles</a>
+  <article>
+    {% include "articles/_article.html" %}
+  </article>
+  {% if others %}
+  <nav class="article-more" aria-labelledby="article-more">
+    <h2 id="article-more">More articles</h2>
+    <ul>{% for a in others %}<li><a href="/articles/{{ a.slug }}">{{ a.live.title }}</a></li>{% endfor %}</ul>
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

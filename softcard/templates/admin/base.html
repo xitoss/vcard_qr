@@ -24,6 +24,7 @@
         <a href="/" class="{{ 'active' if path == '/' }}">{{ icon("chart", "i-sm") }} Overview</a>
         <a href="/users" class="{{ 'active' if path.startswith('/users') }}">{{ icon("user", "i-sm") }} Users</a>
         <a href="/sponsors" class="{{ 'active' if path == '/sponsors' }}">{{ icon("heart", "i-sm") }} Sponsors</a>
+        <a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">{{ icon("file-text", "i-sm") }} Articles</a>
         <a href="/blocked" class="{{ 'active' if path == '/blocked' }}">{{ icon("x", "i-sm") }} Blocked</a>
         {% if can('manager') %}<a href="/prices" class="{{ 'active' if path == '/prices' }}">{{ icon("tag", "i-sm") }} Prices</a>
         <a href="/admins" class="{{ 'active' if path == '/admins' }}">{{ icon("shield", "i-sm") }} Admins</a>{% endif %}
@@ -53,5 +54,6 @@
   </main>
 
   <script src="{{ asset('js/admin.js') }}"></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

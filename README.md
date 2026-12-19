@@ -83,6 +83,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `softcard/repo.py` | all SQL; owner queries are always scoped by `user_id` |
 | `softcard/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
 | `softcard/admin.py` | admin panel, a separate app served only on the admin host |
+| `softcard/articles.py`, `softcard/admin_articles.py` | articles: Markdown, pictures and public pages; the editor in the admin panel |
 | `softcard/manage.py` | admin CLI (users, plans, admin accounts) |
 | `softcard/templates/`, `softcard/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
 | `tests/` | unit and HTTP tests (`test_app.py`), end-to-end smoke test (`smoke_test.py`) |
@@ -93,7 +94,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | Method & path | Description |
 |---|---|
 | `GET /`, `/qr`, `/qr/<type>`, `/login`, `/register`, `/forgot-password`, `/reset-password?token=…`, `/privacy`, `/terms` | public pages |
-| `GET /robots.txt`, `/sitemap.xml` | for search engines; the sitemap has the public pages and the profiles switched on for it |
+| `GET /articles`, `/articles/<slug>`, `/articles/media/<name>` | published articles and their pictures |
+| `GET /robots.txt`, `/sitemap.xml` | for search engines; the sitemap has the public pages, the articles and the profiles switched on for it |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
 | `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
@@ -153,7 +155,7 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 
 ## Administration
 
-Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Deleting offers to put the email on the **block list** so it cannot register again; **Blocked** lists those addresses, and lets editors block an address in advance or unblock one. Admins have roles: **manager** (everything, including other admins), **editor** (manage users and sponsors) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
+Open **https://admin.&lt;your domain&gt;** (type it in; nothing links to it). The panel shows user and profile statistics and lists accounts with search and filters. For each account you can see its profiles and views, switch it between Basic and Premium, suspend or reactivate it, or delete it. Deleting offers to put the email on the **block list** so it cannot register again; **Blocked** lists those addresses, and lets editors block an address in advance or unblock one. Admins have roles: **manager** (everything, including other admins), **editor** (manage users and sponsors, write articles) and **viewer** (read only). Admins created on the server are managers, and there is always at least one manager.
 
 No admin credentials are stored in configuration. On the first deployment, `infra/deploy.sh` asks in the terminal for the first admin's email and password (hidden input, at least 10 characters) and stores only the password hash in the database. Once an admin exists, the question is skipped. Further admins are added in the panel.
 
