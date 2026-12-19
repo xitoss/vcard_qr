@@ -32,7 +32,7 @@ from . import admin, auth, billing, legacy, pricing, profiles, reconcile, sponso
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
-from .profile_schema import ACCENTS
+from .profile_schema import ACCENTS, DESIGNS, display_url
 from .ratelimit import RateLimiter
 from .storage import Storage
 from .webassets import asset_url_builder
@@ -42,6 +42,24 @@ WEB_DIR = os.path.join(HERE, "web")
 
 CSP_APP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
            "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
+# Questions on the home page.
+FAQ = (
+    ("Is it really free?", "Yes. The Basic plan is free, without a time limit, and you don't need a payment card. It includes the "
+     "profile page, the QR code, a visiting card and an email signature. Premium adds more designs and sections."),
+    ("Do people need an app to see my profile?", "No. They scan the code with the phone's camera, and your profile opens in the "
+     "browser. It works on iPhone and Android, and without an account."),
+    ("What if my phone number or job changes?", "Edit your profile. The QR code stays the same, so scanning a card you have already "
+     "printed opens the new details. Only contact QR codes, static QR codes and the text on the card stay as printed."),
+    ("What is the difference between a static QR code and a profile?", "A static QR code holds the content itself, such as a link "
+     "or a Wi-Fi password, so it can't be changed later. A profile is a web page: its QR code only holds the link, and you "
+     "can edit the page at any time."),
+    ("Can I take the visiting card to any print shop?", "Yes. You download a PDF with both sides at the exact size "
+     "(3.5 x 2 in), with bleed and cut marks. Ask for one test card first and scan its codes."),
+    ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and we "
+     "ask search engines not to list profiles."),
+    ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
+     "is kept, and it is shown again if you come back."),
+)
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/forgot-password")
 LEGAL_UPDATED = "6 December 2026"     # "Last updated" of the Privacy Policy and Terms of Use
@@ -215,7 +233,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/")
     def landing():
-        return render_template("landing.html", sponsors=sponsors.home_sponsors(),
+        return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ,
+                               profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
+                               qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"])
 
     @app.get("/qr")

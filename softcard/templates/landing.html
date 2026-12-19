@@ -1,26 +1,27 @@
 {% from "_macros.html" import icon %}
 {% extends "base.html" %}
-{% block title %}Softcard · Your professional profile, one scan away{% endblock %}
+{% block title %}Softcard · Digital business card with QR code{% endblock %}
+{% block description %}Create a free digital business card: a professional profile page, a QR code that never goes out of date, print-ready visiting cards and an email signature.{% endblock %}
 {% block content %}
 {% set user = current_user() %}
 <section class="hero">
   <div class="container hero-grid">
     <div>
-      <span class="eyebrow">{{ icon("qr", "i-sm") }} Digital business cards for professionals</span>
+      <span class="eyebrow">{{ icon("qr", "i-sm") }} Digital business cards with a QR code</span>
       <h1>Your professional profile, <span class="accent">one scan away.</span></h1>
-      <p class="lead">Build a polished profile with your contact details, experience and links, and print a QR code on your visiting card or flyer. Anyone who scans it sees your profile and saves your contact with one tap.</p>
+      <p class="lead">Create a digital business card with your contact details and links. Print its QR code on a visiting card, and whoever scans it can save your contact with one tap.</p>
       <div class="btn-row">
         {% if user %}
           <a class="btn btn-primary btn-lg" href="/dashboard">Go to my profiles {{ icon("arrow-right") }}</a>
         {% else %}
-          <a class="btn btn-primary btn-lg" href="/register">Create your profile {{ icon("arrow-right") }}</a>
+          <a class="btn btn-primary btn-lg" href="/register">Create your free profile {{ icon("arrow-right") }}</a>
         {% endif %}
         <a class="btn btn-lg" href="/qr">{{ icon("qr") }} Free QR generator</a>
       </div>
       <ul class="hero-points">
+        <li>{{ icon("check") }} Free plan, no payment card</li>
         <li>{{ icon("check") }} Edit anytime, no reprinting</li>
-        <li>{{ icon("check") }} Print-ready SVG</li>
-        <li>{{ icon("check") }} Works on iPhone and Android</li>
+        <li>{{ icon("check") }} No app needed</li>
       </ul>
     </div>
 
@@ -29,16 +30,16 @@
         <div class="mock-screen">
           <div class="mock-cover"></div>
           <div class="mock-body">
-            <div class="mock-avatar">IH</div>
-            <div class="mock-name">Ismail Hossain</div>
-            <div class="mock-role">Founder · Xitoss</div>
+            <div class="mock-avatar"><img src="{{ asset('images/landing/person.webp') }}" alt="" width="76" height="76"></div>
+            <div class="mock-name">Sara Rahman</div>
+            <div class="mock-role">Product Designer · Northwind Studio</div>
             <div class="mock-btn">{{ icon("user-plus", "i-sm") }} Save contact</div>
             <div class="mock-actions"><span>{{ icon("phone", "i-sm") }}</span><span>{{ icon("mail", "i-sm") }}</span><span>{{ icon("share", "i-sm") }}</span></div>
             <div class="mock-section">
               <b>Contact</b>
-              <div class="mock-line"><span class="dot">{{ icon("building") }}</span> Xitoss · Management</div>
-              <div class="mock-line"><span class="dot">{{ icon("globe") }}</span> xitoss.com</div>
-              <div class="mock-line"><span class="dot">{{ icon("map-pin") }}</span> Noakhali, Bangladesh</div>
+              <div class="mock-line"><span class="dot">{{ icon("building") }}</span> Northwind Studio · Design</div>
+              <div class="mock-line"><span class="dot">{{ icon("globe") }}</span> example.com</div>
+              <div class="mock-line"><span class="dot">{{ icon("map-pin") }}</span> Dhaka, Bangladesh</div>
             </div>
             <div class="mock-section">
               <b>Experience</b>
@@ -47,7 +48,95 @@
           </div>
         </div>
       </div>
-      <div class="mock-qr"><div data-qr="https://softcard.online/p/demo2026"></div><span>Scan to connect</span></div>
+      <img class="mock-card" src="{{ asset('images/landing/card-corner.webp') }}" alt="" width="700" height="400">
+    </div>
+  </div>
+</section>
+
+<section class="section" id="designs">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Your page, your look</span>
+      <h2>A profile page that looks like you</h2>
+      <p>Start with the clean Basic design. With Premium, choose from {{ profile_designs }} more and pick your colour. Change it whenever you like: the QR code stays the same.</p>
+    </div>
+    <ul class="show-row show-profiles">
+      {% for key, name in [("basic", "Basic"), ("split", "Split"), ("midnight", "Midnight"), ("elegant", "Elegant"), ("glass", "Glass"), ("pop", "Pop")] %}
+      <li><img src="{{ asset('images/designs/' ~ key ~ '.webp') }}" alt="Example of a digital business card page in the {{ name }} design" width="260" height="420" loading="lazy"><span>{{ name }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="section section-alt" id="cards">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Visiting cards</span>
+      <h2>Visiting cards, ready for the print shop</h2>
+      <p>Softcard fills in your details and adds your QR code. Download a PDF at the exact size, with bleed and cut marks, or an image to share online.</p>
+    </div>
+    <ul class="show-row show-cards">
+      {% for key, name in [("bold", "Bold"), ("wave", "Wave"), ("corner", "Corner"), ("executive", "Executive"), ("glass", "Glass"), ("mono", "Mono")] %}
+      <li><img src="{{ asset('images/landing/card-' ~ key ~ '.webp') }}" alt="Example of a printable visiting card with a QR code in the {{ name }} design" width="700" height="400" loading="lazy"><span>{{ name }}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="show-note">One design is free. {{ card_designs }} more, including these, come with <a href="#pricing">Premium</a>.</p>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Everything to stay in touch</span>
+      <h2>More than a QR code</h2>
+    </div>
+    <div class="bento">
+      <article class="tile tile-wide">
+        <div class="tile-text"><h3>Saved in one tap</h3>
+          <p>Visitors tap <strong>Save contact</strong> and get your photo, phone, email, address and links in their phone. No app needed, on iPhone and Android.</p>
+          <p>Or use a <strong>contact QR code</strong>: the phone's camera offers to add you straight away, even without internet.</p></div>
+        <div class="tile-art" aria-hidden="true"><div class="art-contact">
+          <img src="{{ asset('images/landing/person.webp') }}" alt="" width="64" height="64" loading="lazy"><b>Sara Rahman</b><small>Northwind Studio</small>
+          <div>{{ icon("phone", "i-sm") }} mobile</div><div>{{ icon("mail", "i-sm") }} email</div><span>{{ icon("check", "i-sm") }} Saved to contacts</span></div></div>
+      </article>
+      <article class="tile">
+        <div class="tile-art" aria-hidden="true"><div class="art-qr" data-qr="{{ qr_url }}" data-qr-design="{{ {'fg': '#115e59', 'eye': '#b45309', 'body': 'dots', 'frame': 'rounded', 'ball': 'circle'}|tojson|forceescape }}"></div></div>
+        <div class="tile-text"><h3>QR codes in your style <span class="badge badge-premium badge-xs">{{ icon("star") }} Premium</span></h3><p>Your colours, your shapes and your logo in the middle.</p></div>
+      </article>
+      <article class="tile">
+        <div class="tile-art" aria-hidden="true"><div class="art-chart"><small>Views per day</small>
+          <svg viewBox="0 0 220 84" width="220" height="84">{% for h in [18, 30, 24, 42, 36, 58, 48, 70, 52, 78] %}<rect x="{{ loop.index0 * 22 + 2 }}" y="{{ 82 - h }}" width="16" height="{{ h }}" rx="3"/>{% endfor %}<path d="M0 82.5h220"/></svg></div></div>
+        <div class="tile-text"><h3>See that it works</h3><p>Know how often your profile was opened and your contact saved. Premium adds charts per day.</p></div>
+      </article>
+      <article class="tile">
+        <div class="tile-art" aria-hidden="true"><div class="art-address">{{ icon("link", "i-sm") }}<span>{{ site_name }}/p/<b>sara-rahman</b></span></div></div>
+        <div class="tile-text"><h3>An address with your name <span class="badge badge-premium badge-xs">{{ icon("star") }} Premium</span></h3><p>Easy to say, easy to remember, and only yours. Printed QR codes keep working.</p></div>
+      </article>
+      <article class="tile">
+        <div class="tile-art" aria-hidden="true"><div class="art-signature"><img src="{{ asset('images/landing/person.webp') }}" alt="" width="48" height="48" loading="lazy"><div><b>Sara Rahman</b><small>Product Designer · Northwind Studio</small><i>View my profile</i></div></div></div>
+        <div class="tile-text"><h3>Email signature</h3><p>Copy it into Gmail, Outlook or Apple Mail, and every email carries your profile.</p></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="how">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">How it works</span>
+      <h2>From sign-up to printed card in three steps</h2>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Build your profile</h3><p>Add your photo, role, company and contact details. Premium adds your experience, education, skills and projects.</p></div>
+      <div class="step"><h3>Print or share it</h3><p>Download a visiting card for the print shop or just the QR code, copy your link, or add the signature to your emails.</p></div>
+      <div class="step"><h3>Get saved in one tap</h3><p>People scan the code, see your profile and add you to their contacts, photo included, on iPhone and Android.</p></div>
+    </div>
+
+    <div class="features features-4 mt-4">
+      <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Always up to date</h3><p>New role or phone number? Edit your profile, and every printed card opens the new version.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Only about you</h3><p>No ads, banners or pop-ups on your profile page. Premium also removes the small Softcard footer.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("id-card") }}</div><h3>One for every role</h3><p>Make separate profiles, for example for work, freelance and your community, each with its own QR code.</p></div>
+      <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Private by design</h3><p>Automatic links are random, and profiles aren't listed in search engines. We count views, not people.</p></div>
     </div>
   </div>
 </section>
@@ -56,7 +145,7 @@
   <div class="container">
     <div class="section-head">
       <span class="kicker">Two ways to share</span>
-      <h2>Pick what fits your card</h2>
+      <h2>Just need a QR code?</h2>
       <p>Need a QR code for your contact details, Wi-Fi or a link right now? Make one in seconds. Want a profile you can keep up to date? Create a free account.</p>
     </div>
     <div class="paths">
@@ -89,29 +178,6 @@
   </div>
 </section>
 
-<section class="section section-alt" id="how">
-  <div class="container">
-    <div class="section-head">
-      <span class="kicker">How it works</span>
-      <h2>From sign-up to printed card in minutes</h2>
-    </div>
-    <div class="steps">
-      <div class="step"><h3>Build your profile</h3><p>Add your photo, role, company and contact details. Premium adds your experience, education, skills and projects.</p></div>
-      <div class="step"><h3>Download your QR code</h3><p>Get a print-ready SVG for your designer or printer, a PNG for slides and signatures, or just the link.</p></div>
-      <div class="step"><h3>Get saved in one tap</h3><p>People scan the code, see your profile and add you to their contacts, photo included, on iPhone and Android.</p></div>
-    </div>
-
-    <div class="features mt-4">
-      <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Always up to date</h3><p>New role or phone number? Edit your profile and every printed card shows the change.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("printer") }}</div><h3>Made for print</h3><p>Vector SVG with high error correction stays sharp at any size and scans reliably on matte or glossy cards.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Distraction-free page</h3><p>Your profile page is all about you: no ads, no banners, no pop-ups. Premium also removes the small Softcard footer.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("user-plus") }}</div><h3>Real contact files</h3><p>Standard vCard with your photo, phones, emails, address and links, ready for any contacts app.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Private by design</h3><p>Profile links are random and not indexed by search engines. No tracking or third-party scripts.</p></div>
-      <div class="feature"><div class="f-icon">{{ icon("chart") }}</div><h3>See it working</h3><p>See how often your profile was opened and your contact saved.</p></div>
-    </div>
-  </div>
-</section>
-
 <section class="section" id="pricing">
   <div class="container">
     <div class="section-head">
@@ -129,8 +195,10 @@
           <li>{{ icon("check") }} Photo, name, job title, company and department</li>
           <li>{{ icon("check") }} Mobile, email, website and LinkedIn</li>
           <li>{{ icon("check") }} City, country and a short bio</li>
-          <li>{{ icon("check") }} Save-contact button and vCard download</li>
+          <li>{{ icon("check") }} Save-contact button and contact QR code</li>
           <li>{{ icon("check") }} A simple visiting card, with a file ready for the print shop</li>
+          <li>{{ icon("check") }} Email signature</li>
+          <li>{{ icon("check") }} Total views and contact saves</li>
         </ul>
         <a class="btn btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open dashboard' if user else 'Get started' }}</a>
       </div>
@@ -157,7 +225,21 @@
   </div>
 </section>
 
-<section class="section pt-0">
+<section class="section section-alt" id="faq">
+  <div class="container container-sm">
+    <div class="section-head">
+      <span class="kicker">Questions</span>
+      <h2>Good to know</h2>
+    </div>
+    <div class="faq">
+      {% for q, a in faq %}
+      <details{{ " open" if loop.first }}><summary>{{ q }}</summary><p>{{ a }}</p></details>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
   <div class="container">
     <div class="cta-band">
       <h2>Make your next business card smarter</h2>
@@ -187,4 +269,5 @@
 {% block scripts %}
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/qr-style.js') }}"></script>
 {% endblock %}
