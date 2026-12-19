@@ -385,10 +385,11 @@ def present(d: Dict[str, Any]) -> Dict[str, Any]:
 # ------------------------------------------------------------------- vCard
 
 def profile_vcard(d: Dict[str, Any], photo: Optional[bytes], profile_url: str) -> str:
-    """vCard 3.0 for visible profile content, with the profile link included."""
+    """vCard 3.0 for visible profile content. The profile link is left out: contact apps would
+    show it as the person's website. It only makes the UID stable."""
     contact = {k: d.get(k) or "" for k in ALL_KEYS if isinstance(d.get(k), str)}
     contact["note"] = d.get("bio") or ""
-    extra = [("Profile", profile_url)] + [(link["label"], link["url"]) for link in d.get("links", [])]
+    extra = [(link["label"], link["url"]) for link in d.get("links", [])]
     uid = str(uuid.uuid5(uuid.NAMESPACE_URL, profile_url))
     photo_b64 = base64.b64encode(photo).decode("ascii") if photo else None
     return build_vcard(contact, uid, photo_b64, extra)

@@ -397,7 +397,7 @@ class ProfileSchema(unittest.TestCase):
         self.assertIn("FN:Ada Lovelace", text)
         self.assertIn("NOTE:First programmer.", text)
         self.assertIn("URL:https://ada.example.com", text)
-        self.assertIn("X-ABLabel:Profile", text)
+        self.assertNotIn("softcard.online/p/", text)
         self.assertIn("X-ABLabel:Portfolio", text)
         self.assertIn("UID:urn:uuid:", text)
         self.assertNotIn("PHOTO", text)
@@ -989,7 +989,7 @@ class ProfileTests(HttpTestCase):
         self.assertIn('attachment; filename="Ada-Lovelace.vcf"', vcf.headers["Content-Disposition"])
         text = vcf.data.decode()
         self.assertIn("PHOTO;ENCODING=b;TYPE=JPEG:", text)
-        self.assertIn("https://softcard.online/p/" + slug, text)
+        self.assertNotIn("/p/" + slug, text)
         self.assertNotIn("github", text)
 
         photo = anon.get(r.json["photo"])

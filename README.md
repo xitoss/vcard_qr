@@ -40,7 +40,7 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 - a **Save contact** button, plus Call, Email and Share;
 - the sections the plan allows.
 
-**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. Its photo is kept under 20 KB. Android browsers download contact files, and Chrome refuses links to the contact form (several `intent:` forms were tried on a phone). So on Android the button opens a sheet with two options: **Download contact**, followed by the instruction to tap **Open**, or **Open number in phone app**.
+**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles and custom links, but not the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. Its photo is kept under 20 KB. Android browsers download contact files, and Chrome refuses links to the contact form (several `intent:` forms were tried on a phone). So on Android the button opens a sheet with two options: **Download contact**, followed by the instruction to tap **Open**, or **Open number in phone app**.
 
 **Testing Save contact on a real phone.** Emulated phones in desktop browsers can't show this. Put the phone on the same Wi-Fi as the PC, run `docker compose up -d` in `infra`, and open `http://<PC address>:18000/p/<id>` (or test on the live site).
 

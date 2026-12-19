@@ -66,7 +66,7 @@ def fold_line(line: str) -> str:
 def build_vcard(c: Dict[str, str], uid: str, photo_b64: Optional[str],
                 extra_urls: Iterable[Tuple[str, str]] = ()) -> str:
     """Build a vCard 3.0. `extra_urls` are (label, url) pairs written after the
-    social profiles, e.g. the public profile link or custom links."""
+    social profiles, e.g. custom links."""
     get = lambda key: c.get(key) or ""  # noqa: E731
     given, family = split_name(c["name"])
     lines = [
