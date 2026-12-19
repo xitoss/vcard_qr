@@ -77,7 +77,7 @@
               </div>
               {% endfor %}
             </div>
-            <p class="help">{% if billing.trial_days %}Free for {{ billing.trial_days }} days, then billed {{ billing.prices.month.amount }} per month or {{ billing.prices.year.amount }} per year until you cancel. {% endif %}Cancel any time. Payments are processed by Paddle, our reseller and merchant of record. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
+            <p class="help">{% if billing.trial_days %}Free for {{ billing.trial_days }} days, then billed {{ billing.prices.month.amount }} per month or {{ billing.prices.year.amount }} per year until you cancel. {% elif billing.trial_used %}You have already had your free trial, so the first payment is taken today. {% endif %}Cancel any time. Payments are processed by Paddle, our reseller and merchant of record. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
           {% elif upgrade_url %}
             <a class="btn btn-primary" href="{{ upgrade_url }}" rel="noopener">{{ icon("star") }} Upgrade to Premium</a>
           {% else %}

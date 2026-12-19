@@ -209,7 +209,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/")
     def landing():
-        return render_template("landing.html", sponsors=sponsors.home_sponsors())
+        return render_template("landing.html", sponsors=sponsors.home_sponsors(),
+                               trial_days=pricing.offer_to(auth.current_user())["trial_days"])
 
     @app.get("/qr")
     def static_qr():

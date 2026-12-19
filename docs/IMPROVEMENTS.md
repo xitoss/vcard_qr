@@ -25,14 +25,12 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Print-ready visiting cards.** A PDF for the print shop, with exact size, bleed and cut marks | `feature/print-ready-cards` | Print one card and scan both sides |
 | **One checkout page.** Premium and sponsorships are paid on `/checkout`, and links made by Paddle open there too | `feature/checkout-page` | Test payments in sandbox. After deploying, set the live default payment link to `https://softcard.online/checkout` ([guide](pg_instructions.md#c3-settings)) |
 | **Prices in the admin panel.** Managers paste a price ID, and the amount, billing period and trial are read from Paddle. With a history of who changed what | `feature/admin-prices` | After deploying, set the live prices under **Prices** ([guide](pg_instructions.md#d3-apply-them)). Until then the prices in `.env` are used |
+| **One free trial per account.** Whoever has subscribed before is sold the same prices without a trial | `feature/one-free-trial` | Create the two live prices without a trial and set them under **Prices**. Until then, returning subscribers get the trial again |
 
 ## On hold
 
-Waiting for the planned changes to how Softcard works with Paddle.
-
 | Change | Status |
 |---|---|
-| **One free trial per account.** Returning subscribers are sold prices without a trial | Built and tested on `fix/repeat-free-trials`, not merged. Needs two new prices in Paddle, monthly and yearly, and a real sandbox checkout test |
 | **Fallback for missed webhooks.** Confirm payments through the Paddle API and check subscriptions daily. Keep unpaid sponsors for longer than Paddle's two days of retries | Not started |
 
 ## Found, not fixed yet
@@ -153,7 +151,7 @@ The visiting cards (C) can carry the contact code too.
 - Until the first save, the values in `.env` are used, so nothing stops working.
 - Only managers can change prices.
 - Subscribers keep their price, and their account page shows what they pay. A sponsor who is paying the old price when it changes still gets the sponsorship.
-- The two prices without a trial, for returning subscribers, will be added together with the free trial fix that is on hold.
+- It also holds the two prices without a trial, for returning subscribers (`feature/one-free-trial`).
 - The API key needs the permission **Prices: Read**.
 
 **Stays in `.env`:** `PADDLE_ENV`, `PADDLE_CLIENT_TOKEN`, `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET`.

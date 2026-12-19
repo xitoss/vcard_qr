@@ -2148,6 +2148,9 @@ class PricesTests(HttpTestCase):
         self.add("month2", "300", "month")
         self.add("year2", "2450", "year")
         self.add("sponsor2", "2000", None, trial=None)
+        self.add("monthnt", "300", "month", trial=None)
+        self.add("yearnt", "2450", "year", trial=None)
+        self.no_trial = {"month_no_trial": price_key("monthnt"), "year_no_trial": price_key("yearnt")}
         self.form = {"month": price_key("month2"), "year": price_key("year2"), "sponsor": price_key("sponsor2"),
                      "duration_n": "3", "duration_unit": "month", "sponsor_max": "4"}
 
@@ -2286,7 +2289,7 @@ class PricesTests(HttpTestCase):
         html = self.check(month=price_key("countries"), year=price_key("dear")).data.decode()
         self.assertIn("other amounts for some countries", html)
         self.assertIn("as much as twelve months", html)
-        self.assertIn("Premium yearly can be bought more than once", html)
+        self.assertIn("set the maximum quantity to 1: Premium yearly.", html)
 
     def test_saving_is_safe(self):
         self.login()
@@ -2356,6 +2359,83 @@ class PricesTests(HttpTestCase):
         self.assertIn("Not for sale", self.get("/prices").data.decode())
         self.save()
         self.assertIn("Start free trial", self.site())
+
+    def test_one_free_trial_per_account(self):
+        self.login()
+        self.register()
+        page = self.check()
+        self.assertIn("gets another free trial each time", page.data.decode())
+        page = self.check(**self.no_trial)
+        self.assertNotIn("gets another free trial each time", page.data.decode())
+        self.assertIn("$24.50 per year, no trial", page.data.decode())
+        self.confirm(page)
+
+        def sold(client):
+            """(account page, checkout page, the price ID the checkout page sells)"""
+            html = client.get("/checkout?plan=year").data.decode()
+            config = json.loads(re.search(r'id="checkout-data">(.*?)</script>', html).group(1))
+            return client.get("/account").data.decode(), html, config["open"]["items"][0]["priceId"]
+
+        account, checkout, price = sold(self.client)                    # never subscribed: the trial
+        self.assertIn("Start 14-day free trial", account)
+        self.assertIn("Start 14-day free trial", checkout)
+        self.assertEqual(price, price_key("year2"))
+        self.assertIn("Start free trial", self.client.get("/").data.decode())
+
+        self.event("trialing", "subscription.created")
+        self.event("canceled", "subscription.canceled", occurred="2026-12-07T10:00:00Z")
+        account, checkout, price = sold(self.client)                    # trial used, then cancelled
+        self.assertEqual(price, price_key("yearnt"))
+        self.assertNotIn("14-day free trial", account + checkout)
+        self.assertIn("Choose yearly", account)
+        self.assertIn("You have already had your free trial", account)
+        self.assertIn("You have already had your free trial", checkout)
+        self.assertIn("Pay $24.50", checkout)
+        self.assertIn('<dd class="due">$24.50</dd>', checkout)
+        self.assertNotIn("free trial", self.client.get("/").data.decode().lower())
+        self.assertIn("free trial", self.site().lower())                # visitors still see it
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(sold(other)[2], price_key("year2"))            # so do other accounts
+
+        # Back on Premium, on the price without a trial: the amount is known.
+        self.event("active", "subscription.created", sub_id="sub_02", occurred="2027-02-01T10:00:00Z")
+        self.db.run("UPDATE subscriptions SET price_id = %s WHERE paddle_subscription_id = 'sub_02'", (price_key("monthnt"),))
+        self.assertIn("$3 per month (monthly)", self.client.get("/account").data.decode())
+
+        # Without these prices, the page offers what Paddle really sells: the trial.
+        self.event("canceled", "subscription.canceled", sub_id="sub_02", occurred="2027-02-02T10:00:00Z")
+        self.save()
+        self.assertEqual(sold(self.client)[2], price_key("year2"))
+        self.assertIn("Start 14-day free trial", sold(self.client)[1])
+
+    def test_no_trial_prices_are_checked(self):
+        self.login()
+        self.add("cheap", "200", "month", trial=None)
+        self.add("euront", "300", "month", trial=None, currency="EUR")
+        for changes, message in (
+                ({"month_no_trial": ""}, "Premium monthly, no trial: enter a price ID too"),
+                ({"year_no_trial": ""}, "Returning subscribers need both"),
+                ({"month_no_trial": price_key("month2")}, "this price has a free trial"),
+                ({"month_no_trial": price_key("yearnt")}, "It must be billed every month"),
+                ({"year_no_trial": price_key("sponsor2")}, "It must be billed every year"),
+                ({"month_no_trial": price_key("cheap")}, "costs $2, but the price with the trial costs $3"),
+                ({"month_no_trial": price_key("euront")}, "They must be the same")):
+            r = self.check(**dict(self.no_trial, **changes))
+            self.assertEqual(r.status_code, 400, changes)
+            self.assertIn(message, r.data.decode().replace("&#39;", "'"), changes)
+
+    def test_save_from_before_the_no_trial_prices(self):
+        self.login()
+        self.register()
+        self.save()
+        self.db.run("UPDATE billing_settings SET data = data - 'month_no_trial' - 'year_no_trial'")
+        self.assertIn("$3<", self.site())
+        self.assertIn("Start 14-day free trial", self.client.get("/checkout?plan=year").data.decode())
+        self.assertIn("Not set", self.get("/prices").data.decode())
+        self.assertEqual(self.check().status_code, 302)                 # the same prices: nothing to save
+        self.save(**self.no_trial)
+        self.assertIn(price_key("yearnt"), self.get("/prices").data.decode())
 
     def test_price_label(self):
         from softcard.paddle import price_label

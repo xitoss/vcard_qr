@@ -10,10 +10,15 @@ PADDLE_ENV, the keys and the webhook secret always stay in the environment.
 
 The settings are a dict:
 
-  month, year, sponsor   {"id": "pri_..." ("" = not for sale), "label": "$2",
+  month, year, month_no_trial, year_no_trial, sponsor
+                         {"id": "pri_..." ("" = not for sale), "label": "$2",
                           "amount": 200 or None, "currency": "USD", "trial_days": 7}
   sponsor_duration       "5 months"
   sponsor_max            12 (0 = no limit)
+
+One free trial per account: in Paddle a trial belongs to the price, so accounts
+that have had a subscription before are sold month_no_trial and year_no_trial
+(see offer_to()). Until both are set, they get the trial again.
 """
 
 import re
@@ -24,8 +29,11 @@ from flask import current_app, g
 from . import paddle, repo
 from .validation import ValidationError
 
-KINDS = ("month", "year", "sponsor")
-NAMES = {"month": "Premium monthly", "year": "Premium yearly", "sponsor": "Sponsorship"}
+KINDS = ("month", "year", "month_no_trial", "year_no_trial", "sponsor")
+NAMES = {"month": "Premium monthly", "year": "Premium yearly", "month_no_trial": "Premium monthly, no trial",
+         "year_no_trial": "Premium yearly, no trial", "sponsor": "Sponsorship"}
+INTERVALS = {"month": "month", "year": "year", "month_no_trial": "month", "year_no_trial": "year", "sponsor": None}
+NO_PRICE = {"id": "", "label": "", "amount": None, "currency": "", "trial_days": 0}
 CONFIG_KEYS = ("PADDLE_PRICE_MONTHLY", "PADDLE_PRICE_YEARLY", "PADDLE_SPONSOR", "PREMIUM_PRICE_MONTHLY",
                "PREMIUM_PRICE_YEARLY", "PREMIUM_TRIAL_DAYS", "SPONSOR_PRICE", "SPONSOR_DURATION", "SPONSOR_MAX")
 PRICE_ID_RE = re.compile(r"^pri_[a-z0-9]{26}$")
@@ -60,6 +68,7 @@ def from_env(config: Any) -> Dict[str, Any]:
     return {
         "month": price("PADDLE_PRICE_MONTHLY", "PREMIUM_PRICE_MONTHLY", trial),
         "year": price("PADDLE_PRICE_YEARLY", "PREMIUM_PRICE_YEARLY", trial),
+        "month_no_trial": dict(NO_PRICE), "year_no_trial": dict(NO_PRICE),      # only in the admin panel
         "sponsor": price("PADDLE_SPONSOR", "SPONSOR_PRICE", 0),
         "sponsor_duration": config.get("SPONSOR_DURATION") or "",
         "sponsor_max": int(limit) if limit.isdigit() else DEFAULT_SPONSOR_MAX,
@@ -70,10 +79,16 @@ def environment() -> str:
     return "production" if current_app.config.get("PADDLE_ENV") == "production" else "sandbox"
 
 
+def complete(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Saved settings with every kind of price: a save can be older than a kind."""
+    return dict({kind: dict(NO_PRICE) for kind in KINDS}, **data)
+
+
 def current_row() -> Optional[Dict[str, Any]]:
     """The newest save for this environment, read once per request."""
     if "billing_settings" not in g:
-        g.billing_settings = repo.billing_settings(current_app.extensions["softcard.db"], environment())
+        row = repo.billing_settings(current_app.extensions["softcard.db"], environment())
+        g.billing_settings = dict(row, data=complete(row["data"])) if row else None
     return g.billing_settings
 
 
@@ -109,7 +124,19 @@ def premium_prices() -> Dict[str, Dict[str, Any]]:
 
 
 def trial_days() -> int:
+    """The free trial of a new subscriber."""
     return settings()["month"]["trial_days"]          # check() makes sure that both prices have the same trial
+
+
+def offer_to(user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Which prices this user (None: a visitor) is sold:
+    {"month": "pri_...", "year": "pri_...", "trial_days": 7, "trial_used": False}."""
+    s = settings()
+    days = trial_days()
+    if (user and days and s["month_no_trial"]["id"] and s["year_no_trial"]["id"]
+            and repo.latest_subscription(current_app.extensions["softcard.db"], user["id"])):
+        return {"month": s["month_no_trial"]["id"], "year": s["year_no_trial"]["id"], "trial_days": 0, "trial_used": True}
+    return {"month": s["month"]["id"], "year": s["year"]["id"], "trial_days": days, "trial_used": False}
 
 
 def sponsor_price_ids() -> Set[str]:
@@ -128,8 +155,11 @@ def _cycle_text(cycle: Dict[str, Any]) -> str:
     return "billed every %s" % cycle.get("interval") if n == 1 else "billed every %s %ss" % (n, cycle.get("interval"))
 
 
-def _read(kind: str, value: str, fetch: Callable[[str], Dict[str, Any]], env: str, warnings: List[str]) -> Dict[str, Any]:
-    """One price, read from Paddle and checked. Raises ValidationError."""
+def _read(kind: str, value: str, fetch: Callable[[str], Dict[str, Any]], env: str, warnings: List[str],
+          several: List[str]) -> Dict[str, Any]:
+    """One price, read from Paddle and checked. Raises ValidationError. Adds its
+    name to several if buyers can change the quantity."""
+    interval = INTERVALS[kind]
     name, account = NAMES[kind], "live" if env == "production" else "sandbox"
 
     def refuse(message: str) -> NoReturn:
@@ -153,12 +183,14 @@ def _read(kind: str, value: str, fetch: Callable[[str], Dict[str, Any]], env: st
         refuse("this price is archived in Paddle, so nobody can buy it.")
 
     cycle, trial = price.get("billing_cycle") or {}, price.get("trial_period") or {}
-    if kind == "sponsor":
+    if not interval:
         if cycle:
             refuse("this price is %s. A sponsorship needs a one-time price." % _cycle_text(cycle))
-    elif (cycle.get("interval"), cycle.get("frequency")) != (kind, 1):
-        refuse("this price is %s. It must be billed every %s." % (_cycle_text(cycle), kind))
+    elif (cycle.get("interval"), cycle.get("frequency")) != (interval, 1):
+        refuse("this price is %s. It must be billed every %s." % (_cycle_text(cycle), interval))
     days = 0
+    if trial and kind.endswith("_no_trial"):
+        refuse("this price has a free trial. Use the one without a trial.")
     if trial:
         if trial.get("interval") not in TRIAL_UNITS:
             refuse("set the trial in days or weeks in Paddle, so that the website can show it.")
@@ -175,8 +207,7 @@ def _read(kind: str, value: str, fetch: Callable[[str], Dict[str, Any]], env: st
     if int(quantity.get("minimum") or 1) > 1:
         refuse("the minimum quantity in Paddle must be 1.")
     if int(quantity.get("maximum") or 1) > 1:
-        warnings.append("%s can be bought more than once at a time, which makes no sense here. In Paddle, set the "
-                        "maximum quantity of this price to 1." % name)
+        several.append(name)
     if price.get("unit_price_overrides"):
         warnings.append("%s has other amounts for some countries in Paddle. The website shows everyone %s; Paddle's "
                         "window shows the amount for their country." % (name, paddle.price_label(amount, currency)))
@@ -190,10 +221,11 @@ def check(form: Dict[str, str], now: Dict[str, Any], fetch: Callable[[str], Dict
     ValidationError with the form field. An empty ID takes that product off
     sale; its last price stays visible on the home page."""
     ids = {kind: form.get(kind, "").strip() for kind in KINDS}
-    if bool(ids["month"]) != bool(ids["year"]):
-        missing = "year" if ids["month"] else "month"
-        raise ValidationError("%s: enter a price ID too. Premium is sold with both prices, or not at all." % NAMES[missing],
-                              missing)
+    for month, year, why in (("month", "year", "Premium is sold with both prices, or not at all."),
+                             ("month_no_trial", "year_no_trial", "Returning subscribers need both prices, or neither.")):
+        if bool(ids[month]) != bool(ids[year]):
+            missing = year if ids[month] else month
+            raise ValidationError("%s: enter a price ID too. %s" % (NAMES[missing], why), missing)
     duration = parse_duration("%s %s" % (form.get("duration_n", "").strip(), form.get("duration_unit", "")))
     if not duration:
         raise ValidationError("Enter how long a sponsor's logo stays, for example 5 months.", "duration")
@@ -203,7 +235,9 @@ def check(form: Dict[str, str], now: Dict[str, Any], fetch: Callable[[str], Dict
                               "sponsor_max")
 
     warnings: List[str] = []
-    new: Dict[str, Any] = {kind: _read(kind, ids[kind], fetch, env, warnings) if ids[kind] else dict(now[kind], id="")
+    several: List[str] = []
+    new: Dict[str, Any] = {kind: _read(kind, ids[kind], fetch, env, warnings, several) if ids[kind]
+                           else dict(NO_PRICE) if kind.endswith("_no_trial") else dict(now[kind], id="")
                            for kind in KINDS}
     if ids["month"]:
         month, year = new["month"], new["year"]
@@ -215,5 +249,19 @@ def check(form: Dict[str, str], now: Dict[str, Any], fetch: Callable[[str], Dict
                                   "trial, because the website shows one." % tuple(text), "year")
         if year["amount"] >= 12 * month["amount"]:
             warnings.append("A year costs as much as twelve months, or more.")
+        if ids["month_no_trial"]:
+            for kind in ("month", "year"):
+                other = new[kind + "_no_trial"]
+                if (other["amount"], other["currency"]) != (new[kind]["amount"], new[kind]["currency"]):
+                    raise ValidationError("%s costs %s, but the price with the trial costs %s. They must be the same, because the "
+                                          "website shows one price." % (NAMES[kind + "_no_trial"], other["label"], new[kind]["label"]),
+                                          kind + "_no_trial")
+        elif month["trial_days"]:
+            warnings.append("There are no prices without a trial, so somebody who cancels and subscribes again gets another "
+                            "free trial each time.")
+    if several:
+        warnings.append("Buyers can change the quantity in Paddle's payment window and pay several times, but they still get "
+                        "one Premium or one logo. In Paddle, edit these prices and set the maximum quantity to 1: %s."
+                        % "; ".join(several))
     new["sponsor_duration"], new["sponsor_max"] = duration["label"], int(limit)
     return new, warnings

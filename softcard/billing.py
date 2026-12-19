@@ -58,17 +58,19 @@ def checkout_enabled() -> bool:
 def page_context(user: Dict[str, Any]) -> Dict[str, Any]:
     """What the account page needs to show the plan and offer Premium."""
     sub = user["plan_info"]["subscription"]
-    prices = pricing.premium_prices()
+    prices, offer = pricing.premium_prices(), pricing.offer_to(user)
     paying = None
     if sub and sub["billing_interval"] in prices:
         # What this subscriber pays, which can differ from the price sold now.
         interval = sub["billing_interval"]
-        sold = prices[interval]["amount"] if sub["price_id"] == pricing.price_id(interval) else ""
+        current = (pricing.price_id(interval), pricing.price_id(interval + "_no_trial"))
+        sold = prices[interval]["amount"] if sub["price_id"] in current else ""
         paying = dict(prices[interval], amount=sub["price_label"] or sold)
     return {
         "enabled": checkout_enabled(),
         "portal": bool(_cfg("PADDLE_API_KEY")),
-        "trial_days": pricing.trial_days(),
+        "trial_days": offer["trial_days"],
+        "trial_used": offer["trial_used"],
         "prices": prices,
         "subscription": sub,
         "interval": paying,
@@ -104,7 +106,7 @@ def first_charge(plan: str, today: date, trial_days: int) -> date:
     return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
 
 
-def _checkout(view: str, open_options: Optional[Dict[str, Any]] = None, poll: Optional[Dict[str, str]] = None, **context):
+def _checkout(view: str, open_options: Optional[Dict[str, Any]] = None, poll: Optional[Dict[str, str]] = None, **context: Any):
     """Render the checkout page. With open_options (for Paddle.Checkout.open)
     the page loads Paddle; poll says how to find out that the webhook arrived."""
     config = {
@@ -113,8 +115,7 @@ def _checkout(view: str, open_options: Optional[Dict[str, Any]] = None, poll: Op
         "open": open_options,
         "poll": poll,
     } if open_options else None
-    resp = make_response(render_template("checkout.html", view=view, config=config, trial_days=pricing.trial_days(),
-                                         **context))
+    resp = make_response(render_template("checkout.html", view=view, config=config, **context))
     if config:
         resp.headers["Content-Security-Policy"] = CSP_BILLING
     return resp
@@ -153,15 +154,16 @@ def _premium_checkout():
     if not checkout_enabled():
         upgrade_url = current_app.config["UPGRADE_URL"]
         return redirect(upgrade_url) if upgrade_url else _checkout("unavailable")
-    prices = pricing.premium_prices()
+    prices, offer = pricing.premium_prices(), pricing.offer_to(user)
     return _checkout("plan", {
-        "items": [{"priceId": pricing.price_id(plan), "quantity": 1}],
+        "items": [{"priceId": offer[plan], "quantity": 1}],
         "customer": {"email": user["email"]},
         "customData": {"user_id": str(user["id"])},
         "settings": {"allowLogout": False},
     }, {"url": "/api/account/plan", "key": "premium"}, paid=paid, price=prices[plan],
         other=prices["month" if plan == "year" else "year"],
-        charge_on=first_charge(plan, datetime.now(timezone.utc).date(), pricing.trial_days()))
+        trial_days=offer["trial_days"], trial_used=offer["trial_used"],
+        charge_on=first_charge(plan, datetime.now(timezone.utc).date(), offer["trial_days"]))
 
 
 def _sponsor_checkout(token: str):

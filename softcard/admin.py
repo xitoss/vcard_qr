@@ -606,10 +606,12 @@ def create_admin_app(site_config, db: Database) -> Flask:
             form = dict({kind: now[kind]["id"] for kind in pricing.KINDS}, duration_n=str(d["n"]),
                         duration_unit=d["unit"], sponsor_max=str(now["sponsor_max"]))
         return render_template("admin/prices.html", form=form, error=error, field=field, now=now, review=review,
-                               warnings=warnings, names=pricing.NAMES, kinds=pricing.KINDS, units=SPONSOR_UNITS,
+                               warnings=warnings, names=pricing.NAMES, kinds=pricing.KINDS,
+                               intervals=pricing.INTERVALS, units=SPONSOR_UNITS,
                                base=row["id"] if row else 0, live=pricing.environment() == "production",
                                has_key=bool(app.config["PADDLE_API_KEY"]), seen=json.dumps(review, sort_keys=True),
-                               history=repo.billing_settings_history(db, pricing.environment()))
+                               history=[dict(h, data=pricing.complete(h["data"]))
+                                        for h in repo.billing_settings_history(db, pricing.environment())])
 
     @app.route("/prices", methods=["GET", "POST"])
     @manager_required
