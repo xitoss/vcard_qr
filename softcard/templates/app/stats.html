@@ -1,0 +1,58 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Statistics · {{ profile.name or profile.label }} · Softcard{% endblock %}
+{% macro number(n) %}{{ "{:,}".format(n) }}{% endmacro %}
+{% macro chart(key, title, empty_text) %}
+  <section class="card" aria-labelledby="chart-{{ key }}">
+    <div class="card-head"><h2 id="chart-{{ key }}">{{ title }}</h2><span class="muted small">Last {{ days|length }} days: <strong>{{ number(days|sum(attribute=key)) }}</strong></span></div>
+    <div class="card-body">
+      {% if days|sum(attribute=key) %}<div class="chart" data-chart="{{ key }}" data-title="{{ title }}"></div>
+      {% else %}<p class="muted chart-none">{{ empty_text }}</p>{% endif %}
+    </div>
+  </section>
+{% endmacro %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <a class="crumbs" href="/dashboard">{{ icon("chevron-left", "i-sm") }} My profiles</a>
+      <h1>Statistics for {{ profile.name or profile.label }}</h1>
+    </div>
+    <a class="btn" href="{{ profile.share }}">{{ icon("share", "i-sm") }} Share profile</a>
+  </div>
+
+  <div class="stat-tiles">
+    <div class="card stat-tile">
+      <span class="stat-tile-label">{{ icon("eye") }} Profile views</span>
+      <strong>{{ number(profile.views) }}</strong>
+      <small>How often your profile was opened, in total.</small>
+    </div>
+    <div class="card stat-tile">
+      <span class="stat-tile-label">{{ icon("user-plus") }} Contact saves</span>
+      <strong>{{ number(profile.saves) }}</strong>
+      <small>How often somebody used <strong>Save contact</strong> on your profile{% if older %}, since {{ since|date }}{% endif %}.</small>
+    </div>
+  </div>
+
+  <div class="stack stats-charts">
+  {% if premium %}
+    {{ chart("views", "Views per day", "Nobody opened your profile in this time. Share its link or QR code to get the first views.") }}
+    {{ chart("saves", "Contact saves per day", "Nobody saved your contact from your profile in this time.") }}
+    {% if days[0].day < since and older %}<div class="note-box">{{ icon("info") }}<span>Softcard counts per day since {{ since|date }}. Earlier views are only in the total.</span></div>{% endif %}
+    <details class="card stats-table">
+      <summary>Show the numbers as a table</summary>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Day</th><th scope="col">Views</th><th scope="col">Contact saves</th></tr></thead>
+        <tbody>{% for d in days|reverse %}<tr><th scope="row">{{ d.day|date }}</th>{% if d.day < since %}<td>–</td><td>–</td>{% else %}<td>{{ number(d.views) }}</td><td>{{ number(d.saves) }}</td>{% endif %}</tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  {% else %}
+    <div class="note-box">{{ icon("lock") }}<span><strong>See what happens day by day.</strong> With Premium, charts show your views and contact saves for each of the last {{ window }} days. <a href="/account#plan">Upgrade to Premium</a></span></div>
+  {% endif %}
+  </div>
+
+  <p class="help stats-notes">Your own visits aren't counted, and neither are search engines and the link previews of chat apps. Contacts saved by scanning a <strong>contact QR code</strong> can't be counted, because the phone saves them without opening Softcard. We only store numbers, nothing about the visitors.{% if premium %} A day starts at midnight UTC.{% endif %}</p>
+</div>
+{% if premium %}<script type="application/json" id="stats-data">{{ chart_days|tojson }}</script>{% endif %}
+{% endblock %}
+{% block scripts %}{% if premium %}<script src="{{ asset('js/stats.js') }}"></script>{% endif %}{% endblock %}

@@ -6,6 +6,7 @@
   GET    /dashboard/p/<slug>/preview the owner's profile in any design (?design=&accent=), without saving it
   GET    /dashboard/p/<slug>/share   share kit: QR code (design is Premium), visiting card, email
                                      signature; /card and /qr redirect to its tabs
+  GET    /dashboard/p/<slug>/stats   views and saved contacts: totals, and per day with Premium
   POST   /api/profiles               create   {label, data, photo, logo}
   PUT    /api/profiles/<slug>        update   {label, data, photo | remove_photo, logo | remove_logo}
   PUT    /api/profiles/<slug>/qr-design   save the QR design (Premium) {fg, bg, eye, body, frame, ball, logo, logo_size}
@@ -37,7 +38,7 @@ from flask import Blueprint, Response, abort, current_app, jsonify, make_respons
 
 from . import repo
 from .addresses import ADDRESS_RE, EARLIER_KEPT, GRACE_DAYS, MAX_LENGTH, MIN_LENGTH, validate_address
-from .auth import api_error, api_login_required, current_user, db, limited, login_required
+from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, DESIGNS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT,
@@ -73,6 +74,7 @@ def urls(row: Dict[str, Any]) -> Dict[str, str]:
         "card": "/dashboard/p/%s/share#card" % slug,
         "qr": "/dashboard/p/%s/share#qr" % slug,
         "signature": "/dashboard/p/%s/share#signature" % slug,
+        "stats": "/dashboard/p/%s/stats" % slug,
         "photo": "/p/%s/photo.jpg?v=%d" % (slug, version) if row["has_photo"] else "",
         "logo": "/p/%s/logo.png?v=%d" % (slug, version) if row["has_logo"] else "",
     }
@@ -82,7 +84,7 @@ def card_view(row: Dict[str, Any]) -> Dict[str, Any]:
     """What the dashboard shows for one profile."""
     data = row["data"]
     return dict(urls(row), slug=row["slug"], label=row["label"], name=data.get("name", ""),
-                title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"], premium=row["premium"],
+                title=data.get("title", ""), org=data.get("org", ""), views=row["view_count"], saves=row["save_count"], premium=row["premium"],
                 updated=row["updated_at"], initials=present(visible_profile(data, True))["initials"],
                 qr_design=effective_design(row))
 
@@ -228,6 +230,27 @@ def share(slug: str):
                  "until": until if until and until > datetime.now(timezone.utc) else None}))
     resp.headers["Content-Security-Policy"] = CSP_SHARE
     return resp
+
+
+STATS_DAYS = 30
+
+
+@bp.get("/dashboard/p/<slug>/stats")
+@login_required
+def statistics(slug: str):
+    """Totals for everyone; the numbers per day are Premium."""
+    user = current_user()
+    row = repo.get_own_profile(db(), user["id"], slug) if SLUG_RE.match(slug) else None
+    if not row:
+        abort(404)
+    premium = profile_premium(user, row)
+    since = repo.daily_stats_since(db())
+    days = repo.daily_stats(db(), row["id"], STATS_DAYS) if premium else []
+    older = row["created_at"].astimezone(timezone.utc).date() < since       # it has views that aren't in the numbers per day
+    chart_days = [{"day": d["day"].isoformat(), "views": d["views"] if d["day"] >= since else None,
+                   "saves": d["saves"] if d["day"] >= since else None} for d in days]
+    return render_template("app/stats.html", user=user, profile=card_view(row), premium=premium, days=days,
+                           chart_days=chart_days, since=since, older=older, window=STATS_DAYS)
 
 
 @bp.get("/dashboard/p/<slug>/card")
@@ -416,6 +439,24 @@ def _photo_response(slug: str, kind: str = "photo") -> Response:
     return resp.make_conditional(request)
 
 
+# Programs that open links without a person: search engines, and the link previews of chat apps. (Cubot makes phones.)
+BOT_RE = re.compile(r"(?<!cu)bot\b|crawl|spider|slurp|preview|facebookexternalhit|facebot|whatsapp/|embedly|curl/|wget/|headless", re.I)
+
+
+def _count(row: Dict[str, Any], saved: bool = False) -> None:
+    """Add a view or a saved contact to the statistics, if a visitor did it."""
+    if (request.method != "GET" or BOT_RE.search(request.headers.get("User-Agent", ""))
+            or "prefetch" in (request.headers.get("Sec-Purpose", "") + request.headers.get("Purpose", ""))):
+        return
+    viewer = current_user()
+    if viewer and viewer["id"] == row["user_id"]:
+        return
+    # Some phones ask for the contact file twice. The address is only kept in memory, for some seconds.
+    if saved and limited("save", "%s %s" % (row["id"], client_ip())):
+        return
+    repo.count_visit(db(), row["id"], saved)
+
+
 @bp.get("/p/<path:name>")
 def public_profile(name: str):
     if name.endswith("/contact.vcf"):
@@ -442,14 +483,11 @@ def public_profile(name: str):
             resp.headers["Cache-Control"] = "no-cache"
             return resp
     data = visible_profile(row["data"], row["premium"])
+    _count(row, saved=kind != "page")
     if kind == "contact":
         return _contact_response(row, data)
     if kind == "vcf":
         return _vcard_response(row, data, request.args.get("download") == "1")
-
-    viewer = current_user()
-    if not viewer or viewer["id"] != row["user_id"]:
-        repo.count_view(db(), row["id"])
     return _profile_page(row, data)
 
 

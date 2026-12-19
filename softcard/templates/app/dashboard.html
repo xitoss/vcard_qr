@@ -49,7 +49,8 @@
         <button type="button" class="pcard-qr" data-action="show-qr" aria-label="Show the QR code for {{ c.name }}"><span data-qr="{{ c.url }}"{% if c.qr_design %} data-qr-design="{{ c.qr_design|tojson|forceescape }}"{% endif %}></span></button>
         <div class="pcard-facts">
           <a class="pcard-link" href="{{ c.link }}" target="_blank" rel="noopener">{{ c.link|replace("https://", "")|replace("http://", "") }}</a>
-          <span class="fact">{{ icon("eye") }} {{ "{:,}".format(c.views) }} view{{ '' if c.views == 1 else 's' }}</span>
+          <a class="fact" href="{{ c.stats }}" title="Statistics">{{ icon("eye") }} {{ "{:,}".format(c.views) }} view{{ '' if c.views == 1 else 's' }}</a>
+          <a class="fact" href="{{ c.stats }}" title="Statistics">{{ icon("user-plus") }} {{ "{:,}".format(c.saves) }} contact save{{ '' if c.saves == 1 else 's' }}</a>
           <span class="fact">{{ icon("edit") }} Updated {{ c.updated|date }}</span>
         </div>
       </div>
@@ -57,7 +58,8 @@
         <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG</button>
         <button type="button" class="btn btn-sm" data-action="png">{{ icon("download", "i-sm") }} PNG</button>
         <a class="btn btn-sm" href="{{ c.share }}" title="Link, QR design, visiting card and email signature">{{ icon("share", "i-sm") }} Share</a>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button>
+        <a class="btn btn-sm" href="{{ c.stats }}">{{ icon("chart", "i-sm") }} Statistics</a>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy link">{{ icon("copy", "i-sm") }}</button>
         <span class="spacer"></span>
         <a class="btn btn-sm btn-ghost btn-icon" href="{{ c.link }}" target="_blank" rel="noopener" title="Open profile" aria-label="Open profile">{{ icon("external", "i-sm") }}</a>
         <a class="btn btn-sm btn-ghost btn-icon" href="{{ c.edit }}" title="Edit" aria-label="Edit profile">{{ icon("edit", "i-sm") }}</a>

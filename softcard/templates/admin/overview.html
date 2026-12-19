@@ -33,7 +33,7 @@
       <span class="stat-icon">{{ icon("eye") }}</span>
       <span class="stat-label">Profile views</span>
       <strong class="stat-value">{{ stats.views|num }}</strong>
-      <span class="stat-note">{{ stats.active_30d|num }} users logged in last 30 days</span>
+      <span class="stat-note">{{ stats.saves|num }} contact saves · {{ stats.active_30d|num }} users logged in last 30 days</span>
     </div>
     {% if stats.suspended %}
     <a class="stat card" href="/users?status=suspended">

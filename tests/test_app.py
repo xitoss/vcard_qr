@@ -1333,6 +1333,88 @@ class AddressTests(HttpTestCase):
         self.assertEqual([self.put("jane-doe").status_code for _ in range(30)][-1], 429)
 
 
+class StatisticsTests(HttpTestCase):
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.slug = self.create_profile().json["slug"]
+        self.db = self.app.extensions["softcard.db"]
+        self.page = "/dashboard/p/%s/stats" % self.slug
+
+    def counts(self):
+        p = self.db.one("SELECT view_count AS v, save_count AS s FROM profiles WHERE slug = %s", (self.slug,))
+        d = self.db.one("SELECT coalesce(sum(views), 0) AS v, coalesce(sum(saves), 0) AS s FROM profile_daily")
+        self.assertEqual((p["v"], p["s"]), (d["v"], d["s"]))                            # the totals and the days agree
+        return p["v"], p["s"]
+
+    def visit(self, path="", ip="10.0.0.1", agent="Mozilla/5.0 (iPhone)", client=None, method="GET", **headers):
+        r = (client or self.app.test_client()).open("/p/" + self.slug + path, method=method, environ_base={"REMOTE_ADDR": ip},
+                                                    headers=dict({"User-Agent": agent}, **headers))
+        self.assertEqual(r.status_code, 200)
+
+    def test_what_is_counted(self):
+        self.visit()
+        self.visit()
+        self.assertEqual(self.counts(), (2, 0))
+        self.visit("/contact.vcf")
+        self.visit("/contact.vcf")                           # the phone asks twice
+        self.assertEqual(self.counts(), (2, 1))
+        self.visit(".vcf?download=1", ip="10.0.0.2")         # somebody else, on Android
+        self.assertEqual(self.counts(), (2, 2))
+        self.visit("/photo.jpg")
+        for path in ("", "/contact.vcf"):
+            self.visit(path, client=self.client, ip="10.0.0.3")                         # the owner
+            self.visit(path, method="HEAD", ip="10.0.0.3")
+            self.visit(path, ip="10.0.0.3", **{"Sec-Purpose": "prefetch;prerender"})
+            for agent in ("WhatsApp/2.23.20.0 A", "TelegramBot (like TwitterBot)", "facebookexternalhit/1.1", "curl/8.5",
+                          "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+                          "Mozilla/5.0 (Windows NT 6.1) SkypeUriPreview Preview/0.5"):
+                self.visit(path, agent=agent, ip="10.0.0.3")
+        self.assertEqual(self.counts(), (2, 2))
+        for agent in ("Mozilla/5.0 (Linux; Android 10; CUBOT X30) Chrome/120", "Mozilla/5.0 [FBAN/FBIOS;FBAV/440]", ""):
+            self.visit(agent=agent)                          # phones and the browsers inside apps are people
+        self.assertEqual(self.counts()[0], 5)
+
+    def test_totals_for_everyone_and_days_for_premium(self):
+        self.visit()
+        self.visit("/contact.vcf")
+        dashboard = self.client.get("/dashboard").data.decode()
+        self.assertIn("1 view<", dashboard)
+        self.assertIn("1 contact save<", dashboard)
+        self.assertIn(self.page, dashboard)
+        html = self.client.get(self.page).data.decode()
+        self.assertEqual(html.count("<strong>1</strong>"), 2)
+        self.assertIn("See what happens day by day", html)
+        self.assertNotIn("stats-data", html)                                            # the numbers aren't sent either
+        self.assertNotIn("data-chart", html)
+
+        self.set_plan("ada@example.com", "premium")
+        self.db.run("UPDATE schema_migrations SET applied_at = now() - interval '10 days' WHERE version = 15")
+        self.addCleanup(self.db.run, "UPDATE schema_migrations SET applied_at = now() WHERE version = 15")
+        self.db.run("INSERT INTO profile_daily (profile_id, day, views) VALUES (1, (now() AT TIME ZONE 'UTC')::date - 5, 1234), "
+                    "(1, (now() AT TIME ZONE 'UTC')::date - 40, 7)")
+        html = self.client.get(self.page).data.decode()
+        days = json.loads(re.search(r'id="stats-data">(.*?)</script>', html).group(1))
+        self.assertEqual(len(days), 30)
+        self.assertEqual([days[-1]["views"], days[-1]["saves"], days[-6]["views"], days[-2]["views"]], [1, 1, 1234, 0])
+        self.assertEqual([d["views"] for d in days[:19]], [None] * 19)                  # before counting began
+        self.assertEqual(days[19]["views"], 0)
+        self.assertIn("Last 30 days: <strong>1,235</strong>", html)                     # not the one 40 days ago
+        self.assertNotIn("Earlier views are only in the total", html)                   # the profile is newer
+        self.db.run("UPDATE profiles SET created_at = now() - interval '1 year'")
+        self.assertIn("Earlier views are only in the total", self.client.get(self.page).data.decode())
+
+    def test_private(self):
+        self.assertEqual(self.app.test_client().get(self.page).status_code, 302)
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(mallory.get(self.page).status_code, 404)
+        self.visit()
+        self.client.delete("/api/profiles/" + self.slug, json={})
+        self.assertEqual(self.client.get(self.page).status_code, 404)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM profile_daily")["n"], 0)
+
+
 class LegacyCardTests(HttpTestCase):
     """Cards from QR Contact 1.x keep working at /c/<id>."""
 

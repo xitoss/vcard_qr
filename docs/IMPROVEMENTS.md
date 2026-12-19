@@ -28,6 +28,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **One free trial per account.** Whoever has subscribed before is sold the same prices without a trial | `feature/one-free-trial` | Create the two live prices without a trial and set them under **Prices**. Until then, returning subscribers get the trial again |
 | **Fallback for missed webhooks.** The checkout page asks Paddle when the webhook is late, and once a day subscriptions and recent payments are compared with Paddle. Unpaid sponsor forms are kept for about a week | `feature/missed-webhooks` | The live API key needs **Transactions: Read** |
 | **Custom profile addresses**, such as `/p/jane-doe`, for Premium. Each address exists only once, and works for 30 days after Premium ends. QR codes keep the permanent link | `feature/custom-addresses` | Nothing |
+| **Better statistics.** Everyone sees the total views and contact saves of a profile. Premium adds charts per day for the last 30 days | `feature/statistics` | Nothing. Numbers per day and contact saves are counted from the day it is deployed |
 
 ## Found, not fixed yet
 
@@ -39,13 +40,12 @@ In the suggested order.
 
 | # | Improvement | Notes |
 |---|---|---|
-| 1 | **Better statistics**: views over time and contact saves | Today there is only one total per profile |
-| 2 | **Let users change their email address** | Today only admins can change theirs |
-| 3 | **Search and link previews**: preview tags and a sitemap for public pages | Also: `robots.txt` stops search engines from seeing the "noindex" on profiles |
-| 4 | **WhatsApp and Telegram** on profiles | |
-| 5 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
-| 6 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
-| 7 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
+| 1 | **Let users change their email address** | Today only admins can change theirs |
+| 2 | **Search and link previews**: preview tags and a sitemap for public pages | Also: `robots.txt` stops search engines from seeing the "noindex" on profiles |
+| 3 | **WhatsApp and Telegram** on profiles | |
+| 4 | **"Share your details back"**: a visitor sends their contact to the profile owner | Needs spam protection and a privacy policy update |
+| 5 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
+| 6 | **Maintenance**: automatic dependency updates, browser tests for the editor and checkout | |
 
 ## Owner's improvements
 
