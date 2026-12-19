@@ -188,10 +188,12 @@
   </section>
   {% endif %}
 
+  {% if branding %}
   <footer class="p-foot">
     <a href="/" class="p-made"><span>Made with</span> <img src="/assets/images/brand/logo-light.svg" alt="Softcard" width="78" height="20"></a>
     <a href="/register" class="p-own">Create your own digital card {{ icon("arrow-right", "i-xs") }}</a>
   </footer>
+  {% endif %}
 </main>
 <div class="p-dock" id="dock" hidden>
   <a class="p-btn p-btn-primary" data-save href="{{ links.vcf }}">{{ icon("user-plus") }} Save {{ p.name.split()[0] if p.name else "contact" }}'s contact</a>

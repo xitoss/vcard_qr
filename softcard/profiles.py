@@ -355,7 +355,7 @@ def public_profile(name: str):
     if not viewer or viewer["id"] != row["user_id"]:
         repo.count_view(db(), row["id"])
     links = urls(row)
-    resp = Response(render_template("profile.html", p=present(data), links=links,
+    resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"],
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE
     resp.headers["Cache-Control"] = "no-cache"
