@@ -215,17 +215,6 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .p-dock.show { transform: none; visibility: visible; transition: transform .25s ease; }
 .p-dock .p-btn { width: 100%; max-width: 620px; }
 
-/* Android: what "Save contact" is about to do */
-.p-sheet { width: min(100%, 460px); max-width: none; margin: auto auto 0; padding: 26px 22px calc(18px + env(safe-area-inset-bottom)); border: 0; border-radius: 24px 24px 0 0; background: #fff; color: var(--ink-3); text-align: center; box-shadow: 0 -10px 40px rgba(11, 18, 32, .25); }
-.p-sheet::backdrop { background: rgba(11, 18, 32, .55); }
-.p-sheet h2 { display: block; font-size: 20px; margin: 12px 0 6px; color: var(--ink); }
-.p-sheet p { font-size: 15px; line-height: 1.5; margin: 0 0 16px; }
-.p-sheet .p-btn { display: flex; width: 100%; margin-bottom: 10px; }
-.p-sheet .p-sheet-small { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
-.p-sheet-face img, .p-sheet-face span { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; display: block; object-fit: cover; }
-.p-sheet-face span { display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-ink)); }
-.p-sheet-close { border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--muted); padding: 10px 20px; cursor: pointer; }
-
 .p-toast { position: fixed; z-index: 20; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: 0 10px 30px rgba(15, 23, 42, .25); }
 
 @media print {

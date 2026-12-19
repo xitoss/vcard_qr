@@ -10,7 +10,8 @@
   PUT    /api/profiles/<slug>/qr-design   save the QR design (Premium) {fg, bg, eye, body, frame, ball, logo, logo_size}
   DELETE /api/profiles/<slug>        delete
   GET    /p/<slug>                   the public profile (what the QR code opens)
-  GET    /p/<slug>.vcf               the profile's vCard (?download=1 = attachment)
+  GET    /p/<slug>/contact.vcf       the profile's vCard, opened by Save contact (always inline)
+  GET    /p/<slug>.vcf               the same vCard at its older address (?download=1 = attachment)
   GET    /p/<slug>/photo.jpg         the profile photo
   GET    /p/<slug>/logo.png          the company logo
 
@@ -31,7 +32,7 @@ from flask import Blueprint, Response, abort, current_app, jsonify, make_respons
 
 from . import repo
 from .auth import api_error, api_login_required, current_user, db, login_required
-from .photo import process_logo, process_photo
+from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT, SKILLS_MAX,
                              blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
@@ -58,7 +59,7 @@ def urls(row: Dict[str, Any]) -> Dict[str, str]:
     return {
         "url": "%s/p/%s" % (base_url(), slug),
         "path": "/p/" + slug,
-        "vcf": "/p/%s.vcf" % slug,
+        "vcf": "/p/%s/contact.vcf" % slug,
         "edit": "/dashboard/p/" + slug,
         "share": "/dashboard/p/%s/share" % slug,
         "card": "/dashboard/p/%s/share#card" % slug,
@@ -307,10 +308,28 @@ def api_delete(slug: str):
 
 # ------------------------------------------------------------------ public
 
-def _vcard_response(row: Dict[str, Any], data: Dict[str, Any], download: bool) -> Response:
+def _vcard_text(row: Dict[str, Any], data: Dict[str, Any]) -> str:
     photo = repo.get_photo(db(), row["slug"]) if row["has_photo"] else None
-    text = profile_vcard(data, photo["photo"] if photo else None, urls(row)["url"])
-    resp = Response(text, mimetype="text/x-vcard")
+    return profile_vcard(data, contact_photo(bytes(photo["photo"])) if photo else None, urls(row)["url"])
+
+
+def _contact_response(row: Dict[str, Any], data: Dict[str, Any]) -> Response:
+    """What Save contact opens. "inline" makes iPhone show the contact instead of downloading it."""
+    resp = Response(_vcard_text(row, data))
+    resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'inline; filename="%s.vcf"' % row["slug"]
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+def contact_intent(d: Dict[str, Any]) -> Dict[str, str]:
+    """The details profile.js puts in the Android "new contact" link."""
+    return {"name": d["name"], "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
+            "company": d["org"], "title": d["title"], "address": full_address(d), "note": d["bio"]}
+
+
+def _vcard_response(row: Dict[str, Any], data: Dict[str, Any], download: bool) -> Response:
+    resp = Response(_vcard_text(row, data), mimetype="text/x-vcard")
     resp.headers["Content-Type"] = VCARD_MIME
     name = file_slug(data["name"]) + ".vcf"
     resp.headers["Content-Disposition"] = "%s; filename=\"%s\"; filename*=UTF-8''%s" % (
@@ -332,7 +351,9 @@ def _photo_response(slug: str, kind: str = "photo") -> Response:
 
 @bp.get("/p/<path:name>")
 def public_profile(name: str):
-    if name.endswith(".vcf"):
+    if name.endswith("/contact.vcf"):
+        slug, kind = name[:-12], "contact"
+    elif name.endswith(".vcf"):
         slug, kind = name[:-4], "vcf"
     elif name.endswith("/photo.jpg"):
         slug, kind = name[:-10], "photo"
@@ -349,6 +370,8 @@ def public_profile(name: str):
     if not row:
         abort(404)
     data = visible_profile(row["data"], row["premium"])
+    if kind == "contact":
+        return _contact_response(row, data)
     if kind == "vcf":
         return _vcard_response(row, data, request.args.get("download") == "1")
 
@@ -357,7 +380,7 @@ def public_profile(name: str):
         repo.count_view(db(), row["id"])
     links = urls(row)
     resp = Response(render_template("profile.html", p=present(data), links=links, branding=not row["premium"],
-                                    vcf_name=file_slug(data["name"]) + ".vcf",
+                                    contact=contact_intent(data),
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE
     resp.headers["Cache-Control"] = "no-cache"

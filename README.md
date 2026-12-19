@@ -40,7 +40,13 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 - a **Save contact** button, plus Call, Email and Share;
 - the sections the plan allows.
 
-**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. iPhone opens it as a contact card. Android browsers can only download it, because no link opens the contact form the way `tel:` opens the dialer. So on Android a sheet first explains what the file is, then shows the single **Open** tap that is left.
+**Save contact** serves a vCard 3.0 that is generated from the current profile on each request, so it is always up to date. It includes the photo, phones, emails, address, website, social profiles, custom links and the profile link. The button is a plain link to `/p/<id>/contact.vcf`, which iPhone opens as a contact. On Android, `profile.js` replaces the link with an `intent:` URL that asks for the phone's "new contact" screen. If the browser can't open that screen, it falls back to the vCard, which Android downloads.
+
+**Testing Save contact on a real phone.** Emulated phones in desktop browsers can't show this. Put the phone on the same Wi-Fi as the PC, run `docker compose up -d` in `infra`, and open `http://<PC address>:18000/p/<id>` (or test on the live site).
+
+- *Android (Chrome, then Samsung Internet if you have it):* tap **Save contact**. Pass: the new contact screen opens, filled in, and you only tap Save. Fail: a `.vcf` file downloads, which means the browser refused the intent and used the fallback.
+- *iPhone (Safari):* tap **Save contact**. Pass: a contact preview opens with **Create New Contact**.
+- Check the name, phone, email, company, job title, address and note. Repeat with a profile that has only a name and phone, and with one that has accents or Bangla text.
 
 **Contact QR code.** On the Share page, the owner can choose what a scan does: open the profile (the link, editable after printing) or save the contact. The contact code holds a short vCard with the name, company, job title, phone, email and profile link, so the phone's camera opens the contact form with no website or download. Its details are fixed once printed. Long details are shortened (`contact_qr_text` in `softcard/vcard.py`) so that the code stays easy to scan.
 
@@ -85,7 +91,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `POST /api/auth/google/finish` | `{accept_terms: true}`: create the account after a new Google sign-in |
 | `POST /api/account/password` · `/password-link` · `DELETE /api/account` | change password (logs out other devices) · email a link to set/reset it · delete the account |
 | `POST /api/profiles` · `PUT/DELETE /api/profiles/<id>` | `{label, data, photo}`; on update, omit `photo` to keep it, or send `remove_photo: true` |
-| `GET /p/<id>` · `/p/<id>.vcf` (`?download=1`) · `/p/<id>/photo.jpg` | public profile, vCard, photo |
+| `GET /p/<id>` · `/p/<id>/contact.vcf` (inline) · `/p/<id>.vcf` (`?download=1`) · `/p/<id>/photo.jpg` | public profile, vCard, photo |
 | `GET /c/<id>` · `/c/<id>.vcf` · `DELETE /api/contacts/<id>` | 1.x cards (creating them is no longer possible) |
 | `GET /healthz` | health check, including the database, plus the running version |
 

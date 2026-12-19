@@ -239,6 +239,15 @@ class Photos(unittest.TestCase):
     def test_data_url_prefix_accepted(self):
         self.assertTrue(photo_mod.process_photo("data:image/jpeg;base64," + jpeg_b64()))
 
+    def test_contact_photo_is_small(self):
+        small = base64.b64decode(jpeg_b64())
+        self.assertEqual(photo_mod.contact_photo(small), small)
+        buf = io.BytesIO()
+        Image.frombytes("RGB", (1024, 1024), os.urandom(1024 * 1024 * 3)).save(buf, "JPEG", quality=60)
+        out = photo_mod.contact_photo(buf.getvalue())
+        self.assertLess(len(base64.b64encode(out)), 100_000)
+        self.assertEqual(Image.open(io.BytesIO(out)).format, "JPEG")
+
     def test_rejections(self):
         png = io.BytesIO()
         Image.new("RGB", (100, 100)).save(png, "PNG")
@@ -537,7 +546,7 @@ class PagesTests(HttpTestCase):
         self.assertEqual(self.client.post("/api/profiles", json={}).status_code, 401)
 
     def test_unknown_profile_is_404(self):
-        for path in ("/p/abcdefgh", "/p/abcdefgh.vcf", "/p/abcdefgh/photo.jpg", "/p/../x", "/p/ABC"):
+        for path in ("/p/abcdefgh", "/p/abcdefgh.vcf", "/p/abcdefgh/contact.vcf", "/p/abcdefgh/photo.jpg", "/p/../x", "/p/ABC"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
 
 
@@ -928,6 +937,29 @@ class ProfileTests(HttpTestCase):
         super().setUp()
         self.register()
 
+    def test_save_contact(self):
+        slug = self.create_profile(name='Ada "A" Lovelace', org="Engines; Ltd, \\ Co", bio="One\nTwo").json["slug"]
+        anon = self.app.test_client()
+        r = anon.get("/p/%s/contact.vcf" % slug)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["Content-Type"], "text/vcard; charset=utf-8")
+        self.assertEqual(r.headers["Content-Disposition"], 'inline; filename="%s.vcf"' % slug)
+        text = r.data.decode()
+        self.assertTrue(text.startswith("BEGIN:VCARD\r\nVERSION:3.0\r\n"))
+        self.assertNotIn("\n", text.replace("\r\n", ""))
+        self.assertIn("ORG:Engines\\; Ltd\\, \\\\ Co", text)
+        self.assertIn("NOTE:One\\nTwo", text)
+        self.assertIn("PHOTO;ENCODING=b;TYPE=JPEG:", text)
+
+        html = anon.get("/p/" + slug).data.decode()
+        buttons = re.findall(r"<a [^>]*data-save[^>]*>", html)
+        self.assertEqual(len(buttons), 2)                   # the main button and the docked one
+        for a in buttons:
+            self.assertIn('href="/p/%s/contact.vcf"' % slug, a)
+            self.assertNotIn("download", a)
+            self.assertIn('data-name="Ada &#34;A&#34; Lovelace"', a)
+            self.assertIn("data-phone=", a)
+
     def test_create_and_view_basic_profile(self):
         r = self.create_profile()
         self.assertEqual(r.status_code, 201, r.json)
@@ -940,7 +972,7 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(page.status_code, 200)
         html = page.data.decode()
         self.assertIn("Ada Lovelace", html)
-        self.assertIn('href="/p/%s.vcf"' % slug, html)
+        self.assertIn('href="/p/%s/contact.vcf"' % slug, html)
         self.assertNotIn("Analyst", html)                  # premium content hidden on Basic
         self.assertNotIn("she/her", html)
         self.assertNotIn("site-header", html)              # nothing but the profile
@@ -1628,6 +1660,16 @@ class BillingTests(HttpTestCase):
         self.assertEqual(self.make_app(PADDLE_WEBHOOK_SECRET="").test_client().post(
             "/api/paddle/webhook", data=body, content_type="application/json").status_code, 503)
 
+    def test_save_contact_hides_premium_details(self):
+        self.event("active", "subscription.created")
+        data = dict(PROFILE, phone="", phone_work="+44 20 7946 0001")
+        slug = self.client.post("/api/profiles", json={"label": "", "data": data}).json["slug"]
+        anon = self.app.test_client()
+        self.assertIn('data-phone="+44 20 7946 0001"', anon.get("/p/" + slug).data.decode())
+        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
+        for path in ("/p/" + slug, "/p/%s/contact.vcf" % slug):
+            self.assertNotIn("7946 0001", anon.get(path).data.decode())
+
     def test_contact_qr_follows_the_plan(self):
         self.event("active", "subscription.created")
         data = dict(PROFILE, phone_work="+44 20 7946 0001")
@@ -1643,7 +1685,6 @@ class BillingTests(HttpTestCase):
         self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
         self.assertNotIn("+44 20 7946 0001", contact_text())         # work phone is Premium
         page = self.app.test_client().get("/p/" + slug).data.decode()
-        self.assertIn('id="save-sheet"', page)
         self.assertNotIn("+44 20 7946 0001", page)
 
     def test_branding_only_on_basic_profiles(self):
