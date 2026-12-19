@@ -25,7 +25,7 @@
 
   <nav class="sq-types" aria-label="QR code type">
     {% for t in types %}
-    <a class="sq-type" href="/qr/{{ t.slug }}" data-type="{{ t.key }}"{% if t.key == page.key %} aria-current="true"{% endif %}>{{ icon(t.icon) }}<span>{{ t.name }}</span></a>
+    <a class="sq-type" href="/qr/{{ t.slug }}" data-type="{{ t.key }}"{% if t.key in ad_types %} data-banner{% endif %}{% if t.key == page.key %} aria-current="true"{% endif %}>{{ icon(t.icon) }}<span>{{ t.name }}</span></a>
     {% endfor %}
   </nav>
 
@@ -189,13 +189,14 @@
     {% if articles %}<p class="sq-guide-read">Read more: {% for a in articles %}<a href="/articles/{{ a.slug }}">{{ a.live.title }}</a>{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
     <div class="note-box sq-guide-more">{{ icon("qr") }}<span><strong>Want a code you can change after printing?</strong> A free Softcard profile has its own page and QR code. Edit the page at any time, and the code stays the same. <a href="/">See how it works</a></span></div>
   </section>
+  {{ ad }}
 </div>
-<script type="application/json" id="sq-data">{{ {"premium": true if premium else false, "titles": titles}|tojson }}</script>
+<script type="application/json" id="sq-data">{{ {"premium": true if premium else false, "banner": true if ad else false, "titles": titles}|tojson }}</script>
 {% endblock %}
 {% block scripts %}
-<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
-<script src="{{ asset('js/qr.js') }}"></script>
-<script src="{{ asset('js/qr-style.js') }}"></script>
-<script src="{{ asset('js/qr-designer.js') }}"></script>
-<script src="{{ asset('js/static-qr.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr-style.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr-designer.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/static-qr.js') }}"></script>
 {% endblock %}

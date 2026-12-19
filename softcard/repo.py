@@ -707,6 +707,32 @@ def save_billing_settings(db: Database, environment: str, data: Dict[str, Any], 
     return True
 
 
+# ===================================================================== ADS
+
+AD_SETTINGS_LOCK = 7_301_003               # advisory lock: one save at a time
+
+
+def ad_settings(db: Database) -> Optional[Dict[str, Any]]:
+    """The settings in use: the newest save, or None."""
+    return db.one("SELECT id, data FROM ad_settings ORDER BY id DESC LIMIT 1")
+
+
+def ad_settings_history(db: Database, limit: int = 20) -> List[Dict[str, Any]]:
+    return db.all("SELECT s.data, s.created_at, a.email AS admin_email FROM ad_settings s "
+                  "LEFT JOIN admins a ON a.id = s.admin_id ORDER BY s.id DESC LIMIT %s", (limit,))
+
+
+def save_ad_settings(db: Database, data: Dict[str, Any], admin_id: int, base_id: int) -> bool:
+    """Add a row, which is then in use. base_id is the row the admin was looking
+    at (0 for none): False if somebody else saved since then."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (AD_SETTINGS_LOCK,))
+        if (conn.execute("SELECT max(id) AS id FROM ad_settings").fetchone()["id"] or 0) != base_id:
+            return False
+        conn.execute("INSERT INTO ad_settings (data, admin_id) VALUES (%s, %s)", (Jsonb(data), admin_id))
+    return True
+
+
 # ================================================================ SPONSORS
 
 SPONSOR_COLUMNS = ("id, name, website, email, status, hidden, paddle_transaction_id, starts_at, ends_at, "

@@ -1971,7 +1971,7 @@ class ArticleTests(HttpTestCase):
     get, post, login, add_admin = AdminTests.get, AdminTests.post, AdminTests.login, AdminTests.add_admin
 
     def setUp(self):
-        super().setUp()
+        HttpTestCase.setUp(self)
         from werkzeug.security import generate_password_hash
         from softcard import repo
         self.db = self.app.extensions["softcard.db"]
@@ -2152,6 +2152,147 @@ class ArticleTests(HttpTestCase):
             for link in set(re.findall(r'(?:href|src)="(/[^"#]*)', html)):
                 with self.anon.get(link) as r:
                     self.assertEqual(r.status_code, 200, link)
+
+
+class AdTests(HttpTestCase):
+    """Google AdSense, set up in the admin panel under Ads."""
+    ADMIN = AdminTests.ADMIN
+    get, post, login, add_admin = AdminTests.get, AdminTests.post, AdminTests.login, AdminTests.add_admin
+    setUp, read = ArticleTests.setUp, ArticleTests.read
+    PUB = "pub-1234567890123456"
+    UNITS = {"article_top": "1111111111", "article_middle": "2222222222", "article_end": "3333333333", "index": "4444444444",
+             "home": "5555555555", "qr": "6666666666"}
+    LONG = "\n\n".join(["word " * 120] + ["## Part %d\n\n%s" % (i, "word " * 130) for i in range(1, 7)])
+
+    def write(self, slug, body):
+        from softcard import repo
+        aid = repo.create_article(self.db, slug, slug, 1)["id"]
+        content = {"title": slug, "slug": slug, "description": "d", "body": body, "cover": ""}
+        self.assertEqual(repo.save_article(self.db, aid, content, 1, repo.get_article(self.db, aid)["saved_at"].isoformat(), True, False), "ok")
+
+    def base(self):
+        return re.search(r'name="base" value="(\d+)"', self.get("/ads").get_data(as_text=True)).group(1)
+
+    def save(self, **fields):
+        return self.post("/ads", dict({"base": self.base(), "publisher": self.PUB}, **fields))
+
+    def slots(self, path, client=None):
+        html = (client or self.anon).get(path).get_data(as_text=True)
+        return re.findall(r'data-ad-slot="(\d+)"', html)
+
+    def test_off_review_on(self):
+        for slug in ("long", "two", "three"):
+            self.write(slug, self.LONG)
+        self.write("short", "word " * 60)
+        strict = self.anon.get("/").headers["Content-Security-Policy"]
+        pages = ("/", "/articles", "/articles/long", "/qr/wifi", "/privacy", "/login")
+
+        def no_google(page):
+            html = self.read(page)
+            self.assertNotIn("googlesyndication", html, page)
+            self.assertNotIn("adsbygoogle", html, page)
+            self.assertNotIn("places.js", html, page)
+            self.assertEqual(self.anon.get(page).headers["Content-Security-Policy"], strict, page)
+            return html
+        self.read("/ads.txt", 404)
+        for page in pages:
+            self.assertNotIn("google-adsense", no_google(page))
+        # The publisher ID alone is for Google's review: nothing is loaded.
+        self.assertEqual(self.save(**self.UNITS).status_code, 302)
+        self.assertEqual(self.read("/ads.txt"), "google.com, %s, DIRECT, f08c47fec0942fa0\n" % self.PUB)
+        for page in pages:
+            self.assertIn('<meta name="google-adsense-account" content="ca-%s">' % self.PUB, no_google(page))
+        self.assertNotIn("No ads on Softcard", self.read("/"))
+        # On: only on the articles and their list.
+        self.save(on="1", **self.UNITS)
+        self.assertEqual(self.slots("/articles/long"), ["1111111111", "2222222222", "3333333333"])
+        self.assertEqual(self.slots("/articles"), ["4444444444"])
+        self.assertEqual((self.slots("/"), self.slots("/qr"), self.slots("/qr/url")), (["5555555555"], ["6666666666"], ["6666666666"]))
+        for page in ("/qr/wifi", "/qr/vcard", "/qr/mecard", "/privacy", "/terms", "/login", "/register", "/sponsor", "/articles/short"):
+            no_google(page)
+        self.assertNotIn("adsbygoogle", self.read("/articles/nothing", 404))
+        self.assertIn("No ads on Softcard", self.read("/"))
+        nonces = set()
+        for page in ("/", "/qr/url", "/articles", "/articles/long"):
+            r = self.anon.get(page)
+            csp, html = r.headers["Content-Security-Policy"], r.get_data(as_text=True)
+            nonce = re.search(r"'nonce-([\w-]+)'", csp).group(1)
+            nonces.add(nonce)
+            for tag in re.findall(r"<script[^>]*>", html):
+                self.assertTrue('nonce="%s"' % nonce in tag or "json\"" in tag, tag)
+            self.assertIn("adsbygoogle.js?client=ca-" + self.PUB, html)
+            self.assertIn("frame-ancestors 'none'", csp)
+            self.assertEqual(r.headers["Cache-Control"], "private, no-cache")
+        self.assertEqual(len(nonces), 4)
+        self.assertNotIn("data-banner", re.search(r'<a[^>]*data-type="wifi"[^>]*>', self.read("/qr/wifi")).group())
+        self.assertIn("data-banner", re.search(r'<a[^>]*data-type="url"[^>]*>', self.read("/qr/wifi")).group())
+        # An ad never cuts the text, which stays complete and in order.
+        from softcard.articles import render_body
+        plain = re.sub(r'<aside class="ad".*?</aside>\n', "", html, flags=re.S)
+        self.assertIn(str(render_body(self.LONG)), plain)
+        self.save(**self.UNITS)
+        no_google("/articles/long")
+
+    def test_premium_sees_none(self):
+        self.write("long", self.LONG)
+        self.save(on="1", **self.UNITS)
+        user = self.client
+        self.register(user)
+        self.assertEqual(self.slots("/articles/long", user), ["1111111111", "2222222222", "3333333333"])
+        self.db.run("UPDATE users SET plan = 'premium'")
+        self.assertEqual(self.slots("/articles/long", user), [])
+        for page in ("/", "/qr", "/articles/long"):
+            self.assertEqual(self.slots(page, user), [])
+            self.assertNotIn("data-banner", user.get(page).get_data(as_text=True))
+            self.assertIn("script-src 'self'", user.get(page).headers["Content-Security-Policy"])
+
+    def test_places_follow_the_length(self):
+        from softcard.articles import body_with_ads
+        units = {p: "<%s>" % p for p in self.UNITS}
+
+        def places(body):
+            return re.findall(r"<(article_\w+)>", body_with_ads(body, units))
+        self.assertEqual(places("word " * 199), [])
+        self.assertEqual(places("word " * 900), ["article_end"])
+        self.assertEqual(places("word " * 110 + "\n\n## A\n\n" + "word " * 250), ["article_top", "article_end"])
+        self.assertEqual(places(self.LONG), ["article_top", "article_middle", "article_end"])
+        # Not between two headings, and not inside a quote or a list.
+        html = str(body_with_ads("word " * 110 + "\n\n## A\n\n### B\n\n" + "word " * 250, units))
+        self.assertIn("<article_top><h2>A</h2>\n<h3>B</h3>", html)
+        self.assertEqual(places("word " * 110 + "\n\n> ## A\n\n" + "word " * 250), ["article_end"])
+
+    def test_form(self):
+        code = ('<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456"></script>'
+                '<ins class="adsbygoogle" data-ad-client="ca-pub-1234567890123456" data-ad-slot="1111111111"></ins>')
+        self.save(publisher=code, article_top=code)
+        html = self.get("/ads").get_data(as_text=True)
+        self.assertIn('value="%s"' % self.PUB, html)
+        self.assertIn('value="1111111111"', html)
+        for bad in ({"publisher": "pub-123"}, {"publisher": self.PUB + "7"}, {"publisher": "<script>"}, {"publisher": "", "index": "4444444444"},
+                    {"on": "1"}, {"publisher": "", "on": "1"}, {"article_top": "12"}, {"article_top": '1111111111"><script>'},
+                    {"article_top": "١١١١١١١١١١"}):
+            r = self.save(**bad)
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertNotIn("<script>", r.get_data(as_text=True))
+        # Two managers at once.
+        old = self.base()
+        self.save(on="1", article_top="1111111111")
+        self.post("/ads", {"base": old, "publisher": ""})
+        self.read("/ads.txt")
+        self.assertIn("Another admin changed", self.get("/ads").get_data(as_text=True))
+        html = self.get("/ads").get_data(as_text=True)
+        self.assertIn("By boss@example.com", html)
+        # Everything can be removed again.
+        self.save(publisher="")
+        self.read("/ads.txt", 404)
+
+    def test_managers_only(self):
+        editor = self.add_admin("ed@example.com", "editor")
+        self.assertEqual(self.get("/ads", editor).status_code, 403)
+        self.assertEqual(self.post("/ads", {"base": "0", "publisher": self.PUB}, editor).status_code, 403)
+        self.assertNotIn('href="/ads"', self.get("/", editor).get_data(as_text=True))
+        self.assertEqual(self.anon.get(self.ADMIN + "/ads").status_code, 302)
+        self.read("/ads.txt", 404)
 
 
 class PaddleSignatureTests(unittest.TestCase):

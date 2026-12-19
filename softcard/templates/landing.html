@@ -221,6 +221,7 @@
           <li>{{ icon("check") }} Ten more visiting card designs</li>
           <li>{{ icon("check") }} Charts of your views and contact saves per day</li>
           <li>{{ icon("check") }} No Softcard branding on your profile page</li>
+          {% if ad_settings().on %}<li>{{ icon("check") }} No ads on Softcard</li>{% endif %}
         </ul>
         <a class="btn btn-primary btn-lg btn-block" href="{{ '/account#plan' if user else '/register' }}">{% if checkout_enabled and trial_days %}Start free trial{% else %}{{ 'Upgrade' if user else 'Get Premium' }}{% endif %}</a>
       </div>
@@ -268,9 +269,10 @@
   </div>
 </section>
 {% endif %}
+{% if ad %}<div class="container">{{ ad }}</div>{% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
-<script src="{{ asset('js/qr.js') }}"></script>
-<script src="{{ asset('js/qr-style.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/qr-style.js') }}"></script>
 {% endblock %}

@@ -260,6 +260,9 @@
   function showPage() {
     path = location.pathname;
     var mine = path, a = link(function (b) { return b.pathname === mine; });
+    // Pages with and without an ad script are never mixed: what is typed on the
+    // Wi-Fi and contact pages stays out of its reach (ads.py).
+    if (a && a.hasAttribute('data-banner') !== cfg.banner) { location.reload(); return; }
     selectType(a ? a.getAttribute('data-type') : 'url');
     fetch(mine).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (html) {
       if (mine !== path) return;                       // another type was chosen meanwhile

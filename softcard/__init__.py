@@ -14,8 +14,8 @@ has no link to it and no admin routes.
 
 Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
 public profile), profile_schema.py (content, plans, vCard), seo.py (static QR
-pages, sitemap), articles.py and admin_articles.py (articles), admin.py (admin
-panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
+pages, sitemap), articles.py and admin_articles.py (articles), ads.py (Google
+ads), admin.py (admin panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
 import datetime as dt
@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, articles, auth, billing, legacy, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, auth, billing, legacy, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -63,8 +63,10 @@ FAQ = (
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/forgot-password")
-LEGAL_UPDATED = "6 December 2026"     # "Last updated" of the Terms of Use and Refund Policy
+# "Last updated" of the legal pages
 PRIVACY_UPDATED = "20 December 2026"
+TERMS_UPDATED = "20 December 2026"
+REFUNDS_UPDATED = "6 December 2026"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -162,6 +164,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(sponsors.bp)
     app.register_blueprint(seo.bp)
     app.register_blueprint(articles.bp)
+    app.register_blueprint(ads.bp)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
@@ -194,6 +197,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "year": dt.date.today().year,
             "support_email": app.config["SUPPORT_EMAIL"],
             "public_page": seo.public_page,
+            "ad_settings": ads.settings,
+            "ad_nonce": ads.nonce,
+            "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),
         }
 
@@ -228,7 +234,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if resp.mimetype == "text/html" and "Content-Security-Policy" not in resp.headers:
-            resp.headers["Content-Security-Policy"] = CSP_APP
+            resp.headers["Content-Security-Policy"] = ads.csp() or CSP_APP
+            if ads.nonce():
+                resp.headers["Cache-Control"] = "private, no-cache"      # the nonce is only for this visit
         if request.path.startswith(("/api/", "/dashboard", "/auth/")) or request.path in NO_STORE_PAGES:
             resp.headers["Cache-Control"] = "no-store"
         if request.path == "/reset-password":
@@ -239,7 +247,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/")
     def landing():
-        return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ,
+        return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ, ad=ads.banner("home"),
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"])
@@ -250,11 +258,11 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/refunds")
     def refunds():
-        return render_template("legal/refunds.html", updated=LEGAL_UPDATED)
+        return render_template("legal/refunds.html", updated=REFUNDS_UPDATED)
 
     @app.get("/terms")
     def terms():
-        return render_template("legal/terms.html", updated=LEGAL_UPDATED)
+        return render_template("legal/terms.html", updated=TERMS_UPDATED)
 
     @app.get("/favicon.ico")
     def favicon():
