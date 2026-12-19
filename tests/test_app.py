@@ -2843,8 +2843,13 @@ class BillingTests(HttpTestCase):
         self.assertIsNone(db.one("SELECT user_id FROM subscriptions")["user_id"])   # billing record kept
 
     def test_legal_pages(self):
-        self.assertIn("14 days", self.client.get("/refunds").data.decode())
+        refunds = self.client.get("/refunds").data.decode()
         terms = self.client.get("/terms").data.decode()
+        self.assertIn("free trial of 7 days", refunds)
+        self.assertIn("it is not refundable", refunds)
+        for page in (refunds, terms, self.client.get("/sponsor").data.decode()):
+            self.assertNotIn("14 days", page)
+            self.assertNotIn("in full", page)
         self.assertIn("Merchant of Record", terms)
         self.assertIn("$2", self.client.get("/").data.decode())
 

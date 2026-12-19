@@ -587,8 +587,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
         hide = request.form.get("action") == "hide"
         if repo.set_sponsor_hidden(db, sponsor_id, hide):
             log.info("admin %s %s sponsor %s", current_admin()["id"], "hid" if hide else "showed", sponsor_id)
-            flash("The sponsor is hidden from the home page. If you're removing it for breaking the rules, refund "
-                  "the payment in the Paddle dashboard." if hide else "The sponsor is shown on the home page again.", "ok")
+            flash("The sponsor is hidden from the home page." if hide else "The sponsor is shown on the home page again.", "ok")
         return redirect(url_for("sponsors"))
 
     @app.post("/sponsors/<int:sponsor_id>/delete")

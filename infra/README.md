@@ -252,7 +252,7 @@ The `/sponsor` page sells a one-time sponsorship that shows the buyer's logo on 
 
 Set its price (a **one-time** price), the duration and the number of sponsors in the admin panel, under **Prices**. When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form.
 
-The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (refund it in Paddle if it broke the rules). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward the number of sponsors at once.
+The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (payments are not refunded). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward the number of sponsors at once.
 
 ### Renew the API key (before it expires)
 

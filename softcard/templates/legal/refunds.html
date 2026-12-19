@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Refund Policy · Softcard{% endblock %}
-{% block description %}Softcard Premium refunds: full refund on request within 14 days of a payment.{% endblock %}
+{% block description %}Softcard payments are not refundable. Cancel during the free trial and you pay nothing; cancel later and you keep Premium for the time you paid for.{% endblock %}
 {% block content %}
 <div class="container legal">
   <header class="legal-head">
@@ -13,12 +13,12 @@
     <nav class="legal-toc" aria-label="On this page">
       <p>On this page</p>
       <ol>
-        <li><a href="#window">14-day refunds</a></li>
-        <li><a href="#how">How to ask for a refund</a></li>
-        <li><a href="#trial">Free trials</a></li>
+        <li><a href="#trial">Free trial</a></li>
+        <li><a href="#payments">Subscription payments</a></li>
         <li><a href="#cancel">Cancelling</a></li>
         <li><a href="#sponsorship">Sponsorships</a></li>
         <li><a href="#rights">Your legal rights</a></li>
+        <li><a href="#contact">Questions about a payment</a></li>
       </ol>
     </nav>
 
@@ -26,47 +26,47 @@
       <div class="legal-summary">
         <h2>The short version</h2>
         <ul>
-          <li>Not happy with Premium? Ask within <strong>14 days</strong> of a payment and you get a full refund for that payment.</li>
-          <li>Cancel any time: you keep Premium until the end of the period you paid for and aren't charged again.</li>
+          <li>Try Premium first: cancel during the <strong>free trial</strong> and you pay nothing.</li>
+          <li>Once a payment is taken, it is <strong>not refunded</strong>. You can still cancel any time: you keep Premium until the end of the period you paid for and aren't charged again.</li>
+          <li>Sponsorship payments are <strong>not refunded</strong>. The logo stays on our home page for the whole period that was booked.</li>
+          <li>Rights that the law of your country gives you always apply.</li>
         </ul>
       </div>
 
-      <section id="window">
-        <h2>1. 14-day refunds</h2>
-        <p>If you're not satisfied with Softcard Premium, you can ask for a full refund within 14 days of the date you were charged. This applies to the first payment of a subscription and to each renewal, monthly or yearly. No reason is needed.</p>
-        <p>When a payment is refunded, the subscription it paid for is cancelled and your account returns to Basic. Your premium content is kept but hidden, and appears again if you subscribe later.</p>
-        <p>After 14 days, payments are not refundable, except where the law requires it or where we choose to make an exception (for example, if a technical fault on our side stopped you from using Premium).</p>
-      </section>
-
-      <section id="how">
-        <h2>2. How to ask for a refund</h2>
-        <p>Our orders are processed by our reseller Paddle.com, the Merchant of Record, which issues all refunds. You can ask in either of these ways:</p>
-        <ul>
-          <li>Use the link in your receipt email from Paddle, or look up your order at <a href="https://paddle.net" rel="noopener">paddle.net</a> and request the refund there.</li>
-          <li>Or email us at <a href="mailto:{{ support_email }}">{{ support_email }}</a> from your account's email address, and we'll arrange it with Paddle.</li>
-        </ul>
-        <p>Refunds go back to the original payment method. Depending on your bank or card provider, the money usually arrives within 5 to 10 business days.</p>
-      </section>
-
       <section id="trial">
-        <h2>3. Free trials</h2>
-        <p>New subscriptions may start with a free trial. You aren't charged during the trial, and if you cancel before it ends, you won't be charged at all. If you don't cancel, the first payment is taken when the trial ends, and this policy's 14 days start from that payment.</p>
+        <h2>1. Free trial</h2>
+        <p>{% if trial_days %}Your first Premium subscription starts with a free trial of {{ trial_days }} days{% else %}A new Premium subscription may start with a free trial{% endif %}, so you can try everything before you pay. You enter your payment details at the start, but nothing is charged during the trial. If you cancel before it ends, you pay nothing.</p>
+        <p>If you don't cancel, the first payment is taken when the trial ends. The free trial is given once. If you have had it before, the first payment is taken on the day you subscribe; the checkout page shows the date of the first payment before you confirm.</p>
+      </section>
+
+      <section id="payments">
+        <h2>2. Subscription payments</h2>
+        <p>Once a payment for Softcard Premium has been taken, it is not refundable. This applies to the first payment and to each renewal, monthly or yearly, also if you use Premium only for part of the period.</p>
+        <p>The only exceptions are the rights described under <a href="#rights">Your legal rights</a>, and a charge made by mistake, for example twice for the same period.</p>
       </section>
 
       <section id="cancel">
-        <h2>4. Cancelling</h2>
-        <p>You can cancel your subscription at any time under <a href="/account#plan">Account &gt; Manage subscription</a>. Cancelling stops future payments; you keep Premium until the end of the current billing period. Cancelling on its own doesn't refund the current period: to get your money back, ask for a refund within 14 days as described above.</p>
+        <h2>3. Cancelling</h2>
+        <p>You can cancel your subscription at any time under <a href="/account#plan">Account &gt; Manage subscription</a>. Cancelling stops future payments. You remain a Premium member until the end of the period you have paid for; after that, your account returns to Basic. Your premium content is kept but hidden, and appears again if you subscribe later.</p>
+        <p>To avoid the next payment, cancel before its date. Deleting your account ends the subscription immediately, without a refund for the remaining time.</p>
       </section>
 
       <section id="sponsorship">
-        <h2>5. Sponsorships</h2>
-        <p>A <a href="/sponsor">sponsorship</a> is a one-time payment and is covered by the same 14-day refund window. If you ask for a refund, your logo is removed from the home page. If we remove a logo for any reason other than a breach of our <a href="/terms#sponsors">Terms</a>, we refund you in full, whenever that happens.</p>
+        <h2>4. Sponsorships</h2>
+        <p>A <a href="/sponsor">sponsorship</a> is a one-time payment and is not refundable. Your company's logo stays on our home page for the whole period you booked. If it is missing for part of that period because of us, we show it for the missing time afterwards.</p>
+        <p>If we remove a logo because it breaks our <a href="/terms#sponsors">Terms</a>, the payment is not refunded.</p>
       </section>
 
       <section id="rights">
-        <h2>6. Your legal rights</h2>
-        <p>This policy doesn't limit any rights you have under the consumer protection laws of your country. If those laws give you more, they apply.</p>
-        <p>Questions? Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+        <h2>5. Your legal rights</h2>
+        <p>This policy doesn't limit any rights you have under the consumer protection laws of your country. In some countries, for example in the European Union and the United Kingdom, the law may let you withdraw from a purchase within a certain time. Where such a law applies to your payment, it comes before this policy.</p>
+        <p>Our orders are processed by our reseller Paddle.com, the Merchant of Record. Paddle handles these requests and explains them in its own <a href="https://www.paddle.com/legal/refund-policy" rel="noopener">refund policy</a>. If Paddle refunds a payment, what it paid for ends: the account returns to Basic, or the sponsor's logo is removed.</p>
+      </section>
+
+      <section id="contact">
+        <h2>6. Questions about a payment</h2>
+        <p>If you think a charge is wrong, email us at <a href="mailto:{{ support_email }}">{{ support_email }}</a> from your account's email address, or look up your order at <a href="https://paddle.net" rel="noopener">paddle.net</a>.</p>
+        <p>The policy that was published here when you paid applies to that payment.</p>
       </section>
     </article>
   </div>
