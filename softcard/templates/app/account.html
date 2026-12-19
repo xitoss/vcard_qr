@@ -65,21 +65,19 @@
             <li>{{ icon("check") }} Up to {{ plans.premium.max_profiles }} profiles</li>
           </ul>
           {% if billing.enabled %}
-            <div class="price-options" id="checkout">
+            <div class="price-options">
               {% for key in ('year', 'month') %}{% set pr = billing.prices[key] %}
               <div class="price-option{{ ' best' if key == 'year' }}">
                 {% if pr.saving %}<span class="price-flag">Save {{ pr.saving }}%</span>{% endif %}
                 <strong class="price-name">{{ pr.name }}</strong>
                 <p class="price-amount">{{ pr.amount }}<span>/{{ pr.per }}</span></p>
-                <button type="button" class="btn {{ 'btn-primary' if key == 'year' else '' }} btn-block" data-checkout="{{ key }}" disabled>
-                  {% if billing.trial_days %}Start {{ billing.trial_days }}-day free trial{% else %}Choose {{ pr.name|lower }}{% endif %}
-                </button>
+                <a class="btn {{ 'btn-primary' if key == 'year' else '' }} btn-block" href="/checkout?plan={{ key }}">
+                  {%- if billing.trial_days %}Start {{ billing.trial_days }}-day free trial{% else %}Choose {{ pr.name|lower }}{% endif -%}
+                </a>
               </div>
               {% endfor %}
             </div>
             <p class="help">{% if billing.trial_days %}Free for {{ billing.trial_days }} days, then billed {{ billing.prices.month.amount }} per month or {{ billing.prices.year.amount }} per year until you cancel. {% endif %}Cancel any time. Payments are processed by Paddle, our reseller and merchant of record. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
-            <div class="alert alert-info" id="checkout-wait" role="status" hidden>{{ icon("info") }}<span>Payment received. Activating Premium…</span></div>
-            <script type="application/json" id="checkout-data">{{ billing.checkout|tojson }}</script>
           {% elif upgrade_url %}
             <a class="btn btn-primary" href="{{ upgrade_url }}" rel="noopener">{{ icon("star") }} Upgrade to Premium</a>
           {% else %}
@@ -184,7 +182,6 @@
 </dialog>
 {% endblock %}
 {% block scripts %}
-{% if billing.enabled and not user.plan_info.premium %}<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>{% endif %}
 <script src="{{ asset('js/account.js') }}"></script>
 <script src="{{ asset('js/billing.js') }}"></script>
 {% endblock %}

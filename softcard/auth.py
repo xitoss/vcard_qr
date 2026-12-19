@@ -26,7 +26,7 @@ import secrets
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
-from flask import (Blueprint, abort, current_app, g, jsonify, make_response, redirect, render_template, request,
+from flask import (Blueprint, abort, current_app, g, jsonify, redirect, render_template, request,
                    session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -282,13 +282,9 @@ def reset_page():
 def account_page():
     from . import billing      # billing imports this module
     user = current_user()
-    info = billing.page_context(user)
-    resp = make_response(render_template("app/account.html", user=user, billing=info,
-                                         profile_count=repo.count_profiles(db(), user["id"]),
-                                         upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled()))
-    if info["enabled"] and not user["plan_info"]["premium"]:
-        resp.headers["Content-Security-Policy"] = billing.CSP_BILLING
-    return resp
+    return render_template("app/account.html", user=user, billing=billing.page_context(user),
+                           profile_count=repo.count_profiles(db(), user["id"]),
+                           upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled())
 
 
 # ----------------------------------------------------------- Google pages

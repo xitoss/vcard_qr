@@ -1,0 +1,147 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Checkout · Softcard{% endblock %}
+{% block content %}
+{# One step of a payment; js/checkout.js shows one at a time. #}
+{% macro step(name, title, spinner=False, first=False, symbol="check") %}
+<section class="card"{% if name %} data-step="{{ name }}"{% endif %}{% if not first %} hidden{% endif %}>
+  <div class="card-body center stack">
+    <div class="done-icon">{% if spinner %}<span class="spinner" aria-hidden="true"></span>{% else %}{{ icon(symbol, "i-lg") }}{% endif %}</div>
+    <h2>{{ title }}</h2>
+    {{ caller() }}
+  </div>
+</section>
+{% endmacro %}
+{% macro pay_button(label) %}
+<button type="button" class="btn btn-primary btn-lg btn-block" id="checkout-pay" disabled>{{ icon("lock") }} {{ label }}</button>
+<div class="alert alert-error" id="checkout-blocked" role="alert" hidden>{{ icon("alert") }}<span>Paddle's payment window could not load. Turn off any ad or script blocker for this site, then reload the page.</span></div>
+<noscript><div class="alert alert-error">{{ icon("alert") }}<span>Turn on JavaScript to pay.</span></div></noscript>
+{% endmacro %}
+
+<div class="container checkout">
+  <div class="page-head">
+    <h1>Checkout</h1>
+  </div>
+
+  <div aria-live="polite">
+  {% if view == "plan" %}
+    <section class="card" data-step="pay"{% if paid %} hidden{% endif %}>
+      <div class="card-head"><h2>Softcard Premium</h2><span class="badge badge-premium">{{ icon("star") }} {{ price.name }}</span></div>
+      <div class="card-body stack">
+        <dl class="kv">
+          <dt>Account</dt><dd>{{ current_user().email }}</dd>
+          <dt>Price</dt><dd>{{ price.amount }} per {{ price.per }}{% if price.saving %}<small>You save {{ price.saving }}% compared with monthly</small>{% endif %}</dd>
+          {% if trial_days %}
+          <dt>Free trial</dt><dd>{{ trial_days }} days</dd>
+          <dt>First payment</dt><dd>{{ charge_on|date }}<small>{{ price.amount }}, then every {{ price.per }} until you cancel</small></dd>
+          {% else %}
+          <dt>Next payment</dt><dd>{{ charge_on|date }}<small>{{ price.amount }} every {{ price.per }} until you cancel</small></dd>
+          {% endif %}
+          <dt class="due">Due today</dt><dd class="due">{{ "Nothing" if trial_days else price.amount }}</dd>
+        </dl>
+        {{ pay_button("Start %d-day free trial" % trial_days if trial_days else "Pay " ~ price.amount) }}
+        <p class="help center">{% if trial_days %}You enter your card now. Cancel before {{ charge_on|date }} and you pay nothing. {% else %}Cancel any time. {% endif %}Payments are processed by Paddle, our reseller and merchant of record, which may add tax depending on your country. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
+        <p class="center small"><a href="/checkout?plan={{ other.id }}">Pay {{ other.name|lower }} instead: {{ other.amount }} per {{ other.per }}</a></p>
+      </div>
+    </section>
+    {% call step("wait", "Thank you! Activating Premium…", spinner=True, first=paid) %}
+      <p class="muted">Paddle has confirmed your order. This takes a few seconds: please keep this page open.</p>
+    {% endcall %}
+    {% call step("done", "Premium is active") %}
+      <p class="muted">Every Premium feature is now unlocked.{% if trial_days %} Your free trial ends on {{ charge_on|date }}; until then you can cancel without paying.{% endif %} Paddle has emailed you the details.</p>
+      <div class="btn-row"><a class="btn btn-primary" href="/dashboard">Go to my profiles</a><a class="btn" href="/account#plan">See my plan</a></div>
+    {% endcall %}
+    {% call step("late", "Your order went through", symbol="info") %}
+      <p class="muted">Activating Premium is taking longer than usual. You don't need to pay again. It isn't active in a few minutes? Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+      <div class="btn-row"><a class="btn" href="/account#plan">See my plan</a></div>
+    {% endcall %}
+
+  {% elif view == "sponsor" %}
+    <section class="card" data-step="pay"{% if paid %} hidden{% endif %}>
+      <div class="card-head"><h2>Softcard sponsorship</h2>{% if offer.duration %}<span class="badge badge-brand">{{ offer.duration }}</span>{% endif %}</div>
+      <div class="card-body stack">
+        <div class="checkout-logo"><img src="{{ logo }}" alt="Your logo"></div>
+        <dl class="kv">
+          <dt>Sponsor</dt><dd>{{ sponsor.name }}</dd>
+          {% if sponsor.website %}<dt>Logo links to</dt><dd>{{ sponsor.website }}</dd>{% endif %}
+          <dt>You get</dt><dd>Your logo on our home page for {{ offer.duration }}<small>From the moment your payment is confirmed</small></dd>
+          <dt>Payment</dt><dd>One time<small>It doesn't renew</small></dd>
+          {% if offer.price %}<dt class="due">Due today</dt><dd class="due">{{ offer.price }}</dd>{% endif %}
+        </dl>
+        {{ pay_button("Pay " ~ offer.price if offer.price else "Pay") }}
+        <p class="help center">Payments are processed by Paddle, our reseller and merchant of record, which may add tax depending on your country. See the <a href="/terms">terms</a> and <a href="/refunds">refund policy</a>.</p>
+        <p class="center small"><a href="/sponsor">Something wrong? Fill in the form again</a></p>
+      </div>
+    </section>
+    {% call step("wait", "Thank you! Confirming your payment…", spinner=True, first=paid) %}
+      <p class="muted">This takes a few seconds: please keep this page open.</p>
+    {% endcall %}
+    {% call step("done", "Thank you for sponsoring Softcard!") %}
+      <p class="muted">Your logo is now live on our home page. Paddle has emailed you the receipt.</p>
+      <div class="btn-row"><a class="btn btn-primary" href="/#sponsors">See the home page</a></div>
+    {% endcall %}
+    {% call step("late", "Your payment went through", symbol="info") %}
+      <p class="muted">It is taking longer than usual for your logo to go live. You don't need to pay again. It isn't on our home page in a few minutes? Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+      <div class="btn-row"><a class="btn" href="/#sponsors">See the home page</a></div>
+    {% endcall %}
+
+  {% elif view == "link" %}
+    <section class="card" data-step="pay">
+      <div class="card-body center stack">
+        <div class="done-icon">{{ icon("lock", "i-lg") }}</div>
+        <h2>Complete your payment</h2>
+        <p class="muted">Paddle, our payment partner, opens a secure window with the details. If you closed it, or it didn't open, use the button.</p>
+        {{ pay_button("Open the payment window") }}
+      </div>
+    </section>
+    {% call step("done", "Thank you, that's done") %}
+      <p class="muted">Paddle has confirmed it and emails you a receipt for every payment. You can close this page.</p>
+      <div class="btn-row"><a class="btn" href="/">Go to Softcard</a></div>
+    {% endcall %}
+
+  {% elif view == "premium" %}
+    {% call step("", "Premium is active" if paid else "You already have Premium", first=True) %}
+      <p class="muted">{% if paid %}Every Premium feature is now unlocked.{% else %}There is nothing to pay. To change your plan or card, go to your account page.{% endif %}</p>
+      <div class="btn-row"><a class="btn btn-primary" href="/dashboard">Go to my profiles</a><a class="btn" href="/account#plan">See my plan</a></div>
+    {% endcall %}
+
+  {% elif view == "sponsor-live" %}
+    {% call step("", "Thank you for sponsoring Softcard!", first=True) %}
+      <p class="muted">This sponsorship is paid. Your logo is on our home page until {{ sponsor.ends_at|date }}.</p>
+      <div class="btn-row"><a class="btn btn-primary" href="/#sponsors">See the home page</a></div>
+    {% endcall %}
+
+  {% elif view == "full" %}
+    {% call step("", "The last sponsor spot was just taken", first=True, symbol="heart") %}
+      <p class="muted">You haven't paid anything. Thank you for wanting to support us! The sponsor page shows when the next spot opens.</p>
+      <div class="btn-row"><a class="btn" href="/sponsor">Go to the sponsor page</a></div>
+    {% endcall %}
+
+  {% elif view == "unavailable" %}
+    {% call step("", "Online payment isn't available right now", first=True, symbol="info") %}
+      <p class="muted">Please try again later, or write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+      <div class="btn-row"><a class="btn" href="/">Go to the home page</a></div>
+    {% endcall %}
+
+  {% elif view == "gone" %}
+    {% call step("", "This payment link isn't valid any more", first=True, symbol="info") %}
+      <p class="muted">Nothing was charged here. Start again from your account page or the sponsor page, or write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+      <div class="btn-row"><a class="btn" href="/account#plan">My plan</a><a class="btn" href="/sponsor">Become a sponsor</a></div>
+    {% endcall %}
+
+  {% else %}
+    {% call step("", "There is nothing to pay yet", first=True, symbol="info") %}
+      <p class="muted">Choose what you would like first.</p>
+      <div class="btn-row"><a class="btn btn-primary" href="/account#plan">Softcard Premium</a><a class="btn" href="/sponsor">Become a sponsor</a></div>
+    {% endcall %}
+  {% endif %}
+  </div>
+</div>
+{% if config %}<script type="application/json" id="checkout-data">{{ config|tojson }}</script>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if config %}
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script src="{{ asset('js/checkout.js') }}"></script>
+{% endif %}
+{% endblock %}

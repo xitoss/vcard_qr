@@ -23,8 +23,8 @@ Checked against Paddle's documentation and the Softcard code in December 2026. P
 
 ### What happens when someone buys Premium
 
-1. The person clicks the buy button on their Softcard account page.
-2. Paddle's payment window opens on top of the page. Softcard never sees the card number.
+1. The person clicks a buy button on their Softcard account page and comes to the **checkout page**, `/checkout`. Sponsors come there from the sponsor form. Every payment is completed on this page.
+2. They check the order and click the button. Paddle's payment window opens on top of the page. Softcard never sees the card number.
 3. Paddle takes the payment and creates a **subscription**.
 4. Paddle sends Softcard a message, called a **webhook**: "this account now has a subscription".
 5. Softcard checks that the message is really from Paddle and turns Premium on.
@@ -150,7 +150,7 @@ If old test products are there, archive them, so that you can't copy an old ID b
 2. Enter `https://softcard.online/checkout`. Don't use `localhost`. In sandbox the website doesn't need approval.
 3. Click **Save**.
 
-This will be our checkout page, where every payment is completed. **It doesn't exist yet**, but you can already enter it here: in sandbox, Paddle only needs the field to be filled in. Until the page is ready, test payments open on the account page and the sponsor page.
+This is our checkout page, where every payment is completed. In sandbox it doesn't matter that the page isn't on softcard.online yet: Paddle only needs the field to be filled in, and your tests run on your own PC.
 
 Without a default payment link, the payment window only says "Something went wrong".
 
@@ -316,10 +316,12 @@ Use these details in the payment window, with any name, any future expiry date a
 Open http://localhost:18000 and log in with a **Basic** account. An account with complimentary Premium doesn't see the buy buttons.
 
 - [ ] The account page shows the right prices and trial.
-- [ ] The buy button opens Paddle's window, marked **Test Mode**.
-- [ ] The name, price and trial in that window are right, for monthly **and** yearly.
+- [ ] The buy button opens the checkout page, with the right price, trial and date of the first payment.
+- [ ] The button there opens Paddle's window, marked **Test Mode**.
+- [ ] The name, price and trial in that window are the same as on the checkout page, for monthly **and** yearly.
 - [ ] The declined card shows an error, and the account stays Basic.
-- [ ] The working card succeeds, and within a minute the account page says **Premium**.
+- [ ] The working card succeeds, and within a minute the checkout page says **Premium is active**.
+- [ ] The account page says **Premium** too.
 - [ ] The Hookdeck terminal shows the webhooks with answer `200`.
 - [ ] In Paddle, **Subscriptions** shows the subscription as `trialing`.
 - [ ] **Manage subscription** opens Paddle's customer portal.
@@ -335,12 +337,22 @@ docker compose logs app | findstr /i paddle
 ### B5. Test the sponsorship
 
 - [ ] http://localhost:18000/sponsor shows the form, the price and the duration.
-- [ ] After paying with the working card, the logo appears on the home page.
+- [ ] **Continue to payment** opens the checkout page, with your logo and the price. You don't need to log in.
+- [ ] After paying with the working card, the checkout page thanks you and the logo is on the home page.
 - [ ] The sponsor is listed in the admin panel, under **Sponsors**.
 
 ### B6. Test deleting an account
 
 - [ ] Subscribe with a second test account, then delete that account in Softcard. In Paddle its subscription becomes `canceled`.
+
+### B7. Test a link made by Paddle
+
+Paddle sometimes sends people a link to our checkout page, for example to pay an invoice or update a card.
+
+1. In Paddle, open **Transactions** and copy the ID (`txn_...`) of a transaction that isn't paid yet. The one from your declined card works.
+2. Open `http://localhost:18000/checkout?_ptxn=txn_...` with that ID, in a private window where you aren't logged in.
+
+- [ ] Paddle's window opens by itself and shows that order.
 
 **Don't start part C until every box is ticked.**
 
@@ -370,13 +382,13 @@ Paddle often does this quickly, but it can take days if they need documents. **W
 
 ### C3. Settings
 
-- [ ] **Checkout > Checkout settings > Default payment link:** `https://softcard.online/checkout`. **Wait with this one** until the checkout page works on softcard.online. Until then, leave the link that is there now, or use `https://softcard.online/account` if it is empty
+- [ ] **Checkout > Checkout settings > Default payment link:** `https://softcard.online/checkout`. **Wait with this one** until https://softcard.online/checkout opens, so until you have released the version with the checkout page. Until then, leave the link that is there now, or use `https://softcard.online/account` if it is empty
 - [ ] **Checkout > Checkout settings > Payment methods:** turn on what you want. Cards are always on
 - [ ] **Checkout > Checkout settings:** allow buyers to add a discount code. Needed for the test in D4
 - [ ] **My account > Settings > Sales tax:** the same choice as in sandbox
 - [ ] **My account > Settings > Currencies:** your balance currency, ideally that of your bank account
 - [ ] **Business account > Payouts > Payout settings:** where Paddle sends your money
-- [ ] **Retain > Payment Recovery:** the emails about failed payments should send customers to the **Customer portal**. Our site can't show the form for that yet ([why](#known-limit-updating-a-card-from-a-paddle-link))
+- [ ] **Retain > Payment Recovery:** the emails about failed payments should send customers to the **Customer portal**. That works without a login on Softcard
 
 ### C4. Products and prices
 
@@ -461,7 +473,7 @@ This also backs up the database, and it downloads the Softcard version set in `A
 1. Log in to https://softcard.online with a Basic account of your own, and buy **Monthly** with a real card. The amount due today must be **$0**.
    - If you sell **without** a trial, use a 100% discount code as described below.
 2. Check:
-   - [ ] The account becomes Premium within a minute.
+   - [ ] The checkout page says **Premium is active** within a minute.
    - [ ] In Paddle, **Events > Notifications** shows the webhooks as delivered.
    - [ ] **Manage subscription** opens the customer portal.
 3. **Cancel the subscription in Paddle before the trial ends**, or your card is charged.
@@ -531,8 +543,9 @@ See [Renew the API key](../infra/README.md#renew-the-api-key-before-it-expires).
 | No buy button on the account page | `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_MONTHLY` or `PADDLE_PRICE_YEARLY` is empty, or the account already has Premium |
 | "Something went wrong" | The default payment link is missing. Or sandbox and live values are mixed. Or a `pro_` ID was used instead of `pri_`. Or, on live, the website or account isn't approved |
 | It says Test Mode on softcard.online | The VPS has `PADDLE_ENV=sandbox` |
-| "The payment form could not load" | An ad blocker stops Paddle's script |
+| "Paddle's payment window could not load" | An ad blocker stops Paddle's script |
 | "We are unable to take payment at this time" | This message doesn't give the reason. In Paddle, open **Transactions**, then that transaction, and look at its payment attempts for an error. Test cards never work on live, and real cards never work in sandbox. If the error isn't clear, send the transaction ID (`txn_...`) to sellers@paddle.com |
+| "This payment link isn't valid any more" | The sponsor form was filled in more than a day ago, or the sponsorship has ended. Fill in the form again |
 | The price is different from our site | The label in `.env` doesn't match the Paddle price, or tax is added on top |
 
 ### After the payment
@@ -561,11 +574,11 @@ cd /opt/qrcontact/infra
 sudo docker compose logs app | grep -i paddle
 ```
 
-### Known limit: updating a card from a Paddle link
+### A link from Paddle doesn't open the payment window
 
-Some Paddle links open our default payment link, where Paddle's form should appear. Our account page asks people to log in, and it doesn't load Paddle for people who already have Premium, so that form doesn't open. **Manage subscription** works, and so does Paddle's customer portal. That is why step C3 sends failed payment emails to the customer portal.
+Links made by Paddle open our default payment link with `?_ptxn=txn_...` at the end, and the payment window should open by itself. They work without a login, and also for people who already have Premium.
 
-The planned [checkout page](IMPROVEMENTS.md#e-one-checkout-page-for-all-payments) fixes this.
+If the window doesn't open, check that the default payment link is `https://softcard.online/checkout`. With the old address, `/account`, these links don't work.
 
 ### Paddle's own pages
 

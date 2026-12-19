@@ -43,7 +43,7 @@ WEB_DIR = os.path.join(HERE, "web")
 CSP_APP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
            "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/account", "/verify-email", "/reset-password", "/forgot-password")
+NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/forgot-password")
 LEGAL_UPDATED = "6 December 2026"     # "Last updated" of the Privacy Policy and Terms of Use
 
 
@@ -229,7 +229,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/robots.txt")
     def robots():
-        body = "User-agent: *\nDisallow: /p/\nDisallow: /c/\nDisallow: /dashboard\nDisallow: /account\nDisallow: /api/\n"
+        body = "User-agent: *\nDisallow: /p/\nDisallow: /c/\nDisallow: /dashboard\nDisallow: /account\nDisallow: /checkout\nDisallow: /api/\n"
         return Response(body, mimetype="text/plain")
 
     @app.get("/favicon.ico")

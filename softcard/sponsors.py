@@ -1,18 +1,19 @@
 """Sponsors: anyone can pay a one-time price to show their logo on the home page.
 
-  GET  /sponsor                     the sponsor page (form + Paddle checkout)
+  GET  /sponsor                     the sponsor page: the form
   POST /api/sponsors                {name, website, email, logo, accept} -> {token}; a pending sponsor
   GET  /api/sponsors/<token>        {"active": bool}; polled after checkout until the webhook lands
   GET  /sponsors/<id>/logo.png      the logo of an active sponsor
 
-Checkout runs in the browser (Paddle.js overlay, js/sponsor.js). The sponsor's
-random token travels in the checkout's customData; billing.paddle_webhook
+The form (js/sponsor.js) sends the buyer to /checkout?sponsor=<token> to pay
+(billing.checkout_page). The sponsor's random token travels in the checkout's
+customData; billing.paddle_webhook
 calls handle_transaction() for transaction.completed, which activates the
 sponsor for SPONSOR_DURATION from the moment of payment. Nothing renews.
 
 At most SPONSOR_MAX sponsors are live at once. When every spot is in use the
 footer link reads "Meet our sponsors", /sponsor shows the current sponsors
-instead of the form, and POST /api/sponsors is refused. A checkout that was
+instead of the form, and POST /api/sponsors is refused. A Paddle window that was
 opened before the last spot went is still honoured when it is paid.
 
 Settings (environment): PADDLE_SPONSOR (one-time price id), SPONSOR_PRICE
@@ -24,7 +25,7 @@ Paddle settings of billing.py.
 import re
 from typing import Any, Dict, List, Optional
 
-from flask import Blueprint, Response, abort, current_app, jsonify, make_response, render_template, request
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
 
 from . import repo
 from .auth import api_error, client_ip, db, limited
@@ -115,18 +116,9 @@ def handle_transaction(event_id: str, event_type: str, data: Dict[str, Any]) -> 
 
 @bp.get("/sponsor")
 def sponsor_page():
-    from .billing import CSP_BILLING
     space = slots() if enabled() else {"full": False, "next_end": None}
-    checkout = {
-        "environment": "production" if _cfg("PADDLE_ENV") == "production" else "sandbox",
-        "token": _cfg("PADDLE_CLIENT_TOKEN"),
-        "price": _cfg("PADDLE_SPONSOR"),
-    } if enabled() and not space["full"] else None
-    resp = make_response(render_template("sponsor.html", offer=offer(), checkout=checkout, sponsors=home_sponsors(),
-                                         full=space["full"], next_end=space["next_end"]))
-    if checkout:
-        resp.headers["Content-Security-Policy"] = CSP_BILLING
-    return resp
+    return render_template("sponsor.html", offer=offer(), sponsors=home_sponsors(),
+                           full=space["full"], next_end=space["next_end"])
 
 
 @bp.post("/api/sponsors")

@@ -86,20 +86,11 @@
             </label>
             <p class="field-error" id="e-accept" hidden></p>
             <div class="alert alert-error" id="sp-error" role="alert" hidden></div>
-            <button class="btn btn-primary btn-lg btn-block" type="submit" id="sp-submit" data-busy-text="Preparing checkout…" disabled>{{ icon("heart") }} Continue to payment{% if offer.price %} · {{ offer.price }}{% endif %}</button>
+            <button class="btn btn-primary btn-lg btn-block" type="submit" id="sp-submit" data-busy-text="Saving…" disabled>{{ icon("heart") }} Continue to payment{% if offer.price %} · {{ offer.price }}{% endif %}</button>
             <p class="help center">Payments are handled securely by Paddle, our reseller. Your logo goes live as soon as the payment is confirmed.</p>
           </fieldset>
         </div>
       </form>
-
-      <section class="card sp-done" id="sp-done" hidden aria-live="polite">
-        <div class="card-body center stack">
-          <div class="sp-done-icon">{{ icon("check", "i-lg") }}</div>
-          <h2 id="sp-done-title">Confirming your payment…</h2>
-          <p class="muted" id="sp-done-text">This takes a few seconds. You can keep this page open.</p>
-          <div><a class="btn" href="/#sponsors">See the home page</a></div>
-        </div>
-      </section>
     </div>
 
     <aside class="stack">
@@ -128,11 +119,9 @@
   </div>
 </div>
 {% endif %}
-{% if checkout %}<script type="application/json" id="sp-checkout">{{ checkout|tojson }}</script>{% endif %}
 {% endblock %}
 {% block scripts %}
 {% if not full %}
-{% if checkout %}<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>{% endif %}
 <script src="{{ asset('js/image.js') }}"></script>
 <script src="{{ asset('js/sponsor.js') }}"></script>
 {% endif %}

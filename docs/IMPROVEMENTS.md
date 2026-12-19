@@ -23,6 +23,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Visiting card designs.** One simple design on Basic, ten more on Premium, and a choice of code for the back | `feature/visiting-cards` | Basic users lose Classic and Bold: consider telling them |
 | **Profile designs.** Today's page on Basic, ten more on Premium, with a preview of each | `feature/profile-designs` | Nothing |
 | **Print-ready visiting cards.** A PDF for the print shop, with exact size, bleed and cut marks | `feature/print-ready-cards` | Print one card and scan both sides |
+| **One checkout page.** Premium and sponsorships are paid on `/checkout`, and links made by Paddle open there too | `feature/checkout-page` | Test payments in sandbox. After deploying, set the live default payment link to `https://softcard.online/checkout` ([guide](pg_instructions.md#c3-settings)) |
 
 ## On hold
 
@@ -35,7 +36,7 @@ Waiting for the planned changes to how Softcard works with Paddle.
 
 ## Found, not fixed yet
 
-- **Paddle's card update links don't open on our site.** They go to `/account`, which needs a login and doesn't load Paddle for Premium accounts. **Manage subscription** works. The [checkout page](#e-one-checkout-page-for-all-payments) will fix it. Details in the [Paddle guide](pg_instructions.md#known-limit-updating-a-card-from-a-paddle-link).
+Nothing at the moment.
 
 ## Planned
 
@@ -63,8 +64,8 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | C | [New visiting card designs](#c-new-visiting-card-designs) | Large | Done |
 | C2 | [New profile designs](#c2-new-profile-designs) | Large | Done |
 | C3 | [Print-ready visiting cards](#c3-print-ready-visiting-cards) | Medium | Done |
-| D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | 4th |
-| E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Next, before D |
+| D | [Prices managed in the admin panel](#d-prices-managed-in-the-admin-panel) | Large | Next |
+| E | [One checkout page for all payments](#e-one-checkout-page-for-all-payments) | Medium | Done |
 
 ### A. Save contact opens directly on the phone
 
@@ -163,9 +164,9 @@ The visiting cards (C) can carry the contact code too.
 
 - Every payment is completed on one page, `/checkout`: Premium monthly, Premium yearly and sponsorships.
 
-**Today:** Premium is paid on the account page and sponsorships on the sponsor page, each with its own payment code. Paddle's default payment link points to the account page, which caused confusion during the setup.
+**Done** on `feature/checkout-page`. Before, Premium was paid on the account page and sponsorships on the sponsor page, each with its own payment code.
 
-**How it will work:**
+**How it works:**
 
 1. The account page and the sponsor form send the buyer to the checkout page.
 2. It shows what they are buying, the price, the trial and the date of the next payment.
@@ -174,6 +175,7 @@ The visiting cards (C) can carry the contact code too.
 
 - **Login:** needed to buy Premium, so that the right account is upgraded. Not needed for sponsorships or for links from Paddle.
 - **Links from Paddle**, such as updating a card, open on this page too, also for people who already have Premium.
+- **Reloading** the page after paying doesn't offer to pay again. It keeps waiting for Paddle's confirmation.
 - **The account page** keeps showing the plan and **Manage subscription**.
 
-**When it is released:** set the default payment link in the live Paddle account to `https://softcard.online/checkout`, and update the [Paddle guide](pg_instructions.md).
+**When it is released:** set the default payment link in the live Paddle account to `https://softcard.online/checkout`. See step C3 of the [Paddle guide](pg_instructions.md#c3-settings).
