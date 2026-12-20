@@ -1,6 +1,6 @@
 # Improvement plan
 
-What has changed on `dev` since the last release, what comes next, and how changes reach production. Update this file in the same branch as the change it describes.
+What has been released, what is waiting on `dev`, what comes next, and how changes reach production. Update this file in the same branch as the change it describes.
 
 ## How we work
 
@@ -13,7 +13,11 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 
 ## Done on `dev`, not released yet
 
-To release it, follow the [release checklist](RELEASE.md). It has every step of the last column, in order.
+Nothing at the moment. For the next release, follow the [release checklist](RELEASE.md).
+
+## Released in 2.0.10
+
+On 20 December 2026. The steps of the last column are in the [release checklist](RELEASE.md).
 
 | Change | Branch | Before deploying |
 |---|---|---|
@@ -49,11 +53,22 @@ Nothing at the moment.
 
 ## Planned
 
-In the suggested order.
+Nothing is started yet, and the next release isn't planned soon. In the suggested order. Add new points at the bottom.
 
-| # | Improvement | Notes |
-|---|---|---|
-| 1 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
+| # | Improvement | Size | Notes |
+|---|---|---|---|
+| 1 | **"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page | Small | $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
+| 2 | **Google Wallet card** | Large | HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free or Premium |
+| 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year |
+| 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
+| 5 | **Send contacts to sales software (CRM)**, such as HubSpot | Large | Mostly for companies. Wait until customers ask for it; the spreadsheet already covers the simple case |
+
+**Prices, no code needed:**
+
+- Ask Paddle for a lower fee: their pricing page offers custom pricing for products under $10. Today the fee is about 23% of a $2.80 payment.
+- Look at the prices again around March 2027: how many trials became paying customers, and do people choose monthly or yearly?
+- Raise the sponsor price when there are visitor numbers to show.
+- Before setting a lower price for a country in Paddle, check how Softcard shows it. The site shows one price to everybody.
 
 ## Owner's improvements
 
