@@ -13,6 +13,8 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 
 ## Done on `dev`, not released yet
 
+To release it, follow the [release checklist](RELEASE.md). It has every step of the last column, in order.
+
 | Change | Branch | Before deploying |
 |---|---|---|
 | **Safer image uploads.** Pillow updated from 11.1.0 to 13.0.0. Uploads are only read as JPEG (photos) or PNG, JPG and WebP (logos) | `fix/image-upload-security` | Nothing |

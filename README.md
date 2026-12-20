@@ -235,7 +235,7 @@ On macOS and Linux, see the top of `tests/test_app.py` and `tests/test_browser.p
 
 ## Roadmap
 
-See [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) for what is done, on hold and planned, and for how changes get from a branch to production.
+See [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) for what is done, on hold and planned, and for how changes get from a branch to production. To release, follow the [release checklist](docs/RELEASE.md).
 
 ## Credits
 
