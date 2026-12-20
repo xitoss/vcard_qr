@@ -241,7 +241,7 @@
       <div class="plan plan-premium">
         <h3>Premium <span class="badge badge-premium">{{ icon("star") }} Pro</span></h3>
         <p class="price">{{ prices.month.amount }}<span class="price-per">/month</span></p>
-        <p class="price-note">or {{ prices.year.amount }}/year{% if prices.year.saving %} (save {{ prices.year.saving }}%){% endif %}.{% if checkout_enabled and trial_days %} {{ trial_days }}-day free trial, cancel any time.{% elif checkout_enabled %} Cancel any time.{% endif %}</p>
+        <p class="price-note">or {{ prices.year.amount }}/year{% if prices.year.free_months %} ({{ prices.year.free_months }} month{{ "s" if prices.year.free_months > 1 }} free){% elif prices.year.saving %} (save {{ prices.year.saving }}%){% endif %}.{% if checkout_enabled and trial_days %} {{ trial_days }}-day free trial, cancel any time.{% elif checkout_enabled %} Cancel any time.{% endif %}</p>
         <ul class="ticks">
           <li>{{ icon("check") }} Everything in Basic, with up to {{ plans.premium.max_profiles }} profiles</li>
           <li>{{ icon("check") }} About section, experience and education</li>

@@ -22,6 +22,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Cloudflare: what may be cached.** Versioned styles, scripts and images are kept for a year. Sign-in, dashboard, API, the admin panel and anything that sets a cookie are never kept. Public files never carry the session cookie. Profiles stay uncached, so every visit is still counted. New guide: [cloudflare-setup.md](cloudflare-setup.md) | `feature/cloudflare-cache` | In Cloudflare: switch off **Email Address Obfuscation** and **Rocket Loader**, set **Browser Cache TTL** to **Respect Existing Headers**, and add the cache rule from the guide. After deploying, check as in the guide |
 | **Admin menu in groups.** People (Users, Sponsors, Blocked), Content (Articles, Emails) and Settings (Prices, Ads, Admins), each a small menu, with the current group marked. On phones the groups are headings. Each admin sees only what their role may open. The guides now say, for example, **Settings > Prices** | `feature/admin-menu` | Nothing |
 | **Company registration number.** A new field under Department, free for everyone. Shown in small print next to the company on the profile, and under the company on the back of the visiting card | `feature/company-number` | Nothing |
+| **"2 months free" for yearly.** The home, account and checkout pages say "2 months free" when a year saves a whole number of months ($2.80 a month and $28 a year), and still "save 17%" when it isn't a whole number of months | `feature/two-months-free` | Nothing. It follows the prices in the admin panel |
 
 ## Released in 2.0.10
 
@@ -65,7 +66,7 @@ Nothing is started yet, and the next release isn't planned soon. In the suggeste
 
 | # | Improvement | Size | Notes |
 |---|---|---|---|
-| 1 | **"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page | Small | $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
+| 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Done on dev.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
 | 2 | **Google Wallet card** | Large | HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
 | 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year (will be done after a yer in 2028)|
 | 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
