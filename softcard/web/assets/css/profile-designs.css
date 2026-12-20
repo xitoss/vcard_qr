@@ -7,10 +7,9 @@
    The variables are overridden on the children of <body>, so that the ones
    kept on <body> below still hold the theme's own colours. */
 
-body { --main: var(--accent); --deep: var(--accent-ink); --bright: var(--accent-2); --soft: var(--accent-soft); --dark: #0b1220; }
+body { --main: var(--accent); --deep: var(--accent-ink); --bright: var(--accent-bright); --soft: var(--accent-soft); --dark: #0b1220; }
 body > * { color: var(--ink-3); }
 :is(.design-minimal, .design-magazine) .p-sheet { --accent-line: #d6dbe3; }
-.accent-slate { --bright: #cbd5e1; }                       /* its second colour is too dim on dark */
 
 /* ------------------------------------------------- shared by dark designs */
 

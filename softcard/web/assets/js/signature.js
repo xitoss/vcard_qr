@@ -14,11 +14,11 @@
   if (!dataEl) return;
   var sig = JSON.parse(dataEl.textContent);
 
-  var ACCENT = { teal: '#0f766e', blue: '#1d4ed8', indigo: '#4338ca', violet: '#6d28d9', rose: '#be123c',
-                 amber: '#b45309', emerald: '#047857', slate: '#0f172a' };
+  var THEMES = {};
+  try { THEMES = JSON.parse($('theme-data').textContent); } catch (e) { /* teal */ }
   var FONT = 'font-family:Arial,Helvetica,sans-serif;';
   var INK = '#0f172a', TEXT = '#334155', MUTED = '#64748b', LINE = '#e2e8f0';
-  var accent = ACCENT[sig.accent] || ACCENT.teal;
+  var accent = (THEMES[sig.accent] || { main: '#0f766e' }).main;
 
   var prefs = { layout: 'classic', photo: !!sig.photo, logo: !!sig.logo, button: true };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('softcard.signature') || '{}')); } catch (e) { /* ignore */ }

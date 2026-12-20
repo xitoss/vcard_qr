@@ -327,6 +327,44 @@ PROFILE = {
 }
 
 
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two #rrggbb colours."""
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+        return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    x, y = sorted((lum(a), lum(b)), reverse=True)
+    return (x + .05) / (y + .05)
+
+
+class Themes(unittest.TestCase):
+    ASSETS = Path(__file__).parent.parent / "softcard/web/assets"
+
+    def test_between_10_and_20_and_readable(self):
+        self.assertTrue(10 <= len(ps.THEMES) <= 20)
+        self.assertEqual(list(ps.THEMES)[:8], ["teal", "blue", "indigo", "violet", "rose", "amber", "emerald", "slate"])  # saved profiles keep theirs
+        self.assertEqual(len(set(t["name"] for t in ps.THEMES.values())), len(ps.THEMES))
+        for key, t in ps.THEMES.items():
+            with self.subTest(key):
+                self.assertGreaterEqual(contrast(t["main"], "#ffffff"), 4.5)      # links, and white text on buttons
+                self.assertGreaterEqual(contrast(t["main"], t["soft"]), 4.5)      # icons and text on the light tint
+                self.assertGreaterEqual(contrast(t["deep"], t["soft"]), 4.5)      # job title, skill tags
+                for dark in ("#121a2d", "#111826", "#0b0f17"):                     # the dark designs
+                    self.assertGreaterEqual(contrast(t["bright"], dark), 4.5)
+                self.assertGreaterEqual(contrast("#0b1220", t["bright"]), 4.5)    # dark text on their buttons
+
+    def test_theme_css(self):
+        css = (self.ASSETS / "css/profile.css").read_text(encoding="utf-8")
+        app = (self.ASSETS / "css/app.css").read_text(encoding="utf-8")
+        for key, t in ps.THEMES.items():
+            with self.subTest(key):
+                self.assertIn(".accent-%s { --accent: %s; --accent-2: %s; --accent-ink: %s; --accent-soft: %s; --accent-line: %s; --accent-bright: %s; }"
+                              % (key.ljust(9), t["main"], t["partner"], t["deep"], t["soft"], t["line"], t["bright"]), css)
+                self.assertIn(".chip-%s { background: linear-gradient(135deg, %s 45%%, %s); }" % (key, t["main"], t["partner"]), app)
+        self.assertEqual(len(re.findall(r"^\.accent-\w+ +\{", css, re.M)), len(ps.THEMES))
+        self.assertEqual(len(re.findall(r"^\.chip-\w+ \{", app, re.M)), len(ps.THEMES))
+
+
 class ProfileSchema(unittest.TestCase):
     def test_premium_accepts_everything(self):
         d = ps.validate_profile(PROFILE, premium=True)

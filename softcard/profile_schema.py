@@ -21,11 +21,36 @@ from .validation import (SOCIAL_FIELDS, ValidationError, check_text, normalize_t
                          validate_whatsapp)
 from .vcard import build_vcard
 
-# Profile colour themes: key -> name shown in the editor.
-ACCENTS = {
-    "teal": "Teal", "blue": "Ocean", "indigo": "Indigo", "violet": "Violet",
-    "rose": "Rose", "amber": "Amber", "emerald": "Emerald", "slate": "Graphite",
+# Profile themes: two colours that go together, and their lighter and darker shades.
+# Stored in the profile as "accent". Every page that shows them gets them from here,
+# except profile.css and app.css: test_theme_css checks that those are the same.
+#   main     links, buttons and icons, readable on white (WCAG AA)
+#   deep     darker, for titles and gradients
+#   partner  the second colour, for decoration only
+#   soft     light backgrounds, with line as their border
+#   bright   text and buttons on the dark designs
+THEMES = {
+    "teal": {"name": "Teal", "main": "#0f766e", "deep": "#115e59", "partner": "#2dd4bf", "soft": "#f0fdfa", "line": "#ccfbf1", "bright": "#2dd4bf"},
+    "blue": {"name": "Ocean", "main": "#1d4ed8", "deep": "#1e40af", "partner": "#38bdf8", "soft": "#eff6ff", "line": "#dbeafe", "bright": "#38bdf8"},
+    "indigo": {"name": "Indigo", "main": "#4338ca", "deep": "#3730a3", "partner": "#818cf8", "soft": "#eef2ff", "line": "#e0e7ff", "bright": "#818cf8"},
+    "violet": {"name": "Violet", "main": "#6d28d9", "deep": "#5b21b6", "partner": "#c084fc", "soft": "#f5f3ff", "line": "#ede9fe", "bright": "#c084fc"},
+    "rose": {"name": "Rose", "main": "#be123c", "deep": "#9f1239", "partner": "#fb7185", "soft": "#fff1f2", "line": "#ffe4e6", "bright": "#fb7185"},
+    "amber": {"name": "Amber", "main": "#b45309", "deep": "#92400e", "partner": "#fbbf24", "soft": "#fffbeb", "line": "#fef3c7", "bright": "#fbbf24"},
+    "emerald": {"name": "Emerald", "main": "#047857", "deep": "#065f46", "partner": "#34d399", "soft": "#ecfdf5", "line": "#d1fae5", "bright": "#34d399"},
+    "slate": {"name": "Graphite", "main": "#0f172a", "deep": "#0f172a", "partner": "#64748b", "soft": "#f1f5f9", "line": "#e2e8f0", "bright": "#cbd5e1"},
+    "navy": {"name": "Navy & Gold", "main": "#1e3a8a", "deep": "#172554", "partner": "#d4a72c", "soft": "#eff3fb", "line": "#dbe3f4", "bright": "#e8c25a"},
+    "charcoal": {"name": "Charcoal & Copper", "main": "#374151", "deep": "#1f2937", "partner": "#c2703d", "soft": "#f3f4f6", "line": "#e5e7eb", "bright": "#e3a271"},
+    "burgundy": {"name": "Burgundy & Cream", "main": "#8b1e3f", "deep": "#6b1530", "partner": "#d9b779", "soft": "#fbf1f3", "line": "#f3dde3", "bright": "#e9c98e"},
+    "forest": {"name": "Forest & Earth", "main": "#2f6b3a", "deep": "#1f4a28", "partner": "#b08850", "soft": "#f0f6f1", "line": "#d8e9db", "bright": "#c9a46a"},
+    "steel": {"name": "Steel & Orange", "main": "#2f5d7c", "deep": "#1e3f56", "partner": "#f08a24", "soft": "#eef4f8", "line": "#d7e5ef", "bright": "#f6a04d"},
+    "plum": {"name": "Plum & Coral", "main": "#6b2e83", "deep": "#4c1d5e", "partner": "#ff7f66", "soft": "#f7f0fa", "line": "#ecdff2", "bright": "#ff9a85"},
+    "clinic": {"name": "Clinic Blue", "main": "#0e6e8c", "deep": "#0b4f66", "partner": "#7fd3e6", "soft": "#eef8fb", "line": "#d3eef5", "bright": "#8fdcec"},
+    "olive": {"name": "Olive & Sand", "main": "#5a6b1f", "deep": "#3e4a14", "partner": "#d6b86a", "soft": "#f5f7ec", "line": "#e6ebcf", "bright": "#d9c27d"},
+    "espresso": {"name": "Espresso", "main": "#7a4a2a", "deep": "#4e2e18", "partner": "#d39b62", "soft": "#f8f1eb", "line": "#eedfd2", "bright": "#e3b382"},
+    "sunset": {"name": "Sunset", "main": "#c2410c", "deep": "#9a3412", "partner": "#a855f7", "soft": "#fff7ed", "line": "#ffedd5", "bright": "#fdba74"},
+    "stone": {"name": "Warm Grey", "main": "#57534e", "deep": "#292524", "partner": "#a8a29e", "soft": "#f5f5f4", "line": "#e7e5e4", "bright": "#d6d3d1"},
 }
+ACCENTS = {key: t["name"] for key, t in THEMES.items()}
 DEFAULT_ACCENT = "teal"
 # Profile page designs: key -> name shown in the editor. All but the default are Premium.
 # To add one: style it in profile-designs.css and add its picture, images/designs/<key>.webp.
