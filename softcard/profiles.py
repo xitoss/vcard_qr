@@ -180,7 +180,7 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
     links = urls(row)
     return {
         "name": p["display_name"] or p["name"], "initials": p["initials"], "title": d["title"],
-        "org": d["org"], "department": d["department"], "accent": d["accent"],
+        "org": d["org"], "department": d["department"], "org_reg": d["org_reg"], "accent": d["accent"],
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
         "website": display_url(d["website"]),
         # Every part that is filled in: the full address, or just the city and country, or nothing.

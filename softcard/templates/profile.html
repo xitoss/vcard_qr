@@ -41,10 +41,11 @@
       </div>
       <h1>{{ p.display_name }}{% if p.pronouns %} <span class="p-pronouns">({{ p.pronouns }})</span>{% endif %}</h1>
       {% if p.title %}<p class="p-title">{{ p.title }}</p>{% endif %}
-      {% if p.company or p.location or p.blood_group or logo_inline %}
+      {% if p.company or p.org_reg or p.location or p.blood_group or logo_inline %}
       <p class="p-meta">
         {% if logo_inline %}<span class="p-pill p-pill-org"><img class="p-org-logo" src="{{ links.logo }}" alt="{{ '' if p.company else 'Company logo' }}" height="22">{% if p.company %} {{ p.company }}{% endif %}</span>
         {% elif p.company %}<span class="p-pill">{{ icon("building") }} {{ p.company }}</span>{% endif %}
+        {% if p.org_reg %}<span class="p-pill p-pill-reg" title="Company registration number">{{ icon("id-card") }} Reg. No. {{ p.org_reg }}</span>{% endif %}
         {% if p.location %}<span class="p-pill">{{ icon("map-pin") }} {{ p.location }}</span>{% endif %}
         {% if p.blood_group %}<span class="p-pill p-pill-blood" title="Blood group">{{ icon("droplet") }} Blood group {{ p.blood_group }}</span>{% endif %}
       </p>

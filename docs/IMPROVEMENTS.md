@@ -21,6 +21,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Fix: the real visitor address behind Cloudflare.** With Cloudflare's proxy on, the app saw Cloudflare's addresses, so many visitors shared one limit for logins, sign-ups and codes. Caddy now passes on the visitor's own address, from Cloudflare only. `deploy.sh` also loads a changed `Caddyfile` | `fix/cloudflare-real-ip` | Only infra files: no new image needed. On the VPS: `git pull`, then `sudo ./deploy.sh` (or reload Caddy), then check as in the [server guide](../infra/README.md#cloudflare) |
 | **Cloudflare: what may be cached.** Versioned styles, scripts and images are kept for a year. Sign-in, dashboard, API, the admin panel and anything that sets a cookie are never kept. Public files never carry the session cookie. Profiles stay uncached, so every visit is still counted. New guide: [cloudflare-setup.md](cloudflare-setup.md) | `feature/cloudflare-cache` | In Cloudflare: switch off **Email Address Obfuscation** and **Rocket Loader**, set **Browser Cache TTL** to **Respect Existing Headers**, and add the cache rule from the guide. After deploying, check as in the guide |
 | **Admin menu in groups.** People (Users, Sponsors, Blocked), Content (Articles, Emails) and Settings (Prices, Ads, Admins), each a small menu, with the current group marked. On phones the groups are headings. Each admin sees only what their role may open. The guides now say, for example, **Settings > Prices** | `feature/admin-menu` | Nothing |
+| **Company registration number.** A new field under Department, free for everyone. Shown in small print next to the company on the profile, and under the company on the back of the visiting card | `feature/company-number` | Nothing |
 
 ## Released in 2.0.10
 
@@ -423,3 +424,5 @@ Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the 
 ### M. New field in profile
 - Company reg number
 - inlcude this in profile and visiting card (small font)
+
+Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters, shown as "Reg. No. ...". On the card it is on the back, under the company name, in all 11 designs. It isn't added to the saved contact, because contact files have no field for it.

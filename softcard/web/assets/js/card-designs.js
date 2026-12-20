@@ -609,6 +609,10 @@
       y += 40;
       put(sub, y, { size: 22, min: 15, color: s.sub });
     }
+    if (card.org_reg) {                                   // the company registration number, in small print
+      y += 30;
+      put('Reg. No. ' + card.org_reg, y, { size: 16, min: 12, color: s.sub });
+    }
     y += 32;
     k.rule(x, y, s.rule ? s.rule(k.c) : ['#ffffff', '#ffffff']);
     k.ctx.font = '500 20px ' + (s.family || SANS);
