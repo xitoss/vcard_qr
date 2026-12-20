@@ -369,3 +369,51 @@ The user also chooses a **profession**. The profile gets a small graphic element
 - **Profession:** the 16 of the list above, Premium, "None" at first. One thin line drawing, at 13–35% strength depending on the background (faint on white, a little stronger on coloured covers so it can be seen), on the cover or in a corner of the header. In the editor, choosing a profession marks its three themes as **Suggested**.
 - **Checked:** every design × every theme, with professions, at 320 to 1280 px: no overlaps of the logo or the drawing with text or the photo (407 screenshots, checked by a script). The tests check the contrast of every theme on white, on the dark designs and on Stack's coloured background.
 
+### L. Cloudflare (CDN, HTTPS, security)
+
+**Now**
+Nameservers for softcard.online changed from Hostinger (hermes/artemis.dns-parking.com) to Cloudflare (audrey/quincy.ns.cloudflare.com). Waiting for Cloudflare to show the domain as active. Website and email stay hosted at Hostinger; only DNS moved to Cloudflare.
+
+Backup: original Hostinger DNS export saved. To leave Cloudflare later: copy current records back to Hostinger, switch nameservers back, wait for propagation, THEN remove the domain from Cloudflare (never the other way round).
+
+**To do**
+
+#### 1. Finish setup (Cloudflare dashboard, no code)
+- [ ] Wait for the "softcard.online is active" email (check NS at whatsmydns.net).
+- [ ] Check all DNS records were imported, especially mail (MX, SPF, DKIM, DMARC).
+- [ ] Mail-related records set to **grey cloud (DNS only)**.
+- [ ] Fix "hostname not covered by a certificate" warnings: set those records (two levels deep, e.g. `x.y.softcard.online`) to grey cloud, or rename to one level if they serve web pages.
+- [ ] App record (`softcard.online` / `www`) set to **orange cloud (Proxied)**.
+- [ ] SSL/TLS mode: **Full** (or **Full (strict)** with a valid certificate on the server; Cloudflare Origin Certificate is free).
+- [ ] Turn on **Always Use HTTPS**.
+- [ ] Add a Cache Rule: **bypass cache** for `/dashboard*`, `/api*`, `/login*`, `/admin*`.
+- [ ] Test email: send to and from the Hostinger mailbox.
+- [ ] Verify caching: check `cf-cache-status` header (HIT on CSS/JS/images).
+
+#### 2. App changes (one Claude Code task, when time allows)
+- Cache headers:
+  - Static assets (hashed CSS/JS/fonts): `Cache-Control: public, max-age=31536000, immutable`
+  - Public profile `/p/:slug` and `/p/:slug/contact.vcf`: `Cache-Control: public, max-age=60, s-maxage=300`
+  - Login, dashboard, API, admin, anything with a session: `Cache-Control: private, no-store`
+  - Never cache responses that set cookies.
+- Read the real visitor IP from the `CF-Connecting-IP` header (rate limiting, logs, analytics). Trust it only from Cloudflare IP ranges.
+- Force HTTPS. All generated URLs (QR codes, vCard links, emails) use `https://softcard.online`, never localhost or an IP.
+- Write `docs/cloudflare-setup.md` with the dashboard steps above and how to verify caching.
+
+#### 3. Later, only when needed
+- **Move uploads to Cloudflare R2** when server disk or bandwidth becomes a problem, or when adding a second server.
+  - Free tier: 10 GB storage, 1M uploads, 10M reads per month, no egress fees.
+  - Serve from `https://cdn.softcard.online`.
+  - On upload: resize (max 800px; profile photo 400x400), convert to WebP, strip EXIF, target < 100 KB, content-hashed file names.
+  - One-time migration script for existing uploads (safe to re-run), updates database URLs.
+  - Config via `.env`: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`.
+- **Purge cache on profile edit** (only if profile pages are cached): call the Cloudflare API to purge `/p/<slug>` and `/p/<slug>/contact.vcf`. Token in `.env` (`CF_API_TOKEN`, `CF_ZONE_ID`), scoped to "Cache Purge" only.
+- **Cloudflare Pro** ($20/mo annual, $25/mo monthly): only if image optimization or bot protection becomes necessary. Not needed now.
+
+**Notes**
+- Free plan: unmetered bandwidth, DDoS protection, free SSL, global CDN. Large files like videos aren't allowed on the free plan.
+- Edit DNS records in Cloudflare from now on, not in Hostinger.
+
+### M. New field in profile
+- Company reg number
+- inlcude this in profile and visiting card (small font)
