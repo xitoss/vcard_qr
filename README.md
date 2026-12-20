@@ -159,6 +159,8 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | empty, `587` | outgoing mail server (465 = SSL, otherwise STARTTLS). Empty host: emails are only logged |
 | `MAIL_FROM` | `Softcard <SMTP_USER>` | sender of every email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | enable "Continue with Google" (redirect URI `<PUBLIC_BASE_URL>/auth/google/callback`) |
+| `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_KEY` | empty | enable the Google Wallet card: the issuer ID and the service account key (JSON in base64). See [docs/google_wallet.md](docs/google_wallet.md) |
+| `GOOGLE_WALLET_ONLY` | empty | while Google hasn't approved the issuer: only these account emails (comma-separated) see the Wallet tab |
 | `SUPPORT_EMAIL` | `support@softcard.online` | contact address in the footer, Privacy Policy, Terms of Use and suspension messages |
 | `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
 | `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |

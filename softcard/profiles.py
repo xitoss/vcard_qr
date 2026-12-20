@@ -39,7 +39,7 @@ from flask import Blueprint, Response, abort, current_app, jsonify, make_respons
 
 from . import repo
 from .addresses import ADDRESS_RE, EARLIER_KEPT, GRACE_DAYS, MAX_LENGTH, MIN_LENGTH, validate_address
-from . import contacts
+from . import contacts, google_wallet
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
@@ -231,6 +231,7 @@ def share(slug: str):
     resp = make_response(render_template(
         "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row),
+        wallet=google_wallet.offered_to(user["email"]), wallet_status=request.args.get("wallet", ""),
         address={"value": row["address"] or "", "prefix": display_url(base_url()) + "/p/", "min": MIN_LENGTH, "max": MAX_LENGTH,
                  "earlier": EARLIER_KEPT, "grace": GRACE_DAYS,
                  "until": until if until and until > datetime.now(timezone.utc) else None}))
