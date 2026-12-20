@@ -1429,6 +1429,17 @@ class ProfileTests(HttpTestCase):
         self.client.put("/api/profiles/" + slug, json={"label": "", "data": PROFILE})
         self.assertNotIn("Reg. No.", self.app.test_client().get("/p/" + slug).data.decode())
 
+    def test_two_months_free(self):
+        """$2.80 a month and $28 a year: the yearly saving is shown as months."""
+        self.app = self.make_app(PREMIUM_PRICE_MONTHLY="$2.80", PREMIUM_PRICE_YEARLY="$28", PADDLE_CLIENT_TOKEN="test_token",
+                                 PADDLE_PRICE_MONTHLY="pri_month", PADDLE_PRICE_YEARLY="pri_year", PADDLE_API_KEY="k")
+        client = self.app.test_client()
+        self.assertIn("$28/year (2 months free)", client.get("/").data.decode())
+        self.register(client, email="yearly@example.com")
+        self.assertIn('<span class="price-flag">2 months free</span>', client.get("/account").data.decode())
+        self.assertIn("<small>2 months free compared with monthly</small>", client.get("/checkout?plan=year").data.decode())
+        self.assertNotIn("months free", client.get("/checkout?plan=month").data.decode())
+
     def test_share_page(self):
         slug = self.create_profile().json["slug"]
         old = self.client.get("/dashboard/p/%s/card" % slug)
@@ -3100,6 +3111,22 @@ class PaddleSignatureTests(unittest.TestCase):
         self.assertFalse(paddle.verify_signature("ts=%d;h1=%s" % (ts, h), body, "sec", now=ts + 301))  # replay
         self.assertFalse(paddle.verify_signature(None, body, "sec"))
         self.assertFalse(paddle.verify_signature("garbage", body, "sec"))
+
+
+class YearlySaving(unittest.TestCase):
+    def test_free_months_only_when_whole(self):
+        from softcard.pricing import _saving
+        cents = lambda m, y: _saving({"amount": m, "label": ""}, {"amount": y, "label": ""})   # noqa: E731
+        labels = lambda m, y: _saving({"amount": None, "label": m}, {"amount": None, "label": y})   # noqa: E731
+        self.assertEqual(cents(280, 2800), (17, 2))                 # $2.80 a month, $28 a year
+        self.assertEqual(labels("$2.80", "$28"), (17, 2))
+        self.assertEqual(cents(500, 5000), (17, 2))
+        self.assertEqual(cents(300, 3300), (8, 1))
+        self.assertEqual(cents(300, 2450), (32, 0))                 # not whole months: the percent
+        self.assertEqual(cents(280, 3360), (0, 0))                  # no saving
+        self.assertEqual(cents(280, 4000), (0, 0))                  # dearer
+        self.assertEqual(cents(0, 2800), (0, 0))
+        self.assertEqual(labels("", "$28"), (0, 0))
 
 
 class BillingTests(HttpTestCase):

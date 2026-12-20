@@ -74,7 +74,7 @@
             <div class="price-options">
               {% for key in ('year', 'month') %}{% set pr = billing.prices[key] %}
               <div class="price-option{{ ' best' if key == 'year' }}">
-                {% if pr.saving %}<span class="price-flag">Save {{ pr.saving }}%</span>{% endif %}
+                {% if pr.free_months %}<span class="price-flag">{{ pr.free_months }} month{{ "s" if pr.free_months > 1 }} free</span>{% elif pr.saving %}<span class="price-flag">Save {{ pr.saving }}%</span>{% endif %}
                 <strong class="price-name">{{ pr.name }}</strong>
                 <p class="price-amount">{{ pr.amount }}<span>/{{ pr.per }}</span></p>
                 <a class="btn {{ 'btn-primary' if key == 'year' else '' }} btn-block" href="/checkout?plan={{ key }}">
