@@ -1415,6 +1415,20 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(r.json["field"], "blood_group")
 
+    def test_company_registration_number(self):
+        """Free for everyone: small print on the profile and on the back of the visiting card."""
+        slug = self.create_profile(org_reg="  C-123456 ").json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertIn('title="Company registration number">', html)
+        self.assertIn("Reg. No. C-123456</span>", html)
+        share = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+        self.assertEqual(json.loads(re.search(r'id="card-data">(.*?)</script>', share).group(1))["org_reg"], "C-123456")
+        self.assertIn('data-field="org_reg"', self.client.get("/dashboard/p/" + slug).data.decode())
+        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, org_reg="9" * 51)})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "org_reg"))
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": PROFILE})
+        self.assertNotIn("Reg. No.", self.app.test_client().get("/p/" + slug).data.decode())
+
     def test_share_page(self):
         slug = self.create_profile().json["slug"]
         old = self.client.get("/dashboard/p/%s/card" % slug)
