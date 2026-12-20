@@ -29,11 +29,13 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, auth, billing, contacts, legacy, mailings, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, legacy, mailings, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
-from .profile_schema import ACCENTS, DESIGNS, display_url
+from .professions import PROFESSIONS
+from .professions import art as profession_art
+from .profile_schema import ACCENTS, THEMES, DESIGNS, display_url
 from .ratelimit import RateLimiter
 from .storage import Storage
 from .webassets import asset_url_builder
@@ -65,7 +67,7 @@ FAQ = (
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
+NO_STORE_PAGES = ("/login", "/register", "/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
 PRIVACY_UPDATED = "20 December 2026"
 TERMS_UPDATED = "20 December 2026"
@@ -87,6 +89,7 @@ def default_admin_host(public_base: str) -> str:
 def create_app(config: Optional[dict] = None) -> Flask:
     app = Flask(__name__, static_folder=os.path.join(WEB_DIR, "assets"), static_url_path="/assets",
                 template_folder="templates")
+    app.session_interface = caching.SessionInterface()
     public_base = os.environ.get("PUBLIC_BASE_URL", "")
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY", ""),
@@ -102,6 +105,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
         MAIL_FROM=os.environ.get("MAIL_FROM", ""),
         GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
         GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+        GOOGLE_WALLET_ISSUER_ID=os.environ.get("GOOGLE_WALLET_ISSUER_ID", "").strip(),
+        GOOGLE_WALLET_KEY=os.environ.get("GOOGLE_WALLET_KEY", ""),
+        GOOGLE_WALLET_ONLY=os.environ.get("GOOGLE_WALLET_ONLY", ""),
         PADDLE_ENV="production" if os.environ.get("PADDLE_ENV", "").strip() == "production" else "sandbox",
         PADDLE_CLIENT_TOKEN=os.environ.get("PADDLE_CLIENT_TOKEN", "").strip(),
         PADDLE_API_KEY=os.environ.get("PADDLE_API_KEY", "").strip(),
@@ -161,11 +167,13 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "share_profile": RateLimiter(100, 3600),   # and per profile
         "share_email": RateLimiter(10, 3600),      # emails about them, per owner
         "confirm": RateLimiter(40, 900),       # questions to Paddle about a payment, per IP
+        "wallet": RateLimiter(30, 3600),       # cards sent to Google Wallet, per account
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
     app.register_blueprint(contacts.bp)
+    app.register_blueprint(google_wallet.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
     app.register_blueprint(sponsors.bp)
@@ -187,6 +195,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     if not app.config["TESTING"]:
         reconcile.start(app)
         mailings.start(app)
+        google_wallet.start(app)
 
     # ------------------------------------------------------------ templates
 
@@ -198,6 +207,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "asset": asset,
             "current_user": auth.current_user,
             "accents": ACCENTS,
+            "themes": THEMES,
+            "professions": PROFESSIONS,
+            "profession_art": profession_art,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
             "prices": pricing.premium_prices(),
             "trial_days": pricing.trial_days(),
@@ -248,10 +260,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
             if ads.nonce():
                 resp.headers["Cache-Control"] = "private, no-cache"      # the nonce is only for this visit
         if request.path.startswith(("/api/", "/dashboard", "/auth/")) or request.path in NO_STORE_PAGES:
-            resp.headers["Cache-Control"] = "no-store"
+            resp.headers["Cache-Control"] = caching.PRIVATE
         if request.path in ("/reset-password", "/restore-email", "/unsubscribe"):
             resp.headers["Referrer-Policy"] = "no-referrer"      # the link token must not leak
-        return resp
+        return caching.cache_headers(resp)
 
     # --------------------------------------------------------------- pages
 

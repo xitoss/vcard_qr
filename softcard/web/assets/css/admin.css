@@ -9,18 +9,40 @@
 .admin-header .nav-toggle { display: none; color: #fff; }
 .admin-header .nav-toggle:hover { background: rgba(255, 255, 255, .08); }
 .nav-form { margin: 0; display: contents; }
-/* Eight links: more room, and on smaller screens fewer decorations. */
+/* Groups of links (People, Content, Settings): a small menu on wide screens, headings on phones. */
+.nav-group { position: relative; }
+.nav-group > summary { list-style: none; }
+.admin-header .nav summary.nav-link { font: inherit; font-size: 14px; font-weight: 500; padding: 8px 12px; border-radius: var(--r-sm); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; user-select: none; }
+.nav-group > summary::-webkit-details-marker { display: none; }
+.admin-header .nav-group > summary.nav-link { color: #cbd5e1; }
+.admin-header .nav-group > summary.nav-link:hover, .admin-header .nav-group[open] > summary.nav-link { background: rgba(255, 255, 255, .08); color: #fff; }
+.admin-header .nav-group > summary.active { background: rgba(45, 212, 191, .14); color: #5eead4; }
+.nav-caret { transition: transform .15s; }
+.nav-group[open] .nav-caret { transform: rotate(180deg); }
+.nav-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; min-width: 180px; display: flex; flex-direction: column; gap: 2px;
+  padding: 6px; background: var(--ink); border: 1px solid #1e293b; border-radius: var(--r-sm); box-shadow: 0 12px 28px rgba(2, 6, 23, .45); }
+.admin-header .nav-menu a { padding: 9px 12px; }
+.admin-header .nav summary.nav-link:focus-visible, .admin-header .nav a:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
+/* Fewer links than before, but keep the room. */
 .admin-header .container { max-width: 1480px; }
 .admin-header .nav a, .admin-header .nav button.nav-link { white-space: nowrap; }
-@media (min-width: 821px) and (max-width: 1360px) { .admin-header .nav .i { display: none; } }
-@media (min-width: 821px) and (max-width: 1120px) {
+@media (min-width: 821px) and (max-width: 1000px) {
+  .admin-header .nav > a .i, .admin-header .nav-group > summary .i:not(.nav-caret), .admin-header .nav-form .i { display: none; }
+}
+@media (min-width: 821px) and (max-width: 900px) {
   .admin-header .nav { gap: 0; }
-  .admin-header .nav a, .admin-header .nav button.nav-link { padding-left: 7px; padding-right: 7px; font-size: 13px; }
+  .admin-header .nav > a, .admin-header .nav button.nav-link, .admin-header .nav summary.nav-link { padding-left: 7px; padding-right: 7px; font-size: 13px; }
   .admin-header .nav .role-chip, .admin-header .admin-tag { display: none; }
 }
 @media (max-width: 820px) {
   .admin-header .nav-toggle { display: inline-flex; }
-  .admin-header .nav { background: var(--ink); border-color: #1e293b; }
+  .admin-header .nav { background: var(--ink); border-color: #1e293b; max-height: calc(100vh - var(--header-h)); overflow-y: auto; }
+  .nav-group > summary { pointer-events: none; }
+  .admin-header .nav-group > summary.nav-link, .admin-header .nav-group[open] > summary.nav-link { background: none; color: #94a3b8; font-size: 12px; font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; padding: 14px 12px 4px; }
+  .nav-group > summary .i { display: none; }
+  .nav-menu { position: static; min-width: 0; padding: 0 0 0 10px; background: none; border: 0; box-shadow: none; }
 }
 .admin-tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: var(--brand-700); color: #fff; margin-left: 4px; }
 

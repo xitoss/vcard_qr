@@ -46,7 +46,7 @@
               <dt>Renews</dt><dd>{{ sub.current_period_end|date }}</dd>
             {% endif %}
           </dl>
-          <p class="muted small">You have every feature: the full portfolio sections, all social networks, colour themes, your own profile address, custom QR designs and up to {{ plan.max_profiles }} profiles.</p>
+          <p class="muted small">You have every feature: the full portfolio sections, all social networks, themes and profession drawings, your own profile address, custom QR designs and up to {{ plan.max_profiles }} profiles.</p>
           {% if billing.portal %}
             <div class="btn-row"><button type="button" class="btn" id="billing-portal" data-busy-text="Opening…">{{ icon("external") }} Manage subscription</button></div>
             <p class="help">Change between monthly and yearly, update your card, download invoices or cancel. Billing is handled by Paddle.</p>
@@ -54,7 +54,7 @@
             <p class="help">To change or cancel your subscription, use the link in your receipt email from Paddle.</p>
           {% endif %}
         {% elif plan.premium %}
-          <p>You have complimentary Premium: the full portfolio sections, all social networks, colour themes, your own profile address, custom QR designs and up to {{ plan.max_profiles }} profiles.</p>
+          <p>You have complimentary Premium: the full portfolio sections, all social networks, themes and profession drawings, your own profile address, custom QR designs and up to {{ plan.max_profiles }} profiles.</p>
         {% else %}
           <p>Basic covers the contact essentials. <strong>Premium</strong> turns your profiles into complete portfolios:</p>
           <ul class="ticks">
@@ -67,14 +67,14 @@
             <li>{{ icon("check") }} All contacts that visitors share with you, and a spreadsheet of them</li>
             <li>{{ icon("check") }} Ten more visiting card designs</li>
             <li>{{ icon("check") }} No Softcard branding on your profile page</li>
-            <li>{{ icon("check") }} Ten more profile designs and colour themes</li>
+            <li>{{ icon("check") }} Ten more profile designs, {{ accents|length }} themes and a drawing for your profession</li>
             <li>{{ icon("check") }} Up to {{ plans.premium.max_profiles }} profiles</li>
           </ul>
           {% if billing.enabled %}
             <div class="price-options">
               {% for key in ('year', 'month') %}{% set pr = billing.prices[key] %}
               <div class="price-option{{ ' best' if key == 'year' }}">
-                {% if pr.saving %}<span class="price-flag">Save {{ pr.saving }}%</span>{% endif %}
+                {% if pr.free_months %}<span class="price-flag">{{ pr.free_months }} month{{ "s" if pr.free_months > 1 }} free</span>{% elif pr.saving %}<span class="price-flag">Save {{ pr.saving }}%</span>{% endif %}
                 <strong class="price-name">{{ pr.name }}</strong>
                 <p class="price-amount">{{ pr.amount }}<span>/{{ pr.per }}</span></p>
                 <a class="btn {{ 'btn-primary' if key == 'year' else '' }} btn-block" href="/checkout?plan={{ key }}">

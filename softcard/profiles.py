@@ -39,10 +39,11 @@ from flask import Blueprint, Response, abort, current_app, jsonify, make_respons
 
 from . import repo
 from .addresses import ADDRESS_RE, EARLIER_KEPT, GRACE_DAYS, MAX_LENGTH, MIN_LENGTH, validate_address
-from . import contacts
+from . import contacts, google_wallet
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
+from .professions import PROFESSIONS
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, DESIGNS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT,
                              SKILLS_MAX, blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
                              visible_profile)
@@ -157,6 +158,9 @@ def preview_design(slug: str):
     data = dict(visible_profile(row["data"], row["premium"]), design=design)
     if row["premium"] and accent in ACCENTS:
         data["accent"] = accent
+    profession = request.args.get("profession")
+    if row["premium"] and profession is not None and (profession == "" or profession in PROFESSIONS):
+        data["profession"] = profession
     return _profile_page(row, data, preview=DESIGNS[design])
 
 
@@ -176,7 +180,7 @@ def card_data(row: Dict[str, Any]) -> Dict[str, Any]:
     links = urls(row)
     return {
         "name": p["display_name"] or p["name"], "initials": p["initials"], "title": d["title"],
-        "org": d["org"], "department": d["department"], "accent": d["accent"],
+        "org": d["org"], "department": d["department"], "org_reg": d["org_reg"], "accent": d["accent"],
         "phone": d["phone"] or d["phone_work"], "email": d["email"] or d["email2"],
         "website": display_url(d["website"]),
         # Every part that is filled in: the full address, or just the city and country, or nothing.
@@ -227,6 +231,7 @@ def share(slug: str):
     resp = make_response(render_template(
         "app/share.html", user=user, profile=card_view(row), card=card_data(row), card_designs=CARD_DESIGNS, qr=qr, premium=premium,
         saved_hidden=bool(row["qr_design"]) and not premium, signature=signature_data(row),
+        wallet=google_wallet.offered_to(user["email"]), wallet_status=request.args.get("wallet", ""),
         address={"value": row["address"] or "", "prefix": display_url(base_url()) + "/p/", "min": MIN_LENGTH, "max": MAX_LENGTH,
                  "earlier": EARLIER_KEPT, "grace": GRACE_DAYS,
                  "until": until if until and until > datetime.now(timezone.utc) else None}))
@@ -428,7 +433,7 @@ def _contact_response(row: Dict[str, Any], data: Dict[str, Any]) -> Response:
     resp = Response(_vcard_text(row, data))
     resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
     resp.headers["Content-Disposition"] = 'inline; filename="%s.vcf"' % row["slug"]
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "private, no-cache"
     return resp
 
 
@@ -438,7 +443,7 @@ def _vcard_response(row: Dict[str, Any], data: Dict[str, Any], download: bool) -
     name = file_slug(data["name"]) + ".vcf"
     resp.headers["Content-Disposition"] = "%s; filename=\"%s\"; filename*=UTF-8''%s" % (
         "attachment" if download else "inline", name, quote(name))
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "private, no-cache"
     return resp
 
 
@@ -528,5 +533,5 @@ def _profile_page(row: Dict[str, Any], data: Dict[str, Any], preview: str = "") 
                                     share_token=contacts.form_token(row["slug"]) if row["share_back"] else "",
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE % ("'self'" if row["share_back"] else "'none'")
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "private, no-cache"           # each visit is counted: never from a shared cache
     return resp

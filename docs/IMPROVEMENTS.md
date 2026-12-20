@@ -1,6 +1,6 @@
 # Improvement plan
 
-What has changed on `dev` since the last release, what comes next, and how changes reach production. Update this file in the same branch as the change it describes.
+What has been released, what is waiting on `dev`, what comes next, and how changes reach production. Update this file in the same branch as the change it describes.
 
 ## How we work
 
@@ -13,7 +13,21 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 
 ## Done on `dev`, not released yet
 
-To release it, follow the [release checklist](RELEASE.md). It has every step of the last column, in order.
+To release it, follow the [release checklist](RELEASE.md).
+
+| Change | Branch | Before deploying |
+|---|---|---|
+| **Themes, logo and profession drawing.** 19 themes of two colours in place of 8 single colours. The company logo never covers the photo. Premium owners can pick one of 16 professions for a small drawing in the header, and the themes that suit it are suggested | `feature/appearance` | Nothing. Saved profiles keep their colour |
+| **Fix: the real visitor address behind Cloudflare.** With Cloudflare's proxy on, the app saw Cloudflare's addresses, so many visitors shared one limit for logins, sign-ups and codes. Caddy now passes on the visitor's own address, from Cloudflare only. `deploy.sh` also loads a changed `Caddyfile` | `fix/cloudflare-real-ip` | Only infra files: no new image needed. On the VPS: `git pull`, then `sudo ./deploy.sh` (or reload Caddy), then check as in the [server guide](../infra/README.md#cloudflare) |
+| **Cloudflare: what may be cached.** Versioned styles, scripts and images are kept for a year. Sign-in, dashboard, API, the admin panel and anything that sets a cookie are never kept. Public files never carry the session cookie. Profiles stay uncached, so every visit is still counted. New guide: [cloudflare-setup.md](cloudflare-setup.md) | `feature/cloudflare-cache` | In Cloudflare: switch off **Email Address Obfuscation** and **Rocket Loader**, set **Browser Cache TTL** to **Respect Existing Headers**, and add the cache rule from the guide. After deploying, check as in the guide |
+| **Admin menu in groups.** People (Users, Sponsors, Blocked), Content (Articles, Emails) and Settings (Prices, Ads, Admins), each a small menu, with the current group marked. On phones the groups are headings. Each admin sees only what their role may open. The guides now say, for example, **Settings > Prices** | `feature/admin-menu` | Nothing |
+| **Company registration number.** A new field under Department, free for everyone. Shown in small print next to the company on the profile, and under the company on the back of the visiting card | `feature/company-number` | Nothing |
+| **"2 months free" for yearly.** The home, account and checkout pages say "2 months free" when a year saves a whole number of months ($2.80 a month and $28 a year), and still "save 17%" when it isn't a whole number of months | `feature/two-months-free` | Nothing. It follows the prices in the admin panel |
+| **Google Wallet card.** A **Wallet** tab on the Share page adds the profile to Google Wallet on Android: QR code, name, job title and contact details in the profile's colour. Basic shows Softcard's name and logo, Premium the company and photo instead. Cards follow edits and plan changes within about 5 minutes, and expire when the profile is deleted. The privacy policy says what Google receives | `feature/google-wallet` | New package `cryptography` and migration 023. Off until set up: follow [google_wallet.md](google_wallet.md) (Google account, then `.env`). Keep `GOOGLE_WALLET_ONLY` on your email until Google approves |
+
+## Released in 2.0.10
+
+On 20 December 2026. The steps of the last column are in the [release checklist](RELEASE.md).
 
 | Change | Branch | Before deploying |
 |---|---|---|
@@ -49,11 +63,22 @@ Nothing at the moment.
 
 ## Planned
 
-In the suggested order.
+Nothing is started yet, and the next release isn't planned soon. In the suggested order. Add new points at the bottom.
 
-| # | Improvement | Notes |
-|---|---|---|
-| 1 | **Apple and Google Wallet cards** | Apple needs a paid developer account |
+| # | Improvement | Size | Notes |
+|---|---|---|---|
+| 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Done on dev.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
+| 2 | ~~**Google Wallet card**~~ | Large | **Done on dev.** Free with Softcard's name and logo, Premium without. Needs the setup in [google_wallet.md](google_wallet.md). HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
+| 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year (will be done after a yer in 2028)|
+| 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
+| 5 | **Send contacts to sales software (CRM)**, such as HubSpot | Large | Mostly for companies. Wait until customers ask for it; the spreadsheet already covers the simple case |
+
+**Prices, no code needed:**
+
+- Ask Paddle for a lower fee: their pricing page offers custom pricing for products under $10. Today the fee is about 23% of a $2.80 payment.
+- Look at the prices again around March 2027: how many trials became paying customers, and do people choose monthly or yearly?
+- Raise the sponsor price when there are visitor numbers to show.
+- Before setting a lower price for a country in Paddle, check how Softcard shows it. The site shows one price to everybody.
 
 ## Owner's improvements
 
@@ -73,6 +98,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | H | [Search engine optimization](#h-search-engine-optimization) | Medium | Done |
 | I | [Articles in the admin panel](#i-articles-in-the-admin-panel) | Large | Done, more articles to follow |
 | J | [Emails to all users](#j-emails-to-all-users) | Medium | Done |
+| K | [Improve appearance](#k-improve-appearance) | Large | Done |
 
 ### A. Save contact opens directly on the phone
 
@@ -276,3 +302,129 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Privacy policy:** it now explains the emails about new features.
 
 **Mail provider:** Hostinger. Its [limits](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email/) are 100 emails a day for each mailbox on the free plan, and 1,000 or 3,000 on the paid ones. Verification codes count too, so stay about 20% below.
+
+### K. Improve appearance
+
+**Now**
+User chooses a design and a color, and the profile is built from those. Terminal, Pop and Basic look good with this approach, but the others don't. Profiles are made for professional people, so every design needs to look attractive and professional.
+
+**To do**
+
+#### 1. Themes instead of single colors
+- Instead of choosing a color, the user chooses a **theme** (a combination of colors) and a **design**.
+- Offer 10–20 themes.
+- The profile is built from the chosen theme + design.
+
+#### 2. Fix profile picture and company logo layout
+- Profile picture position is good. Keep it large and centered.
+- The company logo must **never overlap or float on top of** the profile picture.
+- New logo position (pick one per design):
+  - Small logo next to the company name, in the "Title · Company" line, **or**
+  - Small logo in the top-left corner of the header.
+
+#### 3. Profession option (small graphic touch)
+The user also chooses a **profession**. The profile gets a small graphic element based on it.
+
+**Rules for every profession graphic**
+- One element only, placed in the header area (top-right corner or a faint pattern behind the cover).
+- Never behind text or the profile picture.
+- Drawn in the theme's colors at about 8–15% opacity, so it works with every theme.
+- Thin line style (SVG), same stroke weight for all professions, so they look like one family.
+- "None" is the default option.
+- Theme controls colors; profession controls only the graphic. Any theme + profession combination must work.
+- When a user picks a profession, show matching themes as "suggested" (not restricted).
+
+**Profession list**
+
+| Profession | Graphic touch | Suggested themes |
+|---|---|---|
+| None (default) | Nothing | Any |
+| Business & corporate | Thin rising line chart or subtle grid | Navy, charcoal, slate |
+| Technology & coding | Faint `</>` brackets or circuit lines | Dark, teal, indigo |
+| Finance & accounting | Small bar chart or upward arrow | Navy, green, gold |
+| Legal | Balanced scale or column outline | Burgundy, navy, black |
+| Healthcare & medical | Pulse line (heartbeat) | White, teal, light blue |
+| Education & training | Open book or graduation cap outline | Blue, green, warm grey |
+| Engineering & construction | Blueprint grid or gear outline | Steel blue, orange, grey |
+| Real estate & property | Skyline or roof outline | Navy, gold, earth tones |
+| Sales & marketing | Megaphone or target rings | Red, orange, purple |
+| Creative & design | Brush stroke or pen-tool curve | Coral, purple, pastel |
+| Photography & media | Camera aperture | Black, warm grey |
+| Music & entertainment | Sound wave or a few notes | Purple, black, magenta |
+| Sports & fitness | Dynamic diagonal lines or track lanes | Red, black, energetic blue |
+| Food & hospitality | Leaf, cup or fork-and-spoon outline | Warm brown, olive, cream |
+| Agriculture & farming | Leaves or field rows | Green, earth, sky blue |
+| Logistics & transport | Route line with dots | Orange, blue, grey |
+
+**Why this list**
+- Covers the main professions in Malaysia and Bangladesh, including agriculture (KebunTrade users).
+- Each graphic is recognizable even when small and faint.
+- Under 20 options keeps the picker simple. Add more later based on user requests.
+
+#### 4. Acceptance check
+- Every design × theme × profession combination looks professional (check a sample grid of screenshots).
+- Logo and profile picture never overlap on any design.
+- Text contrast stays readable on every theme (WCAG AA).
+- Profile loads fast: graphics are small inline SVGs, no large images.
+
+**Done** on `feature/appearance`:
+
+- **Themes:** 19, each of two colours: the 8 from before (saved profiles keep theirs) and Navy & Gold, Charcoal & Copper, Burgundy & Cream, Forest & Earth, Steel & Orange, Plum & Coral, Clinic Blue, Olive & Sand, Espresso, Sunset and Warm Grey. The visiting cards and the email signature use them too. The second colour appears in the cover, the photo's ring and small details of Split, Glass, Elegant, Magazine and Portrait. Only Premium chooses, as before.
+- **Logo:** in the top-left corner of the cover on Basic, Midnight and Pop; small, beside the company name, on the other designs.
+- **Profession:** the 16 of the list above, Premium, "None" at first. One thin line drawing, at 13–35% strength depending on the background (faint on white, a little stronger on coloured covers so it can be seen), on the cover or in a corner of the header. In the editor, choosing a profession marks its three themes as **Suggested**.
+- **Checked:** every design × every theme, with professions, at 320 to 1280 px: no overlaps of the logo or the drawing with text or the photo (407 screenshots, checked by a script). The tests check the contrast of every theme on white, on the dark designs and on Stack's coloured background.
+
+### L. Cloudflare (CDN, HTTPS, security)
+
+**Now**
+Nameservers for softcard.online changed from Hostinger (hermes/artemis.dns-parking.com) to Cloudflare (audrey/quincy.ns.cloudflare.com). Waiting for Cloudflare to show the domain as active. Website and email stay hosted at Hostinger; only DNS moved to Cloudflare.
+
+Backup: original Hostinger DNS export saved. To leave Cloudflare later: copy current records back to Hostinger, switch nameservers back, wait for propagation, THEN remove the domain from Cloudflare (never the other way round).
+
+**To do**
+
+#### 1. Finish setup (Cloudflare dashboard, no code)
+- [ ] Wait for the "softcard.online is active" email (check NS at whatsmydns.net).
+- [ ] Check all DNS records were imported, especially mail (MX, SPF, DKIM, DMARC).
+- [ ] Mail-related records set to **grey cloud (DNS only)**.
+- [ ] Fix "hostname not covered by a certificate" warnings: set those records (two levels deep, e.g. `x.y.softcard.online`) to grey cloud, or rename to one level if they serve web pages.
+- [ ] App record (`softcard.online` / `www`) set to **orange cloud (Proxied)**.
+- [ ] SSL/TLS mode: **Full** (or **Full (strict)** with a valid certificate on the server; Cloudflare Origin Certificate is free).
+- [ ] Turn on **Always Use HTTPS**.
+- [ ] Add a Cache Rule: **bypass cache** for `/dashboard*`, `/api*`, `/login*`, `/admin*`. The admin panel is `admin.softcard.online`, so the rule checks that host: copy it from [cloudflare-setup.md](cloudflare-setup.md#3-caching).
+- [ ] **Browser Cache TTL**: Respect Existing Headers.
+- [ ] Switch off **Email Address Obfuscation** (on now: it hides emails on pages with ads) and **Rocket Loader**.
+- [ ] Test email: send to and from the Hostinger mailbox.
+- [ ] Verify caching: check `cf-cache-status` header (HIT on CSS/JS/images).
+
+#### 2. App changes (one Claude Code task, when time allows)
+- Cache headers:
+  - Static assets (hashed CSS/JS/fonts): `Cache-Control: public, max-age=31536000, immutable`
+  - Public profile `/p/:slug` and `/p/:slug/contact.vcf`: `Cache-Control: public, max-age=60, s-maxage=300`
+  - Login, dashboard, API, admin, anything with a session: `Cache-Control: private, no-store`
+  - Never cache responses that set cookies.
+- Read the real visitor IP from the `CF-Connecting-IP` header (rate limiting, logs, analytics). Trust it only from Cloudflare IP ranges.
+- Force HTTPS. All generated URLs (QR codes, vCard links, emails) use `https://softcard.online`, never localhost or an IP.
+- Write `docs/cloudflare-setup.md` with the dashboard steps above and how to verify caching.
+
+Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the visitor address). One change from the plan: profiles get `private, no-cache`, not `s-maxage=300`. A copy at Cloudflare would skip the view and save counts, and edits would show late. See [cloudflare-setup.md](cloudflare-setup.md#what-may-be-cached).
+
+#### 3. Later, only when needed
+- **Move uploads to Cloudflare R2** when server disk or bandwidth becomes a problem, or when adding a second server.
+  - Free tier: 10 GB storage, 1M uploads, 10M reads per month, no egress fees.
+  - Serve from `https://cdn.softcard.online`.
+  - On upload: resize (max 800px; profile photo 400x400), convert to WebP, strip EXIF, target < 100 KB, content-hashed file names.
+  - One-time migration script for existing uploads (safe to re-run), updates database URLs.
+  - Config via `.env`: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`.
+- **Purge cache on profile edit** (only if profile pages are cached): call the Cloudflare API to purge `/p/<slug>` and `/p/<slug>/contact.vcf`. Token in `.env` (`CF_API_TOKEN`, `CF_ZONE_ID`), scoped to "Cache Purge" only.
+- **Cloudflare Pro** ($20/mo annual, $25/mo monthly): only if image optimization or bot protection becomes necessary. Not needed now.
+
+**Notes**
+- Free plan: unmetered bandwidth, DDoS protection, free SSL, global CDN. Large files like videos aren't allowed on the free plan.
+- Edit DNS records in Cloudflare from now on, not in Hostinger.
+
+### M. New field in profile
+- Company reg number
+- inlcude this in profile and visiting card (small font)
+
+Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters, shown as "Reg. No. ...". On the card it is on the back, under the company name, in all 11 designs. It isn't added to the saved contact, because contact files have no field for it.

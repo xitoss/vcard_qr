@@ -111,7 +111,7 @@ APP_VERSION=2.0.1                        # a release number from GitHub, or "lat
 
 Also add a DNS **A record for `admin`** (admin.softcard.online) pointing to the server, for the admin panel. Caddy gets its certificate automatically. Admin credentials do not go in `.env`.
 
-Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Set `SUPPORT_EMAIL` to the address users write to for support, privacy requests and appeals. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` from your mail provider: new accounts confirm their email with a code, and password resets are sent by email. For **Continue with Google**, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and add `https://<DOMAIN>/auth/google/callback` as an *Authorised redirect URI* of the OAuth client in the Google Cloud console. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan.
+Leave `SECRET_KEY` and `POSTGRES_PASSWORD` empty: `deploy.sh` generates strong random values on the first run and saves them in `.env`. Set `SUPPORT_EMAIL` to the address users write to for support, privacy requests and appeals. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` from your mail provider: new accounts confirm their email with a code, and password resets are sent by email. For **Continue with Google**, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and add `https://<DOMAIN>/auth/google/callback` as an *Authorised redirect URI* of the OAuth client in the Google Cloud console. Optional settings are `UPGRADE_URL` (where the "Upgrade to Premium" button points) and the profile limits per plan. For the **Google Wallet** card, set `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_KEY` and `GOOGLE_WALLET_ONLY` as described in [docs/google_wallet.md](../docs/google_wallet.md).
 
 ### 5. Deploy
 
@@ -150,7 +150,7 @@ The admin panel is at **https://admin.softcard.online** (admin.&lt;DOMAIN&gt;). 
 | **Editor** | manage users (plans, suspend, reactivate, delete) and sponsors (add, hide, delete), but not admins |
 | **Viewer** | see users, profiles and statistics only |
 
-Admins created on the server (`deploy.sh`, `create-admin.sh`) are always managers. Managers add the others under **Admins** and choose their role there. Nobody can change their own role, and the last manager can never be demoted or removed. Each admin changes their own password under **My account**.
+Admins created on the server (`deploy.sh`, `create-admin.sh`) are always managers. Managers add the others under **Settings > Admins** and choose their role there. Nobody can change their own role, and the last manager can never be demoted or removed. Each admin changes their own password under **My account**.
 
 **Forgot the admin password?** On the server, run:
 
@@ -159,7 +159,7 @@ cd /opt/qrcontact/infra
 sudo ./create-admin.sh
 ```
 
-It lists the current admins and asks for a new admin's email and password. Every admin has full access, so you can log in with the new account and remove the old one under **Admins**.
+It lists the current admins and asks for a new admin's email and password. Every admin has full access, so you can log in with the new account and remove the old one under **Settings > Admins**.
 
 Changing an account's plan: upgrading gives all of its profiles the premium features. Moving it back to Basic keeps its existing profiles exactly as they are, premium content included and still editable. Only new profiles are Basic.
 
@@ -238,7 +238,7 @@ Premium is sold through Paddle Billing. Four settings in `.env` connect the site
 | `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, reading prices in the admin panel, checking payments, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
 | `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Events > Notifications > the Softcard destination | No |
 
-**Prices** are set in the admin panel, under **Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
+**Prices** are set in the admin panel, under **Settings > Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
 
 In Paddle, a free trial belongs to the price. So that nobody can cancel and start another trial, create the monthly and yearly price a second time **without** a trial, and set them on the same page. Accounts that have had a subscription before are sold those.
 
@@ -250,7 +250,7 @@ After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` do
 
 The `/sponsor` page sells a one-time sponsorship that shows the buyer's logo on the home page.
 
-Set its price (a **one-time** price), the duration and the number of sponsors in the admin panel, under **Prices**. When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form.
+Set its price (a **one-time** price), the duration and the number of sponsors in the admin panel, under **Settings > Prices**. When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form.
 
 The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (payments are not refunded). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward the number of sponsors at once.
 
@@ -326,6 +326,24 @@ sudo chown 10001:10001 data/contacts/*.vcf
 ```
 
 They're then available at `https://softcard.online/c/9ed767eef9`. Old printed QR codes still point to `xitoss.github.io`, so create new QR codes for these links. Imported cards have no delete link, so remove them by hand if needed.
+
+## Cloudflare
+
+Cloudflare can sit in front of the server (DNS record with the orange cloud, "Proxied"). Visitors then reach the server through Cloudflare's addresses, and the app would see those instead of the visitors' own. That matters for its limits on logins, sign-ups and codes, which count per visitor address: everyone behind one Cloudflare address would share one limit.
+
+The `Caddyfile` takes care of it. From Cloudflare's addresses only, Caddy believes the `CF-Connecting-IP` header, which holds the visitor's address, and passes it to the app as `X-Forwarded-For`. From anywhere else, both headers are ignored, so they can't be faked. With the grey cloud (no proxy), nothing changes.
+
+The Cloudflare dashboard settings, what Cloudflare may cache and how to check it are in [docs/cloudflare-setup.md](../docs/cloudflare-setup.md).
+
+**Check it** (orange cloud): log in to the admin panel, then
+
+```bash
+sudo docker compose logs app | grep "logged in from" | tail -1
+```
+
+It must show your own address (compare with https://www.cloudflare.com/cdn-cgi/trace, the `ip=` line), not one of Cloudflare's.
+
+**Cloudflare's addresses** are listed in the `Caddyfile` (`trusted_proxies`). They change rarely: compare them now and then with https://www.cloudflare.com/ips/. After editing the list, run `sudo ./deploy.sh`, which reloads the `Caddyfile`. Without a deployment: `sudo docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
 
 ## Security notes
 

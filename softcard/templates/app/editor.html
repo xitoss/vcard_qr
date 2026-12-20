@@ -135,6 +135,7 @@
         {{ field("title", "Job title", maxlength=100, autocomplete="organization-title", placeholder="Founder") }}
         {{ field("org", "Company", maxlength=100, autocomplete="organization", placeholder="Xitoss") }}
         {{ field("department", "Department", maxlength=100, placeholder="Management") }}
+        {{ field("org_reg", "Company registration number", maxlength=50, placeholder="C-123456", help="Optional. Shown in small print on your profile and on the back of your visiting card.") }}
         <div class="field">
           <label for="f-blood_group">Blood group <span class="optional">(optional)</span></label>
           <select class="select" id="f-blood_group" data-field="blood_group" aria-describedby="h-blood_group e-blood_group">
@@ -246,7 +247,7 @@
     {{ list_section("languages", "languages", "Languages", "Languages you speak.", "Add language", "List the languages you speak.") }}
     {{ list_section("links", "link", "Links", "Portfolio, booking page, publications: any link with a label.", "Add link", "Add custom links such as your portfolio or a booking page.") }}
 
-    {% call section("appearance", "droplet", "Appearance", "The design and colour of your profile page.", premium_badge=premium) %}
+    {% call section("appearance", "droplet", "Appearance", "The design, colours and profession drawing of your profile page.", premium_badge=premium) %}
       <fieldset class="pd-set">
         <legend>Design</legend>
         <div class="pd-grid">
@@ -267,15 +268,25 @@
       </fieldset>
       {% if premium %}
       <fieldset class="pd-set">
-        <legend>Colour</legend>
+        <legend>Theme</legend>
         <div class="swatches">
           {% for key, name in accents.items() %}
-          <label class="swatch"><input type="radio" name="accent" value="{{ key }}" data-accent><span class="chip chip-{{ key }}">{{ icon("check") }}</span>{{ name }}</label>
+          <label class="swatch" data-theme="{{ key }}"><input type="radio" name="accent" value="{{ key }}" data-accent><span class="chip chip-{{ key }}">{{ icon("check") }}</span>{{ name }}<span class="swatch-tip" hidden>Suggested</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="pd-set">
+        <legend>Profession</legend>
+        <p class="help">A small drawing in the header of your profile, in the colours of your theme. Themes that suit it are marked as suggested.</p>
+        <div class="prof-grid">
+          <label class="prof"><input type="radio" name="profession" value="" data-profession data-themes="" checked><span class="prof-art prof-none">{{ icon("x") }}</span>None</label>
+          {% for key, pr in professions.items() %}
+          <label class="prof"><input type="radio" name="profession" value="{{ key }}" data-profession data-themes="{{ pr.themes|join(' ') }}"><span class="prof-art">{{ profession_art(key) }}</span>{{ pr.name }}</label>
           {% endfor %}
         </div>
       </fieldset>
       {% else %}
-      <div class="pd-upsell">{{ icon("lock") }}<p><strong>{{ designs|length - 1 }} more designs and {{ accents|length }} colour themes</strong> come with Premium.</p><a class="btn btn-sm btn-dark" href="/account#plan">Upgrade</a></div>
+      <div class="pd-upsell">{{ icon("lock") }}<p><strong>{{ designs|length - 1 }} more designs and {{ accents|length }} colour themes, and a drawing for your profession,</strong> come with Premium.</p><a class="btn btn-sm btn-dark" href="/account#plan">Upgrade</a></div>
       {% endif %}
     {% endcall %}
   </div>

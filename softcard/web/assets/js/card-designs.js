@@ -22,17 +22,9 @@
   var SERIF = 'Georgia, "Times New Roman", "Noto Serif", serif';
   var MONO = 'ui-monospace, "SF Mono", Consolas, "Roboto Mono", Menlo, monospace';
 
-  // Same colours as the profile page themes: accent, accent-2, accent-ink, soft.
-  var ACCENTS = {
-    teal: ['#0f766e', '#2dd4bf', '#115e59', '#f0fdfa'],
-    blue: ['#1d4ed8', '#38bdf8', '#1e40af', '#eff6ff'],
-    indigo: ['#4338ca', '#818cf8', '#3730a3', '#eef2ff'],
-    violet: ['#6d28d9', '#c084fc', '#5b21b6', '#f5f3ff'],
-    rose: ['#be123c', '#fb7185', '#9f1239', '#fff1f2'],
-    amber: ['#b45309', '#fbbf24', '#92400e', '#fffbeb'],
-    emerald: ['#047857', '#34d399', '#065f46', '#ecfdf5'],
-    slate: ['#0f172a', '#64748b', '#0f172a', '#f1f5f9']
-  };
+  // The profile themes (THEMES in profile_schema.py), from the page. Teal if they are missing.
+  var THEMES = { teal: { main: '#0f766e', deep: '#115e59', partner: '#2dd4bf', soft: '#f0fdfa', bright: '#2dd4bf' } };
+  try { THEMES = JSON.parse(document.getElementById('theme-data').textContent); } catch (e) { /* keep teal */ }
 
   // Icons from icons.svg (24 x 24, stroked), as path data.
   var ICONS = {
@@ -53,9 +45,9 @@
   }
 
   function colours(accent) {
-    var c = ACCENTS[accent] || ACCENTS.teal;
-    // bright: readable on dark backgrounds (the second slate is too dim there)
-    return { accent: c[0], accent2: c[1], ink: c[2], soft: c[3], bright: accent === 'slate' ? '#cbd5e1' : c[1] };
+    var c = THEMES[accent] || THEMES.teal;
+    // bright: readable on dark backgrounds
+    return { accent: c.main, accent2: c.partner, ink: c.deep, soft: c.soft, bright: c.bright };
   }
 
   // ------------------------------------------------------------- helpers
@@ -616,6 +608,10 @@
     if (sub) {
       y += 40;
       put(sub, y, { size: 22, min: 15, color: s.sub });
+    }
+    if (card.org_reg) {                                   // the company registration number, in small print
+      y += 30;
+      put('Reg. No. ' + card.org_reg, y, { size: 16, min: 12, color: s.sub });
     }
     y += 32;
     k.rule(x, y, s.rule ? s.rule(k.c) : ['#ffffff', '#ffffff']);

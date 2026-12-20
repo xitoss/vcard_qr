@@ -48,11 +48,30 @@
   document.querySelectorAll('[data-accent]').forEach(function (r) { r.checked = r.value === accent; });
   if (cfg.premium) document.querySelectorAll('[data-design]').forEach(function (r) { r.checked = r.value === (data.design || 'basic'); });
 
-  // Previews use the colour chosen here, even before it is saved.
+  // A profession suggests themes that suit it (any theme can be chosen).
+  function suggest() {
+    var chosen = document.querySelector('[data-profession]:checked');
+    var themes = chosen ? chosen.getAttribute('data-themes').split(' ') : [];
+    document.querySelectorAll('[data-theme]').forEach(function (label) {
+      var on = themes.indexOf(label.getAttribute('data-theme')) >= 0;
+      label.classList.toggle('is-suggested', on);
+      label.querySelector('.swatch-tip').hidden = !on;
+    });
+  }
+  var profession = data.profession || '';
+  document.querySelectorAll('[data-profession]').forEach(function (r) {
+    r.checked = r.value === profession;
+    r.addEventListener('change', suggest);
+  });
+  suggest();
+
+  // Previews use the colour and profession chosen here, even before they are saved.
   document.querySelectorAll('[data-design-preview]').forEach(function (a) {
     a.addEventListener('click', function () {
       var colour = document.querySelector('[data-accent]:checked');
-      if (colour) a.href = a.href.split('&')[0] + '&accent=' + colour.value;
+      var job = document.querySelector('[data-profession]:checked');
+      a.href = a.href.split('&')[0] + (colour ? '&accent=' + colour.value : '') +
+        (job ? '&profession=' + encodeURIComponent(job.value) : '');
     });
   });
 
@@ -364,6 +383,8 @@
       var checked = document.querySelector('[data-accent]:checked');
       d.accent = checked ? checked.value : 'teal';
       d.design = document.querySelector('[data-design]:checked').value;
+      var job = document.querySelector('[data-profession]:checked');
+      d.profession = job ? job.value : '';
     }
     var body = { label: $('f-label').value, data: d };
     if (state.photo) body.photo = state.photo.base64;

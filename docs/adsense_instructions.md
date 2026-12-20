@@ -6,7 +6,7 @@ Checked against Google's help pages and the Softcard code in December 2026. Goog
 
 ## How it works
 
-| In the admin panel, under **Ads** | What happens on the website |
+| In the admin panel, under **Settings > Ads** | What happens on the website |
 |---|---|
 | Nothing saved | No trace of Google |
 | Publisher ID saved, switch off | `/ads.txt` and a meta tag tell Google who owns the site, for its check. No ads, no Google scripts, no cookies |
@@ -31,7 +31,7 @@ Checked against Google's help pages and the Softcard code in December 2026. Goog
 
 1. Create an account at [adsense.google.com](https://adsense.google.com), and add the site `softcard.online`.
 2. In AdSense, open **Account > Settings > Account information** and copy the **publisher ID** (`pub-` and 16 numbers).
-3. In the Softcard admin panel, open **Ads**, paste the publisher ID, leave the switch **off**, and save.
+3. In the Softcard admin panel, open **Settings > Ads**, paste the publisher ID, leave the switch **off**, and save.
 4. Open `https://softcard.online/ads.txt`. It must show one line with your publisher ID.
 5. In AdSense, choose **Meta tag** or **Ads.txt snippet** as the way to prove that the site is yours, confirm that it is in place, and request the review. The review can take some days, sometimes a few weeks.
 
@@ -58,7 +58,7 @@ Softcard needs no extra code for it. With ads on the home page, visitors from th
 ## Part D: go live
 
 1. Wait until AdSense shows the site as **Ready**.
-2. In the admin panel, open **Ads**, enter the ad unit IDs, tick **Show ads on the website**, and save. A place without an ID has no ad.
+2. In the admin panel, open **Settings > Ads**, enter the ad unit IDs, tick **Show ads on the website**, and save. A place without an ID has no ad.
 3. Log out of Softcard, or use a private window, and open an article. The first ads can take an hour or more. Until then the places can be empty.
 4. Check that the ads are gone when you log in with a Premium account.
 

@@ -93,7 +93,7 @@
     <div class="section-head">
       <span class="kicker">Your page, your look</span>
       <h2>A profile page that looks like you</h2>
-      <p>Start with the clean Basic design. With Premium, choose from {{ profile_designs }} more and pick your colour. Change it whenever you like: the QR code stays the same.</p>
+      <p>Start with the clean Basic design. With Premium, choose from {{ profile_designs }} more, a theme of two colours, and a small drawing for your profession. Change it whenever you like: the QR code stays the same.</p>
     </div>
     <ul class="show-row show-profiles">
       {% for key, name in [("basic", "Basic"), ("split", "Split"), ("midnight", "Midnight"), ("elegant", "Elegant"), ("glass", "Glass"), ("pop", "Pop")] %}
@@ -241,14 +241,14 @@
       <div class="plan plan-premium">
         <h3>Premium <span class="badge badge-premium">{{ icon("star") }} Pro</span></h3>
         <p class="price">{{ prices.month.amount }}<span class="price-per">/month</span></p>
-        <p class="price-note">or {{ prices.year.amount }}/year{% if prices.year.saving %} (save {{ prices.year.saving }}%){% endif %}.{% if checkout_enabled and trial_days %} {{ trial_days }}-day free trial, cancel any time.{% elif checkout_enabled %} Cancel any time.{% endif %}</p>
+        <p class="price-note">or {{ prices.year.amount }}/year{% if prices.year.free_months %} ({{ prices.year.free_months }} month{{ "s" if prices.year.free_months > 1 }} free){% elif prices.year.saving %} (save {{ prices.year.saving }}%){% endif %}.{% if checkout_enabled and trial_days %} {{ trial_days }}-day free trial, cancel any time.{% elif checkout_enabled %} Cancel any time.{% endif %}</p>
         <ul class="ticks">
           <li>{{ icon("check") }} Everything in Basic, with up to {{ plans.premium.max_profiles }} profiles</li>
           <li>{{ icon("check") }} About section, experience and education</li>
           <li>{{ icon("check") }} Skills, projects, certifications and languages</li>
           <li>{{ icon("check") }} Telegram, all social networks and custom links</li>
           <li>{{ icon("check") }} Work phone, second email and full address</li>
-          <li>{{ icon("check") }} Ten more profile designs, and colour themes</li>
+          <li>{{ icon("check") }} Ten more profile designs, {{ accents|length }} themes and a drawing for your profession</li>
           <li>{{ icon("check") }} Your own profile address, such as /p/jane-doe</li>
           <li>{{ icon("check") }} Custom QR codes: your colours, shapes and logo</li>
           <li>{{ icon("check") }} Ten more visiting card designs</li>

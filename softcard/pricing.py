@@ -101,25 +101,35 @@ def price_id(kind: str) -> str:
     return settings()[kind]["id"]
 
 
-def _saving(month: Dict[str, Any], year: Dict[str, Any]) -> int:
-    """By how many percent a year costs less than twelve months."""
+def _saving(month: Dict[str, Any], year: Dict[str, Any]) -> Tuple[int, int]:
+    """What a year saves compared with twelve months: (percent, free months).
+
+    Free months only when the saving is exactly a whole number of months, such as
+    $2.80 a month and $28 a year (2 months free); otherwise 0, and the percent is shown.
+    """
     try:
         if month["amount"] is not None and year["amount"] is not None:
             m, y = float(month["amount"]), float(year["amount"])
         else:
             m, y = float(month["label"].lstrip("$US ")), float(year["label"].lstrip("$US "))
-        return max(0, round(100 * (1 - y / (12 * m))))
+        if m <= 0 or y <= 0:
+            return 0, 0
+        off = 12 * m - y
+        months = round(off / m)
+        whole = 1 <= months <= 11 and abs(off - months * m) <= 1e-6 * 12 * m
+        return max(0, round(100 * off / (12 * m))), months if whole else 0
     except (ValueError, ZeroDivisionError):
-        return 0
+        return 0, 0
 
 
 def premium_prices() -> Dict[str, Dict[str, Any]]:
     """What the site shows for Premium."""
     s = settings()
+    saving, free_months = _saving(s["month"], s["year"])
     return {
-        "month": {"id": "month", "name": "Monthly", "amount": s["month"]["label"], "per": "month", "saving": 0},
+        "month": {"id": "month", "name": "Monthly", "amount": s["month"]["label"], "per": "month", "saving": 0, "free_months": 0},
         "year": {"id": "year", "name": "Yearly", "amount": s["year"]["label"], "per": "year",
-                 "saving": _saving(s["month"], s["year"])},
+                 "saving": saving, "free_months": free_months},
     }
 
 

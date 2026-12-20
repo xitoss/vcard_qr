@@ -27,7 +27,7 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | Telegram, X, GitHub, Instagram, Facebook, YouTube, TikTok | | ✓ |
 | About, experience, education, skills, projects, certifications, languages, custom links | | ✓ |
 | Profile page designs | Basic | Basic and ten more |
-| Colour themes for the profile page | | ✓ |
+| Themes and a profession drawing for the profile page | | ✓ |
 | Own profile address (`/p/jane-doe`) | | ✓ |
 | Details that visitors share with the owner | Newest 10 | All, and a spreadsheet |
 | Statistics: profile views and contact saves | Totals | Totals and charts per day |
@@ -45,7 +45,11 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 - a **Save contact** button, plus Share and the first three of Call, WhatsApp, Telegram, Email and Website;
 - the sections the plan allows.
 
-**Designs.** The owner picks the page's design in the profile editor, under Appearance. Every design shows the same page: the template adds `design-<key>` to `<body>`, and `profile-designs.css` restyles it, in the profile's colour theme. The designs are listed in `DESIGNS` in `softcard/profile_schema.py`; all but `basic` are Premium, and a profile goes back to `basic` while its owner is on Basic. `/dashboard/p/<id>/preview?design=<key>` shows the owner their own profile in any design, locked ones included. The pictures in the editor are screenshots (`images/designs/<key>.webp`, 260 × 420), so take new ones after changing a design.
+**Designs.** The owner picks the page's design in the profile editor, under Appearance. Every design shows the same page: the template adds `design-<key>` to `<body>`, and `profile-designs.css` restyles it, in the profile's theme. The designs are listed in `DESIGNS` in `softcard/profile_schema.py`; all but `basic` are Premium, and a profile goes back to `basic` while its owner is on Basic. `/dashboard/p/<id>/preview?design=<key>` shows the owner their own profile in any design, locked ones included. The pictures in the editor are screenshots (`images/designs/<key>.webp`, 260 × 420), so take new ones after changing a design.
+
+**Themes.** A theme is two colours that go together, with lighter and darker shades: `THEMES` in `softcard/profile_schema.py` (stored in the profile as `accent`). The visiting cards and the email signature get them from the page; `profile.css` and `app.css` have them too, and `test_app.Themes` checks that those match and that text stays readable (WCAG AA) on every design.
+
+**Profession drawing.** Premium owners can pick one of 16 professions (`softcard/professions.py`). Its line drawing appears faintly in the header, in the theme's colours: on the cover of Basic, Midnight and Pop, in a corner of the header on the others, never behind text or the photo. Each profession marks three themes as suggested in the editor. The company logo follows the same rule: in the top-left corner of the cover on Basic, Midnight and Pop, beside the company name on the others.
 
 **Custom addresses.** Premium owners can choose an address such as `/p/jane-doe` on the Share page, under Link. The rules are in `softcard/addresses.py`, and the primary key of `profile_addresses` makes sure that an address belongs to one profile only. Copied links, the email signature and link previews use it; QR codes always keep the permanent `/p/<id>`. After a change, the last three addresses redirect to the new one. After the owner's Premium ends, the address works for 30 more days (`GRACE_DAYS`); then it doesn't open the profile any more but stays reserved. Removing it, or deleting the profile, makes it free for others.
 
@@ -155,6 +159,8 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | empty, `587` | outgoing mail server (465 = SSL, otherwise STARTTLS). Empty host: emails are only logged |
 | `MAIL_FROM` | `Softcard <SMTP_USER>` | sender of every email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | enable "Continue with Google" (redirect URI `<PUBLIC_BASE_URL>/auth/google/callback`) |
+| `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_KEY` | empty | enable the Google Wallet card: the issuer ID and the service account key (JSON in base64). See [docs/google_wallet.md](docs/google_wallet.md) |
+| `GOOGLE_WALLET_ONLY` | empty | while Google hasn't approved the issuer: only these account emails (comma-separated) see the Wallet tab |
 | `SUPPORT_EMAIL` | `support@softcard.online` | contact address in the footer, Privacy Policy, Terms of Use and suspension messages |
 | `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
 | `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |

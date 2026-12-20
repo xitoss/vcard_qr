@@ -15,6 +15,7 @@
     <button type="button" role="tab" class="tab" id="tab-link" data-tab="link" aria-controls="panel-link" aria-selected="false" tabindex="-1">{{ icon("link", "i-sm") }} Link</button>
     <button type="button" role="tab" class="tab" id="tab-card" data-tab="card" aria-controls="panel-card" aria-selected="false" tabindex="-1">{{ icon("id-card", "i-sm") }} Visiting card</button>
     <button type="button" role="tab" class="tab" id="tab-signature" data-tab="signature" aria-controls="panel-signature" aria-selected="false" tabindex="-1">{{ icon("mail", "i-sm") }} Email signature</button>
+    {% if wallet %}<button type="button" role="tab" class="tab" id="tab-wallet" data-tab="wallet" aria-controls="panel-wallet" aria-selected="false" tabindex="-1">{{ icon("smartphone", "i-sm") }} Wallet</button>{% endif %}
   </div>
 
   {# ------------------------------------------------------------ QR code #}
@@ -238,9 +239,32 @@
       </aside>
     </div>
   </section>
+
+  {# -------------------------------------------------------------- wallet #}
+  {% if wallet %}
+  <section class="tab-panel" id="panel-wallet" role="tabpanel" aria-labelledby="tab-wallet" hidden>
+    <div class="card wallet-card">
+      <div class="card-head"><h2>Google Wallet</h2></div>
+      <div class="card-body stack">
+        {% if wallet_status == "error" %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>Google Wallet didn't answer. Please try again in a few minutes.</span></div>
+        {% elif wallet_status == "busy" %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>That was a lot of cards in a short time. Please try again in an hour.</span></div>{% endif %}
+        <p>Keep this profile as a card in the Google Wallet app on your Android phone. Open it to show your QR code: people scan it to see your profile and save your contact.</p>
+        <ul class="ticks">
+          <li>{{ icon("check") }} {% if premium %}Your company or name, your photo or company logo, and your profile's colour{% else %}Your name, job title and contact details, in your profile's colour, under the Softcard name and logo{% endif %}</li>
+          <li>{{ icon("check") }} The QR code of your profile, and your phone, email and website</li>
+          <li>{{ icon("check") }} Stays up to date: when you edit the profile, the card follows within a few minutes</li>
+        </ul>
+        {% if not premium %}<p class="help">With <a href="/account#plan">Premium</a>, the card shows your company and photo instead of Softcard.</p>{% endif %}
+        <p><a class="wallet-add" href="/dashboard/p/{{ profile.slug }}/google-wallet"><img src="/assets/images/google-wallet-add.svg" alt="Add to Google Wallet" width="283" height="50"></a></p>
+        <p class="help">Google Wallet works on Android phones. Open this page on your phone, or add the card here and it appears on the phones signed in to the same Google account.</p>
+      </div>
+    </div>
+  </section>
+  {% endif %}
 </div>
 <script type="application/json" id="card-data">{{ card|tojson }}</script>
 <script type="application/json" id="qd-data">{{ qr|tojson }}</script>
+<script type="application/json" id="theme-data">{{ themes|tojson }}</script>
 <script type="application/json" id="sig-data">{{ signature|tojson }}</script>
 {% endblock %}
 {% block scripts %}

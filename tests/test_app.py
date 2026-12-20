@@ -19,6 +19,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -327,6 +328,64 @@ PROFILE = {
 }
 
 
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two #rrggbb colours."""
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+        return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    x, y = sorted((lum(a), lum(b)), reverse=True)
+    return (x + .05) / (y + .05)
+
+
+class Themes(unittest.TestCase):
+    ASSETS = Path(__file__).parent.parent / "softcard/web/assets"
+
+    def test_between_10_and_20_and_readable(self):
+        self.assertTrue(10 <= len(ps.THEMES) <= 20)
+        self.assertEqual(list(ps.THEMES)[:8], ["teal", "blue", "indigo", "violet", "rose", "amber", "emerald", "slate"])  # saved profiles keep theirs
+        self.assertEqual(len(set(t["name"] for t in ps.THEMES.values())), len(ps.THEMES))
+        for key, t in ps.THEMES.items():
+            with self.subTest(key):
+                self.assertGreaterEqual(contrast(t["main"], "#ffffff"), 4.5)      # links, and white text on buttons
+                self.assertGreaterEqual(contrast(t["main"], t["soft"]), 4.5)      # icons and text on the light tint
+                self.assertGreaterEqual(contrast(t["deep"], t["soft"]), 4.5)      # job title, skill tags
+                for dark in ("#121a2d", "#111826", "#0b0f17"):                     # the dark designs
+                    self.assertGreaterEqual(contrast(t["bright"], dark), 4.5)
+                self.assertGreaterEqual(contrast("#0b1220", t["bright"]), 4.5)    # dark text on their buttons
+                stack = "#" + "".join("%02x" % round(int(t["partner"][i:i + 2], 16) * .3 + 255 * .7) for i in (1, 3, 5))
+                self.assertGreaterEqual(contrast(t["deep"], stack), 4.5)          # the Stack design's text on its background
+                self.assertGreaterEqual(contrast("#3f4a5e", stack), 4.5)
+                self.assertGreaterEqual(contrast(t["main"], stack), 3)            # its icons
+
+    def test_theme_css(self):
+        css = (self.ASSETS / "css/profile.css").read_text(encoding="utf-8")
+        app = (self.ASSETS / "css/app.css").read_text(encoding="utf-8")
+        for key, t in ps.THEMES.items():
+            with self.subTest(key):
+                self.assertIn(".accent-%s { --accent: %s; --accent-2: %s; --accent-ink: %s; --accent-soft: %s; --accent-line: %s; --accent-bright: %s; }"
+                              % (key.ljust(9), t["main"], t["partner"], t["deep"], t["soft"], t["line"], t["bright"]), css)
+                self.assertIn(".chip-%s { background: linear-gradient(135deg, %s 45%%, %s); }" % (key, t["main"], t["partner"]), app)
+        self.assertEqual(len(re.findall(r"^\.accent-\w+ +\{", css, re.M)), len(ps.THEMES))
+        self.assertEqual(len(re.findall(r"^\.chip-\w+ \{", app, re.M)), len(ps.THEMES))
+
+
+class Infrastructure(unittest.TestCase):
+    def test_caddy_passes_the_visitor_address(self):
+        """Behind Cloudflare the app must still see each visitor: its limits count per address."""
+        caddy = (Path(__file__).parent.parent / "infra/Caddyfile").read_text(encoding="utf-8")
+        self.assertEqual(caddy.count("reverse_proxy app:8000 {"), 2)                 # the site and the admin panel
+        self.assertEqual(caddy.count("header_up X-Forwarded-For {client_ip}"), 2)
+        self.assertIn("client_ip_headers CF-Connecting-IP", caddy)
+        ranges = re.search(r"trusted_proxies static (.+)", caddy).group(1).split()
+        self.assertGreaterEqual(len(ranges), 20)
+        for r in ranges:                                   # Cloudflare's own, never private or everyone
+            self.assertNotRegex(r, r"^(0\.|10\.|127\.|192\.168\.|::/|fc|fd)", r)
+            self.assertRegex(r, r"/\d+$")
+        deploy = (Path(__file__).parent.parent / "infra/deploy.sh").read_text(encoding="utf-8")
+        self.assertIn("caddy reload --config /etc/caddy/Caddyfile", deploy)      # a changed Caddyfile is used
+
+
 class ProfileSchema(unittest.TestCase):
     def test_premium_accepts_everything(self):
         d = ps.validate_profile(PROFILE, premium=True)
@@ -404,6 +463,8 @@ class ProfileSchema(unittest.TestCase):
             ({"accent": "neon"}, "accent"),
             ({"design": "neon"}, "design"),
             ({"design": ["pop"]}, "design"),
+            ({"profession": "astronaut"}, "profession"),
+            ({"profession": ["legal"]}, "profession"),
             ({"experience": [{"title": "x", "company": ""}]}, "experience.0.company"),
             ({"experience": [{"title": "x", "company": "y", "start": "2020", "end": "2019"}]}, "experience.0.end"),
             ({"experience": [{"title": "x", "company": "y", "start": "13/2020"}]}, "experience.0.start"),
@@ -626,6 +687,60 @@ class PagesTests(HttpTestCase):
     def test_unknown_profile_is_404(self):
         for path in ("/p/abcdefgh", "/p/abcdefgh.vcf", "/p/abcdefgh/contact.vcf", "/p/abcdefgh/photo.jpg", "/p/../x", "/p/ABC"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
+
+
+class CacheTests(HttpTestCase):
+    """What browsers and Cloudflare may keep (docs/cloudflare-setup.md)."""
+    LONG, PRIVATE, PAGE = "public, max-age=31536000, immutable", "private, no-store", "private, no-cache"
+
+    def versioned_asset(self, html):
+        return re.search(r'src="(/assets/[^"]+\?v=[0-9a-f]{12})"', html).group(1)
+
+    def test_anonymous_visitor(self):
+        home = self.client.get("/")
+        self.assertEqual(home.headers["Cache-Control"], self.PAGE)
+        self.assertNotIn("Set-Cookie", home.headers)
+        asset = self.client.get(self.versioned_asset(home.data.decode()))
+        self.assertEqual((asset.status_code, asset.headers["Cache-Control"]), (200, self.LONG))
+        self.assertEqual(self.client.get("/assets/js/editor.js").headers["Cache-Control"], "public, max-age=3600")
+        for path in ("/login", "/register", "/forgot-password", "/api/account/plan"):
+            self.assertEqual(self.client.get(path).headers["Cache-Control"], self.PRIVATE, path)
+
+    def test_signed_in_visitor(self):
+        self.register()
+        made = self.create_profile().json
+        slug = made["slug"]
+        for path in ("/", "/dashboard", "/account", "/p/" + slug):
+            r = self.client.get(path)
+            self.assertIn("Set-Cookie", r.headers, path)                    # the session is refreshed
+            self.assertEqual(r.headers["Cache-Control"], self.PRIVATE, path)
+        home = self.client.get("/").data.decode()
+        photo = self.client.get(made["photo"])
+        for r in (self.client.get(self.versioned_asset(home)), photo):
+            self.assertEqual(r.headers["Cache-Control"], self.LONG)
+            self.assertNotIn("Set-Cookie", r.headers)                       # a shared copy carries nobody's session
+            self.assertNotIn("Cookie", r.headers.get("Vary", ""))
+
+    def test_profile_is_counted_on_every_visit(self):
+        self.register()
+        slug = self.create_profile().json["slug"]
+        anon = self.app.test_client()
+        page = anon.get("/p/" + slug, base_url="http://10.0.0.5")       # also when reached by the server address
+        self.assertEqual(page.headers["Cache-Control"], self.PAGE)
+        self.assertNotIn("Set-Cookie", page.headers)
+        self.assertIn("https://softcard.online/p/" + slug, page.data.decode())
+        self.assertNotIn("10.0.0.5", page.data.decode())
+        for path in ("/p/%s/contact.vcf" % slug, "/p/%s.vcf" % slug):
+            r = anon.get(path)
+            self.assertEqual((r.status_code, r.headers["Cache-Control"]), (200, self.PAGE), path)
+
+    def test_admin_panel(self):
+        admin = "https://admin.softcard.online"
+        login = self.client.get(admin + "/login")
+        self.assertEqual(login.headers["Cache-Control"], self.PRIVATE)
+        asset = self.client.get(admin + self.versioned_asset(login.data.decode()))
+        self.assertEqual((asset.status_code, asset.headers["Cache-Control"]), (200, self.LONG))
+        self.assertNotIn("Set-Cookie", asset.headers)
 
 
 class AuthTests(HttpTestCase):
@@ -946,7 +1061,7 @@ class EmailAuthTests(HttpTestCase):
         thief.post("/api/auth/reset", json={"token": self.link_token("thief2@example.com"), "password": "thief password"})
         page = self.client.get("/restore-email?token=" + token)
         self.assertIn("Bring back my old address", page.get_data(as_text=True))
-        self.assertEqual((page.headers["Referrer-Policy"], page.headers["Cache-Control"]), ("no-referrer", "no-store"))
+        self.assertEqual((page.headers["Referrer-Policy"], page.headers["Cache-Control"]), ("no-referrer", "private, no-store"))
         self.assertIsNone(self.user())                                          # opening the link changes nothing
         owner = self.app.test_client()
         r = owner.post("/api/auth/restore-email", json={"token": token})
@@ -1300,6 +1415,31 @@ class ProfileTests(HttpTestCase):
         r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, blood_group="X")})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(r.json["field"], "blood_group")
+
+    def test_company_registration_number(self):
+        """Free for everyone: small print on the profile and on the back of the visiting card."""
+        slug = self.create_profile(org_reg="  C-123456 ").json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertIn('title="Company registration number">', html)
+        self.assertIn("Reg. No. C-123456</span>", html)
+        share = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+        self.assertEqual(json.loads(re.search(r'id="card-data">(.*?)</script>', share).group(1))["org_reg"], "C-123456")
+        self.assertIn('data-field="org_reg"', self.client.get("/dashboard/p/" + slug).data.decode())
+        r = self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, org_reg="9" * 51)})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "org_reg"))
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": PROFILE})
+        self.assertNotIn("Reg. No.", self.app.test_client().get("/p/" + slug).data.decode())
+
+    def test_two_months_free(self):
+        """$2.80 a month and $28 a year: the yearly saving is shown as months."""
+        self.app = self.make_app(PREMIUM_PRICE_MONTHLY="$2.80", PREMIUM_PRICE_YEARLY="$28", PADDLE_CLIENT_TOKEN="test_token",
+                                 PADDLE_PRICE_MONTHLY="pri_month", PADDLE_PRICE_YEARLY="pri_year", PADDLE_API_KEY="k")
+        client = self.app.test_client()
+        self.assertIn("$28/year (2 months free)", client.get("/").data.decode())
+        self.register(client, email="yearly@example.com")
+        self.assertIn('<span class="price-flag">2 months free</span>', client.get("/account").data.decode())
+        self.assertIn("<small>2 months free compared with monthly</small>", client.get("/checkout?plan=year").data.decode())
+        self.assertNotIn("months free", client.get("/checkout?plan=month").data.decode())
 
     def test_share_page(self):
         slug = self.create_profile().json["slug"]
@@ -1722,6 +1862,197 @@ class StatisticsTests(HttpTestCase):
         self.client.delete("/api/profiles/" + self.slug, json={})
         self.assertEqual(self.client.get(self.page).status_code, 404)
         self.assertEqual(self.db.one("SELECT count(*) AS n FROM profile_daily")["n"], 0)
+
+
+class GoogleWalletTests(HttpTestCase):
+    """The Google Wallet card. Google's API is replaced by self.google; the key is made for the test."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        cls.public = private.public_key()
+        pem = private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                    serialization.NoEncryption()).decode()
+        key = {"type": "service_account", "client_email": "wallet@softcard-test.iam.gserviceaccount.com",
+               "private_key": pem, "private_key_id": "k1"}
+        cls.WALLET = {"GOOGLE_WALLET_ISSUER_ID": "3388000000012345678",
+                      "GOOGLE_WALLET_KEY": base64.b64encode(json.dumps(key).encode()).decode()}
+
+    def setUp(self):
+        super().setUp()
+        from softcard import google_wallet as gw
+        self.gw = gw
+        self.app = self.make_app(**self.WALLET)
+        self.client = self.app.test_client()
+        self.register()
+        self.calls, self.objects, self.google_down = [], {}, None
+
+        def request(method, path, body=None):
+            self.calls.append((method, path))
+            if self.google_down:
+                raise gw.WalletError("Google is down", self.google_down)
+            kind, _, oid = path.strip("/").partition("/")
+            if kind == "genericClass":
+                if method == "GET" and not self.objects.get("class"):
+                    raise gw.WalletError("not found", 404)
+                self.objects["class"] = True
+                return {}
+            if method == "POST":
+                if body["id"] in self.objects:
+                    raise gw.WalletError("exists", 409)
+                self.objects[body["id"]] = body
+            elif method == "PUT":
+                self.objects[oid] = body
+            elif method == "PATCH":
+                if oid not in self.objects:
+                    raise gw.WalletError("not found", 404)
+                self.objects[oid] = dict(self.objects[oid], **body)
+            return {}
+        patcher = mock.patch.object(gw, "_request", request)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def verify(self, token):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
+        head, body, sig = token.split(".")
+        self.public.verify(base64.urlsafe_b64decode(pad(sig)), (head + "." + body).encode(), padding.PKCS1v15(), hashes.SHA256())
+        self.assertEqual(json.loads(base64.urlsafe_b64decode(pad(head))), {"alg": "RS256", "typ": "JWT", "kid": "k1"})
+        return json.loads(base64.urlsafe_b64decode(pad(body)))
+
+    def sync(self):
+        with self.app.test_request_context():
+            return self.gw.sync()
+
+    def test_off_without_settings(self):
+        self.app = self.make_app()
+        client = self.app.test_client()
+        self.register(client, email="other@example.com")
+        slug = self.create_profile(client).json["slug"]
+        self.assertNotIn("tab-wallet", client.get("/dashboard/p/%s/share" % slug).data.decode())
+        self.assertEqual(client.get("/dashboard/p/%s/google-wallet" % slug).status_code, 404)
+
+    def test_add_basic_card(self):
+        slug = self.create_profile().json["slug"]
+        page = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+        self.assertIn('id="tab-wallet"', page)
+        self.assertIn('alt="Add to Google Wallet"', page)
+        self.assertIn("under the Softcard name and logo", page)
+
+        r = self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r.location.startswith("https://pay.google.com/gp/v/save/"))
+        claims = self.verify(r.location.rsplit("/", 1)[1])
+        oid = "3388000000012345678.p_" + slug
+        self.assertEqual((claims["iss"], claims["aud"], claims["typ"], claims["origins"]),
+                         ("wallet@softcard-test.iam.gserviceaccount.com", "google", "savetowallet", ["https://softcard.online"]))
+        self.assertEqual(claims["payload"], {"genericObjects": [{"id": oid, "classId": "3388000000012345678.softcard_profile"}]})
+        self.assertEqual(self.calls[:3], [("GET", "/genericClass/3388000000012345678.softcard_profile"),
+                                          ("POST", "/genericClass"), ("POST", "/genericObject")])
+        card = self.objects[oid]
+        self.assertEqual(card["cardTitle"]["defaultValue"]["value"], "Softcard")
+        self.assertEqual(card["header"]["defaultValue"]["value"], "Ada Lovelace")
+        self.assertEqual(card["subheader"]["defaultValue"]["value"], "Engineer")
+        self.assertEqual(card["logo"]["sourceUri"]["uri"], "https://softcard.online/assets/images/icon-512.png")
+        self.assertEqual(card["barcode"], {"type": "QR_CODE", "value": "https://softcard.online/p/" + slug,
+                                           "alternateText": "softcard.online/p/" + slug})
+        self.assertEqual(card["hexBackgroundColor"], ps.THEMES["teal"]["main"])
+        self.assertEqual([m["id"] for m in card["textModulesData"]], ["company", "phone", "email", "website"])
+        self.assertNotIn("Ada@", json.dumps(card))
+
+        # Adding it again replaces the card, and the class isn't asked for again.
+        self.calls.clear()
+        self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.assertEqual(self.calls, [("POST", "/genericObject"), ("PUT", "/genericObject/" + oid)])
+
+    def test_premium_card_has_no_softcard(self):
+        self.set_plan("ada@example.com", "premium")
+        made = self.create_profile(accent="burgundy").json
+        self.client.get("/dashboard/p/%s/google-wallet" % made["slug"])
+        card = self.objects["3388000000012345678.p_" + made["slug"]]
+        self.assertEqual(card["cardTitle"]["defaultValue"]["value"], "Analytical Engines")
+        self.assertEqual(card["logo"]["sourceUri"]["uri"], "https://softcard.online" + made["photo"])
+        self.assertEqual(card["hexBackgroundColor"], ps.THEMES["burgundy"]["main"])
+        shown = {k: v for k, v in card.items() if k not in ("id", "classId")}     # the ids are never shown
+        self.assertNotIn("softcard", json.dumps(shown).lower().replace("softcard.online", ""))
+        self.assertNotIn("Softcard name", self.client.get("/dashboard/p/%s/share" % made["slug"]).data.decode())
+
+    def test_cards_follow_the_profile(self):
+        slug = self.create_profile().json["slug"]
+        oid = "3388000000012345678.p_" + slug
+        self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.calls.clear()
+        self.assertEqual(self.sync(), {"updated": 0, "retired": 0, "failed": 0})
+        self.assertEqual(self.calls, [])                                   # nothing changed: Google isn't asked
+
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, title="Mathematician")})
+        self.assertEqual(self.sync()["updated"], 1)
+        self.assertEqual(self.objects[oid]["subheader"]["defaultValue"]["value"], "Mathematician")
+
+        self.set_plan("ada@example.com", "premium")                       # the plan changes the card too
+        self.assertEqual(self.sync()["updated"], 1)
+        self.assertEqual(self.objects[oid]["cardTitle"]["defaultValue"]["value"], "Analytical Engines")
+
+        self.google_down = 503                                                    # Google down: tried again later
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, title="Countess")})
+        self.assertEqual(self.sync()["failed"], 1)
+        self.google_down = None
+        self.assertEqual(self.sync()["updated"], 1)
+
+        self.assertEqual(self.client.delete("/api/profiles/" + slug, json={}).status_code, 200)   # deleted: the card is retired
+        self.assertEqual(self.sync()["retired"], 1)
+        self.assertEqual(self.objects[oid]["state"], "EXPIRED")
+        self.assertIsNone(self.app.extensions["softcard.db"].one("SELECT 1 AS x FROM wallet_passes"))
+
+    def test_only_testers_while_google_checks(self):
+        self.app = self.make_app(GOOGLE_WALLET_ONLY="Boss@Example.com, ", **self.WALLET)
+        client = self.app.test_client()
+        self.register(client, email="someone@example.com")
+        slug = self.create_profile(client).json["slug"]
+        self.assertNotIn("tab-wallet", client.get("/dashboard/p/%s/share" % slug).data.decode())
+        self.assertEqual(client.get("/dashboard/p/%s/google-wallet" % slug).status_code, 404)
+        boss = self.app.test_client()
+        self.register(boss, email="boss@example.com")
+        slug = self.create_profile(boss).json["slug"]
+        self.assertIn("tab-wallet", boss.get("/dashboard/p/%s/share" % slug).data.decode())
+
+    def test_google_down_and_other_profiles(self):
+        slug = self.create_profile().json["slug"]
+        self.google_down = 500
+        r = self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.assertEqual(r.location, "/dashboard/p/%s/share?wallet=error#wallet" % slug)
+        self.assertIn("Google Wallet didn't answer", self.client.get(r.location).data.decode())
+        self.assertIsNone(self.app.extensions["softcard.db"].one("SELECT 1 AS x FROM wallet_passes"))
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.get("/dashboard/p/%s/google-wallet" % slug).status_code, 404)
+
+    def test_token_for_the_api(self):
+        from softcard import google_wallet as gw
+        sent = []
+
+        def token(data):
+            sent.append(dict(urllib.parse.parse_qsl(data.decode())))
+            return {"access_token": "ya29.test", "expires_in": 3600}
+        with self.app.app_context(), mock.patch.object(gw, "_request_token", token):
+            s = gw.settings()
+            self.assertEqual(gw._token(s), "ya29.test")
+            self.assertEqual(gw._token(s), "ya29.test")                    # kept until it expires
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["grant_type"], "urn:ietf:params:oauth:grant-type:jwt-bearer")
+        claims = self.verify(sent[0]["assertion"])
+        self.assertEqual((claims["aud"], claims["scope"]),
+                         ("https://oauth2.googleapis.com/token", "https://www.googleapis.com/auth/wallet_object.issuer"))
+        self.assertEqual(claims["exp"] - claims["iat"], 3600)
+
+    def test_bad_key_switches_it_off(self):
+        app = self.make_app(GOOGLE_WALLET_ISSUER_ID="1", GOOGLE_WALLET_KEY="not a key")
+        with app.app_context():
+            self.assertIsNone(self.gw.settings())
 
 
 class SharedDetailsTests(HttpTestCase):
@@ -2221,6 +2552,28 @@ class AdminTests(HttpTestCase):
         client = self.app.test_client()
         self.assertEqual(self.login(client, email, "long enough password").status_code, 302)
         return client
+
+    def test_menu_groups(self):
+        """People, Content and Settings: grouped, the current one marked, and only what the role may open."""
+        self.login()
+        viewer = self.add_admin("viewer@example.com", "viewer")
+
+        def menu(page):
+            nav = re.search(r'<nav class="nav" id="admin-nav".*?</nav>', page, re.S).group(0)
+            groups = re.findall(r'<summary class="nav-link( active)?">.*?</svg> (\w+)', nav)
+            return [g for _, g in groups], [g for active, g in groups if active], re.findall(r'href="(/[a-z]*)"', nav)
+
+        groups, current, links = menu(self.get("/prices").data.decode())
+        self.assertEqual(groups, ["People", "Content", "Settings"])
+        self.assertEqual(current, ["Settings"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/admins", "/account"])
+        self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
+        self.assertEqual(menu(self.get("/").data.decode())[1], [])
+
+        groups, current, links = menu(self.get("/articles", viewer).data.decode())
+        self.assertEqual(groups, ["People"])                       # Content holds only Articles: a plain link
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/account"])
+        self.assertIn('href="/articles" class="active" aria-current="page"', self.get("/articles", viewer).data.decode())
 
     def test_add_sponsor(self):
         from softcard import repo
@@ -2952,6 +3305,22 @@ class PaddleSignatureTests(unittest.TestCase):
         self.assertFalse(paddle.verify_signature("garbage", body, "sec"))
 
 
+class YearlySaving(unittest.TestCase):
+    def test_free_months_only_when_whole(self):
+        from softcard.pricing import _saving
+        cents = lambda m, y: _saving({"amount": m, "label": ""}, {"amount": y, "label": ""})   # noqa: E731
+        labels = lambda m, y: _saving({"amount": None, "label": m}, {"amount": None, "label": y})   # noqa: E731
+        self.assertEqual(cents(280, 2800), (17, 2))                 # $2.80 a month, $28 a year
+        self.assertEqual(labels("$2.80", "$28"), (17, 2))
+        self.assertEqual(cents(500, 5000), (17, 2))
+        self.assertEqual(cents(300, 3300), (8, 1))
+        self.assertEqual(cents(300, 2450), (32, 0))                 # not whole months: the percent
+        self.assertEqual(cents(280, 3360), (0, 0))                  # no saving
+        self.assertEqual(cents(280, 4000), (0, 0))                  # dearer
+        self.assertEqual(cents(0, 2800), (0, 0))
+        self.assertEqual(labels("", "$28"), (0, 0))
+
+
 class BillingTests(HttpTestCase):
     PADDLE = {"PADDLE_CLIENT_TOKEN": "test_token", "PADDLE_PRICE_MONTHLY": "pri_month", "PADDLE_PRICE_YEARLY": "pri_year",
               "PADDLE_WEBHOOK_SECRET": WEBHOOK_SECRET, "PADDLE_API_KEY": "pdl_sdbx_key", "PADDLE_ENV": "sandbox"}
@@ -3021,7 +3390,7 @@ class BillingTests(HttpTestCase):
         """GET /checkout?<query>: (html, the config for checkout.js or None). Paddle is loaded exactly when there is one."""
         r = (client or self.client).get("/checkout" + query)
         self.assertEqual(r.status_code, 200, query)
-        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        self.assertEqual(r.headers["Cache-Control"], "private, no-store")
         html = r.data.decode()
         match = re.search(r'id="checkout-data">(.*?)</script>', html)
         self.assertEqual("https://cdn.paddle.com/paddle/v2/paddle.js" in html, bool(match), query)
@@ -3177,6 +3546,43 @@ class BillingTests(HttpTestCase):
         # Back to Basic: the choice is kept for later.
         self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
         self.assertIn("design-basic", page(visitor, public))
+
+    def test_profession_drawing(self):
+        from softcard.professions import PROFESSIONS
+        self.assertEqual(len(PROFESSIONS), 16)
+        for key, p in PROFESSIONS.items():
+            self.assertEqual(len(p["themes"]), 3, key)
+            self.assertTrue(set(p["themes"]) <= set(ps.THEMES), key)      # suggested themes exist
+            self.assertNotIn("fill=", p["art"].replace('fill="none"', ""), key)   # line drawings only
+        slug = self.client.post("/api/profiles", json={"label": "", "data": dict(PROFILE, profession="legal")}).json["slug"]
+        edit, public, visitor = "/dashboard/p/" + slug, "/p/" + slug, self.app.test_client()
+        self.assertNotIn("p-art", visitor.get(public).data.decode())       # Premium only
+        self.assertNotIn('name="profession"', self.client.get(edit).data.decode())
+        self.event("active", "subscription.created")
+        editor = self.client.get(edit).data.decode()
+        self.assertIn('value="legal" data-profession data-themes="burgundy navy slate"', editor)
+        self.assertEqual(editor.count('name="profession"'), 17)            # and "None"
+        for design, place in (("basic", "p-cover"), ("pop", "p-cover"), ("glass", "p-id"), ("portrait", "p-id")):
+            data = dict(PROFILE, profession="legal", design=design)
+            self.assertEqual(self.client.put("/api/profiles/" + slug, json={"label": "", "data": data}).status_code, 200)
+            html = visitor.get(public).data.decode()
+            self.assertEqual(html.count('class="p-art"'), 1, design)
+            self.assertRegex(html, r'class="%s"[^>]*>(<span class="p-cover-glow"></span>|\s*)<span class="p-art"' % place)
+        self.assertIn('"profession": "legal"', self.client.get(edit).data.decode())    # the editor gets it back
+        api_profile = "/api/profiles/" + slug
+        self.assertIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=legal").data.decode())
+        self.assertNotIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=").data.decode())
+        self.assertIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=nope").data.decode())  # ignored
+        data = dict(PROFILE, profession="")
+        self.assertEqual(self.client.put(api_profile, json={"label": "", "data": data}).status_code, 200)
+        self.assertNotIn("p-art", visitor.get(public).data.decode())
+
+    def test_company_logo_never_on_the_photo(self):
+        self.event("active", "subscription.created")
+        slug = self.client.post("/api/profiles", json={"label": "", "data": dict(PROFILE, design="portrait"), "logo": png_data_url()}).json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertNotIn('class="p-logo"', html)
+        self.assertRegex(html, r'<span class="p-pill p-pill-org"><img class="p-org-logo" src="/p/%s/logo.png\?v=\d+" alt="" height="22"> ' % slug)
 
     def test_card_address_and_blood_group(self):
         def card(**fields):

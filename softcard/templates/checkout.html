@@ -30,7 +30,7 @@
       <div class="card-body stack">
         <dl class="kv">
           <dt>Account</dt><dd>{{ current_user().email }}</dd>
-          <dt>Price</dt><dd>{{ price.amount }} per {{ price.per }}{% if price.saving %}<small>You save {{ price.saving }}% compared with monthly</small>{% endif %}</dd>
+          <dt>Price</dt><dd>{{ price.amount }} per {{ price.per }}{% if price.free_months %}<small>{{ price.free_months }} month{{ "s" if price.free_months > 1 }} free compared with monthly</small>{% elif price.saving %}<small>You save {{ price.saving }}% compared with monthly</small>{% endif %}</dd>
           {% if trial_days %}
           <dt>Free trial</dt><dd>{{ trial_days }} days</dd>
           <dt>First payment</dt><dd>{{ charge_on|date }}<small>{{ price.amount }}, then every {{ price.per }} until you cancel</small></dd>
