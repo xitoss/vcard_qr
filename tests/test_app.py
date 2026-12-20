@@ -352,6 +352,10 @@ class Themes(unittest.TestCase):
                 for dark in ("#121a2d", "#111826", "#0b0f17"):                     # the dark designs
                     self.assertGreaterEqual(contrast(t["bright"], dark), 4.5)
                 self.assertGreaterEqual(contrast("#0b1220", t["bright"]), 4.5)    # dark text on their buttons
+                stack = "#" + "".join("%02x" % round(int(t["partner"][i:i + 2], 16) * .3 + 255 * .7) for i in (1, 3, 5))
+                self.assertGreaterEqual(contrast(t["deep"], stack), 4.5)          # the Stack design's text on its background
+                self.assertGreaterEqual(contrast("#3f4a5e", stack), 4.5)
+                self.assertGreaterEqual(contrast(t["main"], stack), 3)            # its icons
 
     def test_theme_css(self):
         css = (self.ASSETS / "css/profile.css").read_text(encoding="utf-8")

@@ -40,7 +40,7 @@ body > * { color: var(--ink-3); }
 }
 .design-split .p-cover { display: none; }
 .design-split .p-id { margin: 0; padding-top: 48px; }
-.design-split .p-avatar { background: rgba(255, 255, 255, .9); }
+.design-split .p-avatar { background: linear-gradient(135deg, #fff, var(--accent-2)); }          /* the theme's second colour */
 .design-split .p-avatar span { background: var(--deep); }
 .design-split :is(.p-hero .p-btn-primary, .p-hero .p-btn-primary:hover) { background: #fff; color: var(--deep); box-shadow: 0 12px 28px -12px rgba(2, 6, 23, .5); }
 .design-split .p-pill-blood { color: #fff; border-color: var(--line); background: var(--pill); }
@@ -110,6 +110,7 @@ body > * { color: var(--ink-3); }
 .design-portrait .p-id h1:not(:has(+ .p-title)) { padding-bottom: 24px; }
 .design-portrait .p-pronouns { color: rgba(255, 255, 255, .85); }
 .design-portrait .p-title { grid-row: 3; padding-bottom: 24px; font-size: 18px; }
+.design-portrait .p-title::after { content: ""; display: block; width: 44px; height: 3px; margin-top: 12px; border-radius: 2px; background: var(--accent-2); }
 .design-portrait .p-meta { grid-row: 4; justify-content: flex-start; margin: 20px 26px 0; }
 .design-portrait .p-bio { grid-row: 5; max-width: none; margin: 16px 26px 0; }
 .design-portrait .p-h-ico { color: #fff; background: var(--main); box-shadow: none; }
@@ -137,7 +138,7 @@ html:has(.design-glass) { background: #0b1220; }
 .design-glass .p-card { -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2); border-radius: 28px; }
 .design-glass .p-cover { display: none; }
 .design-glass .p-id { margin: 0; padding-top: 40px; }
-.design-glass .p-avatar { padding: 0; background: none; }
+.design-glass .p-avatar { padding: 3px; background: linear-gradient(135deg, rgba(255, 255, 255, .85), var(--accent-2)); }
 .design-glass .p-avatar span { background: rgba(255, 255, 255, .18); }
 .design-glass :is(.p-btn-primary, .p-btn-primary:hover) { background: #fff; color: var(--deep); }
 .design-glass .p-timeline li::before { background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); }
@@ -159,7 +160,7 @@ html:has(.design-glass) { background: #0b1220; }
 .design-elegant .p-avatar { width: 136px; height: 136px; padding: 5px; background: none; border: 1px solid var(--main); box-shadow: none; font-weight: 400; }
 .design-elegant .p-avatar span { background: var(--deep); }
 .design-elegant .p-id h1 { font-size: 33px; font-weight: 400; letter-spacing: .01em; }
-.design-elegant .p-id h1::after { content: ""; display: block; width: 9px; height: 9px; margin: 16px auto 14px; background: var(--main); transform: rotate(45deg); }
+.design-elegant .p-id h1::after { content: ""; display: block; width: 9px; height: 9px; margin: 16px auto 14px; background: var(--accent-2); box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--main); transform: rotate(45deg); }
 .design-elegant .p-title { font-style: italic; font-weight: 400; }
 .design-elegant .p-pill { border: 0; padding: 0 6px; font-weight: 400; font-size: 14.5px; }
 .design-elegant .p-card > h2 { justify-content: center; font-size: 21px; font-weight: 400; letter-spacing: .02em; }
@@ -243,7 +244,7 @@ html:has(.design-glass) { background: #0b1220; }
 .design-magazine > * { --serif: Georgia, "Times New Roman", "Noto Serif", "Noto Serif Bengali", serif; --ink: #111; --ink-3: #3a3a3a; --muted: #666; --line: #dcd9d2; --tint: transparent; --tint-2: transparent; --pill: transparent; --hover: #f1efe9; --accent-soft: transparent; --accent-line: transparent; --shadow: none; --ring: #faf9f6; --dock: rgba(250, 249, 246, .94); }
 .design-magazine .profile { max-width: 860px; gap: 0; padding: 40px 28px calc(64px + env(safe-area-inset-bottom)); }
 .design-magazine .p-card { margin: 0; padding: 32px 0; background: none; border: 0; border-top: 1px solid #111; border-radius: 0; }
-.design-magazine .p-hero { padding: 24px 0 36px; border-top: 10px solid var(--main); text-align: left; overflow: visible; }
+.design-magazine .p-hero { padding: 24px 0 36px; border-top: 10px solid var(--main); box-shadow: inset 0 3px 0 var(--accent-2); text-align: left; overflow: visible; }
 .design-magazine .p-cover { display: none; }
 .design-magazine .p-id { display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto auto auto 1fr; column-gap: 40px; margin: 0; padding: 0; }
 .design-magazine .p-avatar { grid-column: 2; grid-row: 1 / 5; width: 100%; height: 338px; padding: 0; border-radius: 0; box-shadow: none; font-family: var(--serif); font-size: 84px; font-weight: 400; }
@@ -294,8 +295,8 @@ html:has(.design-glass) { background: #0b1220; }
 /* ------------------------------------------------------------------ stack */
 /* One button under another, centred. */
 
-.design-stack { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 38%, #fff), var(--soft) 60%) fixed; }
-.design-stack > * { --shadow: none; --edge: transparent; --dock: transparent; --pill: rgba(255, 255, 255, .6); --muted: #52607a; }
+.design-stack { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 30%, #fff), var(--soft) 60%) fixed; }   /* text on it: see test_app.Themes */
+.design-stack > * { --shadow: none; --edge: transparent; --dock: transparent; --pill: rgba(255, 255, 255, .6); --muted: #3f4a5e; }
 .design-stack .profile { max-width: 520px; gap: 10px; }
 .design-stack .p-card { background: none; border: 0; padding: 16px 20px; margin: 0; overflow: visible; }
 .design-stack .p-hero { padding: 12px 0 0; }
