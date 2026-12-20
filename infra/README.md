@@ -150,7 +150,7 @@ The admin panel is at **https://admin.softcard.online** (admin.&lt;DOMAIN&gt;). 
 | **Editor** | manage users (plans, suspend, reactivate, delete) and sponsors (add, hide, delete), but not admins |
 | **Viewer** | see users, profiles and statistics only |
 
-Admins created on the server (`deploy.sh`, `create-admin.sh`) are always managers. Managers add the others under **Admins** and choose their role there. Nobody can change their own role, and the last manager can never be demoted or removed. Each admin changes their own password under **My account**.
+Admins created on the server (`deploy.sh`, `create-admin.sh`) are always managers. Managers add the others under **Settings > Admins** and choose their role there. Nobody can change their own role, and the last manager can never be demoted or removed. Each admin changes their own password under **My account**.
 
 **Forgot the admin password?** On the server, run:
 
@@ -159,7 +159,7 @@ cd /opt/qrcontact/infra
 sudo ./create-admin.sh
 ```
 
-It lists the current admins and asks for a new admin's email and password. Every admin has full access, so you can log in with the new account and remove the old one under **Admins**.
+It lists the current admins and asks for a new admin's email and password. Every admin has full access, so you can log in with the new account and remove the old one under **Settings > Admins**.
 
 Changing an account's plan: upgrading gives all of its profiles the premium features. Moving it back to Basic keeps its existing profiles exactly as they are, premium content included and still editable. Only new profiles are Basic.
 
@@ -238,7 +238,7 @@ Premium is sold through Paddle Billing. Four settings in `.env` connect the site
 | `PADDLE_API_KEY` | Lets the site call Paddle: the "Manage subscription" button, reading prices in the admin panel, checking payments, and cancelling a subscription when its account is deleted. Secret, starts with `pdl_live_` | My account > Settings > Authentication > API keys (shown **once**, copy it straight away) | **Yes**, if you set an expiry |
 | `PADDLE_WEBHOOK_SECRET` | Proves that a notification really came from Paddle. Secret, starts with `pdl_ntfset_` | Events > Notifications > the Softcard destination | No |
 
-**Prices** are set in the admin panel, under **Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
+**Prices** are set in the admin panel, under **Settings > Prices** (managers only): paste the `pri_...` ID of a price, and the amount, billing period and trial are read from Paddle. No deployment is needed. The page also sets how long a sponsor's logo stays and how many sponsors can be live at once, and keeps a history.
 
 In Paddle, a free trial belongs to the price. So that nobody can cancel and start another trial, create the monthly and yearly price a second time **without** a trial, and set them on the same page. Accounts that have had a subscription before are sold those.
 
@@ -250,7 +250,7 @@ After changing any of these, run `sudo ./deploy.sh` (`docker compose restart` do
 
 The `/sponsor` page sells a one-time sponsorship that shows the buyer's logo on the home page.
 
-Set its price (a **one-time** price), the duration and the number of sponsors in the admin panel, under **Prices**. When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form.
+Set its price (a **one-time** price), the duration and the number of sponsors in the admin panel, under **Settings > Prices**. When every spot is in use, the footer link reads "Meet our sponsors" and `/sponsor` shows the sponsors instead of the form.
 
 The page needs `PADDLE_CLIENT_TOKEN` too; without these settings it shows "isn't available yet". The webhook destination must include the **`transaction.completed`** event (add it to the existing destination: Events > Notifications > edit). A sponsor appears on the home page as soon as Paddle confirms the payment. In the admin panel, **Sponsors** lists them; **Hide** removes a logo from the home page (payments are not refunded). Editors and managers can also **add a sponsor** by hand there (name, logo, website, email and how long), for a sponsorship arranged outside the website; it goes live at once and counts toward the number of sponsors at once.
 

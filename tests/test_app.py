@@ -2336,6 +2336,28 @@ class AdminTests(HttpTestCase):
         self.assertEqual(self.login(client, email, "long enough password").status_code, 302)
         return client
 
+    def test_menu_groups(self):
+        """People, Content and Settings: grouped, the current one marked, and only what the role may open."""
+        self.login()
+        viewer = self.add_admin("viewer@example.com", "viewer")
+
+        def menu(page):
+            nav = re.search(r'<nav class="nav" id="admin-nav".*?</nav>', page, re.S).group(0)
+            groups = re.findall(r'<summary class="nav-link( active)?">.*?</svg> (\w+)', nav)
+            return [g for _, g in groups], [g for active, g in groups if active], re.findall(r'href="(/[a-z]*)"', nav)
+
+        groups, current, links = menu(self.get("/prices").data.decode())
+        self.assertEqual(groups, ["People", "Content", "Settings"])
+        self.assertEqual(current, ["Settings"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/admins", "/account"])
+        self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
+        self.assertEqual(menu(self.get("/").data.decode())[1], [])
+
+        groups, current, links = menu(self.get("/articles", viewer).data.decode())
+        self.assertEqual(groups, ["People"])                       # Content holds only Articles: a plain link
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/account"])
+        self.assertIn('href="/articles" class="active" aria-current="page"', self.get("/articles", viewer).data.decode())
+
     def test_add_sponsor(self):
         from softcard import repo
         db = self.app.extensions["softcard.db"]

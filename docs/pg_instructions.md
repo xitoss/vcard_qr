@@ -295,7 +295,7 @@ docker compose up -d
 **First set the prices:**
 
 1. Open the admin panel, http://admin.localhost:18000, and log in as a **Manager**. No admin yet? Create one as described in the [local setup](../infra/README.md).
-2. Open **Prices**. It must say **Sandbox Paddle account**.
+2. Open **Settings > Prices**. It must say **Sandbox Paddle account**.
 3. Paste the IDs of the five prices: monthly and yearly **with** the trial, monthly and yearly **without** it, and the sponsorship. Enter how long a sponsor's logo stays and how many sponsors can be live at once.
 4. Click **Check with Paddle**. Softcard reads the amounts and the trial from Paddle and shows them next to the current ones. Nothing has changed yet.
 5. Compare them with your decisions from part 2, then click **Save and use these prices**.
@@ -346,7 +346,7 @@ docker compose logs app | findstr /i paddle
 - [ ] http://localhost:18000/sponsor shows the form, the price and the duration.
 - [ ] **Continue to payment** opens the checkout page, with your logo and the price. You don't need to log in.
 - [ ] After paying with the working card, the checkout page thanks you and the logo is on the home page.
-- [ ] The sponsor is listed in the admin panel, under **Sponsors**.
+- [ ] The sponsor is listed in the admin panel, under **People > Sponsors**.
 
 ### B6. Test deleting an account
 
@@ -520,13 +520,13 @@ Archiving hides something and stops new sales, and you can undo it. Revoking a k
 
 1. In Paddle, **create a new price** with the new amount. Don't edit the old one, so that you can always see who pays what.
 2. Do the same for the version without a trial, and in the sandbox account.
-3. In the admin panel, open **Prices**, paste the new IDs and click **Check with Paddle**. Check the result and save it. No deployment is needed.
+3. In the admin panel, open **Settings > Prices**, paste the new IDs and click **Check with Paddle**. Check the result and save it. No deployment is needed.
 4. Buy it once to check it.
 5. Archive the old price in Paddle only if nobody is subscribed to it.
 
 People who already subscribed keep paying their old price, and their account page keeps showing it. Somebody who is paying for a sponsorship at that moment still gets it.
 
-Did you edit an existing price in Paddle anyway? Open **Prices** and check it again, so that the website shows the new amount.
+Did you edit an existing price in Paddle anyway? Open **Settings > Prices** and check it again, so that the website shows the new amount.
 
 | In the admin panel | Stays in `.env` |
 |---|---|
@@ -557,13 +557,13 @@ See [Renew the API key](../infra/README.md#renew-the-api-key-before-it-expires).
 | "Paddle's payment window could not load" | An ad blocker stops Paddle's script |
 | "We are unable to take payment at this time" | This message doesn't give the reason. In Paddle, open **Transactions**, then that transaction, and look at its payment attempts for an error. Test cards never work on live, and real cards never work in sandbox. If the error isn't clear, send the transaction ID (`txn_...`) to sellers@paddle.com |
 | "This payment link isn't valid any more" | The sponsor form was filled in more than a week ago, or the sponsorship has ended. Fill in the form again |
-| The price is different from our site | The price was edited in Paddle: check it again in the admin panel, under **Prices**. Or tax is added on top |
+| The price is different from our site | The price was edited in Paddle: check it again in the admin panel, under **Settings > Prices**. Or tax is added on top |
 
 ### After the payment
 
 | Problem | Check |
 |---|---|
-| Paid, but still Basic | In the admin panel, open **Prices** and click **Check payments now**. That corrects it. Then find out why the webhook didn't arrive: in Paddle, open **Events > Notifications** and look at the answer our site gave, using the table below |
+| Paid, but still Basic | In the admin panel, open **Settings > Prices** and click **Check payments now**. That corrects it. Then find out why the webhook didn't arrive: in Paddle, open **Events > Notifications** and look at the answer our site gave, using the table below |
 | Sponsor paid, but no logo | `transaction.completed` isn't ticked, or a price was bought that was never set in the admin panel |
 | Manage subscription fails | The API key is wrong, expired, or misses the customer portal permission |
 | Receipts still go to the old address after somebody changed their email address | The API key misses **Customers: Write**, or another Paddle customer already has the new address. Change it in Paddle under **Customers** |
