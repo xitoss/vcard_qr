@@ -33,7 +33,9 @@ from . import admin, ads, articles, auth, billing, contacts, legacy, mailings, p
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
-from .profile_schema import ACCENTS, DESIGNS, display_url
+from .professions import PROFESSIONS
+from .professions import art as profession_art
+from .profile_schema import ACCENTS, THEMES, DESIGNS, display_url
 from .ratelimit import RateLimiter
 from .storage import Storage
 from .webassets import asset_url_builder
@@ -198,6 +200,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "asset": asset,
             "current_user": auth.current_user,
             "accents": ACCENTS,
+            "themes": THEMES,
+            "professions": PROFESSIONS,
+            "profession_art": profession_art,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
             "prices": pricing.premium_prices(),
             "trial_days": pricing.trial_days(),

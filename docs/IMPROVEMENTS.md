@@ -13,7 +13,11 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 
 ## Done on `dev`, not released yet
 
-Nothing at the moment. For the next release, follow the [release checklist](RELEASE.md).
+To release it, follow the [release checklist](RELEASE.md).
+
+| Change | Branch | Before deploying |
+|---|---|---|
+| **Themes, logo and profession drawing.** 19 themes of two colours in place of 8 single colours. The company logo never covers the photo. Premium owners can pick one of 16 professions for a small drawing in the header, and the themes that suit it are suggested | `feature/appearance` | Nothing. Saved profiles keep their colour |
 
 ## Released in 2.0.10
 
@@ -88,6 +92,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | H | [Search engine optimization](#h-search-engine-optimization) | Medium | Done |
 | I | [Articles in the admin panel](#i-articles-in-the-admin-panel) | Large | Done, more articles to follow |
 | J | [Emails to all users](#j-emails-to-all-users) | Medium | Done |
+| K | [Improve appearance](#k-improve-appearance) | Large | Done |
 
 ### A. Save contact opens directly on the phone
 
@@ -355,4 +360,11 @@ The user also chooses a **profession**. The profile gets a small graphic element
 - Logo and profile picture never overlap on any design.
 - Text contrast stays readable on every theme (WCAG AA).
 - Profile loads fast: graphics are small inline SVGs, no large images.
+
+**Done** on `feature/appearance`:
+
+- **Themes:** 19, each of two colours: the 8 from before (saved profiles keep theirs) and Navy & Gold, Charcoal & Copper, Burgundy & Cream, Forest & Earth, Steel & Orange, Plum & Coral, Clinic Blue, Olive & Sand, Espresso, Sunset and Warm Grey. The visiting cards and the email signature use them too. The second colour appears in the cover, the photo's ring and small details of Split, Glass, Elegant, Magazine and Portrait. Only Premium chooses, as before.
+- **Logo:** in the top-left corner of the cover on Basic, Midnight and Pop; small, beside the company name, on the other designs.
+- **Profession:** the 16 of the list above, Premium, "None" at first. One thin line drawing, at 13–35% strength depending on the background (faint on white, a little stronger on coloured covers so it can be seen), on the cover or in a corner of the header. In the editor, choosing a profession marks its three themes as **Suggested**.
+- **Checked:** every design × every theme, with professions, at 320 to 1280 px: no overlaps of the logo or the drawing with text or the photo (407 screenshots, checked by a script). The tests check the contrast of every theme on white, on the dark designs and on Stack's coloured background.
 

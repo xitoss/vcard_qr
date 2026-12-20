@@ -327,6 +327,48 @@ PROFILE = {
 }
 
 
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two #rrggbb colours."""
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+        return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    x, y = sorted((lum(a), lum(b)), reverse=True)
+    return (x + .05) / (y + .05)
+
+
+class Themes(unittest.TestCase):
+    ASSETS = Path(__file__).parent.parent / "softcard/web/assets"
+
+    def test_between_10_and_20_and_readable(self):
+        self.assertTrue(10 <= len(ps.THEMES) <= 20)
+        self.assertEqual(list(ps.THEMES)[:8], ["teal", "blue", "indigo", "violet", "rose", "amber", "emerald", "slate"])  # saved profiles keep theirs
+        self.assertEqual(len(set(t["name"] for t in ps.THEMES.values())), len(ps.THEMES))
+        for key, t in ps.THEMES.items():
+            with self.subTest(key):
+                self.assertGreaterEqual(contrast(t["main"], "#ffffff"), 4.5)      # links, and white text on buttons
+                self.assertGreaterEqual(contrast(t["main"], t["soft"]), 4.5)      # icons and text on the light tint
+                self.assertGreaterEqual(contrast(t["deep"], t["soft"]), 4.5)      # job title, skill tags
+                for dark in ("#121a2d", "#111826", "#0b0f17"):                     # the dark designs
+                    self.assertGreaterEqual(contrast(t["bright"], dark), 4.5)
+                self.assertGreaterEqual(contrast("#0b1220", t["bright"]), 4.5)    # dark text on their buttons
+                stack = "#" + "".join("%02x" % round(int(t["partner"][i:i + 2], 16) * .3 + 255 * .7) for i in (1, 3, 5))
+                self.assertGreaterEqual(contrast(t["deep"], stack), 4.5)          # the Stack design's text on its background
+                self.assertGreaterEqual(contrast("#3f4a5e", stack), 4.5)
+                self.assertGreaterEqual(contrast(t["main"], stack), 3)            # its icons
+
+    def test_theme_css(self):
+        css = (self.ASSETS / "css/profile.css").read_text(encoding="utf-8")
+        app = (self.ASSETS / "css/app.css").read_text(encoding="utf-8")
+        for key, t in ps.THEMES.items():
+            with self.subTest(key):
+                self.assertIn(".accent-%s { --accent: %s; --accent-2: %s; --accent-ink: %s; --accent-soft: %s; --accent-line: %s; --accent-bright: %s; }"
+                              % (key.ljust(9), t["main"], t["partner"], t["deep"], t["soft"], t["line"], t["bright"]), css)
+                self.assertIn(".chip-%s { background: linear-gradient(135deg, %s 45%%, %s); }" % (key, t["main"], t["partner"]), app)
+        self.assertEqual(len(re.findall(r"^\.accent-\w+ +\{", css, re.M)), len(ps.THEMES))
+        self.assertEqual(len(re.findall(r"^\.chip-\w+ \{", app, re.M)), len(ps.THEMES))
+
+
 class ProfileSchema(unittest.TestCase):
     def test_premium_accepts_everything(self):
         d = ps.validate_profile(PROFILE, premium=True)
@@ -404,6 +446,8 @@ class ProfileSchema(unittest.TestCase):
             ({"accent": "neon"}, "accent"),
             ({"design": "neon"}, "design"),
             ({"design": ["pop"]}, "design"),
+            ({"profession": "astronaut"}, "profession"),
+            ({"profession": ["legal"]}, "profession"),
             ({"experience": [{"title": "x", "company": ""}]}, "experience.0.company"),
             ({"experience": [{"title": "x", "company": "y", "start": "2020", "end": "2019"}]}, "experience.0.end"),
             ({"experience": [{"title": "x", "company": "y", "start": "13/2020"}]}, "experience.0.start"),
@@ -3177,6 +3221,43 @@ class BillingTests(HttpTestCase):
         # Back to Basic: the choice is kept for later.
         self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
         self.assertIn("design-basic", page(visitor, public))
+
+    def test_profession_drawing(self):
+        from softcard.professions import PROFESSIONS
+        self.assertEqual(len(PROFESSIONS), 16)
+        for key, p in PROFESSIONS.items():
+            self.assertEqual(len(p["themes"]), 3, key)
+            self.assertTrue(set(p["themes"]) <= set(ps.THEMES), key)      # suggested themes exist
+            self.assertNotIn("fill=", p["art"].replace('fill="none"', ""), key)   # line drawings only
+        slug = self.client.post("/api/profiles", json={"label": "", "data": dict(PROFILE, profession="legal")}).json["slug"]
+        edit, public, visitor = "/dashboard/p/" + slug, "/p/" + slug, self.app.test_client()
+        self.assertNotIn("p-art", visitor.get(public).data.decode())       # Premium only
+        self.assertNotIn('name="profession"', self.client.get(edit).data.decode())
+        self.event("active", "subscription.created")
+        editor = self.client.get(edit).data.decode()
+        self.assertIn('value="legal" data-profession data-themes="burgundy navy slate"', editor)
+        self.assertEqual(editor.count('name="profession"'), 17)            # and "None"
+        for design, place in (("basic", "p-cover"), ("pop", "p-cover"), ("glass", "p-id"), ("portrait", "p-id")):
+            data = dict(PROFILE, profession="legal", design=design)
+            self.assertEqual(self.client.put("/api/profiles/" + slug, json={"label": "", "data": data}).status_code, 200)
+            html = visitor.get(public).data.decode()
+            self.assertEqual(html.count('class="p-art"'), 1, design)
+            self.assertRegex(html, r'class="%s"[^>]*>(<span class="p-cover-glow"></span>|\s*)<span class="p-art"' % place)
+        self.assertIn('"profession": "legal"', self.client.get(edit).data.decode())    # the editor gets it back
+        api_profile = "/api/profiles/" + slug
+        self.assertIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=legal").data.decode())
+        self.assertNotIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=").data.decode())
+        self.assertIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=nope").data.decode())  # ignored
+        data = dict(PROFILE, profession="")
+        self.assertEqual(self.client.put(api_profile, json={"label": "", "data": data}).status_code, 200)
+        self.assertNotIn("p-art", visitor.get(public).data.decode())
+
+    def test_company_logo_never_on_the_photo(self):
+        self.event("active", "subscription.created")
+        slug = self.client.post("/api/profiles", json={"label": "", "data": dict(PROFILE, design="portrait"), "logo": png_data_url()}).json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertNotIn('class="p-logo"', html)
+        self.assertRegex(html, r'<span class="p-pill p-pill-org"><img class="p-org-logo" src="/p/%s/logo.png\?v=\d+" alt="" height="22"> ' % slug)
 
     def test_card_address_and_blood_group(self):
         def card(**fields):

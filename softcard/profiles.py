@@ -43,6 +43,7 @@ from . import contacts
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .photo import contact_photo, process_logo, process_photo
 from .qr_design import effective_design, validate_design
+from .professions import PROFESSIONS
 from .profile_schema import (ACCENTS, BLOOD_GROUPS, DESIGNS, LANGUAGE_LEVELS, LISTS, PREMIUM_KEYS, SKILL_LIMIT,
                              SKILLS_MAX, blank_profile, display_url, full_address, present, profile_vcard, validate_profile,
                              visible_profile)
@@ -157,6 +158,9 @@ def preview_design(slug: str):
     data = dict(visible_profile(row["data"], row["premium"]), design=design)
     if row["premium"] and accent in ACCENTS:
         data["accent"] = accent
+    profession = request.args.get("profession")
+    if row["premium"] and profession is not None and (profession == "" or profession in PROFESSIONS):
+        data["profession"] = profession
     return _profile_page(row, data, preview=DESIGNS[design])
 
 

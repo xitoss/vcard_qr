@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="{{ "index, follow" if listed else "noindex, nofollow" }}">
   <link rel="canonical" href="{{ links.link }}">
-  {% set theme = {"teal": "#0f766e", "blue": "#1d4ed8", "indigo": "#4338ca", "violet": "#6d28d9", "rose": "#be123c", "amber": "#b45309", "emerald": "#047857", "slate": "#0f172a"} %}
   {% set plain = {"midnight": "#0a0f1e", "terminal": "#0b0f17", "minimal": "#ffffff", "elegant": "#fbf8f1", "magazine": "#faf9f6"} %}
-  <meta name="theme-color" content="{{ plain.get(p.design, theme[p.accent]) }}">
+  <meta name="theme-color" content="{{ plain.get(p.design, themes[p.accent].main) }}">
   {% set summary = [p.title, p.company]|select|join(" · ") %}
   <title>{{ p.name }}{% if summary %} · {{ summary }}{% endif %}</title>
   <meta name="description" content="{{ p.bio or summary or p.name }}">
@@ -27,17 +26,25 @@
 <main class="profile" data-vcf="{{ links.vcf }}" data-name="{{ p.name }}" data-url="{{ links.link }}">
 
   <header class="p-card p-hero">
-    <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span></div>
-    {% if links.logo %}<div class="p-logo"><img src="{{ links.logo }}" alt="{{ p.company or 'Company' }} logo"></div>{% endif %}
+    {# The profession's drawing: on the cover of the designs that have one, otherwise in a corner of the header. Never behind text or the photo. #}
+    {% set art = profession_art(p.profession) %}
+    {% set art_on_cover = p.design in ("basic", "midnight", "pop") %}
+    <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span>{% if art and art_on_cover %}<span class="p-art">{{ art }}</span>{% endif %}</div>
+    {# The company logo never covers the photo: in a corner of the cover on the designs that have one, otherwise beside the company name. #}
+    {% set logo_corner = links.logo and p.design in ("basic", "midnight", "pop") %}
+    {% set logo_inline = links.logo and not logo_corner %}
+    {% if logo_corner %}<div class="p-logo"><img src="{{ links.logo }}" alt="{{ p.company or 'Company' }} logo"></div>{% endif %}
     <div class="p-id">
+      {% if art and not art_on_cover %}<span class="p-art" aria-hidden="true">{{ art }}</span>{% endif %}
       <div class="p-avatar">
         {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="140" height="140">{% else %}<span>{{ p.initials }}</span>{% endif %}
       </div>
       <h1>{{ p.display_name }}{% if p.pronouns %} <span class="p-pronouns">({{ p.pronouns }})</span>{% endif %}</h1>
       {% if p.title %}<p class="p-title">{{ p.title }}</p>{% endif %}
-      {% if p.company or p.location or p.blood_group %}
+      {% if p.company or p.location or p.blood_group or logo_inline %}
       <p class="p-meta">
-        {% if p.company %}<span class="p-pill">{{ icon("building") }} {{ p.company }}</span>{% endif %}
+        {% if logo_inline %}<span class="p-pill p-pill-org"><img class="p-org-logo" src="{{ links.logo }}" alt="{{ '' if p.company else 'Company logo' }}" height="22">{% if p.company %} {{ p.company }}{% endif %}</span>
+        {% elif p.company %}<span class="p-pill">{{ icon("building") }} {{ p.company }}</span>{% endif %}
         {% if p.location %}<span class="p-pill">{{ icon("map-pin") }} {{ p.location }}</span>{% endif %}
         {% if p.blood_group %}<span class="p-pill p-pill-blood" title="Blood group">{{ icon("droplet") }} Blood group {{ p.blood_group }}</span>{% endif %}
       </p>

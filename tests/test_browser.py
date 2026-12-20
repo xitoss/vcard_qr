@@ -193,6 +193,10 @@ class EditorTests(BrowserTestCase):
         page.set_input_files("#logo-input", LOGO)
         self.assert_loaded("#logo-img")
         page.locator('[data-design][value="terminal"]').check(force=True)
+        page.locator('[data-profession][value="legal"]').check(force=True)
+        expect(page.locator(".swatch.is-suggested")).to_have_count(3)    # themes that suit it
+        expect(page.locator('[data-theme="burgundy"] .swatch-tip')).to_be_visible()
+        page.locator('[data-accent][value="burgundy"]').check(force=True)
         page.locator("#photo-remove").click()
         self.save()
 
@@ -203,11 +207,14 @@ class EditorTests(BrowserTestCase):
         expect(jobs).to_have_count(before + 1)
         expect(jobs.nth(before - 1).locator('[data-key="title"]')).to_have_value("Translator")
         expect(page.locator('[data-design][value="terminal"]')).to_be_checked()
+        expect(page.locator('[data-profession][value="legal"]')).to_be_checked()
+        expect(page.locator('[data-accent][value="burgundy"]')).to_be_checked()
         expect(page.locator("#photo-img")).to_be_hidden()
 
         page.goto("/p/" + slug)
-        expect(page.locator(".design-terminal").first).to_be_visible()
-        self.assert_loaded(".p-logo img")
+        expect(page.locator(".design-terminal.accent-burgundy").first).to_be_visible()
+        self.assert_loaded(".p-org-logo")                    # beside the company name on this design
+        expect(page.locator(".p-art svg")).to_be_attached()
         for text in ("Countess", "Translator", "Poetry"):
             expect(page.get_by_text(text).first).to_be_visible()
 
