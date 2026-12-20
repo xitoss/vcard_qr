@@ -13,25 +13,25 @@ Everything on `dev` goes live with this release. Follow the steps in order, and 
 
 ## 1. On your PC
 
-- [ ] On the `dev` branch, `.\run_tests.cmd` ends with **ALL TESTS PASSED**.
-- [ ] The boxes in [B4 to B7 of the Paddle guide](pg_instructions.md#b4-set-the-prices-and-test-premium) are ticked: Premium, sponsorship, deleting an account, and a link made by Paddle.
-- [ ] Tested on a real phone:
-  - [ ] **Save contact**, and scanning a contact QR code
-  - [ ] the WhatsApp and Telegram buttons
-  - [ ] **Share your details**, and finding the person on the Contacts page
-  - [ ] a few profile designs
-- [ ] An email from the local admin panel, with **Send me a test**, arrives in your inbox and not in spam.
-- [ ] One visiting card is printed with **Download for printing**, and both codes scan.
-- [ ] **The dates of the legal pages are the release day.** They are `PRIVACY_UPDATED`, `TERMS_UPDATED` and `REFUNDS_UPDATED` in [softcard/\_\_init\_\_.py](../softcard/__init__.py), now 20 December 2026. The refund date matters most: it decides which payments still have the old 14-day policy.
+- [x] On the `dev` branch, `.\run_tests.cmd` ends with **ALL TESTS PASSED**.
+- [x] The boxes in [B4 to B7 of the Paddle guide](pg_instructions.md#b4-set-the-prices-and-test-premium) are ticked: Premium, sponsorship, deleting an account, and a link made by Paddle.
+- [x] Tested on a real phone:
+  - [x] **Save contact**, and scanning a contact QR code
+  - [x] the WhatsApp and Telegram buttons
+  - [x] **Share your details**, and finding the person on the Contacts page
+  - [x] a few profile designs
+- [x] An email from the local admin panel, with **Send me a test**, arrives in your inbox and not in spam.
+- [x] One visiting card is printed with **Download for printing**, and both codes scan.
+- [x] **The dates of the legal pages are the release day.** They are `PRIVACY_UPDATED`, `TERMS_UPDATED` and `REFUNDS_UPDATED` in [softcard/\_\_init\_\_.py](../softcard/__init__.py), now 20 December 2026. The refund date matters most: it decides which payments still have the old 14-day policy.
 
 ## 2. In the live Paddle account
 
 You can do this days before the release. It doesn't change the website.
 
-- [ ] The website and the account are approved ([C1 and C2](pg_instructions.md#c1-check-the-website)).
-- [ ] There are five live prices: monthly and yearly **with** the trial, monthly and yearly **without** it, and the sponsorship ([C4](pg_instructions.md#c4-products-and-prices)). Their IDs are in your Live list.
-- [ ] The live API key has all five permissions ([A7](pg_instructions.md#a7-create-the-api-key)): Customer portal sessions **Write**, Subscriptions **Write**, Customers **Write**, Prices **Read**, Transactions **Read**. If you can't add the missing ones to your key, create a new key and keep the old one until part 5 is done.
-- [ ] The webhook destination has all nine events, `transaction.completed` too ([C7](pg_instructions.md#c7-webhook)).
+- [x] The website and the account are approved ([C1 and C2](pg_instructions.md#c1-check-the-website)).
+- [x] There are five live prices: monthly and yearly **with** the trial, monthly and yearly **without** it, and the sponsorship ([C4](pg_instructions.md#c4-products-and-prices)). Their IDs are in your Live list.
+- [x] The live API key has all five permissions ([A7](pg_instructions.md#a7-create-the-api-key)): Customer portal sessions **Write**, Subscriptions **Write**, Customers **Write**, Prices **Read**, Transactions **Read**. If you can't add the missing ones to your key, create a new key and keep the old one until part 5 is done.
+- [x] The webhook destination has all nine events, `transaction.completed` too ([C7](pg_instructions.md#c7-webhook)).
 
 Leave the default payment link as it is. It changes in part 5.
 
