@@ -15,6 +15,12 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 
 To release it, follow the [release checklist](RELEASE.md).
 
+Nothing at the moment.
+
+## Released in 2.0.14
+
+On 20 December 2026. Google Wallet is in it, but off until it is set up ([google_wallet.md](google_wallet.md)).
+
 | Change | Branch | Before deploying |
 |---|---|---|
 | **Themes, logo and profession drawing.** 19 themes of two colours in place of 8 single colours. The company logo never covers the photo. Premium owners can pick one of 16 professions for a small drawing in the header, and the themes that suit it are suggested | `feature/appearance` | Nothing. Saved profiles keep their colour |
@@ -59,7 +65,9 @@ On 20 December 2026. The steps of the last column are in the [release checklist]
 
 ## Found, not fixed yet
 
-Nothing at the moment.
+| Problem | What happens | Fix |
+|---|---|---|
+| **`deploy.sh` doesn't load a changed `Caddyfile`.** Docker connects the Caddyfile into the Caddy container as a single file. `git pull` replaces the file instead of editing it, so the running container keeps the old copy, and `caddy reload` loads the old settings again | Found when releasing 2.0.14: the real visitor address behind Cloudflare only worked after `sudo docker compose up -d --force-recreate caddy` | In `deploy.sh`, compare the Caddyfile in the container with the one on the server, and recreate Caddy only when they differ. Until then: after a `git pull` that changes the Caddyfile, run `sudo docker compose up -d --force-recreate caddy` |
 
 ## Planned
 
