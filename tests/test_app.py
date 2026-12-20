@@ -442,6 +442,8 @@ class ProfileSchema(unittest.TestCase):
             ({"accent": "neon"}, "accent"),
             ({"design": "neon"}, "design"),
             ({"design": ["pop"]}, "design"),
+            ({"profession": "astronaut"}, "profession"),
+            ({"profession": ["legal"]}, "profession"),
             ({"experience": [{"title": "x", "company": ""}]}, "experience.0.company"),
             ({"experience": [{"title": "x", "company": "y", "start": "2020", "end": "2019"}]}, "experience.0.end"),
             ({"experience": [{"title": "x", "company": "y", "start": "13/2020"}]}, "experience.0.start"),
@@ -3215,6 +3217,43 @@ class BillingTests(HttpTestCase):
         # Back to Basic: the choice is kept for later.
         self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
         self.assertIn("design-basic", page(visitor, public))
+
+    def test_profession_drawing(self):
+        from softcard.professions import PROFESSIONS
+        self.assertEqual(len(PROFESSIONS), 16)
+        for key, p in PROFESSIONS.items():
+            self.assertEqual(len(p["themes"]), 3, key)
+            self.assertTrue(set(p["themes"]) <= set(ps.THEMES), key)      # suggested themes exist
+            self.assertNotIn("fill=", p["art"].replace('fill="none"', ""), key)   # line drawings only
+        slug = self.client.post("/api/profiles", json={"label": "", "data": dict(PROFILE, profession="legal")}).json["slug"]
+        edit, public, visitor = "/dashboard/p/" + slug, "/p/" + slug, self.app.test_client()
+        self.assertNotIn("p-art", visitor.get(public).data.decode())       # Premium only
+        self.assertNotIn('name="profession"', self.client.get(edit).data.decode())
+        self.event("active", "subscription.created")
+        editor = self.client.get(edit).data.decode()
+        self.assertIn('value="legal" data-profession data-themes="burgundy navy slate"', editor)
+        self.assertEqual(editor.count('name="profession"'), 17)            # and "None"
+        for design, place in (("basic", "p-cover"), ("pop", "p-cover"), ("glass", "p-id"), ("portrait", "p-id")):
+            data = dict(PROFILE, profession="legal", design=design)
+            self.assertEqual(self.client.put("/api/profiles/" + slug, json={"label": "", "data": data}).status_code, 200)
+            html = visitor.get(public).data.decode()
+            self.assertEqual(html.count('class="p-art"'), 1, design)
+            self.assertRegex(html, r'class="%s"[^>]*>(<span class="p-cover-glow"></span>|\s*)<span class="p-art"' % place)
+        self.assertIn('"profession": "legal"', self.client.get(edit).data.decode())    # the editor gets it back
+        api_profile = "/api/profiles/" + slug
+        self.assertIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=legal").data.decode())
+        self.assertNotIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=").data.decode())
+        self.assertIn('class="p-art"', self.client.get(edit + "/preview?design=pop&profession=nope").data.decode())  # ignored
+        data = dict(PROFILE, profession="")
+        self.assertEqual(self.client.put(api_profile, json={"label": "", "data": data}).status_code, 200)
+        self.assertNotIn("p-art", visitor.get(public).data.decode())
+
+    def test_company_logo_never_on_the_photo(self):
+        self.event("active", "subscription.created")
+        slug = self.client.post("/api/profiles", json={"label": "", "data": dict(PROFILE, design="portrait"), "logo": png_data_url()}).json["slug"]
+        html = self.app.test_client().get("/p/" + slug).data.decode()
+        self.assertNotIn('class="p-logo"', html)
+        self.assertRegex(html, r'<span class="p-pill p-pill-org"><img class="p-org-logo" src="/p/%s/logo.png\?v=\d+" alt="" height="22"> ' % slug)
 
     def test_card_address_and_blood_group(self):
         def card(**fields):

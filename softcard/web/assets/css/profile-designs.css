@@ -327,6 +327,27 @@ html:has(.design-glass) { background: #0b1220; }
 .design-stack .p-timeline { padding-left: 46px; }
 .design-stack .p-timeline::before { left: 25px; top: 30px; bottom: 30px; }
 
+/* ------------------------------------------------- the profession drawing */
+/* profile.css puts it in the top-right corner of the header. Here: the colour on each
+   background, and room for it where the name or the photo would be in that corner. */
+
+:is(.design-split, .design-glass) .p-art { color: #fff; opacity: .2; }
+:is(.design-midnight, .design-terminal) .p-art { color: var(--bright); opacity: .2; }
+.design-midnight .p-cover .p-art { opacity: .35; }
+.design-pop .p-cover .p-art { color: #fff; opacity: .55; }
+.design-terminal .p-art { top: 24px; right: 26px; }
+.design-elegant .p-art { top: 4px; right: 22px; width: 72px; height: 72px; color: var(--main); }
+@media (max-width: 360px) { .design-elegant .p-art { right: 18px; width: 56px; height: 56px; } }
+.design-stack .p-art { top: 6px; }
+.design-minimal .p-hero:has(.p-art) { padding-top: 64px; }
+.design-minimal .p-art { top: -64px; right: 0; width: 52px; height: 52px; }
+.design-magazine .p-hero:has(.p-art) { padding-top: 92px; }
+.design-magazine .p-art { top: -78px; right: 0; width: 64px; height: 64px; color: var(--main); opacity: .18; }
+.design-portrait .p-art { position: static; grid-row: 4; grid-column: 1; justify-self: end; align-self: start; width: 64px; height: 64px; margin: 18px 26px 0 0; }
+.design-portrait .p-id:has(.p-art) :is(.p-meta, .p-bio) { grid-column: 1; }       /* or they move to a new column */
+.design-portrait .p-id:has(.p-art) .p-meta { padding-right: 76px; }
+.design-portrait .p-id:has(.p-art):not(:has(.p-meta)) .p-bio { padding-right: 76px; }
+
 /* ------------------------------------------------------------------ print */
 
 @media print {

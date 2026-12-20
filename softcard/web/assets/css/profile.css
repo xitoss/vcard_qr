@@ -116,6 +116,11 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .p-meta > span { display: inline-flex; align-items: center; gap: 6px; }
 .p-meta .i { width: 15px; height: 15px; color: var(--accent); }
 .p-pill { padding: 5px 12px 5px 10px; border-radius: 999px; background: var(--pill); border: 1px solid var(--line); font-weight: 550; }
+.p-art { position: absolute; z-index: 0; top: 14px; right: 16px; width: 88px; height: 88px; color: var(--accent); opacity: .13; pointer-events: none; }
+.p-art svg { display: block; width: 100%; height: 100%; }
+.p-cover .p-art { top: 18px; right: 22px; color: #fff; opacity: .3; }
+@media (max-width: 480px) { .p-art { width: 76px; height: 76px; } .p-cover .p-art { top: 12px; right: 12px; width: 64px; height: 64px; } }
+@media (max-width: 360px) { .p-art { width: 56px; height: 56px; right: 10px; } .p-cover .p-art { width: 48px; height: 48px; } }
 .p-org-logo { display: block; height: 22px; width: auto; max-width: 88px; object-fit: contain; padding: 2px 5px; border-radius: 5px; background: #fff; }
 .p-pill-blood { background: #fff1f2; border-color: #ffe4e6; color: #9f1239; }
 .p-pill-blood .i { color: #e11d48; fill: #fecdd3; }

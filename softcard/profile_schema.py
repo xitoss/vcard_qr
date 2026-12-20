@@ -19,6 +19,7 @@ from urllib.parse import quote
 from .validation import (SOCIAL_FIELDS, ValidationError, check_text, normalize_text, validate_email,
                          validate_multiline, validate_phone, validate_social, validate_telegram, validate_url,
                          validate_whatsapp)
+from .professions import PROFESSIONS
 from .vcard import build_vcard
 
 # Profile themes: two colours that go together, and their lighter and darker shades.
@@ -153,7 +154,7 @@ PREMIUM_KEYS = frozenset(
     + [k for k, v in CHAT_FIELDS.items() if v[1]]
     + [k for k in SOCIAL_FIELDS if k not in FREE_SOCIALS]
     + [k for k, v in MULTILINE_FIELDS.items() if v[2]]
-    + list(LISTS) + ["skills", "accent", "design"]
+    + list(LISTS) + ["skills", "accent", "design", "profession"]
 )
 
 PERIOD_RE = re.compile(r"^([0-9]{4})(?:-(0[1-9]|1[0-2]))?$")
@@ -174,7 +175,7 @@ def _default(key: str) -> Any:
 
 
 ALL_KEYS = tuple(list(TEXT_FIELDS) + ["blood_group"] + list(PHONE_FIELDS) + list(CHAT_FIELDS) + list(EMAIL_FIELDS) + ["website"]
-                 + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "design", "skills"] + list(LISTS))
+                 + list(SOCIAL_FIELDS) + list(MULTILINE_FIELDS) + ["accent", "design", "profession", "skills"] + list(LISTS))
 
 
 def blank_profile() -> Dict[str, Any]:
@@ -316,6 +317,10 @@ def validate_profile(raw: Any, premium: bool, previous: Optional[Dict[str, Any]]
         if not isinstance(design, str) or design not in DESIGNS:
             raise ValidationError("Choose a design from the list.", "design")
         out["design"] = design
+        profession = raw.get("profession") or ""
+        if not isinstance(profession, str) or (profession and profession not in PROFESSIONS):
+            raise ValidationError("Choose a profession from the list.", "profession")
+        out["profession"] = profession
         out["skills"] = _validate_skills(raw.get("skills"))
         for section in LISTS:
             out[section] = _validate_list(section, raw.get(section))
@@ -336,6 +341,8 @@ def visible_profile(data: Dict[str, Any], premium: bool) -> Dict[str, Any]:
         out["accent"] = DEFAULT_ACCENT
     if out["design"] not in DESIGNS:
         out["design"] = DEFAULT_DESIGN
+    if out["profession"] not in PROFESSIONS:
+        out["profession"] = ""
     return out
 
 
@@ -435,6 +442,7 @@ def present(d: Dict[str, Any]) -> Dict[str, Any]:
         "about": _paragraphs(d["about"]),
         "accent": d["accent"],
         "design": d["design"],
+        "profession": d.get("profession", ""),
         "contacts": contacts,
         "quick": quick_actions(d),
         "phone_href": contacts[0]["href"] if d["phone"] else "",

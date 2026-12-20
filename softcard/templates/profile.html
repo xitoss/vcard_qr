@@ -26,12 +26,16 @@
 <main class="profile" data-vcf="{{ links.vcf }}" data-name="{{ p.name }}" data-url="{{ links.link }}">
 
   <header class="p-card p-hero">
-    <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span></div>
+    {# The profession's drawing: on the cover of the designs that have one, otherwise in a corner of the header. Never behind text or the photo. #}
+    {% set art = profession_art(p.profession) %}
+    {% set art_on_cover = p.design in ("basic", "midnight", "pop") %}
+    <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span>{% if art and art_on_cover %}<span class="p-art">{{ art }}</span>{% endif %}</div>
     {# The company logo never covers the photo: in a corner of the cover on the designs that have one, otherwise beside the company name. #}
     {% set logo_corner = links.logo and p.design in ("basic", "midnight", "pop") %}
     {% set logo_inline = links.logo and not logo_corner %}
     {% if logo_corner %}<div class="p-logo"><img src="{{ links.logo }}" alt="{{ p.company or 'Company' }} logo"></div>{% endif %}
     <div class="p-id">
+      {% if art and not art_on_cover %}<span class="p-art" aria-hidden="true">{{ art }}</span>{% endif %}
       <div class="p-avatar">
         {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="140" height="140">{% else %}<span>{{ p.initials }}</span>{% endif %}
       </div>
