@@ -1210,3 +1210,28 @@ def mailing_failures_in_a_row(db: Database, mailing_id: int, n: int) -> bool:
                      WHERE r.mailing_id = %s AND r.status IN ('sent', 'failed') AND r.at > coalesce(m.retry_at, m.started_at)
                      ORDER BY r.at DESC LIMIT %s""", (mailing_id, n))
     return len(rows) == n and all(r["status"] == "failed" for r in rows)
+
+
+# ---------------------------------------------------------------- Google Wallet
+
+def save_wallet_pass(db: Database, object_id: str, profile_id: int, content_hash: str) -> None:
+    db.run("INSERT INTO wallet_passes (object_id, profile_id, content_hash) VALUES (%s, %s, %s) "
+           "ON CONFLICT (object_id) DO UPDATE SET profile_id = EXCLUDED.profile_id, content_hash = EXCLUDED.content_hash, "
+           "checked_at = now(), problem = ''", (object_id, profile_id, content_hash))
+
+
+def wallet_passes_to_check(db: Database, limit: int) -> List[Dict[str, Any]]:
+    """Passes of deleted profiles first, then those looked at longest ago. Suspended owners are left alone."""
+    return db.all("SELECT w.object_id, w.profile_id, w.content_hash, " + PROFILE_COLUMNS + " FROM wallet_passes w "
+                  "LEFT JOIN profiles p ON p.id = w.profile_id LEFT JOIN users u ON u.id = p.user_id "
+                  "WHERE w.profile_id IS NULL OR u.disabled_at IS NULL "
+                  "ORDER BY w.profile_id IS NOT NULL, w.checked_at LIMIT %s", (limit,))
+
+
+def wallet_pass_synced(db: Database, object_id: str, content_hash: str, problem: str) -> None:
+    db.run("UPDATE wallet_passes SET content_hash = %s, checked_at = now(), problem = %s WHERE object_id = %s",
+           (content_hash, problem, object_id))
+
+
+def delete_wallet_pass(db: Database, object_id: str) -> None:
+    db.run("DELETE FROM wallet_passes WHERE object_id = %s", (object_id,))

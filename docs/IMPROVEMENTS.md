@@ -23,6 +23,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Admin menu in groups.** People (Users, Sponsors, Blocked), Content (Articles, Emails) and Settings (Prices, Ads, Admins), each a small menu, with the current group marked. On phones the groups are headings. Each admin sees only what their role may open. The guides now say, for example, **Settings > Prices** | `feature/admin-menu` | Nothing |
 | **Company registration number.** A new field under Department, free for everyone. Shown in small print next to the company on the profile, and under the company on the back of the visiting card | `feature/company-number` | Nothing |
 | **"2 months free" for yearly.** The home, account and checkout pages say "2 months free" when a year saves a whole number of months ($2.80 a month and $28 a year), and still "save 17%" when it isn't a whole number of months | `feature/two-months-free` | Nothing. It follows the prices in the admin panel |
+| **Google Wallet card.** A **Wallet** tab on the Share page adds the profile to Google Wallet on Android: QR code, name, job title and contact details in the profile's colour. Basic shows Softcard's name and logo, Premium the company and photo instead. Cards follow edits and plan changes within about 5 minutes, and expire when the profile is deleted. The privacy policy says what Google receives | `feature/google-wallet` | New package `cryptography` and migration 023. Off until set up: follow [google_wallet.md](google_wallet.md) (Google account, then `.env`). Keep `GOOGLE_WALLET_ONLY` on your email until Google approves |
 
 ## Released in 2.0.10
 
@@ -67,7 +68,7 @@ Nothing is started yet, and the next release isn't planned soon. In the suggeste
 | # | Improvement | Size | Notes |
 |---|---|---|---|
 | 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Done on dev.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
-| 2 | **Google Wallet card** | Large | HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
+| 2 | ~~**Google Wallet card**~~ | Large | **Done on dev.** Free with Softcard's name and logo, Premium without. Needs the setup in [google_wallet.md](google_wallet.md). HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
 | 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year (will be done after a yer in 2028)|
 | 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
 | 5 | **Send contacts to sales software (CRM)**, such as HubSpot | Large | Mostly for companies. Wait until customers ask for it; the spreadsheet already covers the simple case |

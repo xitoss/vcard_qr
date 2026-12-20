@@ -1015,3 +1015,10 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .both-inbox strong { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 @media (max-width: 960px) { .both-ways { grid-template-columns: minmax(0, 1fr); gap: 36px; } .both-art { max-width: 620px; } }
 @media (max-width: 560px) { .both-art { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; } .both-card { width: 100%; } .both-arrow { transform: rotate(90deg); } }
+
+/* Share page: Google Wallet */
+.wallet-card { max-width: 680px; }
+.wallet-card .ticks { margin: 0; }
+.wallet-add { display: inline-block; border-radius: 26px; }
+.wallet-add img { display: block; width: 283px; max-width: 100%; height: auto; }
+.wallet-add:focus-visible { outline: 3px solid var(--brand-600); outline-offset: 3px; }

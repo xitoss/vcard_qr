@@ -19,6 +19,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -1861,6 +1862,197 @@ class StatisticsTests(HttpTestCase):
         self.client.delete("/api/profiles/" + self.slug, json={})
         self.assertEqual(self.client.get(self.page).status_code, 404)
         self.assertEqual(self.db.one("SELECT count(*) AS n FROM profile_daily")["n"], 0)
+
+
+class GoogleWalletTests(HttpTestCase):
+    """The Google Wallet card. Google's API is replaced by self.google; the key is made for the test."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        cls.public = private.public_key()
+        pem = private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                    serialization.NoEncryption()).decode()
+        key = {"type": "service_account", "client_email": "wallet@softcard-test.iam.gserviceaccount.com",
+               "private_key": pem, "private_key_id": "k1"}
+        cls.WALLET = {"GOOGLE_WALLET_ISSUER_ID": "3388000000012345678",
+                      "GOOGLE_WALLET_KEY": base64.b64encode(json.dumps(key).encode()).decode()}
+
+    def setUp(self):
+        super().setUp()
+        from softcard import google_wallet as gw
+        self.gw = gw
+        self.app = self.make_app(**self.WALLET)
+        self.client = self.app.test_client()
+        self.register()
+        self.calls, self.objects, self.google_down = [], {}, None
+
+        def request(method, path, body=None):
+            self.calls.append((method, path))
+            if self.google_down:
+                raise gw.WalletError("Google is down", self.google_down)
+            kind, _, oid = path.strip("/").partition("/")
+            if kind == "genericClass":
+                if method == "GET" and not self.objects.get("class"):
+                    raise gw.WalletError("not found", 404)
+                self.objects["class"] = True
+                return {}
+            if method == "POST":
+                if body["id"] in self.objects:
+                    raise gw.WalletError("exists", 409)
+                self.objects[body["id"]] = body
+            elif method == "PUT":
+                self.objects[oid] = body
+            elif method == "PATCH":
+                if oid not in self.objects:
+                    raise gw.WalletError("not found", 404)
+                self.objects[oid] = dict(self.objects[oid], **body)
+            return {}
+        patcher = mock.patch.object(gw, "_request", request)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def verify(self, token):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
+        head, body, sig = token.split(".")
+        self.public.verify(base64.urlsafe_b64decode(pad(sig)), (head + "." + body).encode(), padding.PKCS1v15(), hashes.SHA256())
+        self.assertEqual(json.loads(base64.urlsafe_b64decode(pad(head))), {"alg": "RS256", "typ": "JWT", "kid": "k1"})
+        return json.loads(base64.urlsafe_b64decode(pad(body)))
+
+    def sync(self):
+        with self.app.test_request_context():
+            return self.gw.sync()
+
+    def test_off_without_settings(self):
+        self.app = self.make_app()
+        client = self.app.test_client()
+        self.register(client, email="other@example.com")
+        slug = self.create_profile(client).json["slug"]
+        self.assertNotIn("tab-wallet", client.get("/dashboard/p/%s/share" % slug).data.decode())
+        self.assertEqual(client.get("/dashboard/p/%s/google-wallet" % slug).status_code, 404)
+
+    def test_add_basic_card(self):
+        slug = self.create_profile().json["slug"]
+        page = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
+        self.assertIn('id="tab-wallet"', page)
+        self.assertIn('alt="Add to Google Wallet"', page)
+        self.assertIn("under the Softcard name and logo", page)
+
+        r = self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r.location.startswith("https://pay.google.com/gp/v/save/"))
+        claims = self.verify(r.location.rsplit("/", 1)[1])
+        oid = "3388000000012345678.p_" + slug
+        self.assertEqual((claims["iss"], claims["aud"], claims["typ"], claims["origins"]),
+                         ("wallet@softcard-test.iam.gserviceaccount.com", "google", "savetowallet", ["https://softcard.online"]))
+        self.assertEqual(claims["payload"], {"genericObjects": [{"id": oid, "classId": "3388000000012345678.softcard_profile"}]})
+        self.assertEqual(self.calls[:3], [("GET", "/genericClass/3388000000012345678.softcard_profile"),
+                                          ("POST", "/genericClass"), ("POST", "/genericObject")])
+        card = self.objects[oid]
+        self.assertEqual(card["cardTitle"]["defaultValue"]["value"], "Softcard")
+        self.assertEqual(card["header"]["defaultValue"]["value"], "Ada Lovelace")
+        self.assertEqual(card["subheader"]["defaultValue"]["value"], "Engineer")
+        self.assertEqual(card["logo"]["sourceUri"]["uri"], "https://softcard.online/assets/images/icon-512.png")
+        self.assertEqual(card["barcode"], {"type": "QR_CODE", "value": "https://softcard.online/p/" + slug,
+                                           "alternateText": "softcard.online/p/" + slug})
+        self.assertEqual(card["hexBackgroundColor"], ps.THEMES["teal"]["main"])
+        self.assertEqual([m["id"] for m in card["textModulesData"]], ["company", "phone", "email", "website"])
+        self.assertNotIn("Ada@", json.dumps(card))
+
+        # Adding it again replaces the card, and the class isn't asked for again.
+        self.calls.clear()
+        self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.assertEqual(self.calls, [("POST", "/genericObject"), ("PUT", "/genericObject/" + oid)])
+
+    def test_premium_card_has_no_softcard(self):
+        self.set_plan("ada@example.com", "premium")
+        made = self.create_profile(accent="burgundy").json
+        self.client.get("/dashboard/p/%s/google-wallet" % made["slug"])
+        card = self.objects["3388000000012345678.p_" + made["slug"]]
+        self.assertEqual(card["cardTitle"]["defaultValue"]["value"], "Analytical Engines")
+        self.assertEqual(card["logo"]["sourceUri"]["uri"], "https://softcard.online" + made["photo"])
+        self.assertEqual(card["hexBackgroundColor"], ps.THEMES["burgundy"]["main"])
+        shown = {k: v for k, v in card.items() if k not in ("id", "classId")}     # the ids are never shown
+        self.assertNotIn("softcard", json.dumps(shown).lower().replace("softcard.online", ""))
+        self.assertNotIn("Softcard name", self.client.get("/dashboard/p/%s/share" % made["slug"]).data.decode())
+
+    def test_cards_follow_the_profile(self):
+        slug = self.create_profile().json["slug"]
+        oid = "3388000000012345678.p_" + slug
+        self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.calls.clear()
+        self.assertEqual(self.sync(), {"updated": 0, "retired": 0, "failed": 0})
+        self.assertEqual(self.calls, [])                                   # nothing changed: Google isn't asked
+
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, title="Mathematician")})
+        self.assertEqual(self.sync()["updated"], 1)
+        self.assertEqual(self.objects[oid]["subheader"]["defaultValue"]["value"], "Mathematician")
+
+        self.set_plan("ada@example.com", "premium")                       # the plan changes the card too
+        self.assertEqual(self.sync()["updated"], 1)
+        self.assertEqual(self.objects[oid]["cardTitle"]["defaultValue"]["value"], "Analytical Engines")
+
+        self.google_down = 503                                                    # Google down: tried again later
+        self.client.put("/api/profiles/" + slug, json={"label": "", "data": dict(PROFILE, title="Countess")})
+        self.assertEqual(self.sync()["failed"], 1)
+        self.google_down = None
+        self.assertEqual(self.sync()["updated"], 1)
+
+        self.assertEqual(self.client.delete("/api/profiles/" + slug, json={}).status_code, 200)   # deleted: the card is retired
+        self.assertEqual(self.sync()["retired"], 1)
+        self.assertEqual(self.objects[oid]["state"], "EXPIRED")
+        self.assertIsNone(self.app.extensions["softcard.db"].one("SELECT 1 AS x FROM wallet_passes"))
+
+    def test_only_testers_while_google_checks(self):
+        self.app = self.make_app(GOOGLE_WALLET_ONLY="Boss@Example.com, ", **self.WALLET)
+        client = self.app.test_client()
+        self.register(client, email="someone@example.com")
+        slug = self.create_profile(client).json["slug"]
+        self.assertNotIn("tab-wallet", client.get("/dashboard/p/%s/share" % slug).data.decode())
+        self.assertEqual(client.get("/dashboard/p/%s/google-wallet" % slug).status_code, 404)
+        boss = self.app.test_client()
+        self.register(boss, email="boss@example.com")
+        slug = self.create_profile(boss).json["slug"]
+        self.assertIn("tab-wallet", boss.get("/dashboard/p/%s/share" % slug).data.decode())
+
+    def test_google_down_and_other_profiles(self):
+        slug = self.create_profile().json["slug"]
+        self.google_down = 500
+        r = self.client.get("/dashboard/p/%s/google-wallet" % slug)
+        self.assertEqual(r.location, "/dashboard/p/%s/share?wallet=error#wallet" % slug)
+        self.assertIn("Google Wallet didn't answer", self.client.get(r.location).data.decode())
+        self.assertIsNone(self.app.extensions["softcard.db"].one("SELECT 1 AS x FROM wallet_passes"))
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.get("/dashboard/p/%s/google-wallet" % slug).status_code, 404)
+
+    def test_token_for_the_api(self):
+        from softcard import google_wallet as gw
+        sent = []
+
+        def token(data):
+            sent.append(dict(urllib.parse.parse_qsl(data.decode())))
+            return {"access_token": "ya29.test", "expires_in": 3600}
+        with self.app.app_context(), mock.patch.object(gw, "_request_token", token):
+            s = gw.settings()
+            self.assertEqual(gw._token(s), "ya29.test")
+            self.assertEqual(gw._token(s), "ya29.test")                    # kept until it expires
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["grant_type"], "urn:ietf:params:oauth:grant-type:jwt-bearer")
+        claims = self.verify(sent[0]["assertion"])
+        self.assertEqual((claims["aud"], claims["scope"]),
+                         ("https://oauth2.googleapis.com/token", "https://www.googleapis.com/auth/wallet_object.issuer"))
+        self.assertEqual(claims["exp"] - claims["iat"], 3600)
+
+    def test_bad_key_switches_it_off(self):
+        app = self.make_app(GOOGLE_WALLET_ISSUER_ID="1", GOOGLE_WALLET_KEY="not a key")
+        with app.app_context():
+            self.assertIsNone(self.gw.settings())
 
 
 class SharedDetailsTests(HttpTestCase):
