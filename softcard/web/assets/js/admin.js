@@ -9,6 +9,30 @@
     if (message && !window.confirm(message)) event.preventDefault();
   });
 
+  // The menu groups (People, Content, Settings). Wide screens: one small menu at a time,
+  // closed by a click elsewhere or Escape. Phones: all groups shown open, as headings.
+  var groups = [].slice.call(document.querySelectorAll('[data-nav-group]'));
+  var phone = window.matchMedia('(max-width: 820px)');
+  function closeGroups(except) {
+    groups.forEach(function (g) { if (g !== except) g.open = false; });
+  }
+  function fitGroups() {
+    groups.forEach(function (g) { g.open = phone.matches; });
+  }
+  groups.forEach(function (g) {
+    g.addEventListener('toggle', function () { if (g.open && !phone.matches) closeGroups(g); });
+  });
+  document.addEventListener('click', function (event) {
+    if (!phone.matches && !event.target.closest('[data-nav-group]')) closeGroups();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape' || phone.matches) return;
+    var open = groups.filter(function (g) { return g.open; })[0];
+    if (open) { open.open = false; open.querySelector('summary').focus(); }
+  });
+  if (phone.addEventListener) phone.addEventListener('change', fitGroups);
+  fitGroups();
+
   var toggle = document.querySelector('[data-nav-toggle]');
   if (toggle) {
     var nav = document.getElementById(toggle.getAttribute('aria-controls'));

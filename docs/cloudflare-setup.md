@@ -99,7 +99,7 @@ Cloudflare can rewrite pages on the way to the visitor. Softcard has a strict se
 
 ### 5. Security
 
-- **Paddle notifications must get through.** Paddle sends payments to `https://softcard.online/api/paddle/webhook`. Don't turn on **Bot Fight Mode** or **I'm Under Attack** for the whole site, because they can block Paddle. If you need **Under Attack** for a while, add a rule that skips it for `/api/paddle/webhook`, and check in the admin panel under **Prices > Check payments now** afterwards.
+- **Paddle notifications must get through.** Paddle sends payments to `https://softcard.online/api/paddle/webhook`. Don't turn on **Bot Fight Mode** or **I'm Under Attack** for the whole site, because they can block Paddle. If you need **Under Attack** for a while, add a rule that skips it for `/api/paddle/webhook`, and check in the admin panel under **Settings > Prices > Check payments now** afterwards.
 - **Security level** "Medium" (the default) is fine.
 
 ### 6. Test email

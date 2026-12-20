@@ -78,7 +78,7 @@ It makes a backup first, and stops without changing anything if the backup fails
 Do this straight away, in this order. Until step 2 is done, the website sells with the old prices from `.env`.
 
 1. **Payment link.** Open https://softcard.online/checkout, which must load. Then in Paddle: **Checkout > Checkout settings > Default payment link:** `https://softcard.online/checkout`.
-2. **Prices.** In the [admin panel](https://admin.softcard.online), open **Prices**. It must say **Live Paddle account**. Paste the five live price IDs, check them and save. Set how long a sponsor's logo stays and how many sponsors there can be at once.
+2. **Prices.** In the [admin panel](https://admin.softcard.online), open **Settings > Prices**. It must say **Live Paddle account**. Paste the five live price IDs, check them and save. Set how long a sponsor's logo stays and how many sponsors there can be at once.
 3. **Payments check.** On the same page, click **Check payments now**. It must finish without an error. This also shows whether the API key may read payments.
 4. **A real test.** Do [D4 of the Paddle guide](pg_instructions.md#d4-test-with-a-real-card). It costs nothing. Cancel the test subscription before its trial ends.
 5. **Look around**, also on your phone:
@@ -92,7 +92,7 @@ Do this straight away, in this order. Until step 2 is done, the website sells wi
 
 Send it only when part 5 is finished, because an email can't be taken back.
 
-- [ ] In the admin panel, open **Emails** and set the limit about 20% below what your Hostinger email plan allows in a day: 80 on the free plan (100 a day), 800 on Business Starter (1,000), 2,400 on Business Premium (3,000).
+- [ ] In the admin panel, open **Content > Emails** and set the limit about 20% below what your Hostinger email plan allows in a day: 80 on the free plan (100 a day), 800 on Business Starter (1,000), 2,400 on Business Premium (3,000).
 - [ ] Under **New email**, choose **Important notice** and paste the subject below. Then paste the text, and replace **both** `[DATE]` with the release day, the same date as on the [refund page](https://softcard.online/refunds).
 - [ ] Click **Send me a test**, then read it on your phone and try the links.
 - [ ] Click **Next: check and send**.

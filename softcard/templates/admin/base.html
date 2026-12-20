@@ -21,15 +21,36 @@
       </button>
       <nav class="nav" id="admin-nav" aria-label="Admin">
         {% set path = request.path %}
-        <a href="/" class="{{ 'active' if path == '/' }}">{{ icon("chart", "i-sm") }} Overview</a>
-        <a href="/users" class="{{ 'active' if path.startswith('/users') }}">{{ icon("user", "i-sm") }} Users</a>
-        <a href="/sponsors" class="{{ 'active' if path == '/sponsors' }}">{{ icon("heart", "i-sm") }} Sponsors</a>
-        <a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">{{ icon("file-text", "i-sm") }} Articles</a>
-        <a href="/blocked" class="{{ 'active' if path == '/blocked' }}">{{ icon("x", "i-sm") }} Blocked</a>
-        {% if can('manager') %}<a href="/emails" class="{{ 'active' if path.startswith('/emails') }}">{{ icon("mail", "i-sm") }} Emails</a>
-        <a href="/prices" class="{{ 'active' if path == '/prices' }}">{{ icon("tag", "i-sm") }} Prices</a>
-        <a href="/ads" class="{{ 'active' if path == '/ads' }}">{{ icon("globe", "i-sm") }} Ads</a>
-        <a href="/admins" class="{{ 'active' if path == '/admins' }}">{{ icon("shield", "i-sm") }} Admins</a>{% endif %}
+        {% set manager = can('manager') %}
+        {# [label, icon, links]; a link is [href, icon, text, active]. A group with one link is shown as that link. #}
+        {% set groups = [
+          ["People", "users", [
+            ["/users", "user", "Users", path.startswith("/users")],
+            ["/sponsors", "heart", "Sponsors", path == "/sponsors"],
+            ["/blocked", "x", "Blocked", path == "/blocked"]]],
+          ["Content", "file-text", [
+            ["/articles", "file-text", "Articles", path.startswith("/articles")]]
+            + ([["/emails", "mail", "Emails", path.startswith("/emails")]] if manager else [])],
+          ["Settings", "tag", [
+            ["/prices", "tag", "Prices", path == "/prices"],
+            ["/ads", "globe", "Ads", path == "/ads"],
+            ["/admins", "shield", "Admins", path == "/admins"]] if manager else []],
+        ] %}
+        <a href="/" class="{{ 'active' if path == '/' }}"{% if path == '/' %} aria-current="page"{% endif %}>{{ icon("chart", "i-sm") }} Overview</a>
+        {% for label, group_icon, links in groups if links %}
+          {% if links|length == 1 %}{% set link = links[0] %}
+        <a href="{{ link[0] }}" class="{{ 'active' if link[3] }}"{% if link[3] %} aria-current="page"{% endif %}>{{ icon(link[1], "i-sm") }} {{ link[2] }}</a>
+          {% else %}{% set here = links|selectattr(3)|list %}
+        <details class="nav-group" data-nav-group>
+          <summary class="nav-link{{ ' active' if here }}">{{ icon(group_icon, "i-sm") }} {{ label }}{% if here %}<span class="visually-hidden"> (current section)</span>{% endif %} {{ icon("chevron-down", "i-sm nav-caret") }}</summary>
+          <div class="nav-menu">
+            {% for href, link_icon, text, active in links %}
+            <a href="{{ href }}" class="{{ 'active' if active }}"{% if active %} aria-current="page"{% endif %}>{{ icon(link_icon, "i-sm") }} {{ text }}</a>
+            {% endfor %}
+          </div>
+        </details>
+          {% endif %}
+        {% endfor %}
         <a href="/account" class="{{ 'active' if path == '/account' }}" title="{{ admin.email }} ({{ roles[admin.role].name }})">{{ icon("lock", "i-sm") }} My account <span class="role-chip role-{{ admin.role }}">{{ roles[admin.role].name }}</span></a>
         <form method="post" action="/logout" class="nav-form">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
