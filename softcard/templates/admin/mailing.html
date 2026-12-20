@@ -1,0 +1,55 @@
+{% extends "admin/base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}{{ form.subject or "Email" }}{% endblock %}
+{% macro tool(do, label, text) %}<button class="btn btn-sm" type="button" data-tool="{{ do }}" title="{{ label }}" aria-label="{{ label }}">{{ text }}</button>{% endmacro %}
+{% block content %}
+<div class="container admin-main article-editor">
+  <a class="back-link" href="/emails">{{ icon("chevron-left", "i-sm") }} Emails</a>
+  <div class="article-editor-head">
+    <h1>{{ row.subject }}</h1>
+    <span class="badge">Draft</span>
+  </div>
+  {% if error %}<div class="alert alert-error mb-2" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+  <div class="article-cols">
+    <div class="stack">
+      <form class="card" method="post" action="/emails/{{ row.id }}" id="mailing-form" data-id="{{ row.id }}" data-kind="{{ row.kind }}"{% if error %} data-unsaved{% endif %} autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="seen" value="{{ seen }}">
+        <div class="card-body stack">
+          <div class="note-box">{{ icon("info") }}<span><strong>{{ kind.name }}</strong>, now {{ people|num }} {{ "person" if people == 1 else "people" }}. {{ kind.about }}</span></div>
+          <div class="note-box article-backup" id="mailing-backup" role="status" hidden>{{ icon("info") }}<span>This browser has a text of this email that wasn't saved. <button class="btn btn-sm" type="button" id="backup-use">Use it</button> <button class="btn btn-sm" type="button" id="backup-drop">Forget it</button></span></div>
+          <div class="field">
+            <label for="m-subject">Subject</label>
+            <input class="input" id="m-subject" name="subject" type="text" maxlength="{{ limits.SUBJECT_MAX }}" value="{{ form.subject }}" required{% if field == 'subject' %} aria-invalid="true"{% endif %}>
+            <p class="help">It is also the heading of the email. Phones show about 40 characters.</p>
+          </div>
+          <div class="field">
+            <label for="m-body">Text</label>
+            <div class="article-tools" role="toolbar" aria-label="Format the text">
+              {{ tool("h2", "Heading", "Heading") }}{{ tool("bold", "Bold", "Bold") }}{{ tool("italic", "Italic", "Italic") }}{{ tool("ul", "List with points", "List") }}{{ tool("ol", "Numbered list", "1. 2. 3.") }}{{ tool("quote", "Quote", "Quote") }}{{ tool("link", "Link", "Link") }}
+            </div>
+            <textarea class="textarea article-source" id="m-body" name="body" rows="18" maxlength="{{ limits.BODY_MAX }}" spellcheck="true"{% if field == 'body' %} aria-invalid="true"{% endif %}>
+{{ form.body }}</textarea>
+            <p class="help">An empty line starts a new paragraph. Pictures and tables aren't possible: many email programs don't show them. For a page of this site, a link such as <code>/refunds</code> is enough.</p>
+          </div>
+        </div>
+        <div class="article-actions">
+          <button class="btn" type="submit" name="action" value="save">Save draft</button>
+          <button class="btn" type="submit" name="action" value="test">{{ icon("mail") }} Send me a test</button>
+          <button class="btn btn-primary" type="submit" name="action" value="check">Next: check and send</button>
+        </div>
+      </form>
+      <form method="post" action="/emails/{{ row.id }}/state">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-danger-ghost" type="submit" name="action" value="delete" data-confirm="Delete this draft?">Delete draft</button>
+      </form>
+    </div>
+    <section class="card article-preview" aria-labelledby="preview-title">
+      <div class="card-head"><h2 id="preview-title">Preview</h2><span class="small muted" id="preview-status" role="status"></span></div>
+      <iframe class="mailing-view" id="mailing-view" src="/emails/{{ row.id }}/view" title="The email"></iframe>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/admin-markdown.js') }}"></script>
+<script src="{{ asset('js/admin-mailing.js') }}"></script>{% endblock %}

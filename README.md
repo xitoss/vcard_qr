@@ -87,10 +87,11 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `softcard/legacy.py`, `storage.py` | read-only serving of 1.x cards at `/c/<id>` |
 | `softcard/admin.py` | admin panel, a separate app served only on the admin host |
 | `softcard/articles.py`, `softcard/admin_articles.py` | articles: Markdown, pictures and public pages; the editor in the admin panel |
+| `softcard/mailings.py`, `softcard/admin_mailings.py` | emails to all users: sending in the background and switching them off; writing them in the admin panel |
 | `softcard/ads.py` | Google AdSense, set up in the admin panel ([guide](docs/adsense_instructions.md)) |
 | `softcard/manage.py` | admin CLI (users, plans, admin accounts) |
 | `softcard/templates/`, `softcard/web/assets/` | Jinja pages, CSS, vanilla JS, vendored QR library, icon sprite |
-| `tests/` | unit and HTTP tests (`test_app.py`), browser tests of the editor and checkout (`test_browser.py`), end-to-end smoke test (`smoke_test.py`) |
+| `tests/` | unit and HTTP tests (`test_app.py`), browser tests of the editor, the checkout and emails to all users (`test_browser.py`), end-to-end smoke test (`smoke_test.py`) |
 | `infra/` | **everything for the VPS**: Compose, Caddy, install, deploy and backup scripts ([infra/README.md](infra/README.md)) |
 
 ### Routes

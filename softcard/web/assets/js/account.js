@@ -31,6 +31,19 @@
     });
   }
 
+  $('news').addEventListener('change', async function () {
+    var box = this, on = box.checked;
+    box.disabled = true;
+    try {
+      await QC.api('PUT', '/api/account/news', { on: on });
+      QC.toast(on ? 'We\'ll email you about new features' : 'You won\'t get emails about new features any more');
+    } catch (err) {
+      box.checked = !on;
+      QC.toast(err.message, 'error');
+    }
+    box.disabled = false;
+  });
+
   // "Email me a link": set a first password (Google accounts) or reset a forgotten one.
   document.querySelectorAll('[data-password-link]').forEach(function (btn) {
     btn.addEventListener('click', async function () {

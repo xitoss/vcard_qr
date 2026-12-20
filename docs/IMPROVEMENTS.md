@@ -39,6 +39,7 @@ A push to `main` publishes a new Docker image and a GitHub release, so nothing g
 | **Easier to find.** A page for each of the 15 QR code types with its own guide, a new WhatsApp type, a sitemap, and pictures in link previews. Each profile has a switch to appear in search engines, off at first | `feature/seo` | After deploying, add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml` |
 | **Maintenance.** Library updates are offered as pull requests into `dev`. `run_tests.cmd` runs every test on your PC, with new ones that use the editor and the checkout in a real browser | `feature/maintenance` | After merging to `main`, switch on **Dependabot alerts** and **security updates** in the GitHub settings |
 | **Fix: messages next to a field in the profile editor.** A missing name or a wrong email only got a red box, without the text saying what is wrong | `feature/maintenance` | Nothing |
+| **Emails to all users.** Managers write them in the admin panel: important notices for everybody, and news about features for users who switched it on | `feature/email-users` | Nothing. After deploying, check your Hostinger email plan and set the limit under **Emails**. Your first email could be about the new refund policy |
 
 ## Found, not fixed yet
 
@@ -69,6 +70,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | G | [Google AdSense](#g-google-adsense) | Medium | Done, switched off until Google approves the site |
 | H | [Search engine optimization](#h-search-engine-optimization) | Medium | Done |
 | I | [Articles in the admin panel](#i-articles-in-the-admin-panel) | Large | Done, more articles to follow |
+| J | [Emails to all users](#j-emails-to-all-users) | Medium | Done |
 
 ### A. Save contact opens directly on the phone
 
@@ -251,3 +253,24 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Safety:** no HTML or scripts in the text, and no pictures from other websites.
 
 **Next:** publish the first three, then write 7 to 12 more before applying for AdSense (see G).
+
+### J. Emails to all users
+
+- Write an email in the admin panel and send it to all registered users.
+- Mostly for changes to the privacy policy and the terms.
+- Also for new features, but only to users who switched this on in their account. Off by default.
+
+**Done** on `feature/email-users`, under **Emails** in the admin panel (managers only):
+
+| Kind | Who gets it | Can users stop it? |
+|---|---|---|
+| **Important notice**: privacy policy, terms, refunds, prices | Every user with a confirmed email address | No |
+| **New features** | Only users who switched it on | Yes: on the account page, or with a link in every email |
+
+- **Writing:** the buttons known from Articles, with a preview of the real email. Text that wasn't saved is kept in the browser.
+- **Before sending:** a test email to yourself. Then the page shows how many people will get it and how long it takes, and asks once more.
+- **Sending:** one email every 15 seconds in the background, and at most 80 in 24 hours. The limit can be changed on the same page. It goes on after a restart, and nobody gets the same email twice.
+- **Problems:** if the mail server is busy, Softcard tries again later. If it refuses the email, the sending stops and the page shows the reason.
+- **Privacy policy:** it now explains the emails about new features.
+
+**Mail provider:** Hostinger. Its [limits](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email/) are 100 emails a day for each mailbox on the free plan, and 1,000 or 3,000 on the paid ones. Verification codes count too, so stay about 20% below.

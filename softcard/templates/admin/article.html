@@ -92,4 +92,5 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}{% if can('editor') %}<script src="{{ asset('js/admin-article.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if can('editor') %}<script src="{{ asset('js/admin-markdown.js') }}"></script>
+<script src="{{ asset('js/admin-article.js') }}"></script>{% endif %}{% endblock %}

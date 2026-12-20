@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Emails{% endblock %}
+{% macro status(m) %}{% if m.status == 'draft' %}<span class="badge">Draft</span>{% elif m.status == 'sending' %}<span class="badge badge-brand">Sending</span>{% elif m.status == 'paused' %}<span class="badge badge-warn">Stopped</span>{% else %}<span class="badge badge-ok">Finished</span>{% endif %}{% endmacro %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Emails to users</h1>
+    <p>Write an email, send a test to yourself, then send it to everybody. Nothing is sent before you confirm it.</p>
+  </div>
+  {% if not smtp %}<div class="alert alert-warn mb-2">{{ icon("alert") }}<span>SMTP_HOST isn't set here, so emails are only written to the log.</span></div>{% endif %}
+
+  <form class="card mb-2" method="post" action="/emails" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="card-head"><h2>New email</h2></div>
+    <div class="card-body stack">
+      <fieldset class="mailing-kinds">
+        <legend>What is it about?</legend>
+        {% for key, k in kinds.items() %}
+        <label class="mailing-kind"><input type="radio" name="kind" value="{{ key }}" required><span><strong>{{ k.name }}</strong> <span class="badge">{{ audience[key]|num }} {{ "person" if audience[key] == 1 else "people" }}</span><small>{{ k.about }}</small></span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="field">
+        <label for="m-subject">Subject</label>
+        <input class="input" id="m-subject" name="subject" type="text" maxlength="{{ limits.SUBJECT_MAX }}" placeholder="For example: Our refund policy is changing" required>
+      </div>
+      <div><button class="btn btn-primary" type="submit">{{ icon("plus") }} Start writing</button></div>
+    </div>
+  </form>
+
+  <section class="card mb-2">
+    <div class="card-head"><h2>All emails</h2><span class="badge">{{ rows|length }}</span></div>
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Subject</th><th>Status</th><th>Sent</th><th>Started</th></tr></thead>
+        <tbody>
+        {% for m in rows %}
+          <tr>
+            <td><a href="/emails/{{ m.id }}"><strong>{{ m.subject }}</strong></a><div class="small muted">{{ kinds[m.kind].name }}</div></td>
+            <td>{{ status(m) }}</td>
+            <td class="muted">{% if m.status == 'draft' %}—{% else %}{{ m.sent|num }} of {{ m.total|num }}{% endif %}</td>
+            <td class="muted">{% if m.started_at %}{{ m.started_at|datetime }}{% if m.started_by_email %}<div class="small">{{ m.started_by_email }}</div>{% endif %}{% else %}Saved {{ m.saved_at|ago }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="card-body muted">No emails yet.</div>{% endif %}
+  </section>
+
+  <form class="card" method="post" action="/emails/limit" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="card-head"><h2>Limit</h2></div>
+    <div class="card-body stack">
+      <div class="field">
+        <label for="per-day">Emails to users in 24 hours, at most</label>
+        <div class="btn-row"><input class="input mailing-limit" id="per-day" name="per_day" type="number" min="1" max="{{ limits.PER_DAY_MAX }}" value="{{ per_day }}" required> <button class="btn" type="submit">Save</button></div>
+        <p class="help">Your mail provider limits how many emails you can send in a day. Stay about 20% below it: verification codes and password links use the same limit, and without them nobody can register. Hostinger allows 100 a day on its free email plan, and 1,000 or 3,000 on the paid ones. In the last 24 hours: {{ last_day|num }}.</p>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Emails about new features · Softcard{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="auth">
+  {% include "auth/_aside.html" %}
+  <div class="auth-main">
+    <div class="auth-card">
+      {% if done %}
+      <div class="auth-icon">{{ icon("check") }}</div>
+      <h1>You're unsubscribed</h1>
+      <p class="sub">You won't get emails about new features any more. We still email you about your account and about important changes, for example to our terms or privacy policy. If you change your mind, switch them on again on your account page.</p>
+      {% elif valid %}
+      <h1>Stop emails about new features?</h1>
+      <p class="sub">We'll still email you about your account and about important changes, for example to our terms or privacy policy.</p>
+      <div class="alert alert-error" id="form-error" role="alert" tabindex="-1" hidden></div>
+      <form id="unsubscribe-form" method="post" novalidate data-token="{{ token }}">
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Stop these emails</button>
+      </form>
+      {% else %}
+      <div class="auth-icon">{{ icon("alert") }}</div>
+      <h1>This link doesn't work</h1>
+      <p class="sub">It isn't complete, or the account was deleted. Open it from the email again, or use the switch on your <a href="/account#emails">account page</a>. You can also write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+      {% endif %}
+      <p class="auth-switch"><a href="/">Go to Softcard</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/auth.js') }}"></script>{% endblock %}

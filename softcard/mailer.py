@@ -15,10 +15,11 @@ logged and kept in Mailer.outbox.
 import logging
 import smtplib
 import ssl
+from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Tuple
 
 from flask import current_app, has_request_context, render_template, request
 
@@ -46,6 +47,9 @@ EMAILS: Dict[str, EmailType] = {
                                "Security notice to the old address, with a link that undoes the change."),
     "google_linked": EmailType("Google sign-in was added to your Softcard account",
                                "Security notice when a Google account is connected to an existing account."),
+    # Written in the admin panel for all users (see mailings.py).
+    "notice": EmailType("{subject}", "Important notice to every user: privacy policy, terms, refunds, prices."),
+    "news": EmailType("{subject}", "New features, for users who switched these emails on."),
     "contact_received": EmailType("{name} shared their details with you on Softcard",
                                   "To the owner of a profile, when a visitor used 'Share your details'."),
     # Admin panel accounts (separate from user accounts).
@@ -58,6 +62,12 @@ EMAILS: Dict[str, EmailType] = {
     "admin_email_changed": EmailType("Your Softcard admin email was changed",
                                      "Security notice sent to the old address after an admin email change."),
 }
+
+
+def _answer(code: int, text: Any) -> str:
+    """What the mail server said, on one line."""
+    text = text.decode("utf-8", "replace") if isinstance(text, bytes) else str(text)
+    return ("%s %s" % (code, " ".join(text.split())))[:300]
 
 
 class Mailer:
@@ -91,32 +101,69 @@ class Mailer:
         msg.add_alternative(render_template("email/%s.html" % kind, **values), subtype="html")
         return msg
 
-    def deliver(self, msg: EmailMessage) -> None:
+    @contextmanager
+    def _connect(self) -> Iterator[smtplib.SMTP]:
+        """A connection to the mail server, logged in."""
         context = ssl.create_default_context()
         if self.port == 465:
-            with smtplib.SMTP_SSL(self.host, self.port, timeout=20, context=context) as smtp:
-                self._login_and_send(smtp, msg)
+            smtp = smtplib.SMTP_SSL(self.host, self.port, timeout=20, context=context)
         else:
-            with smtplib.SMTP(self.host, self.port, timeout=20) as smtp:
+            smtp = smtplib.SMTP(self.host, self.port, timeout=20)
+        with smtp:
+            if self.port != 465:
                 smtp.ehlo()
                 if smtp.has_extn("starttls"):
                     smtp.starttls(context=context)
                     smtp.ehlo()
-                self._login_and_send(smtp, msg)
+            if self.user:
+                smtp.login(self.user, self.password)
+            yield smtp
 
-    def _login_and_send(self, smtp: smtplib.SMTP, msg: EmailMessage) -> None:
-        if self.user:
-            smtp.login(self.user, self.password)
-        smtp.send_message(msg)
+    def deliver(self, msg: EmailMessage) -> None:
+        with self._connect() as smtp:
+            smtp.send_message(msg)
+
+    def try_send(self, msg: EmailMessage) -> Tuple[str, str]:
+        """Send once, and say exactly what happened: (result, the server's answer).
+
+        sent      handed over (or kept in the outbox, without SMTP_HOST)
+        failed    this address was refused for good
+        refused   the email itself was refused, or a limit of the provider is reached
+        later     nothing was sent, and the same may work later
+        unsure    the connection broke while sending: it may have been sent"""
+        if not self.enabled:
+            self._keep(msg)
+            return "sent", ""
+        handed_over, result = False, ("unsure", "")
+        try:
+            with self._connect() as smtp:
+                handed_over = True
+                try:
+                    smtp.send_message(msg)
+                    result = ("sent", "")
+                except smtplib.SMTPRecipientsRefused as exc:
+                    code, text = next(iter(exc.recipients.values()))
+                    result = ("later" if code < 500 else "failed", _answer(code, text))
+                except smtplib.SMTPResponseException as exc:
+                    result = ("later" if exc.smtp_code < 500 else "refused", _answer(exc.smtp_code, exc.smtp_error))
+                except (OSError, smtplib.SMTPException) as exc:
+                    result = ("unsure", str(exc) or type(exc).__name__)
+        except (OSError, smtplib.SMTPException) as exc:      # also while saying goodbye, when the result is already known
+            if not handed_over:
+                result = ("later", str(exc) or type(exc).__name__)
+        return result
+
+    def _keep(self, msg: EmailMessage) -> None:
+        self.outbox.append(msg)
+        del self.outbox[:-50]
+        log.info("SMTP_HOST is not set, so this email was not sent:\nTo: %s\nSubject: %s\n\n%s",
+                 msg["To"], msg["Subject"], msg.get_body(("plain",)).get_content())
 
     def send(self, to: str, kind: str, **values: Any) -> bool:
         """Render and send one message. Returns False (and logs) if it could not be sent."""
         msg = self.build(to, kind, values)
         if not self.enabled:
-            self.outbox.append(msg)
-            del self.outbox[:-50]
-            log.info("SMTP_HOST is not set, so this %s email was not sent:\nTo: %s\nSubject: %s\n\n%s",
-                     kind, to, msg["Subject"], msg.get_body(("plain",)).get_content())
+            self._keep(msg)
             return True
         try:
             self.deliver(msg)

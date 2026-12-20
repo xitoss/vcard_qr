@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Send: {{ row.subject }}{% endblock %}
+{% block content %}
+<div class="container admin-main mailing-page">
+  <a class="back-link" href="/emails/{{ row.id }}">{{ icon("chevron-left", "i-sm") }} Back to the text</a>
+  <div class="page-head"><h1>Check before you send</h1></div>
+  <section class="card mb-2">
+    <div class="card-body stack">
+      <dl class="kv">
+        <dt>Subject</dt><dd>{{ row.subject }}</dd>
+        <dt>About</dt><dd>{{ kind.name }}</dd>
+        <dt>Goes to</dt><dd><strong>{{ people|num }} {{ "person" if people == 1 else "people" }}</strong><small>{{ "Every user with a confirmed email address" if row.kind == "notice" else "Users who switched on emails about new features" }}</small></dd>
+        <dt>Takes</dt><dd>{{ duration }}<small>Softcard sends slowly, so that your mail provider doesn't block it</small></dd>
+      </dl>
+      {% if not smtp %}<div class="alert alert-warn">{{ icon("alert") }}<span>SMTP_HOST isn't set here, so the emails are only written to the log.</span></div>{% endif %}
+      {% if not tested %}<div class="alert alert-warn">{{ icon("alert") }}<span>You haven't sent yourself a test of this text yet. It is the best way to find mistakes.</span></div>{% endif %}
+      {% if people %}
+      <form method="post" action="/emails/{{ row.id }}/send" class="btn-row">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="seen" value="{{ row.saved_at.isoformat() }}">
+        <button class="btn btn-primary" type="submit" data-confirm="Send this email to {{ people }} {{ 'person' if people == 1 else 'people' }}? Emails that were sent can't be taken back.">{{ icon("mail") }} Send to {{ people|num }} {{ "person" if people == 1 else "people" }}</button>
+        <a class="btn" href="/emails/{{ row.id }}">Back to the text</a>
+      </form>
+      {% else %}
+      <div class="note-box">{{ icon("info") }}<span>Nobody would get this email yet{% if row.kind == "news" %}: no user has switched on emails about new features{% endif %}.</span></div>
+      {% endif %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>The email</h2></div>
+    <iframe class="mailing-view" src="/emails/{{ row.id }}/view" title="The email"></iframe>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/admin-mailing.js') }}"></script>{% endblock %}

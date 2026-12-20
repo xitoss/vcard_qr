@@ -1,0 +1,5 @@
+{% extends "email/_base.txt" %}
+{% block content %}{{ subject }}
+
+{{ text }}{% endblock %}
+{% block reason %}You're receiving this email because you have a Softcard account ({{ to }}). It is about important changes, so every user gets it.{% endblock %}

@@ -1038,3 +1038,175 @@ def add_article_image(db: Database, article_id: int, name: str, image: bytes, pr
 
 def delete_article_image(db: Database, article_id: int, name: str) -> None:
     db.run("DELETE FROM article_images WHERE name = %s AND article_id = %s", (name, article_id))
+
+
+# =============================================== EMAILS TO ALL USERS (see mailings.py)
+
+# Who gets an email of a kind (u: users).
+MAILING_AUDIENCE = {
+    "notice": "u.email_verified_at IS NOT NULL",
+    "news": "u.email_verified_at IS NOT NULL AND u.news_at IS NOT NULL AND u.disabled_at IS NULL",
+}
+MAILING_LOCK = 7_301_003                   # advisory lock: one claim at a time, also while a new version starts
+# Emails handed to the mail server in the last 24 hours.
+_MAILED = "(SELECT count(*) FROM mailing_recipients WHERE at > now() - interval '24 hours' AND status <> 'skipped')"
+
+
+def set_news(db: Database, user_id: int, on: bool) -> None:
+    """Emails about new features, on or off. Remembers when they were switched on."""
+    db.run("UPDATE users SET news_at = CASE WHEN %s THEN coalesce(news_at, now()) END WHERE id = %s", (on, user_id))
+
+
+def wants_news(db: Database, user_id: int) -> bool:
+    return db.one("SELECT news_at IS NOT NULL AS wants FROM users WHERE id = %s", (user_id,))["wants"]
+
+
+def count_mailing_audience(db: Database, kind: str) -> int:
+    return db.one("SELECT count(*) AS n FROM users u WHERE " + MAILING_AUDIENCE[kind])["n"]
+
+
+def list_mailings(db: Database) -> List[Dict[str, Any]]:
+    return db.all("""
+        SELECT m.id, m.kind, m.subject, m.status, m.saved_at, m.started_at, m.problem, a.email AS started_by_email,
+               count(r.user_id) AS total, count(r.user_id) FILTER (WHERE r.status = 'sent') AS sent
+        FROM mailings m LEFT JOIN admins a ON a.id = m.started_by LEFT JOIN mailing_recipients r ON r.mailing_id = m.id
+        GROUP BY m.id, a.email ORDER BY m.status = 'draft' DESC, coalesce(m.started_at, m.saved_at) DESC""")
+
+
+def get_mailing(db: Database, mailing_id: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT m.*, a.email AS started_by_email FROM mailings m LEFT JOIN admins a ON a.id = m.started_by "
+                  "WHERE m.id = %s", (mailing_id,))
+
+
+def create_mailing(db: Database, kind: str, subject: str) -> int:
+    return db.one("INSERT INTO mailings (kind, subject) VALUES (%s, %s) RETURNING id", (kind, subject))["id"]
+
+
+def _seen_draft(conn, mailing_id: int, seen: str) -> Optional[Dict[str, Any]]:
+    """The draft, locked, if nobody saved or started it since `seen` (its saved_at)."""
+    row = conn.execute("SELECT * FROM mailings WHERE id = %s FOR UPDATE", (mailing_id,)).fetchone()
+    return row if row and row["status"] == "draft" and row["saved_at"].isoformat() == seen else None
+
+
+def save_mailing(db: Database, mailing_id: int, subject: str, body: str, seen: str) -> bool:
+    with db.transaction() as conn:
+        row = _seen_draft(conn, mailing_id, seen)
+        if row and (row["subject"], row["body"]) != (subject, body):
+            conn.execute("UPDATE mailings SET subject = %s, body = %s, saved_at = now() WHERE id = %s", (subject, body, mailing_id))
+    return row is not None
+
+
+def mailing_tested(db: Database, mailing_id: int) -> None:
+    db.run("UPDATE mailings SET tested_at = now() WHERE id = %s", (mailing_id,))
+
+
+def delete_mailing_draft(db: Database, mailing_id: int) -> None:
+    db.run("DELETE FROM mailings WHERE id = %s AND status = 'draft'", (mailing_id,))
+
+
+def start_mailing(db: Database, mailing_id: int, seen: str, admin_id: int, base_url: str) -> Optional[int]:
+    """Fix the list of recipients and start. Returns how many, or None if the draft isn't the one the admin saw."""
+    with db.transaction() as conn:
+        row = _seen_draft(conn, mailing_id, seen)
+        if not row:
+            return None
+        people = conn.execute("INSERT INTO mailing_recipients (mailing_id, user_id) SELECT %s, u.id FROM users u WHERE "
+                              + MAILING_AUDIENCE[row["kind"]], (mailing_id,)).rowcount
+        if people:
+            conn.execute("UPDATE mailings SET status = 'sending', started_at = now(), started_by = %s, base_url = %s WHERE id = %s",
+                         (admin_id, base_url, mailing_id))
+    return people
+
+
+def mailing_counts(db: Database, mailing_id: int) -> Dict[str, int]:
+    counts = dict.fromkeys(("waiting", "sending", "sent", "failed", "unsure", "skipped"), 0)
+    counts.update({r["status"]: r["n"] for r in db.all(
+        "SELECT status, count(*) AS n FROM mailing_recipients WHERE mailing_id = %s GROUP BY status", (mailing_id,))})
+    return counts
+
+
+def change_mailing(db: Database, mailing_id: int, action: str) -> None:
+    """pause, continue, cancel (the rest) or retry (the refused addresses)."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (MAILING_LOCK,))
+        if action == "pause":
+            conn.execute("UPDATE mailings SET status = 'paused', problem = '' WHERE id = %s AND status = 'sending'", (mailing_id,))
+            return
+        if action == "cancel":
+            conn.execute("UPDATE mailing_recipients SET status = 'skipped', at = NULL WHERE mailing_id = %s AND status = 'waiting'",
+                         (mailing_id,))
+            conn.execute("UPDATE mailings SET status = 'done', finished_at = now(), problem = '' WHERE id = %s", (mailing_id,))
+            return
+        if action == "retry":
+            conn.execute("UPDATE mailing_recipients SET status = 'waiting', at = NULL WHERE mailing_id = %s AND status = 'failed'",
+                         (mailing_id,))
+        # retry_at = now: earlier failures don't pause it again (see mailing_failures_in_a_row).
+        conn.execute("UPDATE mailings SET status = 'sending', problem = '', retry_at = now(), finished_at = NULL WHERE id = %s",
+                     (mailing_id,))
+
+
+def mailing_limit(db: Database) -> int:
+    return db.one("SELECT per_day FROM mailing_settings")["per_day"]
+
+
+def set_mailing_limit(db: Database, per_day: int) -> None:
+    db.run("UPDATE mailing_settings SET per_day = %s", (per_day,))
+
+
+def mailing_last_day(db: Database) -> int:
+    return db.one("SELECT " + _MAILED + " AS n")["n"]
+
+
+def claim_mailing_recipient(db: Database) -> Optional[Dict[str, Any]]:
+    """The next recipient, marked as "sending", with the email and the address
+    (None: the person shouldn't get it any more). None if there is nothing to
+    do now. The mark is saved before the email is sent: if the server stops in
+    between, the person is left out rather than written to twice."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (MAILING_LOCK,))
+        conn.execute("UPDATE mailing_recipients SET status = 'unsure' WHERE status = 'sending' AND at < now() - interval '10 minutes'")
+        conn.execute("UPDATE mailings SET status = 'done', finished_at = now(), problem = '' WHERE status = 'sending' AND NOT EXISTS "
+                     "(SELECT 1 FROM mailing_recipients r WHERE r.mailing_id = mailings.id AND r.status IN ('waiting', 'sending'))")
+        row = conn.execute("""
+            SELECT m.id, m.kind, m.subject, m.body, m.base_url, r.user_id
+            FROM mailings m JOIN mailing_recipients r ON r.mailing_id = m.id AND r.status = 'waiting'
+            WHERE m.status = 'sending' AND (m.retry_at IS NULL OR m.retry_at <= now())
+              AND """ + _MAILED + """ < (SELECT per_day FROM mailing_settings)
+            ORDER BY m.kind = 'notice' DESC, m.started_at, r.user_id LIMIT 1""").fetchone()
+        if not row:
+            return None
+        conn.execute("UPDATE mailing_recipients SET status = 'sending', at = now() WHERE mailing_id = %s AND user_id = %s",
+                     (row["id"], row["user_id"]))
+        user = conn.execute("SELECT u.email FROM users u WHERE u.id = %s AND " + MAILING_AUDIENCE[row["kind"]],
+                            (row["user_id"],)).fetchone()
+    return dict(row, email=user["email"] if user else None)
+
+
+def finish_mailing_recipient(db: Database, mailing_id: int, user_id: int, status: str) -> None:
+    """After the try. "waiting" means again later, unless the rest was cancelled in this moment."""
+    with db.transaction() as conn:
+        mailing = conn.execute("SELECT status FROM mailings WHERE id = %s FOR UPDATE", (mailing_id,)).fetchone()
+        if status == "waiting" and mailing["status"] == "done":
+            status = "skipped"
+        conn.execute("UPDATE mailing_recipients SET status = %s, at = CASE WHEN %s THEN NULL ELSE now() END "
+                     "WHERE mailing_id = %s AND user_id = %s AND status = 'sending'",
+                     (status, status in ("waiting", "skipped"), mailing_id, user_id))
+        if status == "sent":
+            conn.execute("UPDATE mailings SET problem = '' WHERE id = %s AND status = 'sending' AND problem <> ''", (mailing_id,))
+
+
+def delay_mailing(db: Database, mailing_id: int, problem: str, minutes: int) -> None:
+    db.run("UPDATE mailings SET problem = %s, retry_at = now() + %s * interval '1 minute' WHERE id = %s AND status = 'sending'",
+           (problem, minutes, mailing_id))
+
+
+def pause_mailing(db: Database, mailing_id: int, problem: str) -> None:
+    db.run("UPDATE mailings SET status = 'paused', problem = %s WHERE id = %s AND status = 'sending'", (problem, mailing_id))
+
+
+def mailing_failures_in_a_row(db: Database, mailing_id: int, n: int) -> bool:
+    """Were the last n all refused, since the sending was started or continued?"""
+    rows = db.all("""SELECT r.status FROM mailing_recipients r JOIN mailings m ON m.id = r.mailing_id
+                     WHERE r.mailing_id = %s AND r.status IN ('sent', 'failed') AND r.at > coalesce(m.retry_at, m.started_at)
+                     ORDER BY r.at DESC LIMIT %s""", (mailing_id, n))
+    return len(rows) == n and all(r["status"] == "failed" for r in rows)

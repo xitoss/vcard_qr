@@ -1,4 +1,4 @@
-"""Browser tests: the editor and the checkout, used as a customer uses them.
+"""Browser tests: the editor, the checkout and emails to all users, used as people use them.
 
 They need the same empty database as test_app.py, and a browser:
     python -m pip install -r tests/requirements.txt
@@ -81,8 +81,8 @@ class BrowserTestCase(base.HttpTestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        self.url = "http://127.0.0.1:%d" % port
-        self.app = self.make_app(PUBLIC_BASE_URL=self.url, **self.CONFIG)
+        self.url, self.admin_url = "http://127.0.0.1:%d" % port, "http://admin.localhost:%d" % port
+        self.app = self.make_app(PUBLIC_BASE_URL=self.url, ADMIN_HOST="admin.localhost", **self.CONFIG)
         self.client = self.app.test_client()
         server = make_server("127.0.0.1", port, self.app, threaded=True, request_handler=QuietHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -120,7 +120,7 @@ class BrowserTestCase(base.HttpTestCase):
 
     def route(self, route):
         url = route.request.url
-        if url.startswith(self.url + "/"):
+        if url.startswith((self.url + "/", self.admin_url + "/")):
             route.continue_()
         elif url == "https://cdn.paddle.com/paddle/v2/paddle.js":
             if self.paddle_blocked:
@@ -324,6 +324,61 @@ class CheckoutTests(BrowserTestCase):
         page.goto("/")
         page.locator("#sponsors").scroll_into_view_if_needed()
         self.assert_loaded('#sponsors img[alt*="Acme"]')
+
+
+class MailingTests(BrowserTestCase):
+    def test_write_and_send(self):
+        from werkzeug.security import generate_password_hash
+        from softcard import mailings, repo
+        page = self.page
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com", generate_password_hash("first admin password"), "manager")
+        self.log_in()
+        page.goto("/account")
+        page.check("#news")
+        expect(page.get_by_text("We'll email you about new features")).to_be_visible()
+
+        page.goto(self.admin_url + "/login")
+        page.fill("[name=email]", "boss@example.com")
+        page.fill("[name=password]", "first admin password")
+        page.click("[type=submit]")
+        page.goto(self.admin_url + "/emails")
+        page.check('[name=kind][value="news"]')
+        page.fill("#m-subject", "New: wallet cards")
+        page.get_by_role("button", name="Start writing").click()
+
+        body, email = page.locator("#m-body"), page.frame_locator("#mailing-view")
+        body.fill("Hello everybody")
+        body.evaluate("b => b.setSelectionRange(0, 5)")
+        page.click('[data-tool="bold"]')
+        self.assertEqual(body.input_value(), "**Hello** everybody")
+        expect(email.locator("strong", has_text="Hello")).to_be_visible()
+        expect(email.locator("h1")).to_have_text("New: wallet cards")
+        self.assertEqual(email.locator("h1").evaluate("h => getComputedStyle(h).color"), "rgb(11, 61, 58)")    # styles are allowed
+        with self.context.expect_page() as opened:
+            email.get_by_role("link", name="Stop these emails").click()
+        opened.value.close()
+        # Playwright's own listeners are stopped by the sandbox of the frame. Chrome without Playwright reports nothing.
+        self.problems = [p for p in self.problems if not ("Blocked script execution" in p and "/view'" in p)]
+        page.reload()                                        # not saved, but kept in the browser
+        page.click("#backup-use")
+        page.get_by_role("button", name="Send me a test").click()
+        expect(page.locator(".flash-stack")).to_contain_text("Draft saved")
+        self.assertEqual(self.outbox[-1]["Subject"], "[Test] New: wallet cards")
+        page.get_by_role("button", name="Next: check and send").click()
+        expect(page.locator("dl")).to_contain_text("1 person")
+        page.on("dialog", lambda d: d.accept())
+        page.get_by_role("button", name="Send to 1 person").click()
+        expect(page.locator(".mailing-done")).to_have_text("0 of 1 sent")
+        with self.app.app_context():
+            self.assertEqual([mailings.send_next(), mailings.send_next()], ["sent", "nothing"])
+        page.reload()
+        expect(page.locator(".mailing-done")).to_have_text("1 of 1 sent")
+
+        page.goto(self.outbox[-1]["List-Unsubscribe"].strip("<>"))
+        page.get_by_role("button", name="Stop these emails").click()
+        expect(page.locator("h1")).to_have_text("You're unsubscribed")
+        page.goto("/account")
+        expect(page.locator("#news")).not_to_be_checked()
 
 
 if __name__ == "__main__":
