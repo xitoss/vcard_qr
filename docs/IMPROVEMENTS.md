@@ -58,8 +58,8 @@ Nothing is started yet, and the next release isn't planned soon. In the suggeste
 | # | Improvement | Size | Notes |
 |---|---|---|---|
 | 1 | **"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page | Small | $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
-| 2 | **Google Wallet card** | Large | HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free or Premium |
-| 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year |
+| 2 | **Google Wallet card** | Large | HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
+| 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year (will be done after a yer in 2028)|
 | 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
 | 5 | **Send contacts to sales software (CRM)**, such as HubSpot | Large | Mostly for companies. Wait until customers ask for it; the spreadsheet already covers the simple case |
 
@@ -291,3 +291,68 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Privacy policy:** it now explains the emails about new features.
 
 **Mail provider:** Hostinger. Its [limits](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email/) are 100 emails a day for each mailbox on the free plan, and 1,000 or 3,000 on the paid ones. Verification codes count too, so stay about 20% below.
+
+### K. Improve appearance
+
+**Now**
+User chooses a design and a color, and the profile is built from those. Terminal, Pop and Basic look good with this approach, but the others don't. Profiles are made for professional people, so every design needs to look attractive and professional.
+
+**To do**
+
+#### 1. Themes instead of single colors
+- Instead of choosing a color, the user chooses a **theme** (a combination of colors) and a **design**.
+- Offer 10–20 themes.
+- The profile is built from the chosen theme + design.
+
+#### 2. Fix profile picture and company logo layout
+- Profile picture position is good. Keep it large and centered.
+- The company logo must **never overlap or float on top of** the profile picture.
+- New logo position (pick one per design):
+  - Small logo next to the company name, in the "Title · Company" line, **or**
+  - Small logo in the top-left corner of the header.
+
+#### 3. Profession option (small graphic touch)
+The user also chooses a **profession**. The profile gets a small graphic element based on it.
+
+**Rules for every profession graphic**
+- One element only, placed in the header area (top-right corner or a faint pattern behind the cover).
+- Never behind text or the profile picture.
+- Drawn in the theme's colors at about 8–15% opacity, so it works with every theme.
+- Thin line style (SVG), same stroke weight for all professions, so they look like one family.
+- "None" is the default option.
+- Theme controls colors; profession controls only the graphic. Any theme + profession combination must work.
+- When a user picks a profession, show matching themes as "suggested" (not restricted).
+
+**Profession list**
+
+| Profession | Graphic touch | Suggested themes |
+|---|---|---|
+| None (default) | Nothing | Any |
+| Business & corporate | Thin rising line chart or subtle grid | Navy, charcoal, slate |
+| Technology & coding | Faint `</>` brackets or circuit lines | Dark, teal, indigo |
+| Finance & accounting | Small bar chart or upward arrow | Navy, green, gold |
+| Legal | Balanced scale or column outline | Burgundy, navy, black |
+| Healthcare & medical | Pulse line (heartbeat) | White, teal, light blue |
+| Education & training | Open book or graduation cap outline | Blue, green, warm grey |
+| Engineering & construction | Blueprint grid or gear outline | Steel blue, orange, grey |
+| Real estate & property | Skyline or roof outline | Navy, gold, earth tones |
+| Sales & marketing | Megaphone or target rings | Red, orange, purple |
+| Creative & design | Brush stroke or pen-tool curve | Coral, purple, pastel |
+| Photography & media | Camera aperture | Black, warm grey |
+| Music & entertainment | Sound wave or a few notes | Purple, black, magenta |
+| Sports & fitness | Dynamic diagonal lines or track lanes | Red, black, energetic blue |
+| Food & hospitality | Leaf, cup or fork-and-spoon outline | Warm brown, olive, cream |
+| Agriculture & farming | Leaves or field rows | Green, earth, sky blue |
+| Logistics & transport | Route line with dots | Orange, blue, grey |
+
+**Why this list**
+- Covers the main professions in Malaysia and Bangladesh, including agriculture (KebunTrade users).
+- Each graphic is recognizable even when small and faint.
+- Under 20 options keeps the picker simple. Add more later based on user requests.
+
+#### 4. Acceptance check
+- Every design × theme × profession combination looks professional (check a sample grid of screenshots).
+- Logo and profile picture never overlap on any design.
+- Text contrast stays readable on every theme (WCAG AA).
+- Profile loads fast: graphics are small inline SVGs, no large images.
+
