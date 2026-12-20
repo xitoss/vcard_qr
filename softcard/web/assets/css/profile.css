@@ -97,7 +97,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 }
 .p-cover-glow { position: absolute; left: -80px; bottom: -160px; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .28), transparent); }
 .p-id { position: relative; padding: 0 26px; margin-top: -74px; }
-.p-logo { position: absolute; top: 16px; right: 16px; z-index: 1; max-width: 132px; height: 48px; padding: 8px 12px; border-radius: 12px;
+.p-logo { position: absolute; top: 16px; left: 16px; z-index: 1; max-width: 132px; height: 48px; padding: 8px 12px; border-radius: 12px;
   background: rgba(255, 255, 255, .96); box-shadow: 0 6px 18px -6px rgba(11, 18, 32, .35); display: flex; align-items: center; }
 .p-logo img { max-width: 108px; max-height: 32px; width: auto; height: auto; object-fit: contain; display: block; }
 .p-hero { position: relative; }
@@ -116,6 +116,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .p-meta > span { display: inline-flex; align-items: center; gap: 6px; }
 .p-meta .i { width: 15px; height: 15px; color: var(--accent); }
 .p-pill { padding: 5px 12px 5px 10px; border-radius: 999px; background: var(--pill); border: 1px solid var(--line); font-weight: 550; }
+.p-org-logo { display: block; height: 22px; width: auto; max-width: 88px; object-fit: contain; padding: 2px 5px; border-radius: 5px; background: #fff; }
 .p-pill-blood { background: #fff1f2; border-color: #ffe4e6; color: #9f1239; }
 .p-pill-blood .i { color: #e11d48; fill: #fecdd3; }
 .p-bio { margin: 16px auto 0; max-width: 480px; color: var(--ink-3); white-space: pre-line; font-size: 15.5px; }

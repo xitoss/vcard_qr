@@ -27,16 +27,20 @@
 
   <header class="p-card p-hero">
     <div class="p-cover" aria-hidden="true"><span class="p-cover-glow"></span></div>
-    {% if links.logo %}<div class="p-logo"><img src="{{ links.logo }}" alt="{{ p.company or 'Company' }} logo"></div>{% endif %}
+    {# The company logo never covers the photo: in a corner of the cover on the designs that have one, otherwise beside the company name. #}
+    {% set logo_corner = links.logo and p.design in ("basic", "midnight", "pop") %}
+    {% set logo_inline = links.logo and not logo_corner %}
+    {% if logo_corner %}<div class="p-logo"><img src="{{ links.logo }}" alt="{{ p.company or 'Company' }} logo"></div>{% endif %}
     <div class="p-id">
       <div class="p-avatar">
         {% if links.photo %}<img src="{{ links.photo }}" alt="{{ p.name }}" width="140" height="140">{% else %}<span>{{ p.initials }}</span>{% endif %}
       </div>
       <h1>{{ p.display_name }}{% if p.pronouns %} <span class="p-pronouns">({{ p.pronouns }})</span>{% endif %}</h1>
       {% if p.title %}<p class="p-title">{{ p.title }}</p>{% endif %}
-      {% if p.company or p.location or p.blood_group %}
+      {% if p.company or p.location or p.blood_group or logo_inline %}
       <p class="p-meta">
-        {% if p.company %}<span class="p-pill">{{ icon("building") }} {{ p.company }}</span>{% endif %}
+        {% if logo_inline %}<span class="p-pill p-pill-org"><img class="p-org-logo" src="{{ links.logo }}" alt="{{ '' if p.company else 'Company logo' }}" height="22">{% if p.company %} {{ p.company }}{% endif %}</span>
+        {% elif p.company %}<span class="p-pill">{{ icon("building") }} {{ p.company }}</span>{% endif %}
         {% if p.location %}<span class="p-pill">{{ icon("map-pin") }} {{ p.location }}</span>{% endif %}
         {% if p.blood_group %}<span class="p-pill p-pill-blood" title="Blood group">{{ icon("droplet") }} Blood group {{ p.blood_group }}</span>{% endif %}
       </p>
