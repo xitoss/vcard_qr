@@ -1,0 +1,42 @@
+{% extends "admin/base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}{{ row.subject }}{% endblock %}
+{% set running = row.status == 'sending' %}
+{% block content %}
+<div class="container admin-main mailing-page">
+  <a class="back-link" href="/emails">{{ icon("chevron-left", "i-sm") }} Emails</a>
+  <div class="article-editor-head">
+    <h1>{{ row.subject }}</h1>
+    {% if running %}<span class="badge badge-brand">Sending</span>{% elif row.status == 'paused' %}<span class="badge badge-warn">Stopped</span>{% else %}<span class="badge badge-ok">Finished</span>{% endif %}
+  </div>
+  <section class="card mb-2"{% if running %} data-refresh{% endif %}>
+    <div class="card-body stack">
+      <p class="mailing-done"><strong>{{ counts.sent|num }}</strong> of {{ total|num }} sent</p>
+      <progress max="{{ total }}" value="{{ total - counts.waiting - counts.sending }}" aria-label="Progress"></progress>
+      {% if row.problem %}<div class="alert alert-{{ 'warn' if running else 'error' }}">{{ icon("alert") }}<span>{{ row.problem }}{% if running %} Softcard tries again at {{ row.retry_at|datetime }}.{% else %} Solve this first, then press Continue. If you reached a limit of your mail provider, wait a day and set a lower limit under Emails.{% endif %}</span></div>
+      {% elif running and limit_reached %}<div class="note-box">{{ icon("info") }}<span>Today's limit of {{ per_day|num }} emails is reached. The sending goes on by itself within 24 hours.</span></div>{% endif %}
+      <dl class="kv">
+        <dt>About</dt><dd>{{ kind.name }}</dd>
+        <dt>Started</dt><dd>{{ row.started_at|datetime }}{% if row.started_by_email %}<small>{{ row.started_by_email }}</small>{% endif %}</dd>
+        {% if row.finished_at %}<dt>Finished</dt><dd>{{ row.finished_at|datetime }}</dd>{% endif %}
+        {% if counts.waiting %}<dt>Waiting</dt><dd>{{ counts.waiting|num }}{% if running %}<small>{{ duration }}</small>{% endif %}</dd>{% endif %}
+        {% if counts.failed %}<dt>Refused</dt><dd>{{ counts.failed|num }}<small>The mail server doesn't accept these addresses, for example because the mailbox doesn't exist any more</small></dd>{% endif %}
+        {% if counts.unsure %}<dt>Not sure</dt><dd>{{ counts.unsure|num }}<small>The connection broke while sending. They aren't sent again, so that nobody gets the email twice</small></dd>{% endif %}
+        {% if counts.skipped %}<dt>Left out</dt><dd>{{ counts.skipped|num }}<small>Deleted accounts, people who switched these emails off, or the rest after you ended it</small></dd>{% endif %}
+      </dl>
+      <form method="post" action="/emails/{{ row.id }}/state" class="btn-row">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if running %}<button class="btn btn-danger" type="submit" name="action" value="pause">Stop sending</button>{% endif %}
+        {% if row.status == 'paused' %}<button class="btn btn-primary" type="submit" name="action" value="continue">Continue</button>
+        <button class="btn btn-danger-ghost" type="submit" name="action" value="cancel" data-confirm="End this for good? The {{ counts.waiting }} people who are still waiting won't get the email.">End it, don't send the rest</button>{% endif %}
+        {% if counts.failed and not running %}<button class="btn" type="submit" name="action" value="retry">Try the refused addresses again</button>{% endif %}
+      </form>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>The email</h2></div>
+    <iframe class="mailing-view" src="/emails/{{ row.id }}/view" title="The email"></iframe>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/admin-mailing.js') }}"></script>{% endblock %}

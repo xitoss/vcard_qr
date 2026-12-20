@@ -1,0 +1,4 @@
+{% extends "email/_base.html" %}
+{% block title %}{{ subject }}{% endblock %}
+{% block content %}{{ html }}{% endblock %}
+{% block reason %}You're receiving this email because you switched on emails about new features for your Softcard account ({{ to }}). <a href="{{ unsubscribe_url }}" style="color:#0f766e;">Stop these emails</a>{% endblock %}

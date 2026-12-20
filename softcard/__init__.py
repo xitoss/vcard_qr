@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, auth, billing, contacts, legacy, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, auth, billing, contacts, legacy, mailings, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -65,7 +65,7 @@ FAQ = (
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/forgot-password")
+NO_STORE_PAGES = ("/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
 PRIVACY_UPDATED = "20 December 2026"
 TERMS_UPDATED = "20 December 2026"
@@ -172,6 +172,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(seo.bp)
     app.register_blueprint(articles.bp)
     app.register_blueprint(ads.bp)
+    app.register_blueprint(mailings.bp)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)
@@ -185,6 +186,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     if not app.config["TESTING"]:
         reconcile.start(app)
+        mailings.start(app)
 
     # ------------------------------------------------------------ templates
 
@@ -247,7 +249,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
                 resp.headers["Cache-Control"] = "private, no-cache"      # the nonce is only for this visit
         if request.path.startswith(("/api/", "/dashboard", "/auth/")) or request.path in NO_STORE_PAGES:
             resp.headers["Cache-Control"] = "no-store"
-        if request.path in ("/reset-password", "/restore-email"):
+        if request.path in ("/reset-password", "/restore-email", "/unsubscribe"):
             resp.headers["Referrer-Policy"] = "no-referrer"      # the link token must not leak
         return resp
 

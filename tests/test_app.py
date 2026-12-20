@@ -454,7 +454,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs, mailings RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -1092,7 +1092,8 @@ class EmailAuthTests(HttpTestCase):
         mailer = self.app.extensions["softcard.mailer"]
         values = dict(code="123456", minutes=15, url="https://softcard.online/reset-password?token=t", when="now",
                       has_google=True, was_set=False, password_removed=False, base_url="https://softcard.online",
-                      name="Sara Khan", profile="Ada Lovelace", support_email="support@softcard.online")
+                      name="Sara Khan", profile="Ada Lovelace", support_email="support@softcard.online",
+                      subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t")
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -2518,6 +2519,280 @@ class ArticleTests(HttpTestCase):
             for link in set(re.findall(r'(?:href|src)="(/[^"#]*)', html)):
                 with self.anon.get(link) as r:
                     self.assertEqual(r.status_code, 200, link)
+
+
+class MailingTests(HttpTestCase):
+    """Emails to all users: written in the admin panel, sent in the background."""
+    ADMIN = AdminTests.ADMIN
+    get, post, login, add_admin = AdminTests.get, AdminTests.post, AdminTests.login, AdminTests.add_admin
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        self.db = self.app.extensions["softcard.db"]
+        self.db.run("UPDATE mailing_settings SET per_day = 80")
+        repo.create_admin(self.db, "boss@example.com", generate_password_hash("first admin password"), "manager")
+        self.admin = self.app.test_client()
+        self.login()
+
+    def users(self, *names, news=()):
+        """Accounts without a password, which is quicker."""
+        for n in names:
+            self.db.run("INSERT INTO users (email, email_verified_at, news_at) VALUES (%s, now(), CASE WHEN %s THEN now() END)",
+                        (n + "@example.com", n in news))
+
+    def page(self, mid, path=""):
+        return self.get("/emails/%d%s" % (mid, path)).get_data(as_text=True)
+
+    def new(self, kind="notice", subject="Our refund policy is changing", body="Hello,\n\nsee [the policy](/refunds)."):
+        r = self.post("/emails", {"kind": kind, "subject": subject})
+        mid = int(r.headers["Location"].rsplit("/", 1)[1])
+        self.assertEqual(self.save(mid, subject=subject, body=body).status_code, 302)
+        return mid
+
+    def seen(self, mid, path=""):
+        return re.search(r'name="seen" value="([^"]+)"', self.page(mid, path)).group(1).replace("&#43;", "+")
+
+    def save(self, mid, action="save", subject="Our refund policy is changing", body="Hello", seen=None):
+        return self.post("/emails/%d" % mid, {"action": action, "subject": subject, "body": body, "seen": seen or self.seen(mid)})
+
+    def start(self, mid):
+        return self.post("/emails/%d/send" % mid, {"seen": self.seen(mid, "/send")})
+
+    def state(self, mid, action):
+        return self.post("/emails/%d/state" % mid, {"action": action})
+
+    def send(self, times=1):
+        from softcard import mailings
+        with self.app.app_context():
+            return [mailings.send_next() for _ in range(times)]
+
+    def sent_to(self):
+        return [m["To"].split("@")[0] for m in self.outbox if not m["Subject"].startswith(("[Test]",)) and "code" not in m["Subject"]]
+
+    def status(self, mid):
+        return self.db.one("SELECT status, problem FROM mailings WHERE id = %s", (mid,))
+
+    def test_notice_goes_to_everybody_once(self):
+        self.users("ada", "bob", "eve")
+        self.db.run("INSERT INTO users (email) VALUES ('new@example.com')")                 # address not confirmed
+        self.db.run("UPDATE users SET disabled_at = now() WHERE email = 'eve@example.com'")  # suspended: the terms matter to them too
+        mid = self.new()
+        self.assertEqual(self.send(), ["nothing"])                                           # a draft is never sent
+        self.assertIn("Send to 3 people", self.page(mid, "/send"))
+        self.assertEqual(self.start(mid).status_code, 302)
+        self.users("late")                                                                   # registered after the start
+        self.assertEqual(self.send(5), ["sent"] * 3 + ["nothing"] * 2)
+        self.assertEqual(self.sent_to(), ["ada", "bob", "eve"])
+        self.assertEqual(self.status(mid)["status"], "done")
+        self.assertIn("<strong>3</strong> of 3 sent", self.page(mid))
+        msg = self.outbox[-1]
+        self.assertEqual(msg["Subject"], "Our refund policy is changing")
+        self.assertIsNone(msg["List-Unsubscribe"])
+        html, text = (msg.get_body((k,)).get_content() for k in ("html", "plain"))
+        self.assertIn('href="https://softcard.online/refunds"', html)
+        self.assertIn("the policy (https://softcard.online/refunds)", text)
+        self.assertIn("every user gets it", text)
+        # Started once, and not again.
+        self.assertEqual(self.post("/emails/%d/send" % mid, {"seen": "x"}).status_code, 302)
+        self.assertEqual(self.send(2), ["nothing"] * 2)
+        self.assertEqual(self.state(mid, "delete").status_code, 302)
+        self.assertIsNotNone(self.status(mid))                                               # only drafts can be deleted
+
+    def test_news_only_if_switched_on(self):
+        self.register()
+        html = self.client.get("/account").get_data(as_text=True)
+        self.assertIn('id="news"><span>', html)                                              # off at first
+        mid = self.new("news", "New: wallet cards")
+        self.assertIn("Nobody would get this email yet", self.page(mid, "/send"))
+        self.assertEqual(self.client.put("/api/account/news", json={"on": "yes"}).status_code, 400)
+        self.assertEqual(self.app.test_client().put("/api/account/news", json={"on": True}).status_code, 401)
+        self.assertEqual(self.client.put("/api/account/news", json={"on": True}).json, {"on": True})
+        self.assertIn('id="news" checked', self.client.get("/account").get_data(as_text=True))
+        self.users("bob", "eve", "tom", news=("eve", "tom"))
+        self.assertIn("Send to 3 people", self.page(mid, "/send"))
+        self.start(mid)
+        self.assertEqual(self.send(), ["sent"])
+        msg = self.outbox[-1]
+        self.assertEqual(msg["To"], "ada@example.com")
+        url = msg["List-Unsubscribe"].strip("<>")
+        self.assertEqual(msg["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click")
+        self.assertIn(url, msg.get_body(("plain",)).get_content())
+
+        anon = self.app.test_client()
+        path = url.replace("https://softcard.online", "")
+        self.assertIn("Stop these emails", anon.get(path).get_data(as_text=True))            # looking changes nothing
+        self.assertIn('id="news" checked', self.client.get("/account").get_data(as_text=True))
+        r = anon.post(path, data={"List-Unsubscribe": "One-Click"})                          # as a mail app does it
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('id="news"><span>', self.client.get("/account").get_data(as_text=True))
+        self.assertIn("You're unsubscribed", anon.get(r.json["redirect"]).get_data(as_text=True).replace("&#39;", "'"))
+        for bad in ("", "1", "1.", "2." + path.rsplit(".", 1)[1], "x.y", "1.\u0661"):
+            self.assertEqual(anon.post("/unsubscribe", query_string={"token": bad}).status_code, 400, bad)
+            self.assertIn("This link doesn", anon.get("/unsubscribe", query_string={"token": bad}).get_data(as_text=True))
+
+        self.db.run("UPDATE users SET news_at = NULL WHERE email = 'eve@example.com'")       # between the start and her turn
+        self.db.run("DELETE FROM users WHERE email = 'tom@example.com'")
+        self.assertEqual(self.send(3), ["skipped", "skipped", "nothing"])
+        self.assertEqual(self.sent_to(), ["ada"])
+
+    def test_limit_per_day_and_order(self):
+        self.users("ada", "bob", "eve", news=("ada", "bob", "eve"))
+        news, notice = self.new("news", "News"), self.new(subject="Terms")
+        self.start(news)
+        self.start(notice)
+        self.assertIn("at most 4", self.post("/emails/limit", {"per_day": "4"}) and self.get("/emails").get_data(as_text=True))
+        for bad in ("0", "-3", "x", "", "9999999999"):
+            self.post("/emails/limit", {"per_day": bad})
+        self.assertEqual(self.db.one("SELECT per_day FROM mailing_settings")["per_day"], 4)
+        self.assertEqual(self.send(5), ["sent"] * 4 + ["nothing"])
+        self.assertEqual([m["Subject"] for m in self.outbox[-4:]], ["Terms"] * 3 + ["News"])   # important ones first
+        self.assertIn("limit of 4 emails is reached", self.page(news))
+        self.db.run("UPDATE mailing_recipients SET at = at - interval '25 hours'")
+        self.assertEqual(self.send(3), ["sent", "sent", "nothing"])
+
+    def test_problems_with_the_mail_server(self):
+        from unittest import mock
+        from softcard.mailer import Mailer
+        self.users("ada", "bob", "eve", "tom", "una", "zoe")
+        mid = self.new()
+        self.start(mid)
+
+        def answer(*results):
+            return mock.patch.object(Mailer, "try_send", side_effect=list(results))
+        with answer(("later", "421 busy")):
+            self.assertEqual(self.send(2), ["later", "nothing"])                             # waits a while
+        self.assertIn("421 busy", self.page(mid))
+        self.db.run("UPDATE mailings SET retry_at = now()")
+        with answer(("refused", "550 daily limit"), ("sent", "")):
+            self.assertEqual(self.send(2), ["refused", "nothing"])
+            self.assertEqual(self.status(mid), {"status": "paused", "problem": "The mail server refused the email: 550 daily limit"})
+            self.assertEqual(self.sent_to(), [])
+            self.state(mid, "continue")
+            self.assertEqual(self.send(), ["sent"])                                          # the same person, not left out
+        with answer(("unsure", "timed out"), *[("failed", "550 no such user")] * 4):
+            self.assertEqual(self.send(6), ["unsure"] + ["failed"] * 4 + ["nothing"])
+        self.assertEqual(self.status(mid)["status"], "done")
+        self.state(mid, "retry")
+        self.assertEqual(self.send(5), ["sent"] * 4 + ["nothing"])                           # not the unsure one: never twice
+        html = self.page(mid)
+        self.assertIn("<strong>5</strong> of 6 sent", html)
+        self.assertIn("Not sure", html)
+
+    def test_pauses_after_many_refused_addresses(self):
+        from unittest import mock
+        from softcard.mailer import Mailer
+        self.users(*"abcdefg")
+        mid = self.new()
+        self.start(mid)
+        with mock.patch.object(Mailer, "try_send", return_value=("failed", "550 blocked")):
+            self.assertEqual(self.send(6), ["failed"] * 5 + ["nothing"])
+        self.assertEqual(self.status(mid)["status"], "paused")
+        self.state(mid, "continue")
+        with mock.patch.object(Mailer, "try_send", return_value=("failed", "550 blocked")):
+            self.assertEqual(self.send(), ["failed"])
+        self.assertEqual(self.status(mid)["status"], "sending")                              # counts from the new start
+
+    def test_stop_continue_cancel_and_crash(self):
+        self.users("ada", "bob", "eve")
+        mid = self.new()
+        self.start(mid)
+        self.assertEqual(self.send(), ["sent"])
+        self.state(mid, "pause")
+        self.assertEqual(self.send(), ["nothing"])
+        self.state(mid, "continue")
+        # The server stops between the mark and the mail server's answer: never written to twice.
+        from softcard import repo
+        self.assertEqual(repo.claim_mailing_recipient(self.db)["email"], "bob@example.com")
+        self.db.run("UPDATE mailing_recipients SET at = now() - interval '11 minutes' WHERE status = 'sending'")
+        self.state(mid, "pause")
+        self.state(mid, "cancel")
+        self.assertEqual(self.send(), ["nothing"])
+        self.assertEqual(self.sent_to(), ["ada"])
+        self.assertEqual(repo.mailing_counts(self.db, mid),
+                         {"waiting": 0, "sending": 0, "sent": 1, "failed": 0, "unsure": 1, "skipped": 1})
+
+    def test_writing(self):
+        self.users("ada")
+        mid = self.new(body="# Hi\n\n<script>alert(1)</script> **bold** and [bad](javascript:alert(1))\n\n- one\n- two\n\n1. first\n2. second")
+        r = self.get("/emails/%d/view" % mid)
+        html = r.get_data(as_text=True)
+        self.assertNotIn("<script", html)
+        self.assertNotIn('href="javascript', html)
+        for part in ("&lt;script&gt;", "<strong>bold</strong>", '<h2 style="', '<ul style="', '<li style="'):
+            self.assertIn(part, html)
+        self.assertIn("sandbox allow-same-origin", r.headers["Content-Security-Policy"])
+        self.assertIn("default-src 'none'", r.headers["Content-Security-Policy"])
+        self.assertEqual(r.headers["X-Frame-Options"], "SAMEORIGIN")
+        self.assertIn("connect-src 'self'", self.get("/emails/%d" % mid).headers["Content-Security-Policy"])
+
+        before = len(self.outbox)
+        self.save(mid, "test", subject="Terms {code} 100%", body="- one\n- two\n\n1. first\n2. second\n\nbye")
+        self.assertEqual((len(self.outbox), self.outbox[-1]["To"], self.outbox[-1]["Subject"]),
+                         (before + 1, "boss@example.com", "[Test] Terms {code} 100%"))
+        text = self.outbox[-1].get_body(("plain",)).get_content()
+        self.assertIn("- one\n- two\n\n1. first\n2. second\n\nbye", text.replace("\r\n", "\n"))
+        self.assertNotIn("a test of this text yet", self.page(mid, "/send"))
+        old = self.seen(mid)
+        self.save(mid, body="Other text")
+        self.assertIn("a test of this text yet", self.page(mid, "/send"))                   # changed since the test
+        self.assertEqual(self.save(mid, body="Late", seen=old).status_code, 409)
+        self.post("/emails/%d/send" % mid, {"seen": old})                                    # not the text that was checked
+        self.assertEqual(self.status(mid)["status"], "draft")
+        for body, action in (("a" * 10_001, "save"), ("", "check"), ("", "test")):
+            self.assertEqual(self.save(mid, action, body=body).status_code, 400)
+        self.assertEqual(self.save(mid, body="\u0995" * 10_000).status_code, 302)
+        self.assertEqual(self.save(mid, "check", subject="").status_code, 400)
+        self.state(mid, "delete")
+        self.assertEqual(self.get("/emails/%d" % mid).status_code, 404)
+
+    def test_managers_only(self):
+        mid = self.new()
+        ed = self.add_admin("ed@example.com", "editor")
+        self.assertNotIn('href="/emails"', self.get("/", ed).get_data(as_text=True))
+        for path in ("/emails", "/emails/%d" % mid, "/emails/%d/send" % mid, "/emails/%d/view" % mid):
+            self.assertEqual(self.get(path, ed).status_code, 403, path)
+        for path in ("/emails", "/emails/limit", "/emails/preview", "/emails/%d" % mid, "/emails/%d/send" % mid, "/emails/%d/state" % mid):
+            self.assertEqual(self.post(path, {"action": "delete"}, ed).status_code, 403, path)
+        self.assertEqual(self.post("/emails/%d/send" % mid, {}, csrf=False).status_code, 403)
+
+
+class MailServerTests(unittest.TestCase):
+    """What Mailer.try_send makes of the answers of a mail server."""
+
+    def answer(self, **behaviour):
+        import smtplib
+        from email.message import EmailMessage
+        from unittest import mock
+        from softcard.mailer import Mailer
+        msg = EmailMessage()
+        msg["From"], msg["To"] = "a@example.com", "b@example.com"
+        msg.set_content("x")
+        with mock.patch.object(smtplib, "SMTP") as smtp:
+            server = smtp.return_value
+            server.__enter__.return_value = server
+            server.__exit__.side_effect = behaviour.pop("goodbye", None)
+            server.__exit__.return_value = False
+            for name, error in behaviour.items():
+                (smtp if name == "connect" else getattr(server, name)).side_effect = error
+            return Mailer({"SMTP_HOST": "smtp.example.com", "SMTP_USER": "a", "SMTP_PASS": "b"}).try_send(msg)
+
+    def test_answers(self):
+        import smtplib
+        refused = smtplib.SMTPRecipientsRefused
+        for want, behaviour in (
+                (("sent", ""), {}),
+                (("sent", ""), {"goodbye": smtplib.SMTPServerDisconnected("gone")}),
+                (("later", "no route"), {"connect": OSError("no route")}),
+                (("later", "(535, b'bad password')"), {"login": smtplib.SMTPAuthenticationError(535, b"bad password")}),
+                (("failed", "550 No such user"), {"send_message": refused({"b@example.com": (550, b"No such\r\n user")})}),
+                (("later", "451 slow down"), {"send_message": refused({"b@example.com": (451, b"slow down")})}),
+                (("refused", "554 spam"), {"send_message": smtplib.SMTPDataError(554, b"spam")}),
+                (("later", "452 full"), {"send_message": smtplib.SMTPDataError(452, b"full")}),
+                (("unsure", "timed out"), {"send_message": TimeoutError("timed out")}),
+                (("unsure", "gone"), {"send_message": smtplib.SMTPServerDisconnected("gone")})):
+            self.assertEqual(self.answer(**behaviour), want, behaviour)
 
 
 class AdTests(HttpTestCase):

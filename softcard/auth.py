@@ -305,7 +305,7 @@ def account_page():
     change = repo.get_email_token(db(), user["id"], "email")
     return render_template("app/account.html", user=user, undo_days=EMAIL_UNDO_DAYS,
                            pending_email=change["new_email"] if change and not change["expired"] else "", billing=billing.page_context(user),
-                           profile_count=repo.count_profiles(db(), user["id"]),
+                           profile_count=repo.count_profiles(db(), user["id"]), news=repo.wants_news(db(), user["id"]),
                            upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled())
 
 
