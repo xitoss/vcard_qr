@@ -369,6 +369,22 @@ class Themes(unittest.TestCase):
         self.assertEqual(len(re.findall(r"^\.chip-\w+ \{", app, re.M)), len(ps.THEMES))
 
 
+class Infrastructure(unittest.TestCase):
+    def test_caddy_passes_the_visitor_address(self):
+        """Behind Cloudflare the app must still see each visitor: its limits count per address."""
+        caddy = (Path(__file__).parent.parent / "infra/Caddyfile").read_text(encoding="utf-8")
+        self.assertEqual(caddy.count("reverse_proxy app:8000 {"), 2)                 # the site and the admin panel
+        self.assertEqual(caddy.count("header_up X-Forwarded-For {client_ip}"), 2)
+        self.assertIn("client_ip_headers CF-Connecting-IP", caddy)
+        ranges = re.search(r"trusted_proxies static (.+)", caddy).group(1).split()
+        self.assertGreaterEqual(len(ranges), 20)
+        for r in ranges:                                   # Cloudflare's own, never private or everyone
+            self.assertNotRegex(r, r"^(0\.|10\.|127\.|192\.168\.|::/|fc|fd)", r)
+            self.assertRegex(r, r"/\d+$")
+        deploy = (Path(__file__).parent.parent / "infra/deploy.sh").read_text(encoding="utf-8")
+        self.assertIn("caddy reload --config /etc/caddy/Caddyfile", deploy)      # a changed Caddyfile is used
+
+
 class ProfileSchema(unittest.TestCase):
     def test_premium_accepts_everything(self):
         d = ps.validate_profile(PROFILE, premium=True)

@@ -18,6 +18,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | Change | Branch | Before deploying |
 |---|---|---|
 | **Themes, logo and profession drawing.** 19 themes of two colours in place of 8 single colours. The company logo never covers the photo. Premium owners can pick one of 16 professions for a small drawing in the header, and the themes that suit it are suggested | `feature/appearance` | Nothing. Saved profiles keep their colour |
+| **Fix: the real visitor address behind Cloudflare.** With Cloudflare's proxy on, the app saw Cloudflare's addresses, so many visitors shared one limit for logins, sign-ups and codes. Caddy now passes on the visitor's own address, from Cloudflare only. `deploy.sh` also loads a changed `Caddyfile` | `fix/cloudflare-real-ip` | Only infra files: no new image needed. On the VPS: `git pull`, then `sudo ./deploy.sh` (or reload Caddy), then check as in the [server guide](../infra/README.md#cloudflare) |
 
 ## Released in 2.0.10
 

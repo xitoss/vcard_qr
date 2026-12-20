@@ -327,6 +327,22 @@ sudo chown 10001:10001 data/contacts/*.vcf
 
 They're then available at `https://softcard.online/c/9ed767eef9`. Old printed QR codes still point to `xitoss.github.io`, so create new QR codes for these links. Imported cards have no delete link, so remove them by hand if needed.
 
+## Cloudflare
+
+Cloudflare can sit in front of the server (DNS record with the orange cloud, "Proxied"). Visitors then reach the server through Cloudflare's addresses, and the app would see those instead of the visitors' own. That matters for its limits on logins, sign-ups and codes, which count per visitor address: everyone behind one Cloudflare address would share one limit.
+
+The `Caddyfile` takes care of it. From Cloudflare's addresses only, Caddy believes the `CF-Connecting-IP` header, which holds the visitor's address, and passes it to the app as `X-Forwarded-For`. From anywhere else, both headers are ignored, so they can't be faked. With the grey cloud (no proxy), nothing changes.
+
+**Check it** (orange cloud): log in to the admin panel, then
+
+```bash
+sudo docker compose logs app | grep "logged in from" | tail -1
+```
+
+It must show your own address (compare with https://www.cloudflare.com/cdn-cgi/trace, the `ip=` line), not one of Cloudflare's.
+
+**Cloudflare's addresses** are listed in the `Caddyfile` (`trusted_proxies`). They change rarely: compare them now and then with https://www.cloudflare.com/ips/. After editing the list, run `sudo ./deploy.sh`, which reloads the `Caddyfile`. Without a deployment: `sudo docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+
 ## Security notes
 
 - The app container runs as an unprivileged user, with a read-only filesystem, all Linux capabilities dropped and `no-new-privileges`. Only Caddy is reachable from the internet.

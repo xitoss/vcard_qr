@@ -99,6 +99,12 @@ fi
 
 docker compose up -d --remove-orphans
 
+# Caddy reads the Caddyfile only when it starts: load a changed one (from git pull).
+# An invalid file is refused and the old one stays in use.
+if ! docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+  echo "    The Caddyfile was not reloaded. Check it: docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile" >&2
+fi
+
 echo "==> Waiting for the app to become healthy (it applies database migrations on start)"
 container="$(docker compose ps -q app)"
 for _ in $(seq 1 60); do
