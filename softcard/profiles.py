@@ -432,7 +432,7 @@ def _contact_response(row: Dict[str, Any], data: Dict[str, Any]) -> Response:
     resp = Response(_vcard_text(row, data))
     resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
     resp.headers["Content-Disposition"] = 'inline; filename="%s.vcf"' % row["slug"]
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "private, no-cache"
     return resp
 
 
@@ -442,7 +442,7 @@ def _vcard_response(row: Dict[str, Any], data: Dict[str, Any], download: bool) -
     name = file_slug(data["name"]) + ".vcf"
     resp.headers["Content-Disposition"] = "%s; filename=\"%s\"; filename*=UTF-8''%s" % (
         "attachment" if download else "inline", name, quote(name))
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "private, no-cache"
     return resp
 
 
@@ -532,5 +532,5 @@ def _profile_page(row: Dict[str, Any], data: Dict[str, Any], preview: str = "") 
                                     share_token=contacts.form_token(row["slug"]) if row["share_back"] else "",
                                     photo_abs=base_url() + links["photo"] if links["photo"] else ""))
     resp.headers["Content-Security-Policy"] = CSP_PROFILE % ("'self'" if row["share_back"] else "'none'")
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "private, no-cache"           # each visit is counted: never from a shared cache
     return resp

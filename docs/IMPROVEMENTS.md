@@ -19,6 +19,7 @@ To release it, follow the [release checklist](RELEASE.md).
 |---|---|---|
 | **Themes, logo and profession drawing.** 19 themes of two colours in place of 8 single colours. The company logo never covers the photo. Premium owners can pick one of 16 professions for a small drawing in the header, and the themes that suit it are suggested | `feature/appearance` | Nothing. Saved profiles keep their colour |
 | **Fix: the real visitor address behind Cloudflare.** With Cloudflare's proxy on, the app saw Cloudflare's addresses, so many visitors shared one limit for logins, sign-ups and codes. Caddy now passes on the visitor's own address, from Cloudflare only. `deploy.sh` also loads a changed `Caddyfile` | `fix/cloudflare-real-ip` | Only infra files: no new image needed. On the VPS: `git pull`, then `sudo ./deploy.sh` (or reload Caddy), then check as in the [server guide](../infra/README.md#cloudflare) |
+| **Cloudflare: what may be cached.** Versioned styles, scripts and images are kept for a year. Sign-in, dashboard, API, the admin panel and anything that sets a cookie are never kept. Public files never carry the session cookie. Profiles stay uncached, so every visit is still counted. New guide: [cloudflare-setup.md](cloudflare-setup.md) | `feature/cloudflare-cache` | In Cloudflare: switch off **Email Address Obfuscation** and **Rocket Loader**, set **Browser Cache TTL** to **Respect Existing Headers**, and add the cache rule from the guide. After deploying, check as in the guide |
 
 ## Released in 2.0.10
 
@@ -386,7 +387,9 @@ Backup: original Hostinger DNS export saved. To leave Cloudflare later: copy cur
 - [ ] App record (`softcard.online` / `www`) set to **orange cloud (Proxied)**.
 - [ ] SSL/TLS mode: **Full** (or **Full (strict)** with a valid certificate on the server; Cloudflare Origin Certificate is free).
 - [ ] Turn on **Always Use HTTPS**.
-- [ ] Add a Cache Rule: **bypass cache** for `/dashboard*`, `/api*`, `/login*`, `/admin*`.
+- [ ] Add a Cache Rule: **bypass cache** for `/dashboard*`, `/api*`, `/login*`, `/admin*`. The admin panel is `admin.softcard.online`, so the rule checks that host: copy it from [cloudflare-setup.md](cloudflare-setup.md#3-caching).
+- [ ] **Browser Cache TTL**: Respect Existing Headers.
+- [ ] Switch off **Email Address Obfuscation** (on now: it hides emails on pages with ads) and **Rocket Loader**.
 - [ ] Test email: send to and from the Hostinger mailbox.
 - [ ] Verify caching: check `cf-cache-status` header (HIT on CSS/JS/images).
 
@@ -399,6 +402,8 @@ Backup: original Hostinger DNS export saved. To leave Cloudflare later: copy cur
 - Read the real visitor IP from the `CF-Connecting-IP` header (rate limiting, logs, analytics). Trust it only from Cloudflare IP ranges.
 - Force HTTPS. All generated URLs (QR codes, vCard links, emails) use `https://softcard.online`, never localhost or an IP.
 - Write `docs/cloudflare-setup.md` with the dashboard steps above and how to verify caching.
+
+Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the visitor address). One change from the plan: profiles get `private, no-cache`, not `s-maxage=300`. A copy at Cloudflare would skip the view and save counts, and edits would show late. See [cloudflare-setup.md](cloudflare-setup.md#what-may-be-cached).
 
 #### 3. Later, only when needed
 - **Move uploads to Cloudflare R2** when server disk or bandwidth becomes a problem, or when adding a second server.

@@ -38,7 +38,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import admin_articles, admin_mailings, ads, paddle, pricing, reconcile, repo, sponsors as sponsorship
+from . import admin_articles, admin_mailings, ads, caching, paddle, pricing, reconcile, repo, sponsors as sponsorship
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -107,6 +107,7 @@ def check_admin_password(value: Any, email: str) -> str:
 
 def create_admin_app(site_config, db: Database) -> Flask:
     app = Flask(__name__, static_folder=ASSETS_DIR, static_url_path="/assets", template_folder="templates")
+    app.session_interface = caching.SessionInterface()
     https = site_config["PUBLIC_BASE_URL"].startswith("https://")
     app.config.update(
         # A distinct key: site session cookies are not valid here and vice versa.
@@ -229,8 +230,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
             editor = request.endpoint in ("article_edit", "article_save", *admin_mailings.EDITORS)
             resp.headers["Content-Security-Policy"] = CSP_EDITOR if editor else CSP_ADMIN
         if not request.path.startswith(("/assets/", "/articles/media/")):
-            resp.headers["Cache-Control"] = "no-store"
-        return resp
+            resp.headers["Cache-Control"] = caching.PRIVATE
+        return caching.cache_headers(resp)
 
     # ------------------------------------------------------------ templates
 

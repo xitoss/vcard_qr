@@ -333,6 +333,8 @@ Cloudflare can sit in front of the server (DNS record with the orange cloud, "Pr
 
 The `Caddyfile` takes care of it. From Cloudflare's addresses only, Caddy believes the `CF-Connecting-IP` header, which holds the visitor's address, and passes it to the app as `X-Forwarded-For`. From anywhere else, both headers are ignored, so they can't be faked. With the grey cloud (no proxy), nothing changes.
 
+The Cloudflare dashboard settings, what Cloudflare may cache and how to check it are in [docs/cloudflare-setup.md](../docs/cloudflare-setup.md).
+
 **Check it** (orange cloud): log in to the admin panel, then
 
 ```bash

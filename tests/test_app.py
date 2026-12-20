@@ -688,6 +688,60 @@ class PagesTests(HttpTestCase):
             self.assertEqual(self.client.get(path).status_code, 404, path)
 
 
+class CacheTests(HttpTestCase):
+    """What browsers and Cloudflare may keep (docs/cloudflare-setup.md)."""
+    LONG, PRIVATE, PAGE = "public, max-age=31536000, immutable", "private, no-store", "private, no-cache"
+
+    def versioned_asset(self, html):
+        return re.search(r'src="(/assets/[^"]+\?v=[0-9a-f]{12})"', html).group(1)
+
+    def test_anonymous_visitor(self):
+        home = self.client.get("/")
+        self.assertEqual(home.headers["Cache-Control"], self.PAGE)
+        self.assertNotIn("Set-Cookie", home.headers)
+        asset = self.client.get(self.versioned_asset(home.data.decode()))
+        self.assertEqual((asset.status_code, asset.headers["Cache-Control"]), (200, self.LONG))
+        self.assertEqual(self.client.get("/assets/js/editor.js").headers["Cache-Control"], "public, max-age=3600")
+        for path in ("/login", "/register", "/forgot-password", "/api/account/plan"):
+            self.assertEqual(self.client.get(path).headers["Cache-Control"], self.PRIVATE, path)
+
+    def test_signed_in_visitor(self):
+        self.register()
+        made = self.create_profile().json
+        slug = made["slug"]
+        for path in ("/", "/dashboard", "/account", "/p/" + slug):
+            r = self.client.get(path)
+            self.assertIn("Set-Cookie", r.headers, path)                    # the session is refreshed
+            self.assertEqual(r.headers["Cache-Control"], self.PRIVATE, path)
+        home = self.client.get("/").data.decode()
+        photo = self.client.get(made["photo"])
+        for r in (self.client.get(self.versioned_asset(home)), photo):
+            self.assertEqual(r.headers["Cache-Control"], self.LONG)
+            self.assertNotIn("Set-Cookie", r.headers)                       # a shared copy carries nobody's session
+            self.assertNotIn("Cookie", r.headers.get("Vary", ""))
+
+    def test_profile_is_counted_on_every_visit(self):
+        self.register()
+        slug = self.create_profile().json["slug"]
+        anon = self.app.test_client()
+        page = anon.get("/p/" + slug, base_url="http://10.0.0.5")       # also when reached by the server address
+        self.assertEqual(page.headers["Cache-Control"], self.PAGE)
+        self.assertNotIn("Set-Cookie", page.headers)
+        self.assertIn("https://softcard.online/p/" + slug, page.data.decode())
+        self.assertNotIn("10.0.0.5", page.data.decode())
+        for path in ("/p/%s/contact.vcf" % slug, "/p/%s.vcf" % slug):
+            r = anon.get(path)
+            self.assertEqual((r.status_code, r.headers["Cache-Control"]), (200, self.PAGE), path)
+
+    def test_admin_panel(self):
+        admin = "https://admin.softcard.online"
+        login = self.client.get(admin + "/login")
+        self.assertEqual(login.headers["Cache-Control"], self.PRIVATE)
+        asset = self.client.get(admin + self.versioned_asset(login.data.decode()))
+        self.assertEqual((asset.status_code, asset.headers["Cache-Control"]), (200, self.LONG))
+        self.assertNotIn("Set-Cookie", asset.headers)
+
+
 class AuthTests(HttpTestCase):
     def test_register_login_logout(self):
         r = self.register(email="  Ada@Example.COM ")
@@ -1006,7 +1060,7 @@ class EmailAuthTests(HttpTestCase):
         thief.post("/api/auth/reset", json={"token": self.link_token("thief2@example.com"), "password": "thief password"})
         page = self.client.get("/restore-email?token=" + token)
         self.assertIn("Bring back my old address", page.get_data(as_text=True))
-        self.assertEqual((page.headers["Referrer-Policy"], page.headers["Cache-Control"]), ("no-referrer", "no-store"))
+        self.assertEqual((page.headers["Referrer-Policy"], page.headers["Cache-Control"]), ("no-referrer", "private, no-store"))
         self.assertIsNone(self.user())                                          # opening the link changes nothing
         owner = self.app.test_client()
         r = owner.post("/api/auth/restore-email", json={"token": token})
@@ -3081,7 +3135,7 @@ class BillingTests(HttpTestCase):
         """GET /checkout?<query>: (html, the config for checkout.js or None). Paddle is loaded exactly when there is one."""
         r = (client or self.client).get("/checkout" + query)
         self.assertEqual(r.status_code, 200, query)
-        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        self.assertEqual(r.headers["Cache-Control"], "private, no-store")
         html = r.data.decode()
         match = re.search(r'id="checkout-data">(.*?)</script>', html)
         self.assertEqual("https://cdn.paddle.com/paddle/v2/paddle.js" in html, bool(match), query)
