@@ -145,7 +145,7 @@ Thank you for using Softcard.
 - [ ] Add the site to [Google Search Console](https://search.google.com/search-console) and send it `https://softcard.online/sitemap.xml`.
 - [ ] In the GitHub settings of the repository, switch on **Dependabot alerts** and **Dependabot security updates**.
 - [ ] Optional: Basic users can no longer choose the Classic and Bold card designs. You could tell them.
-- [ ] Move the list **Done on dev** in [IMPROVEMENTS.md](IMPROVEMENTS.md) to a list of what has been released.
+- [x] Move the list **Done on dev** in [IMPROVEMENTS.md](IMPROVEMENTS.md) to a list of what has been released.
 
 **When everything has worked for a few days**
 
