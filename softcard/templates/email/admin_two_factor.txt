@@ -1,0 +1,11 @@
+{% extends "email/_base.txt" %}
+{% block content %}Two-step sign-in
+
+{% if change == 'on' %}Two-step sign-in was switched on for your Softcard admin account {{ to }} on {{ when }} (UTC). From now on, signing in needs a code from your authenticator app after the password. You've been logged out on your other devices.{% elif change == 'off' %}Two-step sign-in was switched off for your Softcard admin account {{ to }} on {{ when }} (UTC). Signing in now needs only the password. You've been logged out on your other devices.{% elif change == 'reset' %}Two-step sign-in was switched off for your Softcard admin account {{ to }} on {{ when }} (UTC) by a manager, because you asked for help. Signing in now needs only the password. You can switch it on again on My account in the admin panel.{% elif change == 'codes' %}New recovery codes were made for your Softcard admin account {{ to }} on {{ when }} (UTC). The old recovery codes no longer work.{% elif change == 'recovery' %}A recovery code was used to sign in to your Softcard admin account {{ to }} on {{ when }} (UTC). {% if left == 0 %}You have no recovery codes left: make new ones on My account in the admin panel.{% elif left == 1 %}You have 1 recovery code left.{% else %}You have {{ left }} recovery codes left.{% endif %}{% endif %}
+
+If this was you, there's nothing else to do.
+
+If this wasn't you, reset your password right away at {{ admin_url }}/forgot-password and tell the other managers.
+
+This is a security notice. We send it for every change to two-step sign-in.{% endblock %}
+{% block reason %}You're receiving this email because {{ to }} is an administrator of Softcard.{% endblock %}

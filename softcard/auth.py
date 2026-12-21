@@ -17,6 +17,11 @@ Sign-in methods and how they meet (same email address = same account):
   * A Google-only account has no password: logging in with a password tells
     the user to use Google; "Forgot password" emails a link to set one.
 
+Two-step sign-in (twofactor.py), when the user switched it on: after the
+password or Google, the session holds only a pending sign-in ("mfa") until a
+code from the authenticator app (or a recovery code) is entered on
+/login/two-factor. A password reset link doesn't skip it.
+
 Changing the email address needs the password and a code sent to the new
 address. The old address gets a notice with a link that undoes the change
 (EMAIL_UNDO_DAYS), in case somebody else did it. Both disconnect Google.
@@ -27,6 +32,7 @@ import functools
 import hashlib
 import hmac
 import secrets
+import time
 from typing import Any, Callable, Dict, Optional
 from urllib.parse import quote
 
@@ -34,7 +40,7 @@ from flask import (Blueprint, abort, current_app, g, jsonify, redirect, render_t
                    session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import google, repo
+from . import google, repo, twofactor
 from .mailer import send_email
 from .plans import plan_info
 from .validation import EMAIL_RE, ValidationError
@@ -91,6 +97,31 @@ def login_session(user: Dict[str, Any]) -> None:
     g.pop("user", None)
 
 
+def start_login(user: Dict[str, Any], next_url: Optional[str]) -> Optional[str]:
+    """Sign in after the password or Google. With two-step sign-in on, only a
+    pending sign-in starts, and the answer is the page that asks for the code."""
+    if user.get("totp_on_at"):
+        session.clear()
+        session["mfa"] = {"uid": user["id"], "epoch": user["session_epoch"], "next": safe_next(next_url),
+                          "at": int(time.time())}
+        return "/login/two-factor"
+    repo.record_login(db(), user["id"])
+    login_session(user)
+    return None
+
+
+def pending_two_factor() -> Optional[Dict[str, Any]]:
+    """The account waiting for its code, while the pending sign-in is fresh."""
+    pending = session.get("mfa")
+    if not isinstance(pending, dict) or not isinstance(pending.get("uid"), int) \
+            or time.time() - (pending.get("at") or 0) > twofactor.PENDING_TTL:
+        return None
+    user = repo.get_user(db(), pending["uid"])
+    if not user or user["session_epoch"] != pending.get("epoch") or user["disabled_at"] or not user["totp_on_at"]:
+        return None
+    return user
+
+
 def safe_next(target: Optional[str]) -> str:
     """Only allow local redirect targets."""
     if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
@@ -139,6 +170,20 @@ def client_ip() -> str:
 def limited(name: str, key: str) -> bool:
     """True if the rate limit `name` is exhausted for `key`."""
     return not current_app.extensions["softcard.limits"][name].allow(key)
+
+
+def _limits(name: str):
+    return current_app.extensions["softcard.limits"][name]
+
+
+def code_tries_left(user_id: int) -> bool:
+    """Wrong two-step codes (and passwords on those forms) are limited per IP and per account."""
+    return not (_limits("two_factor").full(client_ip()) or _limits("two_factor_account").full("user:%d" % user_id))
+
+
+def count_wrong_code(user_id: int) -> None:
+    _limits("two_factor").allow(client_ip())
+    _limits("two_factor_account").allow("user:%d" % user_id)
 
 
 # -------------------------------------------------------------- validation
@@ -241,6 +286,7 @@ LOGIN_ERRORS = {
     "google_expired": "Signing in with Google took too long. Please try again.",
     "google_unverified": "Google hasn't verified the email address of that Google account, so it can't be used "
                          "here. Log in with your email and password instead.",
+    "two_factor": "Signing in took too long. Please log in again.",
     "google_other": "This email address is already connected to a different Google account.",
     "suspended": "This account has been suspended for breaking the Terms of Use. To appeal, email {support}.",
     "blocked": "This email address can't be used to create an account. If you think this is a mistake, "
@@ -255,6 +301,15 @@ def login_page():
     error = LOGIN_ERRORS.get(request.args.get("error", ""), "")
     return render_template("auth/login.html", next=safe_next(request.args.get("next")), google=google_enabled(),
                            error=error.format(support=current_app.config["SUPPORT_EMAIL"]))
+
+
+@bp.get("/login/two-factor")
+def two_factor_page():
+    if current_user():
+        return redirect("/dashboard")
+    if not pending_two_factor():
+        return redirect("/login?error=two_factor")
+    return render_template("auth/two_factor.html")
 
 
 @bp.get("/register")
@@ -306,7 +361,9 @@ def account_page():
     return render_template("app/account.html", user=user, undo_days=EMAIL_UNDO_DAYS,
                            pending_email=change["new_email"] if change and not change["expired"] else "", billing=billing.page_context(user),
                            profile_count=repo.count_profiles(db(), user["id"]), news=repo.wants_news(db(), user["id"]),
-                           upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled())
+                           upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled(),
+                           recovery_left=repo.two_factor_recovery_left(db(), "users", user["id"])
+                           if user["totp_on_at"] else 0)
 
 
 # ----------------------------------------------------------- Google pages
@@ -359,9 +416,7 @@ def google_callback():
     if user and user["disabled_at"]:
         return redirect("/login?error=suspended")
     if user:
-        repo.record_login(db(), user["id"])
-        login_session(user)
-        return redirect(safe_next(next_url))
+        return redirect(start_login(user, next_url) or safe_next(next_url))
 
     # A new account: blocked emails stop here; others confirm the Terms first.
     if repo.is_email_blocked(db(), identity.email):
@@ -442,14 +497,42 @@ def login():
         return api_error("The email or password is incorrect.", 401, "password")
     if user["disabled_at"]:
         return api_error(LOGIN_ERRORS["suspended"].format(support=current_app.config["SUPPORT_EMAIL"]), 403)
-    repo.record_login(db(), user["id"])
-    login_session(user)
+    step = start_login(user, data.get("next"))
+    if step:
+        return jsonify(redirect=step)
     if user["email_verified_at"] is None:
         token = repo.get_email_token(db(), user["id"], "verify")
         if not token or token["expired"]:
             send_verification_code(user)
         return jsonify(redirect="/verify-email")
     return jsonify(redirect=safe_next(data.get("next")))
+
+
+@bp.post("/api/auth/two-factor")
+def two_factor_login():
+    user = pending_two_factor()
+    if not user:
+        return jsonify(error=LOGIN_ERRORS["two_factor"], redirect="/login?error=two_factor"), 400
+    if not code_tries_left(user["id"]):
+        return api_error("Too many wrong codes. Please wait 15 minutes and try again.", 429)
+    code = twofactor.clean_code((request.get_json(silent=True) or {}).get("code"))
+    if not code:
+        return api_error("Enter the 6-digit code from your authenticator app.", 400, "code")
+    kind = twofactor.use(db(), "users", user["id"], code, current_app.config["SECRET_KEY"])
+    if not kind:
+        count_wrong_code(user["id"])
+        return api_error("That code isn't right, or it was already used. Try the newest code in your app.",
+                         400, "code")
+    next_url = session["mfa"].get("next")
+    repo.record_login(db(), user["id"])
+    login_session(user)
+    if kind == "recovery":
+        current_app.logger.info("user %s signed in with a recovery code", user["id"])
+        send_email(user["email"], "two_factor", change="recovery", when=_now_text(),
+                   left=repo.two_factor_recovery_left(db(), "users", user["id"]))
+    if user["email_verified_at"] is None:
+        return jsonify(redirect="/verify-email")
+    return jsonify(redirect=safe_next(next_url))
 
 
 @bp.post("/api/auth/logout")
@@ -544,9 +627,7 @@ def reset_password():
     send_email(user["email"], "password_changed", when=_now_text(), was_set=was_set)
     current_app.logger.info("user %s %s their password with an emailed link", user["id"],
                             "set" if was_set else "reset")
-    repo.record_login(db(), user["id"])
-    login_session(user)
-    return jsonify(redirect="/dashboard")
+    return jsonify(redirect=start_login(user, "/dashboard") or "/dashboard")
 
 
 @bp.post("/api/auth/google/finish")
@@ -584,6 +665,105 @@ def change_password():
     updated = repo.set_password(db(), user["id"], generate_password_hash(password))
     login_session(updated)          # keep this device logged in, every other one is logged out
     send_email(user["email"], "password_changed", when=_now_text(), was_set=False)
+    return jsonify(ok=True)
+
+
+# ------------------------------------------------------- two-step sign-in
+
+def _two_factor_proof(user: Dict[str, Any], data: Dict[str, Any], code_needed: bool):
+    """The password (if the account has one) and, once it is on, a current code.
+    Returns an error response, or None when both are right."""
+    if not code_tries_left(user["id"]):
+        return api_error("Too many wrong tries. Please wait 15 minutes and try again.", 429)
+    if user["has_password"] and not password_ok(user, data.get("password")):
+        count_wrong_code(user["id"])
+        return api_error("Your password is incorrect.", 400, "password")
+    if code_needed:
+        code = twofactor.clean_code(data.get("code"))
+        if not code or not twofactor.use(db(), "users", user["id"], code, current_app.config["SECRET_KEY"]):
+            count_wrong_code(user["id"])
+            return api_error("That code isn't right, or it was already used. Enter the newest code from your "
+                             "app, or a recovery code.", 400, "code")
+    return None
+
+
+def _keep_this_device(epoch: int) -> None:
+    session["epoch"] = epoch
+    g.pop("user", None)
+
+
+@bp.post("/api/account/two-factor/start")
+@api_login_required
+def two_factor_start():
+    user = current_user()
+    if user["totp_on_at"]:
+        return api_error("Two-step sign-in is already on.", 400)
+    problem = _two_factor_proof(user, request.get_json(silent=True) or {}, code_needed=False)
+    if problem:
+        return problem
+    secret = twofactor.new_secret()
+    repo.two_factor_start(db(), "users", user["id"], secret)
+    return jsonify(uri=twofactor.otpauth_uri(secret, user["email"], "Softcard"), secret=twofactor.grouped(secret))
+
+
+@bp.post("/api/account/two-factor/enable")
+@api_login_required
+def two_factor_enable():
+    user = current_user()
+    if not code_tries_left(user["id"]):
+        return api_error("Too many wrong codes. Please wait 15 minutes and try again.", 429)
+    state = repo.two_factor_state(db(), "users", user["id"])
+    if state["totp_on_at"]:
+        return api_error("Two-step sign-in is already on.", 400)
+    if not state["totp_secret"]:
+        return api_error("Please start again.", 400)
+    step = twofactor.matching_step(state["totp_secret"], twofactor.clean_code(
+        (request.get_json(silent=True) or {}).get("code")), 0)
+    if step is None:
+        count_wrong_code(user["id"])
+        return api_error("That code isn't right. Check that your phone's time is set automatically, and enter the "
+                         "newest code.", 400, "code")
+    codes = twofactor.new_recovery_codes()
+    key = current_app.config["SECRET_KEY"]
+    epoch = repo.two_factor_enable(db(), "users", user["id"], step, [twofactor.recovery_hash(key, c) for c in codes])
+    if epoch is None:
+        return api_error("Please start again.", 400)
+    _keep_this_device(epoch)
+    current_app.logger.info("user %s switched on two-step sign-in", user["id"])
+    send_email(user["email"], "two_factor", change="on", when=_now_text())
+    return jsonify(codes=codes)
+
+
+@bp.post("/api/account/two-factor/codes")
+@api_login_required
+def two_factor_codes():
+    user = current_user()
+    if not user["totp_on_at"]:
+        return api_error("Two-step sign-in is off.", 400)
+    problem = _two_factor_proof(user, request.get_json(silent=True) or {}, code_needed=True)
+    if problem:
+        return problem
+    codes = twofactor.new_recovery_codes()
+    key = current_app.config["SECRET_KEY"]
+    repo.two_factor_new_codes(db(), "users", user["id"], [twofactor.recovery_hash(key, c) for c in codes])
+    send_email(user["email"], "two_factor", change="codes", when=_now_text())
+    return jsonify(codes=codes)
+
+
+@bp.post("/api/account/two-factor/disable")
+@api_login_required
+def two_factor_disable():
+    user = current_user()
+    if not user["totp_on_at"]:
+        return api_error("Two-step sign-in is already off.", 400)
+    problem = _two_factor_proof(user, request.get_json(silent=True) or {}, code_needed=True)
+    if problem:
+        return problem
+    epoch = repo.two_factor_disable(db(), "users", user["id"])
+    if epoch is not None:
+        _keep_this_device(epoch)
+        current_app.logger.info("user %s switched off two-step sign-in", user["id"])
+        send_email(user["email"], "two_factor", change="off", when=_now_text(), google=user["has_google"])
     return jsonify(ok=True)
 
 

@@ -1,4 +1,4 @@
-/* Softcard admin panel: confirmations and the mobile menu. No inline scripts (CSP). */
+/* Softcard admin panel: confirmations, the mobile menu and the two-step sign-in QR code. No inline scripts (CSP). */
 (function () {
   'use strict';
 
@@ -49,6 +49,46 @@
       var max = parseInt(input.getAttribute('data-max-bytes'), 10);
       input.setCustomValidity(file && file.size > max ? input.getAttribute('data-too-large') : '');
       if (file && file.size > max) input.reportValidity();
+    });
+  });
+
+  // Recovery codes: copy them, or download them as a text file.
+  var codeList = document.getElementById('tf-code-list');
+  if (codeList) {
+    var codesText = function () {
+      var codes = [].map.call(codeList.querySelectorAll('li'), function (li) { return li.textContent.trim(); });
+      return 'Softcard Admin recovery codes\n' + codes.join('\n') + '\n\nEach code works once.\n';
+    };
+    document.querySelectorAll('[data-codes]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (btn.getAttribute('data-codes') === 'copy') {
+          try { await navigator.clipboard.writeText(codesText()); btn.textContent = 'Copied'; }
+          catch (e) {                       // no clipboard access: select the codes for Ctrl+C
+            var range = document.createRange();
+            range.selectNodeContents(codeList);
+            getSelection().removeAllRanges();
+            getSelection().addRange(range);
+          }
+          return;
+        }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([codesText()], { type: 'text/plain' }));
+        a.download = 'softcard-admin-recovery-codes.txt';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      });
+    });
+  }
+
+  // Two-step sign-in setup: the QR code for the authenticator app. qr.js is loaded on that
+  // page only, after this file, so this waits until every script has run.
+  document.addEventListener('DOMContentLoaded', function () {
+    var qr = window.Softcard && window.Softcard.qr;
+    document.querySelectorAll('[data-otpauth]').forEach(function (el) {
+      if (!qr) return;
+      try { el.innerHTML = qr.toSvg(qr.create(el.getAttribute('data-otpauth'), 'M'), { inline: true }); }
+      catch (e) { el.textContent = ''; }
     });
   });
 })();

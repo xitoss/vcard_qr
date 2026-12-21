@@ -727,6 +727,12 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .signin-method > img, .signin-method > .i { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--ink-3); }
 .signin-method > div { flex: 1; min-width: 0; }
 .signin-method p { margin: 2px 0 0; }
+#two-factor .signin-method { border-bottom: 0; padding-bottom: 0; }
+.tf-qr { width: 200px; max-width: 100%; margin: 0 auto; }
+.tf-qr svg { display: block; width: 100%; height: auto; }
+.tf-secret { font-family: var(--mono); }
+.tf-code-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; margin: 0; padding: 14px 14px 14px 40px;
+  border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: 16px; }
 .h-sub { margin: 4px 0 0; font-size: 15px; color: var(--ink); }
 .page-head + .alert { margin-bottom: 20px; }
 @media (max-width: 560px) { .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 10px; } }

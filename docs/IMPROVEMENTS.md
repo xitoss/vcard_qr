@@ -17,6 +17,15 @@ To release it, follow the [release checklist](RELEASE.md).
 
 | Change | Branch | Before deploying |
 |---|---|---|
+| **Two-step sign-in (2FA)** for users and admins (O): an authenticator app code after the password or Google, 10 recovery codes, an email for every change. Editors can switch it off for a user who lost their phone (**People > Users**), and managers for another admin (**Settings > Admins**) | `feature/two-factor` | Database change (migration 024, runs by itself). The privacy policy changed: set its "Last updated" date on release day |
+| **Email limit text** under **Content > Emails** no longer names a provider | `feature/two-factor` | — |
+
+## Released in 2.0.14
+
+On 20 December 2026. Google Wallet is in it, but off until it is set up ([google_wallet.md](google_wallet.md)).
+
+| Change | Branch | Before deploying |
+|---|---|---|
 | **Themes, logo and profession drawing.** 19 themes of two colours in place of 8 single colours. The company logo never covers the photo. Premium owners can pick one of 16 professions for a small drawing in the header, and the themes that suit it are suggested | `feature/appearance` | Nothing. Saved profiles keep their colour |
 | **Fix: the real visitor address behind Cloudflare.** With Cloudflare's proxy on, the app saw Cloudflare's addresses, so many visitors shared one limit for logins, sign-ups and codes. Caddy now passes on the visitor's own address, from Cloudflare only. `deploy.sh` also loads a changed `Caddyfile` | `fix/cloudflare-real-ip` | Only infra files: no new image needed. On the VPS: `git pull`, then `sudo ./deploy.sh` (or reload Caddy), then check as in the [server guide](../infra/README.md#cloudflare) |
 | **Cloudflare: what may be cached.** Versioned styles, scripts and images are kept for a year. Sign-in, dashboard, API, the admin panel and anything that sets a cookie are never kept. Public files never carry the session cookie. Profiles stay uncached, so every visit is still counted. New guide: [cloudflare-setup.md](cloudflare-setup.md) | `feature/cloudflare-cache` | In Cloudflare: switch off **Email Address Obfuscation** and **Rocket Loader**, set **Browser Cache TTL** to **Respect Existing Headers**, and add the cache rule from the guide. After deploying, check as in the guide |
@@ -59,7 +68,9 @@ On 20 December 2026. The steps of the last column are in the [release checklist]
 
 ## Found, not fixed yet
 
-Nothing at the moment.
+| Problem | What happens | Fix |
+|---|---|---|
+| **`deploy.sh` doesn't load a changed `Caddyfile`.** Docker connects the Caddyfile into the Caddy container as a single file. `git pull` replaces the file instead of editing it, so the running container keeps the old copy, and `caddy reload` loads the old settings again | Found when releasing 2.0.14: the real visitor address behind Cloudflare only worked after `sudo docker compose up -d --force-recreate caddy` | In `deploy.sh`, compare the Caddyfile in the container with the one on the server, and recreate Caddy only when they differ. Until then: after a `git pull` that changes the Caddyfile, run `sudo docker compose up -d --force-recreate caddy` |
 
 ## Planned
 
@@ -428,3 +439,16 @@ Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the 
 - inlcude this in profile and visiting card (small font)
 
 Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters, shown as "Reg. No. ...". On the card it is on the back, under the company name, in all 11 designs. It isn't added to the saved contact, because contact files have no field for it.
+
+### N. RESEND email api
+**Done, no code change:** Resend works through the SMTP settings in `.env` (`SMTP_HOST=smtp.resend.com`, `SMTP_USER=resend`, the API key as `SMTP_PASS`). Another provider later is the same: change those lines only.
+
+**Now** Otp and and other email are sending from hostinger email server.
+**todo** 
+- I have registered `Resend` email service for these kind of emails. so that emails goes from `no-reply@softcard.online`
+- The feature need to in a way so that if incase in future i change the email service provider i can change without updating the application, instead just updating the values in .env file (if possible)
+
+### O. 2FA for admins and users.
+**Done on dev.** See "Done on dev" above.
+
+- user and admin can enable 2fa in their account, and disable it at their choice.

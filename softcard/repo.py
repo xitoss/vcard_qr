@@ -11,10 +11,10 @@ from .addresses import EARLIER_KEPT, GRACE_DAYS, SLUG_ALPHABET, SLUG_LENGTH
 from .db import Database, UniqueViolation
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
-                "disabled_at, google_sub")
+                "disabled_at, google_sub, totp_on_at")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.save_count, p.created_at, p.updated_at, "
                    "p.qr_design, p.listed, p.share_back, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
-ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at"
+ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at, totp_on_at"
 
 
 class LimitReached(Exception):
@@ -568,7 +568,7 @@ def count_users(db: Database, q: str = "", plan: str = "", status: str = "") -> 
 def user_summary(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
     return db.one("""
         SELECT u.id, u.email, u.plan, """ + PREMIUM_EXPR + """ AS premium, u.disabled_at, u.created_at,
-               u.updated_at, u.last_login_at,
+               u.updated_at, u.last_login_at, u.totp_on_at,
                u.email_verified_at, u.password_hash IS NOT NULL AS has_password, u.google_sub IS NOT NULL AS has_google,
                count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
                coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit
@@ -600,7 +600,7 @@ def get_admin_by_email(db: Database, email: str) -> Optional[Dict[str, Any]]:
 
 
 def list_admins(db: Database) -> List[Dict[str, Any]]:
-    return db.all("SELECT a.id, a.email, a.role, a.created_at, a.last_login_at, c.email AS created_by_email "
+    return db.all("SELECT a.id, a.email, a.role, a.created_at, a.last_login_at, a.totp_on_at, c.email AS created_by_email "
                   "FROM admins a LEFT JOIN admins c ON c.id = a.created_by ORDER BY a.id")
 
 
@@ -1235,3 +1235,64 @@ def wallet_pass_synced(db: Database, object_id: str, content_hash: str, problem:
 
 def delete_wallet_pass(db: Database, object_id: str) -> None:
     db.run("DELETE FROM wallet_passes WHERE object_id = %s", (object_id,))
+
+
+# ------------------------------------------------------- two-step sign-in (twofactor.py)
+# For users and admins alike: `table` is "users" or "admins".
+
+def _two_factor_table(table: str) -> str:
+    if table not in ("users", "admins"):
+        raise ValueError(table)
+    return table
+
+
+def two_factor_state(db: Database, table: str, row_id: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT totp_secret, totp_on_at, totp_last_step, totp_recovery FROM " + _two_factor_table(table) +
+                  " WHERE id = %s", (row_id,))
+
+
+def two_factor_start(db: Database, table: str, row_id: int, secret: str) -> bool:
+    """Keep a new secret until the first code confirms it (only while 2FA is off)."""
+    return db.one("UPDATE " + _two_factor_table(table) + " SET totp_secret = %s, totp_last_step = 0 "
+                  "WHERE id = %s AND totp_on_at IS NULL RETURNING id", (secret, row_id)) is not None
+
+
+def two_factor_enable(db: Database, table: str, row_id: int, step: int, recovery: List[str]) -> Optional[int]:
+    """Switch it on and sign out other devices. Returns the new session epoch."""
+    row = db.one("UPDATE " + _two_factor_table(table) + " SET totp_on_at = now(), totp_last_step = %s, "
+                 "totp_recovery = %s, session_epoch = session_epoch + 1 "
+                 "WHERE id = %s AND totp_on_at IS NULL AND totp_secret IS NOT NULL RETURNING session_epoch",
+                 (step, Jsonb(recovery), row_id))
+    return row["session_epoch"] if row else None
+
+
+def two_factor_use_step(db: Database, table: str, row_id: int, step: int) -> bool:
+    return db.one("UPDATE " + _two_factor_table(table) + " SET totp_last_step = %s "
+                  "WHERE id = %s AND totp_on_at IS NOT NULL AND totp_last_step < %s RETURNING id",
+                  (step, row_id, step)) is not None
+
+
+def two_factor_use_recovery(db: Database, table: str, row_id: int, hashed: str) -> bool:
+    return db.one("UPDATE " + _two_factor_table(table) + " SET totp_recovery = totp_recovery - %s "
+                  "WHERE id = %s AND totp_on_at IS NOT NULL AND totp_recovery ? %s RETURNING id",
+                  (hashed, row_id, hashed)) is not None
+
+
+def two_factor_recovery_left(db: Database, table: str, row_id: int) -> int:
+    row = db.one("SELECT jsonb_array_length(totp_recovery) AS n FROM " + _two_factor_table(table) +
+                 " WHERE id = %s", (row_id,))
+    return row["n"] if row else 0
+
+
+def two_factor_new_codes(db: Database, table: str, row_id: int, recovery: List[str]) -> bool:
+    return db.one("UPDATE " + _two_factor_table(table) + " SET totp_recovery = %s "
+                  "WHERE id = %s AND totp_on_at IS NOT NULL RETURNING id", (Jsonb(recovery), row_id)) is not None
+
+
+def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
+    """Switch it off and sign out every device. Returns the new session epoch, or None if it was off."""
+    row = db.one("UPDATE " + _two_factor_table(table) + " SET totp_secret = NULL, totp_on_at = NULL, "
+                 "totp_last_step = 0, totp_recovery = '[]', session_epoch = session_epoch + 1 "
+                 "WHERE id = %s AND totp_on_at IS NOT NULL RETURNING session_epoch", (row_id,))
+    return row["session_epoch"] if row else None
+

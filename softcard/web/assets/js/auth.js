@@ -1,6 +1,6 @@
 /*
  * Softcard - sign-in pages: log in, register, confirm email, forgot and
- * reset password, and finishing a Google sign-up.
+ * reset password, the two-step sign-in code, and finishing a Google sign-up.
  */
 (function () {
   'use strict';
@@ -85,6 +85,17 @@
       meter.setAttribute('data-score', String(v ? Math.max(score, 1) : 0));
     });
   }
+
+  // --------------------------------------------- two-step sign-in code
+  bind($('two-factor-form'), '/api/auth/two-factor', function () {
+    var raw = $('code').value.trim();
+    var digits = raw.replace(/[\s-]/g, '');
+    if (!/^\d{6}$/.test(digits) && !/^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(raw.replace(/\s/g, ''))) {
+      QC.fieldError($('code'), 'Enter the 6-digit code from your app, or a recovery code.').focus();
+      return false;
+    }
+    return { code: raw };
+  });
 
   // ------------------------------------------------------ confirm email
   var verify = $('verify-form');
