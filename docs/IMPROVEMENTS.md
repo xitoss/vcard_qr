@@ -436,3 +436,12 @@ Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the 
 - inlcude this in profile and visiting card (small font)
 
 Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters, shown as "Reg. No. ...". On the card it is on the back, under the company name, in all 11 designs. It isn't added to the saved contact, because contact files have no field for it.
+
+### N. RESEND email api
+**Now** Otp and and other email are sending from hostinger email server.
+**todo** 
+- I have registered `Resend` email service for these kind of emails. so that emails goes from `no-reply@softcard.online`
+- The feature need to in a way so that if incase in future i change the email service provider i can change without updating the application, instead just updating the values in .env file (if possible)
+
+### O. 2FA for admins and users.
+- user and admin can enable 2fa in their account, and disable it at their choice.
