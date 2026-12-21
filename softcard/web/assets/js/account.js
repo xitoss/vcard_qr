@@ -253,7 +253,12 @@
     };
     $('tf-copy').addEventListener('click', async function () {
       try { await navigator.clipboard.writeText(codesText()); this.textContent = 'Copied'; }
-      catch (e) { /* the codes stay on screen to write down */ }
+      catch (e) {                           // no clipboard access: select the codes for Ctrl+C
+        var range = document.createRange();
+        range.selectNodeContents($('tf-code-list'));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+      }
     });
     $('tf-download').addEventListener('click', function () {
       var a = document.createElement('a');
