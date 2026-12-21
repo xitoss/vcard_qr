@@ -47,6 +47,8 @@ EMAILS: Dict[str, EmailType] = {
                                "Security notice to the old address, with a link that undoes the change."),
     "google_linked": EmailType("Google sign-in was added to your Softcard account",
                                "Security notice when a Google account is connected to an existing account."),
+    "two_factor": EmailType("Two-step sign-in on your Softcard account",
+                            "Security notice: 2FA switched on or off, new recovery codes, or a recovery code used."),
     # Written in the admin panel for all users (see mailings.py).
     "notice": EmailType("{subject}", "Important notice to every user: privacy policy, terms, refunds, prices."),
     "news": EmailType("{subject}", "New features, for users who switched these emails on."),
@@ -61,6 +63,8 @@ EMAILS: Dict[str, EmailType] = {
                                      "Link sent to the new address when an admin changes their email."),
     "admin_email_changed": EmailType("Your Softcard admin email was changed",
                                      "Security notice sent to the old address after an admin email change."),
+    "admin_two_factor": EmailType("Two-step sign-in on your Softcard admin account",
+                                  "Security notice: admin 2FA switched on or off, reset, or a recovery code used."),
 }
 
 

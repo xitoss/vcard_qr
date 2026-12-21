@@ -1,5 +1,6 @@
 /*
- * Softcard - account page: change email address and password, email a password link, delete account.
+ * Softcard - account page: change email address and password, email a password link, two-step sign-in,
+ * delete account.
  */
 (function () {
   'use strict';
@@ -144,4 +145,125 @@
       }
     });
   });
+  // ---------------------------------------------------- two-step sign-in
+  var tf = $('two-factor-dialog');
+  if (tf) {
+    var hasPassword = tf.getAttribute('data-has-password') === '1';
+    var mode = '';            // start, codes or disable
+    var changed = false;      // reload when the dialog closes
+    var shownCodes = [];
+    var panels = ['tf-proof', 'tf-scan', 'tf-codes'];
+    var show = function (id) { panels.forEach(function (p) { $(p).hidden = p !== id; }); };
+    var TEXT = {
+      start: 'Enter your password to start.',
+      codes: 'Make new recovery codes. Your old ones will stop working.',
+      disable: 'Switch off two-step sign-in. Signing in will then need only your password' + (hasPassword ? '' : ' or Google') + '.'
+    };
+
+    var showCodes = function (codes) {
+      shownCodes = codes;
+      changed = true;
+      var list = $('tf-code-list');
+      list.textContent = '';
+      codes.forEach(function (c) { var li = document.createElement('li'); li.textContent = c; list.appendChild(li); });
+      show('tf-codes');
+      $('tf-done').focus();
+    };
+
+    var startSetup = async function (body) {
+      var res = await QC.api('POST', '/api/account/two-factor/start', body);
+      var qr = QC.qr.create(res.uri, 'M');
+      $('tf-qr').innerHTML = QC.qr.toSvg(qr, { inline: true });
+      $('tf-secret').textContent = res.secret;
+      $('tf-scan').reset();
+      show('tf-scan');
+      $('tf_first_code').focus();
+    };
+
+    document.querySelectorAll('[data-two-factor]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        mode = btn.getAttribute('data-two-factor');
+        QC.clearErrors(tf);
+        QC.showAlert('tf-proof-error', '');
+        $('tf-proof').reset();
+        if (mode === 'start' && !hasPassword) {
+          QC.busy(btn, async function () {
+            try { await startSetup({}); QC.openDialog(tf); }
+            catch (err) { QC.showAlert('tf-error', err.message); }
+          });
+          return;
+        }
+        $('tf-proof-text').textContent = TEXT[mode];
+        $('tf-code-field').hidden = mode === 'start';
+        $('tf-proof-submit').textContent = mode === 'disable' ? 'Switch off' : mode === 'codes' ? 'Make new codes' : 'Continue';
+        $('tf-proof-submit').classList.toggle('btn-danger', mode === 'disable');
+        $('tf-proof-submit').classList.toggle('btn-primary', mode !== 'disable');
+        show('tf-proof');
+        QC.openDialog(tf);
+        ($('tf_password') || $('tf_code')).focus();
+      });
+    });
+
+    $('tf-proof').addEventListener('submit', function (e) {
+      e.preventDefault();
+      QC.clearErrors(tf);
+      QC.showAlert('tf-proof-error', '');
+      var body = {};
+      if (hasPassword) {
+        if (!$('tf_password').value) { QC.fieldError($('tf_password'), 'Enter your password.').focus(); return; }
+        body.password = $('tf_password').value;
+      }
+      if (mode !== 'start') {
+        if (!$('tf_code').value.trim()) { QC.fieldError($('tf_code'), 'Enter the code from your app.').focus(); return; }
+        body.code = $('tf_code').value.trim();
+      }
+      var btn = $('tf-proof-submit');
+      btn.setAttribute('data-busy-text', btn.textContent.trim() + '…');
+      QC.busy(btn, async function () {
+        try {
+          if (mode === 'start') { await startSetup(body); return; }
+          var res = await QC.api('POST', '/api/account/two-factor/' + mode, body);
+          if (mode === 'codes') { showCodes(res.codes); return; }
+          window.location.reload();
+          await new Promise(function () {});
+        } catch (err) {
+          var input = err.field === 'password' ? $('tf_password') : err.field === 'code' ? $('tf_code') : null;
+          if (input) QC.fieldError(input, err.message).focus();
+          else QC.showAlert('tf-proof-error', err.message);
+        }
+      });
+    });
+
+    $('tf-scan').addEventListener('submit', function (e) {
+      e.preventDefault();
+      QC.clearErrors(tf);
+      var input = $('tf_first_code');
+      var code = input.value.replace(/\s/g, '');
+      if (!/^\d{6}$/.test(code)) { QC.fieldError(input, 'Enter the 6-digit code from your app.').focus(); return; }
+      var btn = this.querySelector('[type="submit"]');
+      btn.setAttribute('data-busy-text', 'Switching on…');
+      QC.busy(btn, async function () {
+        try { showCodes((await QC.api('POST', '/api/account/two-factor/enable', { code: code })).codes); }
+        catch (err) { QC.fieldError(input, err.message).focus(); }
+      });
+    });
+
+    var codesText = function () {
+      return 'Softcard recovery codes\n' + shownCodes.join('\n') + '\n\nEach code works once.\n';
+    };
+    $('tf-copy').addEventListener('click', async function () {
+      try { await navigator.clipboard.writeText(codesText()); this.textContent = 'Copied'; }
+      catch (e) { /* the codes stay on screen to write down */ }
+    });
+    $('tf-download').addEventListener('click', function () {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([codesText()], { type: 'text/plain' }));
+      a.download = 'softcard-recovery-codes.txt';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    });
+    $('tf-done').addEventListener('click', function () { QC.closeDialog(tf); });
+    tf.addEventListener('close', function () { if (changed) window.location.reload(); });
+  }
 })();

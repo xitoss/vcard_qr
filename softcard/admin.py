@@ -30,6 +30,7 @@ import json
 import logging
 import math
 import secrets
+import time
 from urllib.parse import quote
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
@@ -38,7 +39,8 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
-from . import admin_articles, admin_mailings, ads, caching, paddle, pricing, reconcile, repo, sponsors as sponsorship
+from . import (admin_articles, admin_mailings, ads, caching, paddle, pricing, reconcile, repo, sponsors as sponsorship,
+               twofactor)
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -130,6 +132,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
     app.extensions["softcard.db"] = db              # for pricing.py and sponsors.py
     login_limiter = RateLimiter(site_config.get("ADMIN_LOGIN_RATE_PER_15MIN", 10), 900)
     email_limiter = RateLimiter(10, 3600)          # emailed links per IP and per admin
+    code_limiter = RateLimiter(30, 900)            # two-step sign-in codes per IP
+    code_account_limiter = RateLimiter(twofactor.WRONG_PER_ACCOUNT, 900)     # and per admin
     if not repo.count_admins(db):
         log.warning("no admin account exists yet: run infra/deploy.sh, or "
                     "python -m softcard.manage create-admin, to create the first one")
@@ -214,7 +218,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
             request.max_content_length = admin_mailings.UPLOAD_LIMITS[request.endpoint]
         sent = request.form.get("csrf", "")
         if not sent or not session.get("csrf") or not hmac.compare_digest(sent, session["csrf"]):
-            if request.endpoint == "login":
+            if request.endpoint in ("login", "two_factor_login"):
                 flash("Your session expired. Please try again.", "error")
                 return redirect(url_for("login"))
             abort(403)
@@ -287,10 +291,58 @@ def create_admin_app(site_config, db: Database) -> Flask:
             flash("The email or password is incorrect.", "error")
             return render_template("admin/login.html", next=safe_next(request.form.get("next")),
                                    email=email, no_admins=False), 401
+        if admin["totp_on_at"]:         # the password is right: now the code from the app
+            session.clear()
+            session["mfa"] = {"aid": admin["id"], "epoch": admin["session_epoch"],
+                              "next": safe_next(request.form.get("next")), "at": int(time.time())}
+            session["csrf"] = secrets.token_urlsafe(24)
+            return redirect(url_for("two_factor_login"))
         repo.record_admin_login(db, admin["id"])
         start_session(admin)
         log.info("admin %s logged in from %s", admin["id"], request.remote_addr)
         return redirect(safe_next(request.form.get("next")))
+
+    def pending_admin() -> Optional[Dict[str, Any]]:
+        pending = session.get("mfa")
+        if not isinstance(pending, dict) or not isinstance(pending.get("aid"), int) \
+                or time.time() - (pending.get("at") or 0) > twofactor.PENDING_TTL:
+            return None
+        admin = repo.get_admin(db, pending["aid"])
+        if not admin or admin["session_epoch"] != pending.get("epoch") or not admin["totp_on_at"]:
+            return None
+        return admin
+
+    @app.route("/login/two-factor", methods=["GET", "POST"])
+    def two_factor_login():
+        if current_admin():
+            return redirect("/")
+        admin = pending_admin()
+        if not admin:
+            flash("Logging in took too long. Please log in again.", "error")
+            return redirect(url_for("login"))
+        if request.method == "GET":
+            return render_template("admin/two_factor_login.html")
+        ip, key = request.remote_addr or "unknown", "admin:%d" % admin["id"]
+        if code_limiter.full(ip) or code_account_limiter.full(key):
+            flash("Too many wrong codes. Please wait 15 minutes and try again.", "error")
+            return render_template("admin/two_factor_login.html"), 429
+        kind = twofactor.use(db, "admins", admin["id"], twofactor.clean_code(request.form.get("code")),
+                             app.config["SECRET_KEY"])
+        if not kind:
+            code_limiter.allow(ip)
+            code_account_limiter.allow(key)
+            log.warning("wrong two-step sign-in code for admin %s from %s", admin["id"], request.remote_addr)
+            flash("That code isn't right, or it was already used. Try the newest code in your app.", "error")
+            return render_template("admin/two_factor_login.html"), 401
+        next_url = session["mfa"].get("next")
+        repo.record_admin_login(db, admin["id"])
+        start_session(admin)
+        log.info("admin %s logged in from %s%s", admin["id"], request.remote_addr,
+                 " with a recovery code" if kind == "recovery" else "")
+        if kind == "recovery":
+            send_email(admin["email"], "admin_two_factor", change="recovery", when=now_text(), admin_url=admin_url(),
+                       left=repo.two_factor_recovery_left(db, "admins", admin["id"]))
+        return redirect(safe_next(next_url))
 
     @app.post("/logout")
     def logout():
@@ -458,6 +510,18 @@ def create_admin_app(site_config, db: Database) -> Flask:
         log.info("admin %s %s user %s", current_admin()["id"], "suspended" if suspend else "reactivated", user_id)
         flash(("%s is suspended: they are logged out and their profiles are offline." if suspend else
                "%s is active again.") % user["email"], "ok")
+        return redirect(url_for("user_detail", user_id=user_id))
+
+    @app.post("/users/<int:user_id>/two-factor")
+    @editor_required
+    def user_two_factor_reset(user_id: int):
+        """For a user who lost their phone and their recovery codes, after checking it's really them."""
+        user = load_user(user_id)
+        if repo.two_factor_disable(db, "users", user_id) is not None:
+            log.info("admin %s switched off two-step sign-in for user %s", current_admin()["id"], user_id)
+            send_email(user["email"], "two_factor", change="reset", when=now_text(), google=user["has_google"])
+            flash("Two-step sign-in is off for %s. They can log in again and switch it on again on their account page."
+                  % user["email"], "ok")
         return redirect(url_for("user_detail", user_id=user_id))
 
     @app.post("/users/<int:user_id>/delete")
@@ -745,6 +809,23 @@ def create_admin_app(site_config, db: Database) -> Flask:
             flash("Role changed to %s." % ROLES[role]["name"], "ok")
         return redirect(url_for("admins"))
 
+    @app.post("/admins/<int:admin_id>/two-factor")
+    @manager_required
+    def admin_two_factor_reset(admin_id: int):
+        """For an admin who lost their phone and their recovery codes."""
+        if admin_id == current_admin()["id"]:
+            flash("To switch off your own two-step sign-in, use My account.", "error")
+            return redirect(url_for("admins"))
+        other = repo.get_admin(db, admin_id)
+        if not other:
+            abort(404)
+        if repo.two_factor_disable(db, "admins", admin_id) is not None:
+            log.info("admin %s switched off two-step sign-in for admin %s", current_admin()["id"], admin_id)
+            send_email(other["email"], "admin_two_factor", change="reset", when=now_text(), admin_url=admin_url())
+            flash("Two-step sign-in is off for %s. They can log in with their password and switch it on again."
+                  % other["email"], "ok")
+        return redirect(url_for("admins"))
+
     @app.post("/admins/<int:admin_id>/delete")
     @manager_required
     def admin_delete(admin_id: int):
@@ -785,7 +866,94 @@ def create_admin_app(site_config, db: Database) -> Flask:
                     log.info("admin %s changed their password", me["id"])
                     flash("Your password was changed. Other sessions were logged out.", "ok")
                     return redirect(url_for("account"))
-        return render_template("admin/account.html", pending=repo.admin_pending_email(db, me["id"]))
+        return render_template("admin/account.html", pending=repo.admin_pending_email(db, me["id"]),
+                               recovery_left=repo.two_factor_recovery_left(db, "admins", me["id"])
+                               if me["totp_on_at"] else 0)
+
+    # Two-step sign-in for the logged-in admin. The password (and, once it is on,
+    # a code) is checked again for every change.
+    def two_factor_proof(me: Dict[str, Any], code_needed: bool) -> bool:
+        key = "admin:%d" % me["id"]
+        if code_account_limiter.full(key):
+            flash("Too many wrong tries. Please wait 15 minutes and try again.", "error")
+            return False
+        if not password_ok(me, request.form.get("current_password")):
+            code_account_limiter.allow(key)
+            flash("Your current password is incorrect.", "error")
+            return False
+        if code_needed and not twofactor.use(db, "admins", me["id"], twofactor.clean_code(request.form.get("code")),
+                                             app.config["SECRET_KEY"]):
+            code_account_limiter.allow(key)
+            flash("That code isn't right, or it was already used. Enter the newest code from your app, or a "
+                  "recovery code.", "error")
+            return False
+        return True
+
+    def show_recovery_codes(codes):
+        return render_template("admin/two_factor_codes.html", codes=codes)
+
+    @app.post("/account/two-factor/start")
+    @login_required
+    def two_factor_start():
+        me = current_admin()
+        if me["totp_on_at"] or not two_factor_proof(me, code_needed=False):
+            return redirect(url_for("account") + "#two-factor")
+        repo.two_factor_start(db, "admins", me["id"], twofactor.new_secret())
+        session["tf_setup"] = int(time.time())
+        return redirect(url_for("two_factor_setup"))
+
+    @app.route("/account/two-factor", methods=["GET", "POST"])
+    @login_required
+    def two_factor_setup():
+        me = current_admin()
+        state = repo.two_factor_state(db, "admins", me["id"])
+        started = session.get("tf_setup")
+        if me["totp_on_at"] or not state["totp_secret"] or not isinstance(started, int) \
+                or time.time() - started > twofactor.PENDING_TTL:
+            return redirect(url_for("account") + "#two-factor")
+        if request.method == "POST":
+            if code_account_limiter.full("admin:%d" % me["id"]):
+                flash("Too many wrong codes. Please wait 15 minutes and try again.", "error")
+            else:
+                step = twofactor.matching_step(state["totp_secret"], twofactor.clean_code(request.form.get("code")), 0)
+                if step is None:
+                    code_account_limiter.allow("admin:%d" % me["id"])
+                codes = twofactor.new_recovery_codes()
+                epoch = None if step is None else repo.two_factor_enable(
+                    db, "admins", me["id"], step, [twofactor.recovery_hash(app.config["SECRET_KEY"], c) for c in codes])
+                if epoch is not None:
+                    start_session(repo.get_admin(db, me["id"]))     # other sessions are logged out
+                    send_email(me["email"], "admin_two_factor", change="on", when=now_text(), admin_url=admin_url())
+                    log.info("admin %s switched on two-step sign-in", me["id"])
+                    return show_recovery_codes(codes)
+                flash("That code isn't right. Check that your phone's time is set automatically, and enter the "
+                      "newest code.", "error")
+        return render_template("admin/two_factor_setup.html", secret=twofactor.grouped(state["totp_secret"]),
+                               uri=twofactor.otpauth_uri(state["totp_secret"], me["email"], "Softcard Admin"))
+
+    @app.post("/account/two-factor/codes")
+    @login_required
+    def two_factor_codes():
+        me = current_admin()
+        if not me["totp_on_at"] or not two_factor_proof(me, code_needed=True):
+            return redirect(url_for("account") + "#two-factor")
+        codes = twofactor.new_recovery_codes()
+        repo.two_factor_new_codes(db, "admins", me["id"],
+                                  [twofactor.recovery_hash(app.config["SECRET_KEY"], c) for c in codes])
+        send_email(me["email"], "admin_two_factor", change="codes", when=now_text(), admin_url=admin_url())
+        return show_recovery_codes(codes)
+
+    @app.post("/account/two-factor/disable")
+    @login_required
+    def two_factor_disable():
+        me = current_admin()
+        if me["totp_on_at"] and two_factor_proof(me, code_needed=True):
+            if repo.two_factor_disable(db, "admins", me["id"]) is not None:
+                start_session(repo.get_admin(db, me["id"]))
+                send_email(me["email"], "admin_two_factor", change="off", when=now_text(), admin_url=admin_url())
+                log.info("admin %s switched off two-step sign-in", me["id"])
+                flash("Two-step sign-in is off. Other sessions were logged out.", "ok")
+        return redirect(url_for("account") + "#two-factor")
 
     @app.post("/account/email")
     @login_required

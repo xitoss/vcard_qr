@@ -56,7 +56,7 @@
       <div class="field">
         <label for="per-day">Emails to users in 24 hours, at most</label>
         <div class="btn-row"><input class="input mailing-limit" id="per-day" name="per_day" type="number" min="1" max="{{ limits.PER_DAY_MAX }}" value="{{ per_day }}" required> <button class="btn" type="submit">Save</button></div>
-        <p class="help">Your mail provider limits how many emails you can send in a day. Stay about 20% below it: verification codes and password links use the same limit, and without them nobody can register. Hostinger allows 100 a day on its free email plan, and 1,000 or 3,000 on the paid ones. In the last 24 hours: {{ last_day|num }}.</p>
+        <p class="help">How many important notices and news about features may be sent in 24 hours. Keep it well below what your email service allows in a day, so that verification codes and password links can still be sent. In the last 24 hours: {{ last_day|num }}.</p>
       </div>
     </div>
   </form>

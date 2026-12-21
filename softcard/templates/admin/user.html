@@ -26,6 +26,7 @@
             <dt>Joined</dt><dd>{{ user.created_at|datetime }}</dd>
             <dt>Email</dt><dd>{% if user.email_verified_at %}Verified {{ user.email_verified_at|datetime }}{% else %}<span class="badge badge-danger">Not verified</span>{% endif %}</dd>
             <dt>Signs in with</dt><dd>{{ ((["Password"] if user.has_password else []) + (["Google"] if user.has_google else [])) | join(" and ") or "—" }}</dd>
+            <dt>Two-step sign-in</dt><dd>{% if user.totp_on_at %}On since {{ user.totp_on_at|date }}{% else %}Off{% endif %}</dd>
             <dt>Last login</dt><dd>{{ user.last_login_at|datetime }} <span class="muted small">({{ user.last_login_at|ago }})</span></dd>
             <dt>Last profile edit</dt><dd>{{ user.last_edit|datetime }}</dd>
             <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed</dd>
@@ -113,6 +114,13 @@
               <button class="btn" type="submit" name="action" value="suspend" data-confirm="Suspend {{ user.email }}? Their profiles go offline until you reactivate the account.">{{ icon("lock") }} Suspend account</button>
             {% endif %}
           </form>
+          {% if user.totp_on_at %}
+          <form method="post" action="/users/{{ user.id }}/two-factor">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <p class="mb-2">Two-step sign-in is on. If the user lost their phone and their recovery codes, you can switch it off. Do this only after they wrote from {{ user.email }} and you are sure it is them.</p>
+            <button class="btn" type="submit" data-confirm="Switch off two-step sign-in for {{ user.email }}? They can then log in with their password{{ ' or Google' if user.has_google }} alone.">{{ icon("shield") }} Switch off two-step sign-in</button>
+          </form>
+          {% endif %}
         </div>
       </section>
 

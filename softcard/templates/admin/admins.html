@@ -22,7 +22,7 @@
           <tbody>
           {% for a in admins %}
             <tr>
-              <td><strong>{{ a.email }}</strong>{% if a.id == admin.id %} <span class="badge badge-brand">You</span>{% endif %}
+              <td><strong>{{ a.email }}</strong>{% if a.id == admin.id %} <span class="badge badge-brand">You</span>{% endif %}{% if a.totp_on_at %} <span class="badge badge-ok" title="Two-step sign-in is on">{{ icon("shield", "i-sm") }} 2-step</span>{% endif %}
                 <div class="muted small">{% if a.created_by_email %}Added by {{ a.created_by_email }}{% else %}Created on the server{% endif %} · {{ a.created_at|date }}</div></td>
               <td>
                 {% if a.id == admin.id %}
@@ -41,6 +41,12 @@
               <td class="muted">{{ a.last_login_at|ago }}</td>
               <td class="num">
                 {% if a.id != admin.id %}
+                {% if a.totp_on_at %}
+                <form method="post" action="/admins/{{ a.id }}/two-factor">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <button class="btn btn-sm" type="submit" data-confirm="Switch off two-step sign-in for {{ a.email }}? Do this only if they lost their phone and their recovery codes.">{{ icon("shield", "i-sm") }} Reset 2-step</button>
+                </form>
+                {% endif %}
                 <form method="post" action="/admins/{{ a.id }}/delete">
                   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                   <button class="btn btn-sm btn-danger-ghost" type="submit" data-confirm="Remove {{ a.email }} as an admin?">{{ icon("trash", "i-sm") }} Remove</button>

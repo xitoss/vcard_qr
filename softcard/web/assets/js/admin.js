@@ -1,4 +1,4 @@
-/* Softcard admin panel: confirmations and the mobile menu. No inline scripts (CSP). */
+/* Softcard admin panel: confirmations, the mobile menu and the two-step sign-in QR code. No inline scripts (CSP). */
 (function () {
   'use strict';
 
@@ -49,6 +49,17 @@
       var max = parseInt(input.getAttribute('data-max-bytes'), 10);
       input.setCustomValidity(file && file.size > max ? input.getAttribute('data-too-large') : '');
       if (file && file.size > max) input.reportValidity();
+    });
+  });
+
+  // Two-step sign-in setup: the QR code for the authenticator app. qr.js is loaded on that
+  // page only, after this file, so this waits until every script has run.
+  document.addEventListener('DOMContentLoaded', function () {
+    var qr = window.Softcard && window.Softcard.qr;
+    document.querySelectorAll('[data-otpauth]').forEach(function (el) {
+      if (!qr) return;
+      try { el.innerHTML = qr.toSvg(qr.create(el.getAttribute('data-otpauth'), 'M'), { inline: true }); }
+      catch (e) { el.textContent = ''; }
     });
   });
 })();

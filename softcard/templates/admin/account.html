@@ -37,6 +37,44 @@
     </div>
   </section>
 
+  <section class="card narrow mt-3" id="two-factor">
+    <div class="card-head"><h2>Two-step sign-in</h2>{% if admin.totp_on_at %}<span class="badge badge-ok">{{ icon("check", "i-sm") }} On</span>{% endif %}</div>
+    <div class="card-body stack">
+      {% if admin.totp_on_at %}
+      <p>On since {{ admin.totp_on_at|date }}. After your password, you also enter a code from your authenticator app. {{ recovery_left }} recovery code{{ "" if recovery_left == 1 else "s" }} left.</p>
+      {% if recovery_left <= 2 %}<div class="alert alert-warn">{{ icon("alert") }}<span>You're running out of recovery codes. Make new ones.</span></div>{% endif %}
+      <form method="post" class="stack" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="grid-2">
+          <div class="field">
+            <label for="tf_password">Current password</label>
+            <input class="input" id="tf_password" name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+          </div>
+          <div class="field">
+            <label for="tf_code">Code from your app</label>
+            <input class="input" id="tf_code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required>
+          </div>
+        </div>
+        <p class="help">Or a recovery code instead of the code from the app.</p>
+        <div class="btn-row">
+          <button class="btn" type="submit" formaction="/account/two-factor/codes">New recovery codes</button>
+          <button class="btn btn-danger-ghost" type="submit" formaction="/account/two-factor/disable" data-confirm="Switch off two-step sign-in? Logging in will then need only your password.">Switch off</button>
+        </div>
+      </form>
+      {% else %}
+      <p>Off. Switch it on, and logging in also needs a 6-digit code from an app on your phone, for example Google Authenticator or Microsoft Authenticator. We recommend it for every admin.</p>
+      <form method="post" action="/account/two-factor/start" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="tf_password">Current password</label>
+          <input class="input" id="tf_password" name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+        </div>
+        <div><button class="btn btn-dark" type="submit">{{ icon("shield") }} Switch on</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
   <section class="card narrow mt-3">
     <div class="card-head"><h2>Change password</h2></div>
     <div class="card-body">
