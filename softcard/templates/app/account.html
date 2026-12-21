@@ -150,6 +150,36 @@
       </div>
     </section>
 
+    <section class="card" id="two-factor">
+      <div class="card-head"><h2>Two-step sign-in</h2></div>
+      <div class="card-body stack">
+        <div class="alert alert-error" id="tf-error" role="alert" hidden></div>
+        <div class="signin-method">
+          {{ icon("shield") }}
+          <div>
+            <strong>Authenticator app</strong>
+            {% if user.totp_on_at %}
+              <p class="muted small">On. After your {{ "password or Google" if user.has_google and user.has_password else ("Google sign-in" if user.has_google else "password") }}, you also enter a code from your app. {{ recovery_left }} recovery code{{ "" if recovery_left == 1 else "s" }} left.</p>
+            {% else %}
+              <p class="muted small">Off. Switch it on, and signing in also needs a 6-digit code from an app on your phone, for example Google Authenticator or Microsoft Authenticator. Somebody who learns your password still can't get in.</p>
+            {% endif %}
+          </div>
+          {% if user.totp_on_at %}<span class="badge badge-ok">{{ icon("check", "i-sm") }} On</span>{% endif %}
+        </div>
+        {% if user.totp_on_at and recovery_left <= 2 %}
+        <div class="alert alert-warn" role="status">{{ icon("alert") }}<span>You're running out of recovery codes. Make new ones, so you can still sign in if you lose your phone.</span></div>
+        {% endif %}
+        <div class="btn-row">
+          {% if user.totp_on_at %}
+          <button class="btn" type="button" data-two-factor="codes">New recovery codes</button>
+          <button class="btn" type="button" data-two-factor="disable">Switch off</button>
+          {% else %}
+          <button class="btn btn-primary" type="button" data-two-factor="start">{{ icon("shield") }} Switch on</button>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
     <section class="card" id="emails">
       <div class="card-head"><h2>Emails</h2></div>
       <div class="card-body stack">
@@ -223,6 +253,63 @@
   {% endif %}
 </dialog>
 
+<dialog class="modal" id="two-factor-dialog" aria-labelledby="tf-title" data-has-password="{{ 1 if user.has_password else 0 }}">
+  <div class="modal-head"><h2 id="tf-title">Two-step sign-in</h2></div>
+  <form id="tf-proof" method="post" novalidate hidden>
+    <div class="modal-body stack">
+      <p id="tf-proof-text"></p>
+      {% if user.has_password %}
+      <div class="field">
+        <label for="tf_password">Password</label>
+        <input class="input" id="tf_password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="e-tf_password">
+        <p class="field-error" id="e-tf_password" hidden></p>
+      </div>
+      {% endif %}
+      <div class="field" id="tf-code-field">
+        <label for="tf_code">Code from your app</label>
+        <input class="input input-code" id="tf_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="000000" aria-describedby="h-tf_code e-tf_code">
+        <p class="help" id="h-tf_code">Or one of your recovery codes.</p>
+        <p class="field-error" id="e-tf_code" hidden></p>
+      </div>
+      <div class="alert alert-error" id="tf-proof-error" role="alert" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" id="tf-proof-submit">Continue</button>
+    </div>
+  </form>
+  <form id="tf-scan" method="post" novalidate hidden>
+    <div class="modal-body stack">
+      <p><strong>1.</strong> In your authenticator app, add an account and scan this QR code.</p>
+      <div class="tf-qr" id="tf-qr"></div>
+      <p class="help">Can't scan it? Type this key into the app instead: <code class="tf-secret" id="tf-secret"></code></p>
+      <p><strong>2.</strong> Enter the 6-digit code that the app shows for Softcard.</p>
+      <div class="field">
+        <label for="tf_first_code">Code</label>
+        <input class="input input-code" id="tf_first_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-describedby="e-tf_first_code">
+        <p class="field-error" id="e-tf_first_code" hidden></p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Switch on</button>
+    </div>
+  </form>
+  <div id="tf-codes" hidden>
+    <div class="modal-body stack">
+      <p><strong>Save your recovery codes.</strong> If you lose your phone, each code lets you sign in once. Keep them somewhere safe, for example in your password manager or on paper. We show them only now.</p>
+      <ol class="tf-code-list" id="tf-code-list"></ol>
+      <div class="btn-row">
+        <button type="button" class="btn" id="tf-copy">{{ icon("copy") }} Copy</button>
+        <button type="button" class="btn" id="tf-download">{{ icon("download") }} Download</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-primary" id="tf-done">I've saved them</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog class="modal" id="delete-account-dialog" aria-labelledby="del-acc-title">
   <form id="delete-account-form" method="post" novalidate>
     <div class="modal-head"><h2 id="del-acc-title">Delete your account?</h2></div>
@@ -251,6 +338,8 @@
 </dialog>
 {% endblock %}
 {% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
 <script src="{{ asset('js/account.js') }}"></script>
 <script src="{{ asset('js/billing.js') }}"></script>
 {% endblock %}

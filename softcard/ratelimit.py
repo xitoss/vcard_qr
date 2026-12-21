@@ -17,6 +17,16 @@ class RateLimiter:
         self._hits: Dict[str, Deque[float]] = {}
         self._lock = threading.Lock()
 
+    def full(self, key: str) -> bool:
+        """True if `key` used up its limit, without counting this call.
+        With allow() after a failure only, this limits failures (wrong codes)."""
+        if self.limit <= 0:
+            return False
+        now = time.monotonic()
+        with self._lock:
+            hits = self._hits.get(key)
+            return bool(hits) and sum(1 for t in hits if now - t <= self.window) >= self.limit
+
     def allow(self, key: str) -> bool:
         if self.limit <= 0:
             return True

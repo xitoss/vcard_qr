@@ -168,6 +168,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "share_email": RateLimiter(10, 3600),      # emails about them, per owner
         "confirm": RateLimiter(40, 900),       # questions to Paddle about a payment, per IP
         "wallet": RateLimiter(30, 3600),       # cards sent to Google Wallet, per account
+        "two_factor": RateLimiter(30, 900),    # wrong two-step sign-in codes, per IP
+        "two_factor_account": RateLimiter(10, 900),    # and per account (twofactor.WRONG_PER_ACCOUNT)
     }
 
     app.register_blueprint(auth.bp)

@@ -1,0 +1,21 @@
+{% extends "admin/base.html" %}
+{% block title %}Recovery codes{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Save your recovery codes</h1>
+    <p>Two-step sign-in is on for {{ admin.email }}.</p>
+  </div>
+  <section class="card narrow">
+    <div class="card-body stack">
+      <p>If you lose your phone, each of these codes lets you log in once. Keep them somewhere safe, for example in your password manager. <strong>We show them only now.</strong></p>
+      <ol class="tf-code-list" id="tf-code-list">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ol>
+      <div class="btn-row">
+        <button type="button" class="btn" data-codes="copy">{{ icon("copy") }} Copy</button>
+        <button type="button" class="btn" data-codes="download">{{ icon("download") }} Download</button>
+      </div>
+      <div><a class="btn btn-dark" href="/account">I've saved them</a></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

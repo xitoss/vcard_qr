@@ -1217,6 +1217,198 @@ class EmailAuthTests(HttpTestCase):
                 self.assertIn("support@softcard.online", msg.get_body(("plain",)).get_content(), kind)
 
 
+class TotpCodes(unittest.TestCase):
+    def test_rfc6238_vector_and_window(self):
+        from softcard import twofactor as tf
+        secret = base64.b32encode(b"12345678901234567890").decode()
+        self.assertEqual(tf.code_at(secret, 59 // 30), "287082")          # RFC 6238, SHA1, T = 59
+        self.assertEqual(tf.code_at(secret, 1111111109 // 30), "081804")
+        now = 1111111109
+        step = now // 30
+        self.assertEqual(tf.matching_step(secret, "081804", 0, now), step)
+        self.assertEqual(tf.matching_step(secret, tf.code_at(secret, step - 1), 0, now), step - 1)   # a slow clock
+        self.assertIsNone(tf.matching_step(secret, tf.code_at(secret, step - 2), 0, now))
+        self.assertIsNone(tf.matching_step(secret, "081804", step, now))          # already used
+        self.assertIsNone(tf.matching_step(secret, "08180", 0, now))
+        uri = tf.otpauth_uri(secret, "ada@example.com", "Softcard")
+        self.assertTrue(uri.startswith("otpauth://totp/Softcard:ada%40example.com?secret=" + secret))
+
+    def test_recovery_codes(self):
+        from softcard import twofactor as tf
+        codes = tf.new_recovery_codes()
+        self.assertEqual(len(set(codes)), 10)
+        self.assertTrue(all(re.fullmatch(r"[a-z2-9]{4}-[a-z2-9]{4}", c) for c in codes))
+        h = tf.recovery_hash("k", codes[0])
+        self.assertEqual(tf.recovery_hash("k", codes[0].upper().replace("-", " ")), h)
+        self.assertNotEqual(tf.recovery_hash("other", codes[0]), h)
+        state = {"totp_secret": tf.new_secret(), "totp_last_step": 0, "totp_recovery": [h]}
+        self.assertEqual(tf.check(state, tf.clean_code(" " + codes[0].upper() + " "), "k"), ("recovery", h))
+        self.assertEqual(tf.check(state, codes[1], "k"), ("", None))
+
+
+class TwoFactorTests(HttpTestCase):
+    google_login = EmailAuthTests.google_login
+
+    def db(self):
+        return self.app.extensions["softcard.db"]
+
+    def code(self, secret, ahead=0):
+        import time
+        from softcard import twofactor as tf
+        return tf.code_at(secret, int(time.time() // 30) + ahead)
+
+    def switch_on(self, client=None, password="correct horse battery"):
+        client = client or self.client
+        r = client.post("/api/account/two-factor/start", json={"password": password})
+        self.assertEqual(r.status_code, 200, r.json)
+        secret = r.json["secret"].replace(" ", "")
+        self.assertIn("secret=" + secret, r.json["uri"])
+        r = client.post("/api/account/two-factor/enable", json={"code": self.code(secret, -1)})
+        self.assertEqual(r.status_code, 200, r.json)
+        return secret, r.json["codes"]
+
+    def test_switch_on_sign_in_and_off(self):
+        self.register()
+        other = self.app.test_client()
+        self.assertEqual(other.post("/api/auth/login", json={"email": "ada@example.com",
+                                                             "password": "correct horse battery"}).status_code, 200)
+        r = self.client.post("/api/account/two-factor/start", json={"password": "wrong password"})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "password"))
+        r = self.client.post("/api/account/two-factor/start", json={"password": "correct horse battery"})
+        r = self.client.post("/api/account/two-factor/enable", json={"code": "000000"})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "code"))
+        secret, codes = self.switch_on()
+        self.assertEqual(len(codes), 10)
+        self.assertIn("switched on", self.last_email("ada@example.com", "two_factor").get_body(("plain",)).get_content())
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)          # this device stays in
+        self.assertEqual(other.get("/dashboard").status_code, 302)                # the other one is out
+        page = self.client.get("/account").get_data(as_text=True)
+        self.assertIn("10 recovery codes left", page)
+        row = self.db().one("SELECT totp_recovery::text AS r FROM users")
+        self.assertNotIn(codes[0], row["r"])                                       # only hashes are kept
+
+        # The password alone is no longer enough.
+        anon = self.app.test_client()
+        r = anon.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery",
+                                               "next": "/profiles/new"})
+        self.assertEqual(r.json["redirect"], "/login/two-factor")
+        self.assertEqual(anon.get("/dashboard").status_code, 302)
+        self.assertIn("Enter your code", anon.get("/login/two-factor").get_data(as_text=True))
+        r = anon.post("/api/auth/two-factor", json={"code": "123456"})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "code"))
+        r = anon.post("/api/auth/two-factor", json={"code": self.code(secret)})
+        self.assertEqual((r.status_code, r.json["redirect"]), (200, "/profiles/new"))
+        self.assertEqual(anon.get("/dashboard").status_code, 200)
+
+        # The same code doesn't work twice.
+        again = self.app.test_client()
+        again.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        self.assertEqual(again.post("/api/auth/two-factor", json={"code": self.code(secret)}).status_code, 400)
+
+        # A recovery code works once, and the user is told.
+        r = again.post("/api/auth/two-factor", json={"code": codes[0].upper()})
+        self.assertEqual(r.status_code, 200)
+        body = self.last_email("ada@example.com", "two_factor").get_body(("plain",)).get_content()
+        self.assertIn("A recovery code was used", body)
+        self.assertIn("9 recovery codes left", body)
+        third = self.app.test_client()
+        third.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        self.assertEqual(third.post("/api/auth/two-factor", json={"code": codes[0]}).status_code, 400)
+
+        # New recovery codes replace the old ones.
+        r = self.client.post("/api/account/two-factor/codes", json={"password": "correct horse battery",
+                                                                    "code": codes[1]})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(third.post("/api/auth/two-factor", json={"code": codes[2]}).status_code, 400)
+        self.assertEqual(third.post("/api/auth/two-factor", json={"code": r.json["codes"][0]}).status_code, 200)
+
+        # Switching off needs the password and a code.
+        r = self.client.post("/api/account/two-factor/disable", json={"password": "correct horse battery",
+                                                                      "code": "111111"})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/api/account/two-factor/disable", json={"password": "correct horse battery",
+                                                                      "code": self.code(secret, 1)})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertIn("switched off", self.last_email("ada@example.com", "two_factor").get_body(("plain",)).get_content())
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        self.assertEqual(third.get("/dashboard").status_code, 302)
+        r = self.app.test_client().post("/api/auth/login", json={"email": "ada@example.com",
+                                                                 "password": "correct horse battery"})
+        self.assertEqual(r.json["redirect"], "/dashboard")
+
+    def test_pending_sign_in_expires_and_is_limited(self):
+        self.register()
+        secret, _ = self.switch_on()
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/auth/two-factor", json={"code": "123456"}).status_code, 400)   # no password yet
+        self.assertEqual(anon.get("/login/two-factor").headers["Location"], "/login?error=two_factor")
+        anon.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        with anon.session_transaction() as s:
+            s["mfa"] = dict(s["mfa"], at=s["mfa"]["at"] - 11 * 60)
+        r = anon.post("/api/auth/two-factor", json={"code": self.code(secret)})
+        self.assertEqual((r.status_code, r.json["redirect"]), (400, "/login?error=two_factor"))
+
+        anon.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
+        for _ in range(10):
+            anon.post("/api/auth/two-factor", json={"code": "000000"})
+        r = anon.post("/api/auth/two-factor", json={"code": self.code(secret)})
+        self.assertEqual(r.status_code, 429)                 # 10 wrong codes per account in 15 minutes
+
+    def test_google_and_password_reset_also_ask_for_the_code(self):
+        self.register()
+        secret, _ = self.switch_on()
+        self.db().run("UPDATE users SET google_sub = 'g-123'")
+        anon = self.app.test_client()
+        r = self.google_login(anon)
+        self.assertEqual(r.headers["Location"], "/login/two-factor")
+        self.assertEqual(anon.get("/dashboard").status_code, 302)
+        self.assertEqual(anon.post("/api/auth/two-factor", json={"code": self.code(secret)}).status_code, 200)
+
+        anon = self.app.test_client()
+        anon.post("/api/auth/forgot", json={"email": "ada@example.com"})
+        r = anon.post("/api/auth/reset", json={"token": self.link_token("ada@example.com"),
+                                               "password": "another good password"})
+        self.assertEqual(r.json["redirect"], "/login/two-factor")
+        self.assertEqual(anon.get("/dashboard").status_code, 302)
+
+    def test_google_only_account(self):
+        r = self.google_login(email="grace@example.com", sub="g-9")
+        self.client.post("/api/auth/google/finish", json={"accept_terms": True})
+        r = self.client.post("/api/account/two-factor/start", json={})
+        self.assertEqual(r.status_code, 200, r.json)
+        secret = r.json["secret"].replace(" ", "")
+        self.assertEqual(self.client.post("/api/account/two-factor/enable",
+                                          json={"code": self.code(secret)}).status_code, 200)
+        anon = self.app.test_client()
+        self.assertEqual(self.google_login(anon, email="grace@example.com", sub="g-9").headers["Location"],
+                         "/login/two-factor")
+        r = self.client.post("/api/account/two-factor/disable", json={"code": self.code(secret, 1)})
+        self.assertEqual(r.status_code, 200, r.json)
+
+    def test_admins_switch_off_a_users_two_factor(self):
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        self.register()
+        self.switch_on()
+        repo.create_admin(self.db(), "boss@example.com", generate_password_hash("first admin password"), "editor")
+        admin = self.app.test_client()
+        A = AdminTests.ADMIN
+        page = admin.get(A + "/login").get_data(as_text=True)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        admin.post(A + "/login", data={"email": "boss@example.com", "password": "first admin password", "csrf": csrf})
+        uid = self.db().one("SELECT id FROM users")["id"]
+        page = admin.get(A + "/users/%d" % uid).get_data(as_text=True)
+        self.assertIn("Switch off two-step sign-in", page)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        r = admin.post(A + "/users/%d/two-factor" % uid, data={"csrf": csrf})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("by Softcard support", self.last_email("ada@example.com", "two_factor")
+                      .get_body(("plain",)).get_content())
+        r = self.app.test_client().post("/api/auth/login", json={"email": "ada@example.com",
+                                                                 "password": "correct horse battery"})
+        self.assertEqual(r.json["redirect"], "/dashboard")
+
+
 class GoogleTokenTests(unittest.TestCase):
     def test_claims_checked(self):
         from softcard import google
@@ -2679,6 +2871,74 @@ class AdminTests(HttpTestCase):
         self.post("/admins/2/role", {"role": "manager"})
         self.assertEqual(repo.set_admin_role(db, 1, "editor"), "ok")
         self.assertEqual(self.get("/admins").status_code, 403)                     # boss is an editor now
+
+
+    # ------------------------------------------------------ two-step sign-in
+
+    def tf_code(self, secret, ahead=0):
+        return TwoFactorTests.code(self, secret, ahead)
+
+    def tf_switch_on(self):
+        r = self.post("/account/two-factor/start", {"current_password": "first admin password"})
+        self.assertTrue(r.headers["Location"].endswith("/account/two-factor"))
+        page = self.get("/account/two-factor").get_data(as_text=True)
+        secret = re.search(r"<code>([A-Z2-7 ]+)</code>", page).group(1).replace(" ", "")
+        self.assertIn('data-otpauth="otpauth://totp/Softcard%20Admin:boss%40example.com?secret=' + secret, page)
+        r = self.post("/account/two-factor", {"code": "000000"}, csrf_from="/account/two-factor")
+        self.assertIn("That code isn", r.get_data(as_text=True))
+        r = self.post("/account/two-factor", {"code": self.tf_code(secret, -1)}, csrf_from="/account/two-factor")
+        codes = re.findall(r"<li>([a-z2-9]{4}-[a-z2-9]{4})</li>", r.get_data(as_text=True))
+        self.assertEqual(len(codes), 10)
+        return secret, codes
+
+    def test_tf_admin_switch_on_login_and_reset(self):
+        self.login()
+        other = self.app.test_client()
+        self.login(other)
+        secret, codes = self.tf_switch_on()
+        self.assertIn("switched on", self.last_email("boss@example.com", "admin_two_factor")
+                      .get_body(("plain",)).get_content())
+        self.assertEqual(self.get("/").status_code, 200)
+        self.assertEqual(self.get("/", other).status_code, 302)          # other sessions are logged out
+        self.assertIn("10 recovery codes left", self.get("/account").get_data(as_text=True))
+
+        anon = self.app.test_client()
+        r = self.login(anon)
+        self.assertTrue(r.headers["Location"].endswith("/login/two-factor"))
+        self.assertEqual(self.get("/", anon).status_code, 302)
+        r = self.post("/login/two-factor", {"code": "000000"}, anon, csrf_from="/login/two-factor")
+        self.assertEqual(r.status_code, 401)
+        r = self.post("/login/two-factor", {"code": codes[0]}, anon, csrf_from="/login/two-factor")
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.get("/", anon).status_code, 200)
+        self.assertIn("9 recovery codes left", self.last_email("boss@example.com", "admin_two_factor")
+                      .get_body(("plain",)).get_content())
+
+        # A second manager can reset it; nobody can reset their own here.
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "second@example.com",
+                          generate_password_hash("second admin password"), "manager")
+        second = self.app.test_client()
+        self.login(second, "second@example.com", "second admin password")
+        boss_id = repo.get_admin_by_email(self.app.extensions["softcard.db"], "boss@example.com")["id"]
+        self.assertIn("Reset 2-step", self.get("/admins", second).get_data(as_text=True))
+        r = self.post("/admins/%d/two-factor" % boss_id, {}, second)
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("by a manager", self.last_email("boss@example.com", "admin_two_factor")
+                      .get_body(("plain",)).get_content())
+        self.assertEqual(self.login(self.app.test_client()).headers["Location"], "/")
+
+    def test_tf_admin_switch_off_needs_password_and_code(self):
+        self.login()
+        secret, _ = self.tf_switch_on()
+        self.post("/account/two-factor/disable", {"current_password": "first admin password", "code": "000000"})
+        self.assertIn("Two-step sign-in</h2><span class=\"badge badge-ok\"", self.get("/account").get_data(as_text=True))
+        r = self.post("/account/two-factor/disable", {"current_password": "first admin password",
+                                                      "code": self.tf_code(secret, 1)})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("Off. Switch it on", self.get("/account").get_data(as_text=True))
+        self.assertEqual(self.login(self.app.test_client()).headers["Location"], "/")
 
 
 WEBHOOK_SECRET = "pdl_ntfset_test_secret"
