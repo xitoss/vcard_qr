@@ -231,11 +231,12 @@ def design_of(e: Dict[str, Any], premium: bool) -> Dict[str, str]:
 
 
 def card_data(e: Dict[str, Any], premium: bool, qr: str, label: str, guest: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """What event-card.js draws: only what the event page shows (never the online link)."""
+    """What event-card.js draws: only what the event page shows (never the online link). With a guest it is the
+    guest's card (the shape of a phone screen), otherwise the owner's flyer (A5)."""
     v = view(e, 0)
     return dict(when_parts(e), **design_of(e, premium), title=e["title"], host=e["host"],
                 where=v["where"] if v["in_person"] else "", online=v["online"], qr=qr, label=label, brand=not premium,
-                guest=guest, logo=_logo_url(e) if premium else "", file="event-" + e["slug"])
+                guest=guest, logo=_logo_url(e) if premium else "", file="event-" + e["slug"], format="phone" if guest else "flyer")
 
 
 def _logo_url(e: Dict[str, Any]) -> str:

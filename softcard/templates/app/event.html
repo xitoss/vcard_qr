@@ -62,14 +62,14 @@
       <p class="help">For privacy, the guests' details are deleted automatically {{ keep_days }} days after the event. The number of people who came is kept.</p>
 
       <section class="card" id="design" aria-labelledby="design-title">
-        <div class="card-head"><h2 id="design-title">Event card and design</h2>{% if not premium %}<span class="badge">Basic: standard design</span>{% endif %}</div>
+        <div class="card-head"><h2 id="design-title">Flyer and design</h2>{% if not premium %}<span class="badge">Basic: standard design</span>{% endif %}</div>
         <div class="card-body stack">
-          <div class="pass-preview"><canvas id="card-canvas" width="1050" height="600" role="img" aria-label="Event card: {{ e.title }}"></canvas></div>
+          <div class="pass-preview pass-flyer"><canvas id="card-canvas" width="500" height="707" role="img" aria-label="Flyer: {{ e.title }}"></canvas></div>
           <div class="btn-row">
-            <button type="button" class="btn btn-sm" data-card="png">{{ icon("image", "i-sm") }} Event card (picture)</button>
-            <button type="button" class="btn btn-sm" data-card="pdf">{{ icon("printer", "i-sm") }} Printable card (PDF)</button>
+            <button type="button" class="btn btn-sm" data-card="png">{{ icon("image", "i-sm") }} Flyer (picture)</button>
+            <button type="button" class="btn btn-sm" data-card="pdf">{{ icon("printer", "i-sm") }} Flyer (PDF to print)</button>
           </div>
-          <p class="help">The picture has the name, date, place and QR code, for messaging apps and social posts. The PDF has both sides at the size of a visiting card, ready for a print shop. Guests get their own card when they join.</p>
+          <p class="help">An A5 flyer (148 × 210 mm) with the name, date, place and QR code. Share the picture in messaging apps and social posts, or print the PDF and hand it out. Guests get their own card for their phone when they join.</p>
           {% if premium %}
           <form class="stack" id="design-form" novalidate>
             <div class="alert alert-error" id="design-error" role="alert" hidden></div>
@@ -80,7 +80,7 @@
               </div>
             </fieldset>
             <fieldset class="field">
-              <legend class="label">Colours <span class="muted">(the same as the visiting cards)</span></legend>
+              <legend class="label">Colours</legend>
               <div class="swatches">
                 {% for key, t in themes.items() %}<label class="swatch"><input type="radio" name="accent" value="{{ key }}"{% if design.accent == key %} checked{% endif %}><span class="chip chip-{{ key }}">{{ icon("check") }}</span>{{ t.name }}</label>{% endfor %}
               </div>
@@ -92,7 +92,7 @@
                 <input class="visually-hidden" id="f-logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="e-logo">
                 <button type="button" class="btn btn-sm btn-danger-ghost" id="logo-remove"{% if not logo_url %} hidden{% endif %}>{{ icon("trash", "i-sm") }} Remove</button>
               </div>
-              <p class="help">On the event page and the cards. A PNG with a transparent background works best.</p>
+              <p class="help">On the event page, the flyer and the guests' cards. A PNG with a transparent background works best.</p>
               <p class="field-error" id="e-logo" hidden></p>
             </div>
             <div class="btn-row">
@@ -101,7 +101,7 @@
             <p class="help">Changing the design doesn't count as one of the {{ user.plan_info.event_edits }} changes.</p>
           </form>
           {% else %}
-          <div class="note-box">{{ icon("lock") }}<span>With Premium, choose a layout, the colours of your visiting cards and your own logo for the event page and its cards, without “Made with Softcard”. <a href="/account#plan">Upgrade to Premium</a></span></div>
+          <div class="note-box">{{ icon("lock") }}<span>With Premium, choose a layout, colours and your own logo for the event page, the flyer and the guests' cards, without “Made with Softcard”. <a href="/account#plan">Upgrade to Premium</a></span></div>
           {% endif %}
         </div>
       </section>
@@ -119,7 +119,7 @@
           </div>
           <div class="link-box"><code>{{ e.link }}</code><button type="button" class="btn btn-sm" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button></div>
           <button type="button" class="btn btn-sm" data-action="share" hidden>{{ icon("share", "i-sm") }} Share…</button>
-          <a class="btn btn-sm" href="#design">{{ icon("id-card", "i-sm") }} Event cards to share and print</a>
+          <a class="btn btn-sm" href="#design">{{ icon("id-card", "i-sm") }} Flyer to share and print</a>
         </div>
       </section>
       <section class="card" aria-labelledby="settings-title">
@@ -151,8 +151,6 @@
 <script type="application/json" id="card-data">{{ card|tojson }}</script>
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
-<script src="{{ asset('js/card-designs.js') }}"></script>
-<script src="{{ asset('js/card-print.js') }}"></script>
 <script src="{{ asset('js/event-card.js') }}"></script>
 <script src="{{ asset('js/events.js') }}"></script>
 {% endblock %}

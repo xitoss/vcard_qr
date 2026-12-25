@@ -81,13 +81,7 @@
   if (EC && cardCanvas) {
     var data = JSON.parse(document.getElementById('card-data').textContent);
     var images = { logo: null }, logoData = null, removeLogo = false;
-    var render = function () {
-      cardCanvas.width = EC.W * 2;
-      cardCanvas.height = EC.H * 2;
-      var ctx = cardCanvas.getContext('2d');
-      ctx.setTransform(2, 0, 0, 2, 0, 0);
-      EC.draw(ctx, data, 'front', images);
-    };
+    var render = function () { EC.show(cardCanvas, data, images); };
     EC.loadImage(data.logo).then(function (img) { images.logo = img; render(); });
 
     page.querySelectorAll('[data-card]').forEach(function (btn) {
@@ -96,7 +90,7 @@
         btn.disabled = true;
         try {
           var pdf = btn.getAttribute('data-card') === 'pdf';
-          EC.save(await (pdf ? EC.pdf : EC.png)(data, images), data.file + (pdf ? '-print.pdf' : '.png'));
+          EC.save(await (pdf ? EC.pdf : EC.png)(data, images), data.file + '-flyer' + (pdf ? '.pdf' : '.png'));
         } catch (err) {
           QC.toast(err.message || 'Could not create the file.', 'error');
         }

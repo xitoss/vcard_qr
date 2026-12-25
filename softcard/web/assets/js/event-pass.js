@@ -1,6 +1,6 @@
 /*
- * Softcard - the guest's event card (/e/pass?t=...): draws it, and saves it as a
- * picture or as a PDF to print (event-card.js).
+ * Softcard - the guest's event card (/e/pass?t=...): draws it in the shape of a
+ * phone screen, and saves it as a picture to keep on the phone (event-card.js).
  */
 (function () {
   'use strict';
@@ -9,33 +9,22 @@
   var canvas = document.getElementById('pass-canvas');
   var error = document.getElementById('pass-error');
   var images = { logo: null };
-
-  function show(message) { error.textContent = message; error.hidden = !message; }
-
-  function render() {
-    var scale = 2;
-    canvas.width = EC.W * scale;
-    canvas.height = EC.H * scale;
-    var ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    EC.draw(ctx, data, 'front', images);
-  }
-
-  function button(id, make, name) {
-    var btn = document.getElementById(id);
-    btn.addEventListener('click', async function () {
-      if (btn.disabled) return;
-      btn.disabled = true;
-      show('');
-      try { EC.save(await make(data, images), name); } catch (e) { show(e.message || 'Could not create the file.'); }
-      btn.disabled = false;
-    });
-  }
+  var btn = document.getElementById('pass-png');
 
   EC.loadImage(data.logo).then(function (logo) {
     images.logo = logo;
-    render();
+    EC.show(canvas, data, images);
   });
-  button('pass-png', EC.png, data.file + '-card.png');
-  button('pass-pdf', EC.pdf, data.file + '-card.pdf');
+  btn.addEventListener('click', async function () {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    error.hidden = true;
+    try {
+      EC.save(await EC.png(data, images), data.file + '-card.png');
+    } catch (e) {
+      error.textContent = e.message || 'Could not create the picture.';
+      error.hidden = false;
+    }
+    btn.disabled = false;
+  });
 })();

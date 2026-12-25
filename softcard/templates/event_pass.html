@@ -16,12 +16,11 @@
     <div class="card-body stack">
       <p class="event-host">Your event card</p>
       <h1 class="event-small-title">{{ e.title }}</h1>
-      <div class="pass-preview"><canvas id="pass-canvas" width="1050" height="600" role="img" aria-label="Event card for {{ guest.name }}: {{ e.title }}, {{ e.when }}"></canvas></div>
+      <div class="pass-preview pass-phone"><canvas id="pass-canvas" width="540" height="960" role="img" aria-label="Event card for {{ guest.name }}: {{ e.title }}, {{ e.when }}"></canvas></div>
       <p class="muted small">Keep it on your phone and show it at the entrance. The code is only for you{% if guest.people > 1 %} and the {{ guest.people - 1 }} other {{ "person" if guest.people == 2 else "people" }} you joined with{% endif %}.</p>
       <div class="alert alert-error" id="pass-error" role="alert" hidden></div>
-      <div class="btn-row">
-        <button class="btn btn-primary" type="button" id="pass-png">{{ icon("download", "i-sm") }} Save picture</button>
-        <button class="btn" type="button" id="pass-pdf">{{ icon("printer", "i-sm") }} PDF to print</button>
+      <div class="btn-row btn-row-center">
+        <button class="btn btn-primary" type="button" id="pass-png">{{ icon("download", "i-sm") }} Save to my phone</button>
       </div>
       <ul class="event-info">
         <li>{{ icon("calendar") }}<span>{{ e.when }}</span></li>
@@ -50,8 +49,6 @@
 {% if e %}
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
-<script src="{{ asset('js/card-designs.js') }}"></script>
-<script src="{{ asset('js/card-print.js') }}"></script>
 <script src="{{ asset('js/event-card.js') }}"></script>
 <script src="{{ asset('js/event-pass.js') }}"></script>
 {% endif %}
