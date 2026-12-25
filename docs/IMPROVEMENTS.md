@@ -113,6 +113,9 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | M | [Company registration number](#m-new-field-in-profile) | Small | Done |
 | N | [Emails through Resend](#n-resend-email-api) | Small | Done, no code change |
 | O | [Two-step sign-in (2FA)](#o-2fa-for-admins-and-users) | Large | Done on dev |
+| P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
+| Q | [NFC cards](#q-nfc-cards) | Small | To do |
+| R | [Events](#r-events) | Large | To do |
 
 ### A. Save contact opens directly on the phone
 
@@ -461,3 +464,66 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - **Changes** need the password (if the account has one) and a current code. Every change sends an email, and switching it on or off logs out other devices.
 - **Lost phone and no codes:** an editor can switch it off for a user (**People > Users**), after checking it's really them; a manager can do it for another admin (**Settings > Admins**).
 - **Safety:** each code works once, 10 wrong codes in 15 minutes block more tries, and recovery codes are stored only as hashes.
+
+### P. Affiliate program (postponed)
+
+- Users register as affiliates to promote Softcard and share an affiliate link or promo code with their audience.
+- When someone they bring takes Premium and the payment arrives in Paddle (after the 7-day trial), the affiliate earns a commission.
+- The commission, and for how many payments it's paid, are set in the admin panel.
+- Affiliates get their own panel: statistics, earnings, settings and payout requests.
+- Affiliates get a level based on their results (levels managed in the admin panel).
+- From the admin panel we issue a certificate to an affiliate: a PDF, and a digital certificate that can be checked online.
+
+**Postponed:** paying affiliates needs more preparation first. Decisions so far, for when we pick it up again:
+
+- **Commission:** 30% of the first 3 months of a subscription. For a yearly plan: 30% of 3/12 of the yearly price.
+- **Discount for the buyer:** 20% with the affiliate's link or code, for the first 3 months (a Paddle discount; the API key then needs the Discounts permission).
+- **Commission based on:** what Softcard receives after Paddle's fee, not the price.
+- **Joining:** right away, no approval. **Levels:** a title only (for example Bronze, Silver, Gold).
+- **Payouts:** Paddle can't pay affiliates. Plan: affiliates enter payout details once; every month the admin panel lists everyone over the minimum ($20, after a 30-day wait) and makes one batch file for **Wise** (a Wise Business account is needed), uploaded and paid in one go, then marked as paid. PayPal could be a second option for other countries.
+- All numbers are changeable in the admin panel. Taxes on payouts: check with an accountant.
+
+### Q. NFC cards
+
+- A guide for using an NFC card with Softcard, and a way to write a card from the app, so that the owner can also prepare NFC cards for customers.
+
+**Plan:**
+
+- **What's written:** the profile **link** (not the contact details), so the card always shows the current profile and fits even the smallest cards.
+- **Write from the app:** a **Write to NFC card** button on the Share page. It works in **Chrome on Android** (Web NFC): tap the button, hold the card to the back of the phone. Other browsers don't show the button; they show the guide instead.
+- **iPhone:** reads cards without any app (tap and the profile opens), but can't write from a web page. The guide explains writing with a free app such as NFC Tools.
+- **Computer:** no browser can write NFC. A USB writer (for example ACR122U) with NFC Tools for PC works, as the guide explains.
+- **Cards:** NTAG213, NTAG215 or NTAG216 work. MIFARE Classic 1K doesn't work with iPhones.
+- **Locking:** the app never locks a card (a locked card can't be changed again). The guide explains why it isn't needed.
+- **Guide:** a help article in Articles, and a short "NFC card" section on the Share page with the link to copy.
+- **Testing:** the real write needs an Android phone with NFC; the owner tests it with their NFC cards before release.
+
+### R. Events
+
+- The owner creates an event and shares it as a link or QR code. Anyone with the link sees the event details and can join. The owner sees how many people join and the guests' details.
+- Event pages can't be found in search engines; they are meant to be shared privately.
+
+**Plan:**
+
+- **Events page** in the app, next to Profiles. An event has a title, date and time, a place or an online link, a description, an optional cover image and the host's name.
+- **Private link:** a random ID and a QR code, like profiles. Event pages are always `noindex` and never in the sitemap.
+- **Joining** (no account needed): name, email, optional phone, how many people are coming, and a note. Joining is accepted right away.
+- **The owner sees** the number of people coming and the guest list, and can export it as a spreadsheet (Premium).
+- **Places:** optional maximum; when it's reached the page shows "Full".
+- **Closing:** joining closes at a set time if given, otherwise when the event starts.
+- **Emails:**
+  - The guest gets a confirmation with the details and a "Can't come" link to cancel.
+  - The owner gets an email when someone joins, and can switch it off.
+  - These count toward the daily email limit. No reminder the day before at first.
+- **Not at first:** approving guests one by one, check-in at the door, reminders.
+- **Plans:**
+
+  | | Basic | Premium |
+  |---|---|---|
+  | Active events | 1 | 10 |
+  | Guests per event | 50 | Unlimited |
+  | Spreadsheet of guests | | ✓ |
+  | "Made with Softcard" on the event page | ✓ | |
+
+- **Spam:** a hidden trap field for bots and a limit per visitor, as for "Share your details".
+- **Privacy:** guests' details are deleted automatically 90 days after the event. The privacy policy gets a short section about event guests.
