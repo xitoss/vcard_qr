@@ -73,7 +73,7 @@
 {% block content %}
 <div class="editor-bar">
   <div class="container">
-    <a class="btn btn-ghost btn-icon" href="/dashboard" aria-label="Back to my profiles" title="Back to my profiles">{{ icon("chevron-left") }}</a>
+    <a class="btn btn-ghost btn-icon" href="/dashboard/profiles" aria-label="Back to my profiles" title="Back to my profiles">{{ icon("chevron-left") }}</a>
     <div>
       <h1>{{ "Edit profile" if profile else "New profile" }}</h1>
       <span class="status" id="save-status">{{ "All changes saved" if profile else "Not saved yet" }}</span>

@@ -13,8 +13,8 @@ host (ADMIN_HOST, by default admin.<domain of PUBLIC_BASE_URL>); the main site
 has no link to it and no admin routes.
 
 Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
-public profile), profile_schema.py (content, plans, vCard), seo.py (static QR
-pages, sitemap), articles.py and admin_articles.py (articles), ads.py (Google
+public profile), events.py (events and their guests), profile_schema.py
+(content, plans, vCard), seo.py (static QR pages, sitemap), articles.py and admin_articles.py (articles), ads.py (Google
 ads), admin.py (admin panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, legacy, mailings, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -170,11 +170,16 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "wallet": RateLimiter(30, 3600),       # cards sent to Google Wallet, per account
         "two_factor": RateLimiter(30, 900),    # wrong two-step sign-in codes, per IP
         "two_factor_account": RateLimiter(10, 900),    # and per account (twofactor.WRONG_PER_ACCOUNT)
+        "event_visitor": RateLimiter(30, 3600),    # joining events and "Can't come", per IP
+        "event_join": RateLimiter(300, 3600),      # people joining one event
+        "event_email": RateLimiter(30, 3600),      # emails to an event's owner about guests, per owner
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
     app.register_blueprint(contacts.bp)
+    app.register_blueprint(events.bp)
+    app.register_blueprint(overview.bp)
     app.register_blueprint(google_wallet.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
@@ -198,10 +203,31 @@ def create_app(config: Optional[dict] = None) -> Flask:
         reconcile.start(app)
         mailings.start(app)
         google_wallet.start(app)
+        events.start(app)
 
     # ------------------------------------------------------------ templates
 
     asset = asset_url_builder(app.config["APP_VERSION"])
+
+    def account_menu():
+        """The account button in the header: the account picture (Account page) or initials, and the name from the email.
+        Profile photos aren't used, because a profile can be for someone else."""
+        user = auth.current_user()
+        if not user:
+            return None
+        name = user["email"].split("@")[0]
+        letters = [w[0] for w in name.replace(".", " ").replace("_", " ").replace("-", " ").split() if w[:1].isalnum()]
+        return {"name": name, "email": user["email"], "initials": ("".join(letters[:2]) or name[:1] or "?").upper(),
+                "photo": "/account/picture.jpg?v=%d" % int(user["avatar_at"].timestamp()) if user["avatar_at"] else ""}
+
+    def app_nav():
+        """The sidebar of the signed-in pages (/dashboard..., /account): what the account uses. None elsewhere."""
+        user = auth.current_user()
+        if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account")):
+            return None
+        return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
+                "events": repo.count_events(db, user["id"]), "event_quota": events.quota(user),
+                "contacts": contacts.new_contacts(), "plan": user["plan_info"]}
 
     @app.context_processor
     def template_globals():
@@ -222,6 +248,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "public_page": seo.public_page,
             "ad_settings": ads.settings,
             "new_contacts": contacts.new_contacts,
+            "app_nav": app_nav,
+            "account_menu": account_menu,
             "ad_nonce": ads.nonce,
             "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),

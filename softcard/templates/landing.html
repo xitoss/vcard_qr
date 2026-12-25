@@ -15,7 +15,7 @@
       <p class="lead">Create a digital business card with your contact details and links. Print its QR code on a visiting card, and whoever scans it can save your contact with one tap, and share theirs with you.</p>
       <div class="btn-row">
         {% if user %}
-          <a class="btn btn-primary btn-lg" href="/dashboard">Go to my profiles {{ icon("arrow-right") }}</a>
+          <a class="btn btn-primary btn-lg" href="/dashboard/profiles">Go to my profiles {{ icon("arrow-right") }}</a>
         {% else %}
           <a class="btn btn-primary btn-lg" href="/register">Create your free profile {{ icon("arrow-right") }}</a>
         {% endif %}
@@ -207,7 +207,7 @@
           <li>{{ icon("check") }} Several profiles, for example work and freelance</li>
           <li>{{ icon("check") }} Experience, education, skills and projects with Premium</li>
         </ul>
-        <a class="btn btn-primary btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open my profiles' if user else 'Create free account' }}</a>
+        <a class="btn btn-primary btn-lg btn-block" href="{{ '/dashboard/profiles' if user else '/register' }}">{{ 'Open my profiles' if user else 'Create free account' }}</a>
       </article>
     </div>
   </div>
@@ -235,6 +235,7 @@
           <li>{{ icon("check") }} A simple visiting card, with a file ready for the print shop</li>
           <li>{{ icon("check") }} Email signature</li>
           <li>{{ icon("check") }} Total views and contact saves</li>
+          <li>{{ icon("check") }} {{ plans.free.event_quota }} events with a private link and a guest list</li>
         </ul>
         <a class="btn btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open dashboard' if user else 'Get started' }}</a>
       </div>
@@ -254,6 +255,7 @@
           <li>{{ icon("check") }} Ten more visiting card designs</li>
           <li>{{ icon("check") }} All the details visitors share with you, also as a spreadsheet</li>
           <li>{{ icon("check") }} Charts of your views and contact saves per day</li>
+          <li>{{ icon("check") }} As many events as you like, with the guest list as a spreadsheet</li>
           <li>{{ icon("check") }} No Softcard branding on your profile page</li>
           {% if ad_settings().on %}<li>{{ icon("check") }} No ads on Softcard</li>{% endif %}
         </ul>
@@ -282,7 +284,7 @@
     <div class="cta-band">
       <h2>Make your next business card smarter</h2>
       <p>Create your profile in a few minutes and download a QR code that is ready for print.</p>
-      <a class="btn btn-lg" href="{{ '/dashboard' if user else '/register' }}">{{ 'Go to my profiles' if user else 'Create free account' }} {{ icon("arrow-right") }}</a>
+      <a class="btn btn-lg" href="{{ '/dashboard/profiles' if user else '/register' }}">{{ 'Go to my profiles' if user else 'Create free account' }} {{ icon("arrow-right") }}</a>
     </div>
   </div>
 </section>

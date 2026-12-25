@@ -49,7 +49,7 @@
     {% endcall %}
     {% call step("done", "Premium is active") %}
       <p class="muted">Every Premium feature is now unlocked.{% if trial_days %} Your free trial ends on {{ charge_on|date }}; until then you can cancel without paying.{% endif %} Paddle has emailed you the details.</p>
-      <div class="btn-row"><a class="btn btn-primary" href="/dashboard">Go to my profiles</a><a class="btn" href="/account#plan">See my plan</a></div>
+      <div class="btn-row"><a class="btn btn-primary" href="/dashboard/profiles">Go to my profiles</a><a class="btn" href="/account#plan">See my plan</a></div>
     {% endcall %}
     {% call step("late", "Your order went through", symbol="info") %}
       <p class="muted">Activating Premium is taking longer than usual. You don't need to pay again. It isn't active in a few minutes? Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
@@ -102,7 +102,7 @@
   {% elif view == "premium" %}
     {% call step("", "Premium is active" if paid else "You already have Premium", first=True) %}
       <p class="muted">{% if paid %}Every Premium feature is now unlocked.{% else %}There is nothing to pay. To change your plan or card, go to your account page.{% endif %}</p>
-      <div class="btn-row"><a class="btn btn-primary" href="/dashboard">Go to my profiles</a><a class="btn" href="/account#plan">See my plan</a></div>
+      <div class="btn-row"><a class="btn btn-primary" href="/dashboard/profiles">Go to my profiles</a><a class="btn" href="/account#plan">See my plan</a></div>
     {% endcall %}
 
   {% elif view == "sponsor-live" %}

@@ -1,0 +1,93 @@
+{% from "_macros.html" import icon, favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b3d3a">
+  <title>{{ e.title }}</title>
+  <meta name="description" content="{{ e.when }}{% if e.place %} · {{ e.place }}{% endif %}">
+  <meta property="og:title" content="{{ e.title }}">
+  <meta property="og:description" content="{{ e.when }}{% if e.place %} · {{ e.place }}{% endif %}">
+  {{ favicon_links() }}
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="event-body">
+<main class="event-page" id="main">
+  <article class="card event-card">
+    {% if e.cover %}<img class="event-cover" src="{{ e.cover }}" alt="">{% endif %}
+    <div class="event-card-body">
+      {% if e.host %}<p class="event-host">{{ e.host }} invites you</p>{% endif %}
+      <h1>{{ e.title }}</h1>
+      <ul class="event-info">
+        <li>{{ icon("calendar") }}<span>{{ e.when }}</span></li>
+        {% if e.place %}<li>{{ icon("map-pin") }}<span>{{ e.place }}</span></li>{% endif %}
+        {% if e.online_url %}<li>{{ icon("globe") }}<span>Online{% if e.state != "ended" %}: <a href="{{ e.online_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ e.online_url|replace("https://", "")|replace("http://", "") }}</a>{% endif %}</span></li>{% endif %}
+        <li>{{ icon("users") }}<span>{{ "{:,}".format(e.people) }} {{ "person is" if e.people == 1 else "people are" }} coming{% if e.places_left is not none and e.state == "open" %} · {{ "{:,}".format(e.places_left) }} place{{ '' if e.places_left == 1 else 's' }} left{% endif %}</span></li>
+      </ul>
+      {% if e.description %}<div class="event-text">{{ e.description }}</div>{% endif %}
+      <div class="btn-row">
+        <a class="btn btn-sm" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
+        {% if e.place %}<a class="btn btn-sm" href="https://www.google.com/maps/search/?api=1&amp;query={{ e.place|urlencode }}" target="_blank" rel="noopener noreferrer">{{ icon("map-pin", "i-sm") }} Map</a>{% endif %}
+      </div>
+    </div>
+  </article>
+
+  <section class="card event-join" aria-labelledby="join-title">
+    {% if e.state == "open" %}
+    <form id="join-form" class="card-body stack" data-url="/api/e/{{ e.slug }}/join" data-token="{{ token }}" novalidate>
+      <h2 id="join-title">Join this event</h2>
+      <div class="alert alert-error" id="join-error" role="alert" hidden></div>
+      <div class="field">
+        <label for="f-name">Your name</label>
+        <input class="input" id="f-name" name="name" type="text" maxlength="80" autocomplete="name" required aria-describedby="e-name">
+        <p class="field-error" id="e-name" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-email">Email</label>
+        <input class="input" id="f-email" name="email" type="email" maxlength="254" autocomplete="email" required aria-describedby="e-email">
+        <p class="field-error" id="e-email" hidden></p>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-phone">Phone <span class="muted">(optional)</span></label>
+          <input class="input" id="f-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" aria-describedby="e-phone">
+          <p class="field-error" id="e-phone" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-people">People, with you</label>
+          <select class="select" id="f-people" name="people" aria-describedby="e-people">
+            {% for n in range(1, people_max + 1) %}{% if e.places_left is none or n <= e.places_left %}<option value="{{ n }}">{{ n }}</option>{% endif %}{% endfor %}
+          </select>
+          <p class="field-error" id="e-people" hidden></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-note">Message to the host <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-note" name="note" rows="2" maxlength="500" aria-describedby="e-note"></textarea>
+        <p class="field-error" id="e-note" hidden></p>
+      </div>
+      <label class="p-trap" aria-hidden="true">Leave this empty <input name="company_site" type="text" tabindex="-1" autocomplete="off"></label>
+      <button class="btn btn-primary btn-lg" type="submit" id="join-send" data-busy-text="Joining…">{{ icon("check") }} Join</button>
+      <p class="help">The host sees your name, email, phone and message. We email you the details and a link in case you can't come. Your details are deleted 90 days after the event. <a href="/privacy#events" target="_blank" rel="noopener">Privacy</a></p>
+    </form>
+    <div class="card-body event-done" id="join-done" role="status" hidden>
+      <div class="event-done-icon">{{ icon("check") }}</div>
+      <h2>You're on the list</h2>
+      <p>We sent the details to your email, with a link in case you can't come.</p>
+      <a class="btn" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
+    </div>
+    {% else %}
+    <div class="card-body event-done">
+      <h2 id="join-title">{{ {"full": "This event is full", "closed": "Joining has closed", "ended": "This event has ended"}[e.state] }}</h2>
+      <p class="muted">{{ "All the places are taken." if e.state == "full" else "It isn't possible to join any more." }}</p>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if branding %}<p class="event-brand"><a href="/" target="_blank" rel="noopener">Made with <strong>Softcard</strong></a></p>{% endif %}
+</main>
+{% if e.state == "open" %}<script src="{{ asset('js/event-public.js') }}"></script>{% endif %}
+</body>
+</html>

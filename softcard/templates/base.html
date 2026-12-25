@@ -28,40 +28,93 @@
   {{ favicon_links(manifest=True) }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="{% block body_class %}{% endblock %}">
+{% set side = app_nav() %}
+<body class="{% block body_class %}{% endblock %}{{ ' has-side' if side }}">
   <a class="skip-link" href="#main">Skip to content</a>
   {% set user = current_user() %}
   {% block header %}
   <header class="site-header">
-    <div class="container header-inner">
+    <div class="{{ 'header-wide' if side else 'container' }} header-inner">
       {{ logo_link() }}
-      <button class="btn btn-ghost btn-icon nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
-        {{ icon("menu") }}<span class="visually-hidden">Menu</span>
-      </button>
-      <nav class="nav" id="site-nav" aria-label="Main">
-        {% set path = request.path %}
+      {% set path = request.path %}
+      {% set articles = has_articles() %}
+      <nav class="nav{{ ' nav-top' if side }}" id="{{ 'top-nav' if side else 'site-nav' }}" aria-label="Main">
         {% if user and not user.verified %}
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% elif user %}
-          <a href="/dashboard" class="{{ 'active' if path.startswith('/dashboard') and path != '/dashboard/contacts' }}">{{ icon("qr", "i-sm") }} My profiles</a>
-          {% set new = new_contacts() %}
-          <a href="/dashboard/contacts" class="{{ 'active' if path == '/dashboard/contacts' }}">{{ icon("users", "i-sm") }} Contacts{% if new %} <span class="nav-count"><span class="visually-hidden">new: </span>{{ new if new < 100 else "99+" }}</span>{% endif %}</a>
           <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">{{ icon("qr", "i-sm") }} Static QR</a>
-          <a href="/account" class="{{ 'active' if path == '/account' }}">{{ icon("user", "i-sm") }} Account</a>
-          <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
+          {% if articles %}<a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">{{ icon("file-text", "i-sm") }} Articles</a>{% endif %}
         {% else %}
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
           <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">Static QR</a>
+          {% if articles %}<a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">Articles</a>{% endif %}
           <a href="/login" class="{{ 'active' if path == '/login' }}">Log in</a>
           <a class="btn btn-primary btn-sm" href="/register">Create free account</a>
         {% endif %}
       </nav>
+      <div class="header-end">
+        {% set me = account_menu() if user and user.verified else none %}
+        {% if me %}
+        <details class="user-menu" data-user-menu>
+          <summary class="user-button" aria-label="Your account: {{ me.email }}" title="{{ me.email }}">
+            <span class="user-avatar">{% if me.photo %}<img src="{{ me.photo }}" alt="">{% else %}{{ me.initials }}{% endif %}</span>
+            {{ icon("chevron-down", "i-xs") }}
+          </summary>
+          <div class="user-pop">
+            <div class="user-who">
+              <span class="user-avatar user-avatar-lg">{% if me.photo %}<img src="{{ me.photo }}" alt="">{% else %}{{ me.initials }}{% endif %}</span>
+              <span class="user-names"><strong>{{ me.name }}</strong><span>{{ me.email }}</span></span>
+            </div>
+            <a href="/dashboard">{{ icon("chart", "i-sm") }} Dashboard</a>
+            <button type="button" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
+          </div>
+        </details>
+        {% endif %}
+        <button class="btn btn-ghost btn-icon nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+          {{ icon("menu") }}<span class="visually-hidden">Menu</span>
+        </button>
+      </div>
     </div>
   </header>
   {% endblock %}
 
-  <main id="main">{% block content %}{% endblock %}</main>
+  {% if side %}
+  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path == '/account' else 'profiles' %}
+  {% set side_quota = side.event_quota %}
+  <div class="app-shell">
+    <aside class="app-side" id="site-nav" aria-label="Your account">
+      <nav class="side-nav" aria-label="Main">
+        <a href="/dashboard"{% if side_at == 'overview' %} class="active" aria-current="page"{% endif %}>{{ icon("chart") }}<span>Dashboard</span></a>
+        <a href="/dashboard/profiles"{% if side_at == 'profiles' %} class="active" aria-current="page"{% endif %}>{{ icon("id-card") }}<span>Profiles</span><span class="side-count">{{ side.profiles }}</span></a>
+        <a href="/dashboard/events"{% if side_at == 'events' %} class="active" aria-current="page"{% endif %}>{{ icon("calendar") }}<span>Events</span><span class="side-count">{{ side.events }}</span></a>
+        <a href="/dashboard/contacts"{% if side_at == 'contacts' %} class="active" aria-current="page"{% endif %}>{{ icon("users") }}<span>Contacts</span>{% if side.contacts %}<span class="nav-count"><span class="visually-hidden">new: </span>{{ side.contacts if side.contacts < 100 else "99+" }}</span>{% endif %}</a>
+        <a href="/account"{% if side_at == 'account' %} class="active" aria-current="page"{% endif %}>{{ icon("user") }}<span>Account</span></a>
+        <a class="side-extra" href="/qr">{{ icon("qr") }}<span>Static QR</span></a>
+        {% if has_articles() %}<a class="side-extra" href="/articles">{{ icon("file-text") }}<span>Articles</span></a>{% endif %}
+      </nav>
+      <section class="side-usage" aria-labelledby="side-usage-title">
+        <h2 id="side-usage-title">{% if side.plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic · Free</span>{% endif %} <span class="side-plan-note">Your limits</span></h2>
+        <div class="side-meter">
+          <p><span>Profiles</span><strong>{{ side.profiles }} of {{ side.max_profiles }}</strong></p>
+          <span class="meter{{ ' full' if side.profiles >= side.max_profiles }}" aria-hidden="true"><span data-meter="{{ (100 * side.profiles / side.max_profiles)|round|int }}"></span></span>
+        </div>
+        <div class="side-meter">
+          {% if side_quota.total is none %}
+          <p><span>Events</span><strong>No limit</strong></p>
+          {% else %}
+          <p><span>Events created</span><strong>{{ side_quota.used if side_quota.used < side_quota.total else side_quota.total }} of {{ side_quota.total }}</strong></p>
+          <span class="meter{{ ' full' if not side_quota.left }}" aria-hidden="true"><span data-meter="{{ (100 * [side_quota.used, side_quota.total]|min / side_quota.total)|round|int }}"></span></span>
+          {% endif %}
+        </div>
+        {% if not side.plan.premium %}<a class="btn btn-sm side-upgrade" href="/account#plan">{{ icon("star", "i-sm") }} Upgrade to Premium</a>{% endif %}
+      </section>
+    </aside>
+    <main id="main">{% block content %}{% endblock %}</main>
+  </div>
+  {% else %}
+  <main id="main">{{ self.content() }}</main>
+  {% endif %}
 
   {% block footer %}
   <footer class="site-footer">
@@ -86,7 +139,9 @@
           <h2 id="f-account">Account</h2>
           <ul>
             {% if user and user.verified %}
-            <li><a href="/dashboard">My profiles</a></li>
+            <li><a href="/dashboard">Dashboard</a></li>
+            <li><a href="/dashboard/profiles">My profiles</a></li>
+            <li><a href="/dashboard/events">Events</a></li>
             <li><a href="/dashboard/contacts">Contacts</a></li>
             <li><a href="/account">Account settings</a></li>
             {% else %}

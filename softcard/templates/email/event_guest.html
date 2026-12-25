@@ -1,0 +1,9 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import button, muted %}
+{% block title %}Somebody joined your event{% endblock %}
+{% block preheader %}{{ name }} is coming to {{ title }}.{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;"><strong>{{ name }}</strong> joined <strong>{{ title }}</strong>{% if people > 1 %} with {{ people }} people{% endif %}. {{ total }} {{ "person is" if total == 1 else "people are" }} coming now.</p>
+{{ button(page_url, "See the guests") }}
+{{ muted("The guest typed this name; we can't check who sent it. You can switch these emails off on the page of the event.") }}
+{% endblock %}

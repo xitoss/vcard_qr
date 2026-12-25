@@ -19,6 +19,8 @@ To release it, follow the [release checklist](RELEASE.md).
 |---|---|---|
 | **Two-step sign-in (2FA)** for users and admins (O): an authenticator app code after the password or Google, 10 recovery codes, an email for every change. Editors can switch it off for a user who lost their phone (**People > Users**), and managers for another admin (**Settings > Admins**) | `feature/two-factor` | Database change (migration 024, runs by itself). The privacy policy changed: set its "Last updated" date on release day |
 | **Email limit text** under **Content > Emails** no longer names a provider | `feature/two-factor` | — |
+| **Events** (R): create an event, share its private link or QR code, guests join without an account and get an email with a "Can't come" link; the owner sees the guest list. Basic: 3 events in total, Premium: no limit; 5 changes per event | `feature/events` | Database change (migration 025, runs by itself). The privacy policy changed: set its "Last updated" date on release day. Optional settings `FREE_EVENT_QUOTA` and `EVENT_EDIT_LIMIT` (default 3 and 5) |
+| **New dashboard layout.** `/dashboard` is now an overview (totals, busiest profiles, next events, newest contacts; views per day with Premium); the profiles list moved to `/dashboard/profiles`. A sidebar on the signed-in pages has Dashboard, Profiles, Events, Contacts and Account, with the plan and its limits. The header has Static QR, Articles and an account menu (the account picture, or initials until one is uploaded on the Account page; name from the email, Dashboard, Log out). Profile photos aren't used for it, because a profile can be for someone else. On phones the sidebar opens from the menu button | `feature/events` | — |
 | **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 
 ## Released in 2.0.14
@@ -115,7 +117,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | O | [Two-step sign-in (2FA)](#o-2fa-for-admins-and-users) | Large | Done on dev |
 | P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
-| R | [Events](#r-events) | Large | To do |
+| R | [Events](#r-events) | Large | Done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -516,14 +518,25 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
   - The owner gets an email when someone joins, and can switch it off.
   - These count toward the daily email limit. No reminder the day before at first.
 - **Not at first:** approving guests one by one, check-in at the door, reminders.
-- **Plans:**
+- **Plans (quota):**
 
   | | Basic | Premium |
   |---|---|---|
-  | Active events | 1 | 10 |
-  | Guests per event | 50 | Unlimited |
+  | Events created | 3 in total: deleting one doesn't give it back | No limit |
+  | Changes to an event's details | 5 per event | 5 per event |
+  | Guests per event | No limit | No limit |
   | Spreadsheet of guests | | ✓ |
   | "Made with Softcard" on the event page | ✓ | |
 
+  Switching the owner's emails on or off isn't a change. The numbers can be changed with `FREE_EVENT_QUOTA` and `EVENT_EDIT_LIMIT`.
+
 - **Spam:** a hidden trap field for bots and a limit per visitor, as for "Share your details".
 - **Privacy:** guests' details are deleted automatically 90 days after the event. The privacy policy gets a short section about event guests.
+- **Sidebar:** the signed-in pages get a sidebar with every part of the app and what the account uses.
+
+**Done** on `feature/events`, as planned above, plus:
+
+- **Add to calendar** on the event page and in the guest's email (a calendar file), and a **Map** link for the place.
+- The owner can **remove a guest**, and `forget-visitor` also deletes event guests.
+- Times are shown as the owner typed them, with the time zone (for example "18:30 (GMT+6)").
+- The admin panel's user page shows how many events the user has and has created.

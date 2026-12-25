@@ -1,0 +1,108 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ "Change event" if event else "New event" }} · Softcard{% endblock %}
+{% block content %}
+<div class="container container-sm app-main">
+  <div class="page-head">
+    <a class="back-link" href="{{ event.page if event else '/dashboard/events' }}">{{ icon("chevron-left", "i-sm") }} {{ "Back to the event" if event else "Events" }}</a>
+    <h1>{{ "Change the event" if event else "New event" }}</h1>
+    {% if event %}
+    <p>{% if event.edits_left %}You can change this event <strong>{{ event.edits_left }} more time{{ '' if event.edits_left == 1 else 's' }}</strong>. Each save counts once, so make all your changes before you save.{% else %}This event has been changed {{ edit_limit }} times, which is the most.{% endif %}</p>
+    {% else %}
+    <p>Guests see these details on the event page. You can change them {{ edit_limit }} times later.{% if quota.total is not none %} This uses <strong>1 of the {{ quota.left }}</strong> event{{ '' if quota.left == 1 else 's' }} you have left.{% endif %}</p>
+    {% endif %}
+  </div>
+
+  {% if not event or event.edits_left %}
+  <form class="card" id="event-form" novalidate data-slug="{{ event.slug if event else '' }}"{% if event %} data-offset="{{ event.utc_offset }}"{% endif %}{% if event and event.has_cover %} data-cover="{{ event.cover }}"{% endif %}>
+    <div class="card-body stack">
+      <div class="alert alert-error" id="form-error" role="alert" hidden></div>
+
+      <div class="field">
+        <label for="f-title">Name of the event</label>
+        <input class="input" id="f-title" name="title" type="text" maxlength="{{ limits.title }}" required value="{{ event.title if event }}" aria-describedby="e-title" placeholder="For example: Product launch, Team dinner">
+        <p class="field-error" id="e-title" hidden></p>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-starts">Starts</label>
+          <input class="input" id="f-starts" name="starts" type="datetime-local" required value="{{ event.starts if event }}" aria-describedby="e-starts">
+          <p class="field-error" id="e-starts" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-ends">Ends <span class="muted">(optional)</span></label>
+          <input class="input" id="f-ends" name="ends" type="datetime-local" value="{{ event.ends if event }}" aria-describedby="e-ends">
+          <p class="field-error" id="e-ends" hidden></p>
+        </div>
+      </div>
+      <p class="help" id="tz-note">Times are in your time zone.</p>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-place">Place <span class="muted">(optional)</span></label>
+          <input class="input" id="f-place" name="place" type="text" maxlength="{{ limits.place }}" value="{{ event.place if event }}" aria-describedby="e-place" placeholder="Address or venue">
+          <p class="field-error" id="e-place" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-online_url">Online link <span class="muted">(optional)</span></label>
+          <input class="input" id="f-online_url" name="online_url" type="url" inputmode="url" value="{{ event.online_url if event }}" aria-describedby="e-online_url" placeholder="Zoom, Meet or Teams link">
+          <p class="field-error" id="e-online_url" hidden></p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="f-host">Host <span class="muted">(optional)</span></label>
+        <input class="input" id="f-host" name="host" type="text" maxlength="{{ limits.host }}" value="{{ event.host if event }}" aria-describedby="e-host" placeholder="Your name or your company">
+        <p class="field-error" id="e-host" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="f-description">Description <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-description" name="description" rows="6" maxlength="{{ limits.description }}" aria-describedby="e-description" placeholder="What happens, what to bring, how to get there">{{ event.description if event }}</textarea>
+        <p class="field-error" id="e-description" hidden></p>
+      </div>
+
+      <div class="field">
+        <span class="label">Cover picture <span class="muted">(optional)</span></span>
+        <div class="cover-pick">
+          <div class="cover-preview" id="cover-preview"{% if not (event and event.has_cover) %} hidden{% endif %}>{% if event and event.has_cover %}<img src="{{ event.cover }}" alt="">{% endif %}</div>
+          <div class="btn-row">
+            <label class="btn btn-sm" for="f-cover">{{ icon("image", "i-sm") }} Choose a picture</label>
+            <input class="visually-hidden" id="f-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="e-cover">
+            <button type="button" class="btn btn-sm btn-danger-ghost" id="cover-remove"{% if not (event and event.has_cover) %} hidden{% endif %}>{{ icon("trash", "i-sm") }} Remove</button>
+          </div>
+        </div>
+        <p class="help">A wide picture works best, for example 1600 × 900. PNG, JPG or WebP.</p>
+        <p class="field-error" id="e-cover" hidden></p>
+      </div>
+
+      <h2 class="editor-sub">Joining</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-max_people">Places <span class="muted">(optional)</span></label>
+          <input class="input" id="f-max_people" name="max_people" type="number" min="1" max="100000" step="1" inputmode="numeric" value="{{ event.max_people if event and event.max_people }}" aria-describedby="e-max_people" placeholder="No limit">
+          <p class="field-error" id="e-max_people" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-closes">Joining closes <span class="muted">(optional)</span></label>
+          <input class="input" id="f-closes" name="closes" type="datetime-local" value="{{ event.closes if event }}" aria-describedby="e-closes">
+          <p class="field-error" id="e-closes" hidden></p>
+        </div>
+      </div>
+      <p class="help">When the places are taken, the page shows “Full”. Without a closing time, joining closes when the event starts.</p>
+      {% if not event %}
+      <label class="check"><input type="checkbox" id="f-notify" checked> Email me when somebody joins</label>
+      {% endif %}
+    </div>
+    <div class="card-foot btn-row">
+      <button class="btn btn-primary" type="submit" id="event-save" data-busy-text="Saving…">{{ icon("check") }} {{ "Save changes" if event else "Create event" }}</button>
+      <a class="btn" href="{{ event.page if event else '/dashboard/events' }}">Cancel</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/event-edit.js') }}"></script>
+{% endblock %}

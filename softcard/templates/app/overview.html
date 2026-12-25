@@ -1,0 +1,116 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Dashboard · Softcard{% endblock %}
+{% macro number(n) %}{{ "{:,}".format(n) }}{% endmacro %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Welcome back, {{ name }}</h1>
+      <p>How your profiles, contacts and events are doing.</p>
+    </div>
+    <div class="btn-row">
+      <a class="btn" href="/dashboard/events/new">{{ icon("calendar", "i-sm") }} New event</a>
+      <a class="btn btn-primary" href="/dashboard/new">{{ icon("plus", "i-sm") }} New profile</a>
+    </div>
+  </div>
+
+  <section class="ov-tiles" aria-label="Totals">
+    <a class="card stat-tile ov-tile" href="/dashboard/profiles">
+      <span class="stat-tile-label">{{ icon("eye") }} Profile views</span>
+      <strong>{{ number(totals.views) }}</strong>
+      <small>All your profiles, in total</small>
+    </a>
+    <a class="card stat-tile ov-tile" href="/dashboard/profiles">
+      <span class="stat-tile-label">{{ icon("user-plus") }} Contact saves</span>
+      <strong>{{ number(totals.saves) }}</strong>
+      <small>Uses of “Save contact”</small>
+    </a>
+    <a class="card stat-tile ov-tile" href="/dashboard/contacts">
+      <span class="stat-tile-label">{{ icon("users") }} Contacts received</span>
+      <strong>{{ number(totals.contacts) }}</strong>
+      <small>{% if totals.new_contacts %}<span class="badge badge-ok">{{ totals.new_contacts }} new</span>{% else %}Shared with you by visitors{% endif %}</small>
+    </a>
+    <a class="card stat-tile ov-tile" href="/dashboard/events">
+      <span class="stat-tile-label">{{ icon("calendar") }} Upcoming events</span>
+      <strong>{{ number(totals.upcoming) }}</strong>
+      <small>{{ number(totals.coming) }} {{ "person" if totals.coming == 1 else "people" }} coming</small>
+    </a>
+  </section>
+
+  {% if cards %}
+  <section class="card mt-3" aria-labelledby="ov-chart-title">
+    <div class="card-head">
+      <h2 id="ov-chart-title">Views per day</h2>
+      {% if premium %}<span class="muted small">Last {{ window }} days: <strong>{{ number(days|sum(attribute="views")) }}</strong> views, <strong>{{ number(days|sum(attribute="saves")) }}</strong> contact saves</span>{% endif %}
+    </div>
+    <div class="card-body">
+      {% if not premium %}
+      <div class="note-box">{{ icon("lock") }}<span><strong>See what happens day by day.</strong> With Premium, a chart shows the views of all your profiles for each of the last {{ window }} days. <a href="/account#plan">Upgrade to Premium</a></span></div>
+      {% elif days|sum(attribute="views") %}
+      <div class="chart" data-chart="views" data-title="Views per day"></div>
+      {% else %}
+      <p class="muted chart-none">Nobody opened your profiles in this time. Share a link or a QR code to get the first views.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <div class="ov-grid mt-3">
+    <section class="card" aria-labelledby="ov-profiles-title">
+      <div class="card-head"><h2 id="ov-profiles-title">Profiles</h2><span class="spacer"></span><a class="btn btn-sm btn-ghost" href="/dashboard/profiles">See all {{ icon("arrow-right", "i-sm") }}</a></div>
+      {% if top %}
+      <ul class="ov-list">
+        {% for c in top %}
+        <li>
+          <div class="avatar avatar-sm">{% if c.photo %}<img src="{{ c.photo }}" alt="">{% else %}{{ c.initials }}{% endif %}</div>
+          <div class="ov-list-main"><a href="{{ c.stats }}">{{ c.name or c.label }}</a><span>{{ [c.title, c.org]|select|join(" · ") or c.label }}</span></div>
+          <span class="ov-num" title="Views">{{ icon("eye", "i-sm") }} {{ number(c.views) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body"><p class="muted">No profile yet. <a href="/dashboard/new">Create your first profile</a> and share its QR code.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="ov-events-title">
+      <div class="card-head"><h2 id="ov-events-title">Next events</h2><span class="spacer"></span><a class="btn btn-sm btn-ghost" href="/dashboard/events">See all {{ icon("arrow-right", "i-sm") }}</a></div>
+      {% if upcoming %}
+      <ul class="ov-list">
+        {% for e in upcoming %}
+        <li>
+          <div class="event-date event-date-sm" aria-hidden="true"><span>{{ e.day.strftime("%b") }}</span><strong>{{ e.day.day }}</strong></div>
+          <div class="ov-list-main"><a href="{{ e.page }}">{{ e.title }}</a><span>{{ e.when }}</span></div>
+          <span class="ov-num" title="People coming">{{ icon("users", "i-sm") }} {{ number(e.people) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body"><p class="muted">No upcoming event. <a href="/dashboard/events/new">Create an event</a> and share its private link.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="ov-contacts-title">
+      <div class="card-head"><h2 id="ov-contacts-title">Newest contacts</h2><span class="spacer"></span><a class="btn btn-sm btn-ghost" href="/dashboard/contacts">See all {{ icon("arrow-right", "i-sm") }}</a></div>
+      {% if newest %}
+      <ul class="ov-list">
+        {% for c in newest %}
+        <li>
+          <div class="avatar avatar-sm">{{ c.name[:1]|upper }}</div>
+          <div class="ov-list-main"><a href="/dashboard/contacts">{{ c.name }}</a><span>{{ c.created_at|date }}{% if c.profile %} · {{ c.profile }}{% endif %}</span></div>
+          {% if not c.seen %}<span class="badge badge-ok">New</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body"><p class="muted">Nobody has shared their details yet. Switch on “Share your details” on the <a href="/dashboard/contacts">Contacts</a> page.</p></div>
+      {% endif %}
+    </section>
+  </div>
+
+  <p class="help mt-2">Your own visits aren't counted, and neither are search engines and the link previews of chat apps. We only store numbers, nothing about the visitors.{% if premium %} A day starts at midnight UTC.{% endif %}</p>
+</div>
+{% if premium and days %}<script type="application/json" id="stats-data">{{ chart_days|tojson }}</script>{% endif %}
+{% endblock %}
+{% block scripts %}{% if premium and days %}<script src="{{ asset('js/stats.js') }}"></script>{% endif %}{% endblock %}

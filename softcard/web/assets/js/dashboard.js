@@ -71,7 +71,7 @@
     QC.busy(btn, async function () {
       try {
         await QC.api('DELETE', '/api/profiles/' + encodeURIComponent(active.slug));
-        window.location.replace('/dashboard');
+        window.location.replace('/dashboard/profiles');
         await new Promise(function () {});
       } catch (err) {
         QC.closeDialog(deleteDialog);
@@ -85,6 +85,6 @@
   if (data.created) {
     var card = document.querySelector('.pcard[data-slug="' + data.created + '"]');
     if (card) showQr(card, true);
-    history.replaceState(null, '', '/dashboard');
+    history.replaceState(null, '', '/dashboard/profiles');
   }
 })();

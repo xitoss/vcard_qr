@@ -1,0 +1,41 @@
+{% from "_macros.html" import icon, favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Can't come · Softcard</title>
+  {{ favicon_links() }}
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="event-body">
+<main class="event-page" id="main">
+  <section class="card event-join">
+    {% if guest %}
+    <div class="card-body stack" id="cancel-ask">
+      <h1 class="event-small-title">Can't come to {{ guest.title }}?</h1>
+      <p>{{ guest.name }}, this takes you off the guest list{% if guest.people > 1 %} together with the {{ guest.people - 1 }} other {{ "person" if guest.people == 2 else "people" }} you joined with{% endif %}, and deletes your details from it.</p>
+      <div class="alert alert-error" id="cancel-error" role="alert" hidden></div>
+      <div class="btn-row">
+        <button class="btn btn-danger" type="button" id="cancel-confirm" data-token="{{ token }}" data-busy-text="Please wait…">{{ icon("x") }} I can't come</button>
+        <a class="btn" href="/e/{{ guest.slug }}">Keep my place</a>
+      </div>
+    </div>
+    <div class="card-body event-done" id="cancel-done" role="status" hidden>
+      <div class="event-done-icon">{{ icon("check") }}</div>
+      <h1 class="event-small-title">You're off the list</h1>
+      <p>Thanks for letting the host know. You can join again on the event page while joining is open.</p>
+      <a class="btn" href="/e/{{ guest.slug }}">Event page</a>
+    </div>
+    {% else %}
+    <div class="card-body event-done">
+      <h1 class="event-small-title">This link doesn't work any more</h1>
+      <p class="muted">You may already be off the guest list, or the event was deleted.</p>
+    </div>
+    {% endif %}
+  </section>
+</main>
+{% if guest %}<script src="{{ asset('js/event-public.js') }}"></script>{% endif %}
+</body>
+</html>
