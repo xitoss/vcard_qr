@@ -12,9 +12,9 @@ import base64
 import binascii
 import io
 import re
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .validation import ValidationError
 
@@ -198,8 +198,23 @@ COVER_MAX_BYTES = 350_000
 
 def process_cover(value: Any) -> bytes:
     """An event's cover picture (data URL or base64 of a PNG, JPG or WebP) -> a clean JPEG of at most 1600 x 900."""
-    label, field = "The cover picture", "cover"
-    if not isinstance(value, str) or not value or len(value) > LOGO_MAX_INPUT:
+    return _clean_jpeg(value, "The cover picture", "cover", COVER_MAX_PX, COVER_MAX_BYTES)
+
+
+INVITE_PHOTO_MAX_PX = (1600, 1600)
+INVITE_PHOTO_MAX_BYTES = 400_000
+INVITE_PHOTO_MAX_INPUT = 1_000_000       # characters of the data URL; requests are at most 1 MB
+
+
+def process_invite_photo(value: Any) -> bytes:
+    """A photo for an invitation (data URL or base64 of a PNG, JPG or WebP) -> a clean JPEG, at most 1600 px on its longest side."""
+    return _clean_jpeg(value, "The photo", "photo", INVITE_PHOTO_MAX_PX, INVITE_PHOTO_MAX_BYTES, INVITE_PHOTO_MAX_INPUT)
+
+
+def _clean_jpeg(value: Any, label: str, field: str, max_px: Tuple[int, int], max_bytes: int,
+                max_input: int = LOGO_MAX_INPUT) -> bytes:
+    """Read a PNG, JPG or WebP, drop its metadata and transparency, shrink it to fit max_px, and save a JPEG under max_bytes."""
+    if not isinstance(value, str) or not value or len(value) > max_input:
         raise ValidationError("%s is too large or missing." % label, field)
     match = LOGO_RE.match(value)
     if not match:
@@ -210,7 +225,7 @@ def process_cover(value: Any) -> bytes:
             if img.format not in LOGO_FORMATS or img.width * img.height > MAX_LOGO_SOURCE_PIXELS:
                 raise ValidationError("%s must be a PNG, JPG or WebP image of normal size." % label, field)
             img.load()
-            rgba = img.convert("RGBA")
+            rgba = ImageOps.exif_transpose(img).convert("RGBA")
     except ValidationError:
         raise
     except Exception:
@@ -219,10 +234,10 @@ def process_cover(value: Any) -> bytes:
         raise ValidationError("%s is too small." % label, field)
     clean = Image.new("RGB", rgba.size, (255, 255, 255))
     clean.paste(rgba, mask=rgba.getchannel("A"))
-    clean.thumbnail(COVER_MAX_PX, Image.LANCZOS)
+    clean.thumbnail(max_px, Image.LANCZOS)
     for quality in QUALITIES:
         buf = io.BytesIO()
         clean.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
-        if buf.tell() <= COVER_MAX_BYTES:
+        if buf.tell() <= max_bytes:
             return buf.getvalue()
     raise ValidationError("%s is too detailed. Try a simpler or smaller picture." % label, field)

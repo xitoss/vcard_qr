@@ -1,0 +1,152 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ inv.title }} · Invitations · Softcard{% endblock %}
+{% block content %}
+{% set premium = user.plan_info.premium %}
+{% set states = {"open": ("badge-ok", "Open for replies"), "closed": ("", "Replies closed"), "ended": ("", "Ended")} %}
+<div class="container app-main" id="invite-owner" data-slug="{{ inv.slug }}" data-title="{{ inv.title }}" data-link="{{ inv.link }}">
+  <div class="page-head page-head-row">
+    <div>
+      <a class="back-link" href="/dashboard/invitations">{{ icon("chevron-left", "i-sm") }} Invitations</a>
+      <h1>{{ inv.title }}</h1>
+      <p>{{ icon("heart", "i-sm") }} {{ inv.kind_name }} · {{ inv.parts.text }} ({{ inv.parts.zone }})</p>
+    </div>
+    <div class="btn-row">
+      <a class="btn" href="{{ inv.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the invitation</a>
+      {% if inv.edits_left and inv.state != "ended" %}<a class="btn" href="{{ inv.edit }}">{{ icon("edit", "i-sm") }} Change ({{ inv.edits_left }} left)</a>{% endif %}
+    </div>
+  </div>
+
+  {% if request.args.get("created") %}
+  <div class="alert alert-ok" role="status">{{ icon("check") }}<span>Your invitation is ready. Look at it in the preview, choose its colours and scenes, then share the link or the QR code.</span></div>
+  {% endif %}
+
+  <div class="event-layout">
+    <div class="stack">
+      <section class="stat-tiles event-tiles" aria-label="Summary">
+        <div class="card stat-tile"><span class="stat-tile-label">{{ icon("users") }} People coming</span><strong>{{ "{:,}".format(inv.coming if inv.replies or inv.past_coming is none else inv.past_coming) }}</strong><small>{% set s = states[inv.state] %}<span class="badge {{ s[0] }}">{{ s[1] }}</span></small></div>
+        <div class="card stat-tile"><span class="stat-tile-label">{{ icon("message") }} Replies</span><strong>{{ "{:,}".format(inv.replies) }}</strong><small>{{ inv.declined }} can't come</small></div>
+      </section>
+
+      <section class="card" aria-labelledby="replies-title">
+        <div class="card-head">
+          <h2 id="replies-title">Replies</h2>
+          {% if replies %}
+          <span class="spacer"></span>
+          {% if premium %}<a class="btn btn-sm" href="{{ inv.xlsx }}" download>{{ icon("download", "i-sm") }} Spreadsheet</a>{% endif %}
+          {% endif %}
+        </div>
+        {% if replies %}
+        <ul class="contact-list" id="replies">
+          {% for r in replies %}
+          <li class="contact" data-id="{{ r.id }}" data-name="{{ r.name }}">
+            <div class="contact-main">
+              <h3>{{ r.name }} {% if r.coming %}<span class="badge badge-ok">Coming{% if r.people > 1 %} · {{ r.people }} people{% endif %}</span>{% else %}<span class="badge">Can't come</span>{% endif %}</h3>
+              {% if r.message %}<p class="contact-note">{{ r.message }}</p>{% endif %}
+              <p class="contact-when">Replied {{ r.created_at|date }}</p>
+            </div>
+            <div class="contact-do">
+              <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-remove title="Remove" aria-label="Remove the reply of {{ r.name }}">{{ icon("trash", "i-sm") }}</button>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="card-body"><p class="muted">{% if inv.past_coming is not none %}The replies were deleted {{ keep_days }} days after the invitation ended.{% else %}No replies yet. Share the link or the QR code with your guests.{% endif %}</p></div>
+        {% endif %}
+        {% if replies and not premium %}
+        <div class="card-body pt-0"><div class="note-box">{{ icon("lock") }}<span>Download the replies as a spreadsheet with Premium. <a href="/account#plan">Upgrade to Premium</a></span></div></div>
+        {% endif %}
+      </section>
+      <p class="help">For privacy, the replies and photos are deleted automatically {{ keep_days }} days after the invitation ends. The number of people who came is kept.</p>
+
+      <section class="card" id="design" aria-labelledby="design-title">
+        <div class="card-head"><h2 id="design-title">Colours and scenes</h2></div>
+        <form class="card-body stack" id="design-form" novalidate>
+          <div class="alert alert-error" id="design-error" role="alert" hidden></div>
+          <fieldset class="field">
+            <legend class="label">Colours</legend>
+            <div class="palette-row">
+              {% for key, name in palettes.items() %}
+              <label class="palette-pick"><input type="radio" name="palette" value="{{ key }}"{% if inv.palette == key %} checked{% endif %}><span class="palette-chip iv-palette-{{ key }}" aria-hidden="true"><i></i><i></i><i></i></span><span>{{ name }}</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend class="label">Scenes</legend>
+            <p class="help">The first and last scenes stay in place. Hide or move the ones in the middle. Scenes without content (no story, no programme) are skipped anyway.</p>
+            <ol class="scene-list" id="scene-list">
+              {% for key in first %}<li class="scene-fixed">{{ icon("lock", "i-sm") }} <span>{{ scene_names[key] }}</span></li>{% endfor %}
+              {% for key in order + middle|reject("in", order)|list %}
+              <li class="scene-item" data-scene="{{ key }}">
+                <label class="check"><input type="checkbox"{% if key in order %} checked{% endif %}> <span>{{ scene_names[key] }}</span></label>
+                <span class="spacer"></span>
+                <button type="button" class="btn btn-sm btn-ghost btn-icon" data-move="-1" aria-label="Move {{ scene_names[key] }} up">{{ icon("chevron-up", "i-sm") }}</button>
+                <button type="button" class="btn btn-sm btn-ghost btn-icon" data-move="1" aria-label="Move {{ scene_names[key] }} down">{{ icon("chevron-down", "i-sm") }}</button>
+              </li>
+              {% endfor %}
+              {% for key in last %}<li class="scene-fixed">{{ icon("lock", "i-sm") }} <span>{{ scene_names[key] }}</span></li>{% endfor %}
+            </ol>
+          </fieldset>
+          <label class="check check-top"><input type="checkbox" id="f-branding"{% if inv.branding or not premium %} checked{% endif %}{% if not premium %} disabled{% endif %}> <span>Show “Made with Softcard” at the end{% if not premium %} <span class="badge badge-premium">{{ icon("star", "i-sm") }} Premium can switch it off</span>{% endif %}</span></label>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="submit" id="design-save" data-busy-text="Saving…">{{ icon("check") }} Save colours and scenes</button>
+          </div>
+          <p class="help">This doesn't count as one of the {{ user.plan_info.invitation_edits }} changes.</p>
+        </form>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card" aria-labelledby="preview-title">
+        <div class="card-head"><h2 id="preview-title">Preview</h2><span class="spacer"></span><button type="button" class="btn btn-sm btn-ghost" data-action="reload">{{ icon("rotate", "i-sm") }} Reload</button></div>
+        <div class="card-body">
+          {% if inv.state == "ended" %}
+          <p class="muted">This invitation has ended, so its page only says that.</p>
+          {% endif %}
+          <div class="phone-frame"><iframe id="preview" src="{{ inv.path }}?preview=1" title="Preview of the invitation on a phone" loading="lazy"></iframe></div>
+          <p class="help">Scroll inside the phone to see the scenes as guests will.</p>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="share-title">
+        <div class="card-head"><h2 id="share-title">Invite people</h2></div>
+        <div class="card-body stack">
+          <p class="muted small">Only people with the link or the QR code can open the invitation. It never appears in search engines.</p>
+          <div class="event-qr"><span data-qr="{{ inv.link }}"></span></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" data-action="png">{{ icon("download", "i-sm") }} PNG</button>
+            <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG for print</button>
+          </div>
+          <div class="link-box"><code>{{ inv.link }}</code><button type="button" class="btn btn-sm" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button></div>
+          <button type="button" class="btn btn-sm" data-action="share" hidden>{{ icon("share", "i-sm") }} Share…</button>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="settings-title">
+        <div class="card-head"><h2 id="settings-title">Settings</h2></div>
+        <div class="card-body stack">
+          <label class="check check-top"><input type="checkbox" id="replies-on"{% if inv.replies_on %} checked{% endif %}> <span>Guests can reply</span></label>
+          <label class="check check-top"><input type="checkbox" id="notify"{% if inv.notify %} checked{% endif %}> <span>Email me when a guest replies</span></label>
+          <p class="help">Replies close {% if inv.closes_at %}at the reply date you set{% else %}when it starts{% endif %}. The invitation ends on {{ inv.ends_text }} ({{ inv.parts.zone }}); after that its link only says that it has ended.</p>
+          <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the invitation</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this invitation?</h2></div>
+  <div class="modal-body">
+    <p><strong id="delete-name"></strong>, its photos and its replies will be deleted permanently. Its link and QR code will stop working.{% if user.plan_info.invitation_quota is not none %} Deleting it doesn't give you an invitation back.{% endif %}</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete invitation</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/invitations.js') }}"></script>
+{% endblock %}
