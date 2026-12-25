@@ -9,7 +9,7 @@
     <div>
       <a class="back-link" href="/dashboard/events">{{ icon("chevron-left", "i-sm") }} Events</a>
       <h1>{{ e.title }}</h1>
-      <p>{{ icon("calendar", "i-sm") }} {{ e.when }}{% if e.place %} · {{ e.place }}{% elif e.online_url %} · Online{% endif %}</p>
+      <p>{{ icon("calendar", "i-sm") }} {{ e.when }}{% if e.where %} · {{ e.where }}{% endif %}</p>
     </div>
     <div class="btn-row">
       <a class="btn" href="{{ e.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
@@ -42,6 +42,7 @@
                 <a href="mailto:{{ g.email }}">{{ icon("mail", "i-sm") }} {{ g.email }}</a>
                 {% if g.phone %}<a href="tel:{{ g.tel }}">{{ icon("phone", "i-sm") }} {{ g.phone }}</a>{% endif %}
               </p>
+              {% if g.answers %}<dl class="guest-answers">{% for a in g.answers %}<dt>{{ a.q }}</dt><dd>{{ a.a or "—" }}</dd>{% endfor %}</dl>{% endif %}
               {% if g.note %}<p class="contact-note">{{ g.note }}</p>{% endif %}
               <p class="contact-when">Joined {{ g.created_at|date }}</p>
             </div>
@@ -59,6 +60,55 @@
         {% endif %}
       </section>
       <p class="help">For privacy, the guests' details are deleted automatically {{ keep_days }} days after the event. The number of people who came is kept.</p>
+
+      <section class="card" id="design" aria-labelledby="design-title">
+        <div class="card-head"><h2 id="design-title">Flyer and design</h2>{% if not premium %}<span class="badge">Basic: standard design</span>{% endif %}</div>
+        <div class="card-body stack">
+          <div class="pass-preview pass-flyer"><canvas id="card-canvas" width="500" height="707" role="img" aria-label="Flyer: {{ e.title }}"></canvas></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" data-card="png">{{ icon("image", "i-sm") }} Flyer (picture)</button>
+            <button type="button" class="btn btn-sm" data-card="pdf">{{ icon("printer", "i-sm") }} Flyer (PDF to print)</button>
+          </div>
+          <p class="help">An A5 flyer (148 × 210 mm) with the name, date, place and QR code. Share the picture in messaging apps and social posts, or print the PDF and hand it out. Guests get their own card for their phone when they join.</p>
+          {% if premium %}
+          <form class="stack" id="design-form" novalidate>
+            <div class="alert alert-error" id="design-error" role="alert" hidden></div>
+            <fieldset class="field">
+              <legend class="label">Layout</legend>
+              <div class="kind-row">
+                {% for key, name in layouts.items() %}<label class="kind-pick"><input type="radio" name="layout" value="{{ key }}"{% if design.layout == key %} checked{% endif %}> <span>{{ name }}</span></label>{% endfor %}
+              </div>
+            </fieldset>
+            <fieldset class="field">
+              <legend class="label">Colours</legend>
+              <div class="swatches">
+                {% for key, t in themes.items() %}<label class="swatch"><input type="radio" name="accent" value="{{ key }}"{% if design.accent == key %} checked{% endif %}><span class="chip chip-{{ key }}">{{ icon("check") }}</span>{{ t.name }}</label>{% endfor %}
+              </div>
+            </fieldset>
+            <div class="field">
+              <span class="label">Logo <span class="muted">(optional)</span></span>
+              <div class="logo-pick">
+                <div class="logo-thumb" id="logo-thumb">{% if logo_url %}<img src="{{ logo_url }}" alt="Your logo">{% else %}{{ icon("image") }}{% endif %}</div>
+                <p class="logo-status" id="logo-status" aria-live="polite">{% if logo_url %}Logo saved.{% else %}No logo yet.{% endif %}</p>
+              </div>
+              <div class="btn-row">
+                <label class="btn btn-sm" for="f-logo">{{ icon("image", "i-sm") }} <span id="logo-pick-text">{% if logo_url %}Change logo{% else %}Choose a logo{% endif %}</span></label>
+                <input class="visually-hidden" id="f-logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="e-logo">
+                <button type="button" class="btn btn-sm btn-danger-ghost" id="logo-remove"{% if not logo_url %} hidden{% endif %}>{{ icon("trash", "i-sm") }} Remove</button>
+              </div>
+              <p class="help">On the event page, the flyer and the guests' cards. A PNG with a transparent background works best.</p>
+              <p class="field-error" id="e-logo" hidden></p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" type="submit" id="design-save" data-busy-text="Saving…">{{ icon("check") }} Save design</button>
+            </div>
+            <p class="help">Changing the design doesn't count as one of the {{ user.plan_info.event_edits }} changes.</p>
+          </form>
+          {% else %}
+          <div class="note-box">{{ icon("lock") }}<span>With Premium, choose a layout, colours and your own logo for the event page, the flyer and the guests' cards, without “Made with Softcard”. <a href="/account#plan">Upgrade to Premium</a></span></div>
+          {% endif %}
+        </div>
+      </section>
     </div>
 
     <aside class="stack">
@@ -72,11 +122,14 @@
             <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG for print</button>
           </div>
           <div class="link-box"><code>{{ e.link }}</code><button type="button" class="btn btn-sm" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button></div>
+          <button type="button" class="btn btn-sm" data-action="share" hidden>{{ icon("share", "i-sm") }} Share…</button>
+          <a class="btn btn-sm" href="#design">{{ icon("id-card", "i-sm") }} Flyer to share and print</a>
         </div>
       </section>
       <section class="card" aria-labelledby="settings-title">
         <div class="card-head"><h2 id="settings-title">Settings</h2></div>
         <div class="card-body stack">
+          {% if e.online_url and e.online %}<p class="small">{{ icon("globe", "i-sm") }} Online link for guests: <a href="{{ e.online_url }}" target="_blank" rel="noopener noreferrer">{{ e.online_url|replace("https://", "")|replace("http://", "") }}</a></p>{% endif %}
           <label class="check check-top"><input type="checkbox" id="notify"{% if e.notify %} checked{% endif %}> <span>Email me when somebody joins</span></label>
           <p class="help">Joining closes {% if e.closes_at %}at the closing time you set{% else %}when the event starts{% endif %}.{% if e.places_left is not none %} {{ "{:,}".format(e.places_left) }} place{{ '' if e.places_left == 1 else 's' }} left.{% endif %}</p>
           <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the event</button>
@@ -98,7 +151,10 @@
 </dialog>
 {% endblock %}
 {% block scripts %}
+<script type="application/json" id="theme-data">{{ themes|tojson }}</script>
+<script type="application/json" id="card-data">{{ card|tojson }}</script>
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/event-card.js') }}"></script>
 <script src="{{ asset('js/events.js') }}"></script>
 {% endblock %}

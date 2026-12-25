@@ -7,30 +7,63 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#0b3d3a">
   <title>{{ e.title }}</title>
-  <meta name="description" content="{{ e.when }}{% if e.place %} · {{ e.place }}{% endif %}">
+  <meta name="description" content="{{ e.when }}{% if e.where %} · {{ e.where }}{% endif %}">
   <meta property="og:title" content="{{ e.title }}">
-  <meta property="og:description" content="{{ e.when }}{% if e.place %} · {{ e.place }}{% endif %}">
+  <meta property="og:description" content="{{ e.when }}{% if e.where %} · {{ e.where }}{% endif %}">
   {{ favicon_links() }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="event-body">
+<body class="event-body ev-accent-{{ design.accent }} ev-layout-{{ design.layout }}">
 <main class="event-page" id="main">
   <article class="card event-card">
     {% if e.cover %}<img class="event-cover" src="{{ e.cover }}" alt="">{% endif %}
     <div class="event-card-body">
-      {% if e.host %}<p class="event-host">{{ e.host }} invites you</p>{% endif %}
-      <h1>{{ e.title }}</h1>
+      <header class="event-head">
+        {% if logo_url %}<img class="event-logo" src="{{ logo_url }}" alt="">{% endif %}
+        <div class="event-day" aria-hidden="true"><span>{{ parts.weekday[:3] }}</span><strong>{{ parts.day }}</strong><span>{{ parts.month }}</span></div>
+        <div class="event-head-text">
+          {% if e.host %}<p class="event-host">{{ e.host }} invites you</p>{% endif %}
+          <h1>{{ e.title }}</h1>
+        </div>
+      </header>
       <ul class="event-info">
         <li>{{ icon("calendar") }}<span>{{ e.when }}</span></li>
-        {% if e.place %}<li>{{ icon("map-pin") }}<span>{{ e.place }}</span></li>{% endif %}
-        {% if e.online_url %}<li>{{ icon("globe") }}<span>Online{% if e.state != "ended" %}: <a href="{{ e.online_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ e.online_url|replace("https://", "")|replace("http://", "") }}</a>{% endif %}</span></li>{% endif %}
+        {% if e.in_person and (e.venue or e.place) %}<li>{{ icon("map-pin") }}<span>{% if e.venue %}<strong>{{ e.venue }}</strong>{% if e.place %}<br>{% endif %}{% endif %}{{ e.place }}</span></li>{% endif %}
+        {% if e.online %}<li>{{ icon("globe") }}<span>Online{% if e.online_url and e.state != "ended" %} · the link is sent to guests when they join{% endif %}</span></li>{% endif %}
+        {% if e.price %}<li>{{ icon("tag") }}<span>{{ e.price }}</span></li>{% endif %}
         <li>{{ icon("users") }}<span>{{ "{:,}".format(e.people) }} {{ "person is" if e.people == 1 else "people are" }} coming{% if e.places_left is not none and e.state == "open" %} · {{ "{:,}".format(e.places_left) }} place{{ '' if e.places_left == 1 else 's' }} left{% endif %}</span></li>
       </ul>
-      {% if e.description %}<div class="event-text">{{ e.description }}</div>{% endif %}
       <div class="btn-row">
         <a class="btn btn-sm" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
-        {% if e.place %}<a class="btn btn-sm" href="https://www.google.com/maps/search/?api=1&amp;query={{ e.place|urlencode }}" target="_blank" rel="noopener noreferrer">{{ icon("map-pin", "i-sm") }} Map</a>{% endif %}
+        {% if e.map_url %}<a class="btn btn-sm" href="{{ e.map_url }}" target="_blank" rel="noopener noreferrer">{{ icon("map-pin", "i-sm") }} Map</a>{% endif %}
       </div>
+      {% if e.description %}<div class="event-text">{{ e.description }}</div>{% endif %}
+      {% if e.agenda %}
+      <section class="event-sec" aria-labelledby="agenda-title">
+        <h2 id="agenda-title">Agenda</h2>
+        <ol class="event-agenda">
+          {% for a in e.agenda %}<li>{% if a.time %}<span class="event-agenda-time">{{ a.time }}</span>{% endif %}<span>{{ a.title }}</span></li>{% endfor %}
+        </ol>
+      </section>
+      {% endif %}
+      {% if e.extras %}
+      <section class="event-sec" aria-labelledby="extras-title">
+        <h2 id="extras-title">Good to know</h2>
+        <dl class="event-extras">{% for label, text in e.extras %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+      </section>
+      {% endif %}
+      {% if contact.any or contact.name %}
+      <section class="event-sec" aria-labelledby="contact-title">
+        <h2 id="contact-title">Questions?</h2>
+        {% if contact.name %}<p class="event-contact-name">Contact {{ contact.name }}</p>{% endif %}
+        <div class="btn-row">
+          {% if contact.email %}<a class="btn btn-sm" href="mailto:{{ contact.email }}">{{ icon("mail", "i-sm") }} Email</a>{% endif %}
+          {% if contact.phone %}<a class="btn btn-sm" href="tel:{{ contact.tel }}">{{ icon("phone", "i-sm") }} Call</a>{% endif %}
+          {% if contact.wa %}<a class="btn btn-sm" href="{{ contact.wa }}" target="_blank" rel="noopener noreferrer">{{ icon("whatsapp", "i-sm") }} WhatsApp</a>{% endif %}
+        </div>
+        {% if contact.profile %}<a class="event-softcard" href="{{ contact.profile.link }}" target="_blank" rel="noopener"><img src="/assets/images/brand/icon-light.svg" alt="Softcard" width="20" height="20"> @{{ contact.profile.handle }}</a>{% endif %}
+      </section>
+      {% endif %}
     </div>
   </article>
 
@@ -51,8 +84,8 @@
       </div>
       <div class="grid-2">
         <div class="field">
-          <label for="f-phone">Phone <span class="muted">(optional)</span></label>
-          <input class="input" id="f-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" aria-describedby="e-phone">
+          <label for="f-phone">Phone{% if not e.phone_required %} <span class="muted">(optional)</span>{% endif %}</label>
+          <input class="input" id="f-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" aria-describedby="e-phone"{% if e.phone_required %} required{% endif %}>
           <p class="field-error" id="e-phone" hidden></p>
         </div>
         <div class="field">
@@ -63,6 +96,13 @@
           <p class="field-error" id="e-people" hidden></p>
         </div>
       </div>
+      {% for q in e.questions %}
+      <div class="field">
+        <label for="f-answer_{{ loop.index0 }}">{{ q.text }}{% if not q.required %} <span class="muted">(optional)</span>{% endif %}</label>
+        <input class="input" id="f-answer_{{ loop.index0 }}" name="answer_{{ loop.index0 }}" type="text" maxlength="300" data-answer{% if q.required %} required{% endif %} aria-describedby="e-answer_{{ loop.index0 }}">
+        <p class="field-error" id="e-answer_{{ loop.index0 }}" hidden></p>
+      </div>
+      {% endfor %}
       <div class="field">
         <label for="f-note">Message to the host <span class="muted">(optional)</span></label>
         <textarea class="textarea" id="f-note" name="note" rows="2" maxlength="500" aria-describedby="e-note"></textarea>
@@ -70,13 +110,17 @@
       </div>
       <label class="p-trap" aria-hidden="true">Leave this empty <input name="company_site" type="text" tabindex="-1" autocomplete="off"></label>
       <button class="btn btn-primary btn-lg" type="submit" id="join-send" data-busy-text="Joining…">{{ icon("check") }} Join</button>
-      <p class="help">The host sees your name, email, phone and message. We email you the details and a link in case you can't come. Your details are deleted 90 days after the event. <a href="/privacy#events" target="_blank" rel="noopener">Privacy</a></p>
+      <p class="help">The host sees your name, email, phone{% if e.questions %}, answers{% endif %} and message. We email you the details and a link in case you can't come. Your details are deleted 90 days after the event. <a href="/privacy#events" target="_blank" rel="noopener">Privacy</a></p>
     </form>
     <div class="card-body event-done" id="join-done" role="status" hidden>
       <div class="event-done-icon">{{ icon("check") }}</div>
       <h2>You're on the list</h2>
       <p>We sent the details to your email, with a link in case you can't come.</p>
-      <a class="btn" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
+      <p class="event-online" id="join-online" hidden>{{ icon("globe", "i-sm") }} Online link: <a id="join-online-link" href="#" rel="noopener noreferrer nofollow" target="_blank"></a></p>
+      <div class="btn-row btn-row-center">
+        <a class="btn btn-primary" id="join-pass" href="#" hidden>{{ icon("id-card", "i-sm") }} Your event card</a>
+        <a class="btn" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
+      </div>
     </div>
     {% else %}
     <div class="card-body event-done">

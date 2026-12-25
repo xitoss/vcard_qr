@@ -46,7 +46,7 @@
       <div class="event-main">
         <h2><a href="{{ e.page }}">{{ e.title }}</a> {% set s = states[e.state] %}<span class="badge {{ s[0] }}">{{ s[1] }}</span>{% if e.slug == created %} <span class="badge badge-brand">New</span>{% endif %}</h2>
         <p class="event-when">{{ icon("calendar", "i-sm") }} {{ e.when }}</p>
-        {% if e.place or e.online_url %}<p class="event-when">{{ icon("map-pin", "i-sm") }} {{ e.place or "Online" }}</p>{% endif %}
+        {% if e.where %}<p class="event-when">{{ icon("map-pin", "i-sm") }} {{ e.where }}</p>{% endif %}
         <p class="event-facts">
           <span>{{ icon("users", "i-sm") }} {% if e.past_people is not none and not e.guests %}{{ e.past_people }} came{% else %}{{ "{:,}".format(e.people) }} {{ "person" if e.people == 1 else "people" }} coming{% if e.max_people %} of {{ "{:,}".format(e.max_people) }}{% endif %}{% endif %}</span>
           <span>{{ icon("edit", "i-sm") }} {{ e.edits_left }} change{{ '' if e.edits_left == 1 else 's' }} left</span>

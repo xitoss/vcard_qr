@@ -38,28 +38,52 @@
       </div>
       <p class="help" id="tz-note">Times are in your time zone.</p>
 
-      <div class="grid-2">
+      {% set kind = event.kind if event else "in_person" %}
+      <fieldset class="field">
+        <legend class="label">Where</legend>
+        <div class="kind-row" id="f-kind">
+          {% for key, label in kinds.items() %}
+          <label class="kind-pick"><input type="radio" name="kind" value="{{ key }}"{% if key == kind %} checked{% endif %}> <span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-kind" hidden></p>
+      </fieldset>
+      <div class="grid-2" data-kind-show="in_person both"{% if kind == "online" %} hidden{% endif %}>
         <div class="field">
-          <label for="f-place">Place <span class="muted">(optional)</span></label>
-          <input class="input" id="f-place" name="place" type="text" maxlength="{{ limits.place }}" value="{{ event.place if event }}" aria-describedby="e-place" placeholder="Address or venue">
+          <label for="f-venue">Venue <span class="muted">(optional)</span></label>
+          <input class="input" id="f-venue" name="venue" type="text" maxlength="{{ limits.venue }}" value="{{ event.venue if event }}" aria-describedby="e-venue" placeholder="For example: Hotel Lakeview, Hall B">
+          <p class="field-error" id="e-venue" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-place">Address <span class="muted">(optional)</span></label>
+          <input class="input" id="f-place" name="place" type="text" maxlength="{{ limits.place }}" value="{{ event.place if event }}" aria-describedby="e-place" placeholder="Street, city">
           <p class="field-error" id="e-place" hidden></p>
         </div>
-        <div class="field">
-          <label for="f-online_url">Online link <span class="muted">(optional)</span></label>
-          <input class="input" id="f-online_url" name="online_url" type="url" inputmode="url" value="{{ event.online_url if event }}" aria-describedby="e-online_url" placeholder="Zoom, Meet or Teams link">
-          <p class="field-error" id="e-online_url" hidden></p>
-        </div>
+      </div>
+      <div class="field" data-kind-show="online both"{% if kind == "in_person" %} hidden{% endif %}>
+        <label for="f-online_url">Online link <span class="muted">(optional)</span></label>
+        <input class="input" id="f-online_url" name="online_url" type="url" inputmode="url" value="{{ event.online_url if event }}" aria-describedby="e-online_url online-help" placeholder="Zoom, Meet or Teams link">
+        <p class="help" id="online-help">Only guests who join see it: after joining and in their email. It isn't shown on the event page.</p>
+        <p class="field-error" id="e-online_url" hidden></p>
       </div>
 
-      <div class="field">
-        <label for="f-host">Host <span class="muted">(optional)</span></label>
-        <input class="input" id="f-host" name="host" type="text" maxlength="{{ limits.host }}" value="{{ event.host if event }}" aria-describedby="e-host" placeholder="Your name or your company">
-        <p class="field-error" id="e-host" hidden></p>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-host">Host <span class="muted">(optional)</span></label>
+          <input class="input" id="f-host" name="host" type="text" maxlength="{{ limits.host }}" value="{{ event.host if event }}" aria-describedby="e-host" placeholder="Your name or your company">
+          <p class="field-error" id="e-host" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-price">Price <span class="muted">(optional)</span></label>
+          <input class="input" id="f-price" name="price" type="text" maxlength="{{ limits.price }}" value="{{ event.price if event }}" aria-describedby="e-price price-help" placeholder="For example: Free, or $10 at the door">
+          <p class="help" id="price-help">Only a note for guests. Softcard doesn't take payments for events.</p>
+          <p class="field-error" id="e-price" hidden></p>
+        </div>
       </div>
 
       <div class="field">
         <label for="f-description">Description <span class="muted">(optional)</span></label>
-        <textarea class="textarea" id="f-description" name="description" rows="6" maxlength="{{ limits.description }}" aria-describedby="e-description" placeholder="What happens, what to bring, how to get there">{{ event.description if event }}</textarea>
+        <textarea class="textarea" id="f-description" name="description" rows="6" maxlength="{{ limits.description }}" aria-describedby="e-description" placeholder="What the event is about, and who it is for">{{ event.description if event }}</textarea>
         <p class="field-error" id="e-description" hidden></p>
       </div>
 
@@ -77,6 +101,71 @@
         <p class="field-error" id="e-cover" hidden></p>
       </div>
 
+      <h2 class="editor-sub">Agenda <span class="muted">(optional)</span></h2>
+      <div class="rows-edit" id="agenda" data-max="{{ agenda_max }}">
+        {% for a in (event.agenda if event else []) %}
+        <div class="agenda-row" data-row>
+          <input class="input" name="agenda_time" type="text" maxlength="{{ limits.agenda_time }}" value="{{ a.time }}" placeholder="18:30" aria-label="Time">
+          <input class="input" name="agenda_title" type="text" maxlength="{{ limits.agenda_title }}" value="{{ a.title }}" placeholder="What happens" aria-label="What happens">
+          <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this line">{{ icon("x", "i-sm") }}</button>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="field-error" id="e-agenda" hidden></p>
+      <button type="button" class="btn btn-sm btn-add" id="agenda-add">{{ icon("plus", "i-sm") }} Add a line</button>
+      <template id="agenda-template">
+        <div class="agenda-row" data-row>
+          <input class="input" name="agenda_time" type="text" maxlength="{{ limits.agenda_time }}" placeholder="18:30" aria-label="Time">
+          <input class="input" name="agenda_title" type="text" maxlength="{{ limits.agenda_title }}" placeholder="What happens" aria-label="What happens">
+          <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this line">{{ icon("x", "i-sm") }}</button>
+        </div>
+      </template>
+
+      <h2 class="editor-sub">Good to know <span class="muted">(optional)</span></h2>
+      <div class="grid-3">
+        {% for key, label in info_fields %}
+        <div class="field">
+          <label for="f-info_{{ key }}">{{ label }}</label>
+          <input class="input" id="f-info_{{ key }}" name="info_{{ key }}" type="text" maxlength="{{ limits.info }}" value="{{ (event.info or {}).get(key, '') if event }}" aria-describedby="e-info_{{ key }}">
+          <p class="field-error" id="e-info_{{ key }}" hidden></p>
+        </div>
+        {% endfor %}
+      </div>
+
+      <h2 class="editor-sub">Contact for questions <span class="muted">(optional)</span></h2>
+      {% set c = (event.contact if event else {}) or {} %}
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-contact_name">Contact person</label>
+          <input class="input" id="f-contact_name" name="contact_name" type="text" maxlength="{{ limits.name }}" value="{{ c.name }}" aria-describedby="e-contact_name">
+          <p class="field-error" id="e-contact_name" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_email">Contact email</label>
+          <input class="input" id="f-contact_email" name="contact_email" type="email" maxlength="254" value="{{ c.email }}" aria-describedby="e-contact_email">
+          <p class="field-error" id="e-contact_email" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_phone">Contact number</label>
+          <input class="input" id="f-contact_phone" name="contact_phone" type="tel" maxlength="30" value="{{ c.phone }}" aria-describedby="e-contact_phone">
+          <p class="field-error" id="e-contact_phone" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_whatsapp">WhatsApp</label>
+          <input class="input" id="f-contact_whatsapp" name="contact_whatsapp" type="tel" maxlength="30" value="{{ c.whatsapp }}" aria-describedby="e-contact_whatsapp" placeholder="With the country code, for example +880…">
+          <p class="field-error" id="e-contact_whatsapp" hidden></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-profile">Softcard profile</label>
+        <select class="select" id="f-profile" name="profile" aria-describedby="e-profile profile-help">
+          <option value="">None</option>
+          {% for p in profiles %}<option value="{{ p.slug }}"{% if event and event.profile_id == p.id %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
+        </select>
+        <p class="help" id="profile-help">{% if profiles %}Guests see the Softcard logo and the profile's @handle, and can open it.{% else %}You don't have a profile yet. <a href="/dashboard/profiles">Create one</a> to show it here.{% endif %}</p>
+        <p class="field-error" id="e-profile" hidden></p>
+      </div>
+
       <h2 class="editor-sub">Joining</h2>
       <div class="grid-2">
         <div class="field">
@@ -91,6 +180,30 @@
         </div>
       </div>
       <p class="help">When the places are taken, the page shows “Full”. Without a closing time, joining closes when the event starts.</p>
+      <label class="check"><input type="checkbox" id="f-phone_required"{% if event and event.phone_required %} checked{% endif %}> Guests must give a phone number</label>
+
+      <div class="field">
+        <span class="label">Questions for guests <span class="muted">(optional, up to {{ questions_max }})</span></span>
+        <p class="help">For example “Food allergies?” or “Company name”. The answers appear in your guest list.</p>
+        <div class="rows-edit" id="questions" data-max="{{ questions_max }}">
+          {% for q in (event.questions if event else []) %}
+          <div class="question-row" data-row>
+            <input class="input" name="question_text" type="text" maxlength="{{ limits.question }}" value="{{ q.text }}" aria-label="Question">
+            <label class="check"><input type="checkbox" name="question_required"{% if q.required %} checked{% endif %}> Required</label>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this question">{{ icon("x", "i-sm") }}</button>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-questions" hidden></p>
+        <button type="button" class="btn btn-sm btn-add" id="questions-add">{{ icon("plus", "i-sm") }} Add a question</button>
+        <template id="questions-template">
+          <div class="question-row" data-row>
+            <input class="input" name="question_text" type="text" maxlength="{{ limits.question }}" aria-label="Question">
+            <label class="check"><input type="checkbox" name="question_required"> Required</label>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this question">{{ icon("x", "i-sm") }}</button>
+          </div>
+        </template>
+      </div>
       {% if not event %}
       <label class="check"><input type="checkbox" id="f-notify" checked> Email me when somebody joins</label>
       {% endif %}

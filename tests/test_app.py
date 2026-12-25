@@ -1213,7 +1213,7 @@ class EmailAuthTests(HttpTestCase):
                       subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t",
                       title="Product launch", people=2, total=3, place="Dhaka", online_url="", host="Ada & Co",
                       event_url="https://softcard.online/e/abcd1234", calendar_url="https://softcard.online/e/abcd1234/event.ics",
-                      cancel_url="https://softcard.online/e/cancel?t=t", page_url="https://softcard.online/dashboard/events/abcd1234")
+                      cancel_url="https://softcard.online/e/cancel?t=t", pass_url="https://softcard.online/e/pass?t=t", page_url="https://softcard.online/dashboard/events/abcd1234")
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -2676,6 +2676,144 @@ class EventTests(HttpTestCase):
         self.assertEqual(self.create(cover="data:image/png;base64,AAAA").status_code, 400)
         self.assertEqual(self.client.put("/api/events/" + slug, json=self.event_body(remove_cover=True)).status_code, 200)
         self.assertEqual(self.app.test_client().get("/e/%s/cover.jpg" % slug).status_code, 404)
+
+    def full_details(self, **extra):
+        profile = self.client.post("/api/profiles", json={"label": "Work", "data": dict(PROFILE)}).json["slug"]
+        return self.event_body(**dict({
+            "kind": "both", "venue": "Hotel Lakeview, Hall B", "place": "Gulshan 2, Dhaka", "online_url": "https://meet.example.com/abc",
+            "price": "Free entry", "agenda": [{"time": "18:30", "title": "Doors open"}, {"time": "", "title": ""},
+                                              {"time": "19:00", "title": "Keynote"}],
+            "info": {"dress_code": "Smart casual", "bring": "", "parking": "Free in the basement"},
+            "questions": [{"text": "Food allergies?", "required": True}, {"text": "Company name", "required": False}],
+            "phone_required": True, "profile": profile,
+            "contact": {"name": "Rafi", "email": "rafi@example.com", "phone": "+880 1711-000000", "whatsapp": "+880 1711-222333"}},
+            **extra))
+
+    def test_more_details_on_the_page(self):
+        r = self.create(**self.full_details())
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        for text in ("Hotel Lakeview, Hall B", "Gulshan 2, Dhaka", "Free entry", "Doors open", "Keynote", "Smart casual",
+                     "Free in the basement", "Contact Rafi", 'href="mailto:rafi@example.com"', 'href="tel:+8801711000000"',
+                     'href="https://wa.me/8801711222333"', "Food allergies?", "Company name",
+                     "the link is sent to guests when they join", "maps/search"):
+            self.assertIn(text, page)
+        self.assertNotIn("What to bring", page)                     # empty lines aren't shown
+        self.assertNotIn("meet.example.com", page)                  # the online link is only for guests
+        self.assertRegex(page, r'class="event-softcard" href="[^"]+/p/[a-z0-9]{8}"[^>]*>.*@[a-z0-9]{8}')
+        self.assertNotIn("meet.example.com", self.app.test_client().get("/e/%s/event.ics" % slug).data.decode())
+        # The form shows what was saved.
+        form = self.client.get("/dashboard/events/%s/edit" % slug).data.decode()
+        for text in ('value="Doors open"', 'value="Food allergies?"', 'value="+880 1711-222333"', 'value="both" checked'):
+            self.assertIn(text, form)
+        # Online only: no venue, address or map; in person only: no online link kept.
+        self.client.put("/api/events/" + slug, json=self.full_details(kind="online"))
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertNotIn("Hotel Lakeview", page)
+        self.assertNotIn("maps/search", page)
+        self.client.put("/api/events/" + slug, json=self.full_details(kind="in_person"))
+        row = self.db.one("SELECT online_url, venue FROM events WHERE slug = %s", (slug,))
+        self.assertEqual((row["online_url"], row["venue"]), ("", "Hotel Lakeview, Hall B"))
+
+    def test_questions_phone_required_and_online_link_after_joining(self):
+        slug = self.create(**self.full_details()).json["slug"]
+        r = self.join(slug, phone="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "phone"))
+        r = self.join(slug, answers=["", "Acme"])
+        self.assertEqual((r.status_code, r.json["field"]), (400, "answer_0"))
+        r = self.join(slug, answers=["None"])
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["online_url"], "https://meet.example.com/abc")
+        self.assertIn("meet.example.com/abc", self.last_email("sara@example.com").get_body(("plain",)).get_content())
+        page = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("<dt>Food allergies?</dt><dd>None</dd>", page)
+        self.assertIn("<dt>Company name</dt><dd>—</dd>", page)
+        self.assertIn("meet.example.com/abc", page)
+        # The spreadsheet has a column for each question (Premium).
+        import zipfile
+        self.set_plan("ada@example.com", "premium")
+        x = self.client.get("/dashboard/events/%s/guests.xlsx" % slug)
+        with zipfile.ZipFile(io.BytesIO(x.data)) as z:
+            sheet = " ".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
+        for text in ("Food allergies?", "Company name", "None"):
+            self.assertIn(text, sheet)
+
+    def test_guest_card(self):
+        import json
+        slug = self.create(**self.full_details()).json["slug"]
+        r = self.join(slug, answers=["None"])
+        url = r.json["pass_url"]
+        self.assertRegex(url, r"/e/pass\?t=[\w-]{20,}$")
+        self.assertIn(url, self.last_email("sara@example.com").get_body(("plain",)).get_content())
+        path = url[url.index("/e/pass"):]
+        page = self.app.test_client().get(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
+        html = page.data.decode()
+        card = json.loads(re.search(r'id="card-data">(.*?)</script>', html, re.S).group(1))
+        self.assertEqual((card["title"], card["guest"]["name"], card["guest"]["people"], card["qr"]),
+                         ("Product launch", "Sara Khan", 2, url))
+        self.assertEqual((card["layout"], card["accent"], card["brand"]), ("banner", "teal", True))   # Basic: the standard card
+        self.assertNotIn("meet.example.com", json.dumps(card))       # the card never has the online link
+        self.assertIn("meet.example.com/abc", html)                  # but the guest sees it on the page
+        self.assertEqual(self.app.test_client().get("/e/pass?t=wrongwrongwrongwrong").status_code, 404)
+        # Leaving the list ends the card.
+        cancel = re.search(r"/e/cancel\?t=([\w%-]+)", self.last_email("sara@example.com").get_body(("plain",)).get_content()).group(1)
+        from urllib.parse import unquote
+        self.app.test_client().post("/api/e/cancel", json={"token": unquote(cancel)})
+        self.assertEqual(self.app.test_client().get(path).status_code, 404)
+
+    def test_premium_design_and_logo(self):
+        import base64, json
+        from PIL import Image
+        slug = self.create().json["slug"]
+        body = {"accent": "rose", "layout": "split"}
+        r = self.client.put("/api/events/%s/design" % slug, json=body)
+        self.assertEqual(r.status_code, 403)                          # Basic: the standard design
+        owner = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("Upgrade to Premium", owner)
+        self.assertIn('"layout": "banner"', owner)
+        self.set_plan("ada@example.com", "premium")
+        for bad, field in (({"accent": "neon"}, "accent"), ({"layout": "poster"}, "layout"),
+                           ({"logo": "data:image/png;base64,AAAA"}, "logo")):
+            r = self.client.put("/api/events/%s/design" % slug, json=dict(body, **bad))
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        buf = io.BytesIO()
+        Image.new("RGBA", (900, 300), (190, 18, 60, 255)).save(buf, "PNG")
+        r = self.client.put("/api/events/%s/design" % slug,
+                            json=dict(body, logo="data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["design"], body)
+        self.assertEqual(self.db.one("SELECT edits FROM events WHERE slug = %s", (slug,))["edits"], 0)   # not a change
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("ev-accent-rose ev-layout-split", page)
+        self.assertNotIn("Made with <strong>Softcard</strong>", page)
+        logo = re.search(r'class="event-logo" src="([^"]+)"', page).group(1)
+        self.assertEqual(self.app.test_client().get(logo).mimetype, "image/png")
+        card = json.loads(re.search(r'id="card-data">(.*?)</script>', self.client.get("/dashboard/events/" + slug).data.decode(), re.S).group(1))
+        self.assertEqual((card["accent"], card["layout"], card["brand"], card["logo"]), ("rose", "split", False, logo))
+        # When Premium ends, the standard design is back (the choice is kept for later).
+        self.set_plan("ada@example.com", "free")
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("ev-accent-teal ev-layout-banner", page)
+        self.assertNotIn("event-logo", page)
+        self.assertEqual(self.client.put("/api/events/%s/design" % slug, json={"accent": "teal", "layout": "banner", "remove_logo": True}).status_code, 403)
+
+    def test_validation_of_the_new_details(self):
+        other = self.app.test_client()
+        self.register(other, email="grace@example.com")
+        theirs = other.post("/api/profiles", json={"label": "Work", "data": dict(PROFILE)}).json["slug"]
+        cases = (({"kind": "party"}, "kind"), ({"profile": theirs}, "profile"),
+                 ({"questions": [{"text": "Q%d" % n} for n in range(4)]}, "questions"),
+                 ({"questions": [{"text": "Same"}, {"text": "same"}]}, "questions"),
+                 ({"agenda": [{"time": "", "title": ""}, {"time": "19:00", "title": ""}]}, "agenda_1_title"),
+                 ({"contact": {"email": "not an email"}}, "contact_email"),
+                 ({"contact": {"whatsapp": "12"}}, "contact_whatsapp"),
+                 ({"info": {"parking": "x" * 201}}, "info_parking"), ({"price": "x" * 81}, "price"))
+        for extra, field in cases:
+            r = self.create(**extra)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), extra)
 
     def test_forget_visitor_also_deletes_guests(self):
         from softcard import repo

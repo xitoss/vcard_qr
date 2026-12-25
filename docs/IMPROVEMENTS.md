@@ -21,6 +21,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Email limit text** under **Content > Emails** no longer names a provider | `feature/two-factor` | — |
 | **Events** (R): create an event, share its private link or QR code, guests join without an account and get an email with a "Can't come" link; the owner sees the guest list. Basic: 3 events in total, Premium: no limit; 5 changes per event | `feature/events` | Database change (migration 025, runs by itself). The privacy policy changed: set its "Last updated" date on release day. Optional settings `FREE_EVENT_QUOTA` and `EVENT_EDIT_LIMIT` (default 3 and 5) |
 | **New dashboard layout.** `/dashboard` is now an overview (totals, busiest profiles, next events, newest contacts; views per day with Premium); the profiles list moved to `/dashboard/profiles`. A sidebar on the signed-in pages has Dashboard, Profiles, Events, Contacts and Account, with the plan and its limits. The header has Static QR, Articles and an account menu (the account picture, or initials until one is uploaded on the Account page; name from the email, Dashboard, Log out). Profile photos aren't used for it, because a profile can be for someone else. On phones the sidebar opens from the menu button | `feature/events` | — |
+| **Events, more (R2):** in person / online / both, venue and address with a map, price note, agenda, good-to-know lines, up to 3 questions for guests, phone required, contact for questions (person, email, phone, WhatsApp, Softcard profile as @handle). The online link only for guests. A card for each guest after joining (a phone-sized picture with their own QR code). The owner shares an A5 flyer (picture and PDF). Premium: 3 layouts, colours and a logo | `feature/events-more` | Migration 027 runs by itself. The privacy policy changed (answers to the host's questions): set its date on release day |
 | **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 
 ## Released in 2.0.14
@@ -118,7 +119,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
 | R | [Events](#r-events) | Large | Done on dev |
-| R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | To do |
+| R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -590,6 +591,13 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
   - **QR code:** download as PNG or SVG.
   - **Small event card:** a picture with the event name, venue, date and QR code, made for messaging apps and social posts.
   - **Printable event card:** a PDF like the profile visiting card, to print and hand out or put on a poster.
+
+**Done** on `feature/events-more`, as planned above. Also:
+
+- The Basic standard design is the "banner" layout in teal, on the event page and on the cards.
+- When Premium ends, the standard design is shown again; the owner's choice and logo are kept for when Premium comes back.
+- Changed after the first review: only a front side. The owner gets an **A5 flyer** (a picture to share, and a simple one-page PDF to print, without bleed or cut marks); the guest's card has the **shape of a phone screen** (a picture to keep on the phone, no PDF). The cards are drawn in the browser.
+- On the owner's page, "Share…" opens the phone's share menu where it exists.
 
 **Later, not now:** show who's coming (first names), a waiting list when the event is full, a reminder email the day before, check-in at the door with the guest's QR code.
 

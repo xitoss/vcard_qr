@@ -8,6 +8,7 @@ When: {{ when }}
 {% endif %}{% if online_url %}Online: {{ online_url }}
 {% endif %}{% if host %}Host: {{ host }}
 {% endif %}
+Your event card, to show at the entrance: {{ pass_url }}
 See the event: {{ event_url }}
 Add it to your calendar: {{ calendar_url }}
 
