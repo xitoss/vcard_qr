@@ -38,11 +38,11 @@
 {% macro bar(inv, scenes) -%}
 <nav class="iv-bar" aria-label="Invitation">
   {% set target = 'when' if 'date' in scenes else 'where' if 'place' in scenes else 'reply' if 'reply' in scenes else '' %}
-  {% if target %}<a class="iv-chip" href="#{{ target }}">When &amp; where</a>{% endif %}
+  {% if target %}<a class="iv-round" href="#{{ target }}" aria-label="When and where" title="When and where"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg></a>{% endif %}
   {% if inv.state == "open" %}
   <button type="button" class="iv-btn iv-join" data-open-reply id="join-button">Join</button>
   {% else %}
-  <span class="iv-chip iv-closed">Replies closed</span>
+  <span class="iv-closed">Replies closed</span>
   {% endif %}
 </nav>
 {%- endmacro %}
