@@ -2677,6 +2677,83 @@ class EventTests(HttpTestCase):
         self.assertEqual(self.client.put("/api/events/" + slug, json=self.event_body(remove_cover=True)).status_code, 200)
         self.assertEqual(self.app.test_client().get("/e/%s/cover.jpg" % slug).status_code, 404)
 
+    def full_details(self, **extra):
+        profile = self.client.post("/api/profiles", json={"label": "Work", "data": dict(PROFILE)}).json["slug"]
+        return self.event_body(**dict({
+            "kind": "both", "venue": "Hotel Lakeview, Hall B", "place": "Gulshan 2, Dhaka", "online_url": "https://meet.example.com/abc",
+            "price": "Free entry", "agenda": [{"time": "18:30", "title": "Doors open"}, {"time": "", "title": ""},
+                                              {"time": "19:00", "title": "Keynote"}],
+            "info": {"dress_code": "Smart casual", "bring": "", "parking": "Free in the basement"},
+            "questions": [{"text": "Food allergies?", "required": True}, {"text": "Company name", "required": False}],
+            "phone_required": True, "profile": profile,
+            "contact": {"name": "Rafi", "email": "rafi@example.com", "phone": "+880 1711-000000", "whatsapp": "+880 1711-222333"}},
+            **extra))
+
+    def test_more_details_on_the_page(self):
+        r = self.create(**self.full_details())
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        for text in ("Hotel Lakeview, Hall B", "Gulshan 2, Dhaka", "Free entry", "Doors open", "Keynote", "Smart casual",
+                     "Free in the basement", "Contact Rafi", 'href="mailto:rafi@example.com"', 'href="tel:+8801711000000"',
+                     'href="https://wa.me/8801711222333"', "Food allergies?", "Company name",
+                     "the link is sent to guests when they join", "maps/search"):
+            self.assertIn(text, page)
+        self.assertNotIn("What to bring", page)                     # empty lines aren't shown
+        self.assertNotIn("meet.example.com", page)                  # the online link is only for guests
+        self.assertRegex(page, r'class="event-softcard" href="[^"]+/p/[a-z0-9]{8}"[^>]*>.*@[a-z0-9]{8}')
+        self.assertNotIn("meet.example.com", self.app.test_client().get("/e/%s/event.ics" % slug).data.decode())
+        # The form shows what was saved.
+        form = self.client.get("/dashboard/events/%s/edit" % slug).data.decode()
+        for text in ('value="Doors open"', 'value="Food allergies?"', 'value="+880 1711-222333"', 'value="both" checked'):
+            self.assertIn(text, form)
+        # Online only: no venue, address or map; in person only: no online link kept.
+        self.client.put("/api/events/" + slug, json=self.full_details(kind="online"))
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertNotIn("Hotel Lakeview", page)
+        self.assertNotIn("maps/search", page)
+        self.client.put("/api/events/" + slug, json=self.full_details(kind="in_person"))
+        row = self.db.one("SELECT online_url, venue FROM events WHERE slug = %s", (slug,))
+        self.assertEqual((row["online_url"], row["venue"]), ("", "Hotel Lakeview, Hall B"))
+
+    def test_questions_phone_required_and_online_link_after_joining(self):
+        slug = self.create(**self.full_details()).json["slug"]
+        r = self.join(slug, phone="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "phone"))
+        r = self.join(slug, answers=["", "Acme"])
+        self.assertEqual((r.status_code, r.json["field"]), (400, "answer_0"))
+        r = self.join(slug, answers=["None"])
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["online_url"], "https://meet.example.com/abc")
+        self.assertIn("meet.example.com/abc", self.last_email("sara@example.com").get_body(("plain",)).get_content())
+        page = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("<dt>Food allergies?</dt><dd>None</dd>", page)
+        self.assertIn("<dt>Company name</dt><dd>—</dd>", page)
+        self.assertIn("meet.example.com/abc", page)
+        # The spreadsheet has a column for each question (Premium).
+        import zipfile
+        self.set_plan("ada@example.com", "premium")
+        x = self.client.get("/dashboard/events/%s/guests.xlsx" % slug)
+        with zipfile.ZipFile(io.BytesIO(x.data)) as z:
+            sheet = " ".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
+        for text in ("Food allergies?", "Company name", "None"):
+            self.assertIn(text, sheet)
+
+    def test_validation_of_the_new_details(self):
+        other = self.app.test_client()
+        self.register(other, email="grace@example.com")
+        theirs = other.post("/api/profiles", json={"label": "Work", "data": dict(PROFILE)}).json["slug"]
+        cases = (({"kind": "party"}, "kind"), ({"profile": theirs}, "profile"),
+                 ({"questions": [{"text": "Q%d" % n} for n in range(4)]}, "questions"),
+                 ({"questions": [{"text": "Same"}, {"text": "same"}]}, "questions"),
+                 ({"agenda": [{"time": "", "title": ""}, {"time": "19:00", "title": ""}]}, "agenda_1_title"),
+                 ({"contact": {"email": "not an email"}}, "contact_email"),
+                 ({"contact": {"whatsapp": "12"}}, "contact_whatsapp"),
+                 ({"info": {"parking": "x" * 201}}, "info_parking"), ({"price": "x" * 81}, "price"))
+        for extra, field in cases:
+            r = self.create(**extra)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), extra)
+
     def test_forget_visitor_also_deletes_guests(self):
         from softcard import repo
         slug = self.create().json["slug"]

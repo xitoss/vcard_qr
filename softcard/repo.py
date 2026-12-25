@@ -1323,10 +1323,17 @@ def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
 
 EVENT_COLUMNS = ("e.id, e.user_id, e.slug, e.title, e.host, e.starts_at, e.ends_at, e.utc_offset, e.place, e.online_url, "
                  "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, "
+                 "e.kind, e.venue, e.price, e.agenda, e.info, e.questions, e.phone_required, e.contact, e.profile_id, "
                  "e.cover IS NOT NULL AS has_cover, "
                  "(SELECT count(*) FROM event_guests g WHERE g.event_id = e.id) AS guests, "
                  "(SELECT coalesce(sum(g.people), 0) FROM event_guests g WHERE g.event_id = e.id) AS people")
-EVENT_FIELDS = ("title", "host", "starts_at", "ends_at", "utc_offset", "place", "online_url", "description", "max_people", "closes_at")
+EVENT_FIELDS = ("title", "host", "starts_at", "ends_at", "utc_offset", "place", "online_url", "description", "max_people", "closes_at",
+                "kind", "venue", "price", "agenda", "info", "questions", "phone_required", "contact", "profile_id")
+EVENT_JSON = ("agenda", "info", "questions", "contact")
+
+
+def _event_values(d: Dict[str, Any]) -> List[Any]:
+    return [Jsonb(d[k]) if k in EVENT_JSON else d[k] for k in EVENT_FIELDS]
 
 
 class QuotaReached(Exception):
@@ -1356,6 +1363,13 @@ def get_public_event(db: Database, slug: str) -> Optional[Dict[str, Any]]:
                   "WHERE e.slug = %s AND u.disabled_at IS NULL", (slug,))
 
 
+def event_profile(db: Database, user_id: int, profile_id: Optional[int]) -> Optional[Dict[str, Any]]:
+    """The owner's profile that an event links to (None if it was deleted)."""
+    if not profile_id:
+        return None
+    return db.one("SELECT " + PROFILE_COLUMNS + " FROM profiles p WHERE p.id = %s AND p.user_id = %s", (profile_id, user_id))
+
+
 def get_event_cover(db: Database, slug: str) -> Optional[Dict[str, Any]]:
     return db.one("SELECT e.cover, e.updated_at FROM events e JOIN users u ON u.id = e.user_id "
                   "WHERE e.slug = %s AND e.cover IS NOT NULL AND u.disabled_at IS NULL", (slug,))
@@ -1372,7 +1386,7 @@ def create_event(db: Database, user_id: int, quota: Optional[int], d: Dict[str, 
             if conn.execute("SELECT 1 FROM events WHERE slug = %s", (slug,)).fetchone():
                 continue
             conn.execute("INSERT INTO events (user_id, slug, cover, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, "
-                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover] + [d[k] for k in EVENT_FIELDS])
+                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover] + _event_values(d))
             conn.execute("UPDATE users SET events_created = events_created + 1 WHERE id = %s", (user_id,))
             return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
     raise RuntimeError("could not allocate a unique event slug")
@@ -1381,7 +1395,7 @@ def create_event(db: Database, user_id: int, quota: Optional[int], d: Dict[str, 
 def update_event(db: Database, user_id: int, slug: str, edit_limit: int, d: Dict[str, Any], cover: Any) -> Any:
     """Change the details: the row, "limit" (no changes left) or None (no such event). cover: bytes, None or KEEP_PHOTO."""
     sets = [k + " = %s" for k in EVENT_FIELDS] + ["edits = edits + 1", "updated_at = now()"]
-    params: List[Any] = [d[k] for k in EVENT_FIELDS]
+    params: List[Any] = _event_values(d)
     if cover is not KEEP_PHOTO:
         sets.append("cover = %s")
         params.append(cover)
@@ -1404,7 +1418,8 @@ def delete_event(db: Database, user_id: int, slug: str) -> bool:
 
 
 def event_guests(db: Database, event_id: int) -> List[Dict[str, Any]]:
-    return db.all("SELECT id, name, email, phone, people, note, created_at FROM event_guests WHERE event_id = %s ORDER BY id DESC",
+    return db.all("SELECT id, name, email, phone, people, note, answers, created_at FROM event_guests WHERE event_id = %s "
+                  "ORDER BY id DESC",
                   (event_id,))
 
 
@@ -1423,9 +1438,9 @@ def add_guest(db: Database, event_id: int, g: Dict[str, Any], cancel_hash: str, 
             return "kept_max"
         if event["max_people"] is not None and taken["people"] + g["people"] > event["max_people"]:
             return "full"
-        conn.execute("INSERT INTO event_guests (event_id, name, email, phone, people, note, cancel_hash) "
-                     "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                     (event_id, g["name"], g["email"], g["phone"], g["people"], g["note"], cancel_hash))
+        conn.execute("INSERT INTO event_guests (event_id, name, email, phone, people, note, answers, cancel_hash) "
+                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                     (event_id, g["name"], g["email"], g["phone"], g["people"], g["note"], Jsonb(g.get("answers", [])), cancel_hash))
         return "added"
 
 

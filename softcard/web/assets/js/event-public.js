@@ -14,7 +14,7 @@
     } catch (e) {
       return { error: 'No connection. Check your internet, then try again.' };
     }
-    if (res.ok) return null;
+    if (res.ok) return { ok: await res.json().catch(function () { return {}; }) };
     var data = await res.json().catch(function () { return null; });
     return data && data.error ? data : { error: 'Something went wrong. Please try again.' };
   }
@@ -53,12 +53,22 @@
       clear();
       var body = { token: form.getAttribute('data-token'), people: Number(form.elements.people.value) || 1 };
       ['name', 'email', 'phone', 'note', 'company_site'].forEach(function (key) { body[key] = form.elements[key].value; });
+      body.answers = Array.prototype.map.call(form.querySelectorAll('[data-answer]'), function (input) { return input.value; });
       if (!body.name.trim()) { fail('Your name is required.', 'name'); return; }
       if (!body.email.trim()) { fail('Your email address is required.', 'email'); return; }
+      if (form.elements.phone.required && !body.phone.trim()) { fail('Your phone number is required.', 'phone'); return; }
+      var missing = Array.prototype.filter.call(form.querySelectorAll('[data-answer][required]'), function (i) { return !i.value.trim(); })[0];
+      if (missing) { fail('Please answer this question.', missing.name); return; }
       busy(send, true);
-      var problem = await post(form.getAttribute('data-url'), body);
+      var result = await post(form.getAttribute('data-url'), body);
       busy(send, false);
-      if (problem) { fail(problem.error, problem.field); return; }
+      if (result.error) { fail(result.error, result.field); return; }
+      if (result.ok && result.ok.online_url) {
+        var link = document.getElementById('join-online-link');
+        link.href = result.ok.online_url;
+        link.textContent = result.ok.online_url.replace(/^https?:\/\//, '');
+        document.getElementById('join-online').hidden = false;
+      }
       form.hidden = true;
       var done = document.getElementById('join-done');
       done.hidden = false;
@@ -77,7 +87,7 @@
       busy(cancel, true);
       var problem = await post('/api/e/cancel', { token: cancel.getAttribute('data-token') });
       busy(cancel, false);
-      if (problem) { error.textContent = problem.error; error.hidden = false; return; }
+      if (problem.error) { error.textContent = problem.error; error.hidden = false; return; }
       document.getElementById('cancel-ask').hidden = true;
       document.getElementById('cancel-done').hidden = false;
     });

@@ -5,8 +5,9 @@
   GET    /dashboard/events/<slug>             one event: link, QR code and the guests
   GET    /dashboard/events/<slug>/edit        form to change it (EDIT_LIMIT times)
   GET    /dashboard/events/<slug>/guests.xlsx the guests as a spreadsheet (Premium)
-  POST   /api/events                          create  {title, host, starts, ends, closes, utc_offset, place, online_url,
-                                                       description, max_people, cover, notify}
+  POST   /api/events                          create  {title, host, starts, ends, closes, utc_offset, kind, venue, place,
+                                                       online_url, description, price, agenda, info, questions,
+                                                       phone_required, contact, profile, max_people, cover, notify}
   PUT    /api/events/<slug>                   change the details (same fields; remove_cover)
   PUT    /api/events/<slug>/notify            email the owner when somebody joins? {on}
   DELETE /api/events/<slug>                   delete the event and its guests
@@ -14,7 +15,7 @@
   GET    /e/<slug>                            the event page (what the link and QR code open); never in search engines
   GET    /e/<slug>/cover.jpg                  its cover picture
   GET    /e/<slug>/event.ics                  "Add to calendar"
-  POST   /api/e/<slug>/join                   join {name, email, phone, people, note, token}
+  POST   /api/e/<slug>/join                   join {name, email, phone, people, note, answers, token}
   GET    /e/cancel?t=<token>                  the "Can't come" link from the guest's email
   POST   /api/e/cancel                        {token}
 
@@ -28,6 +29,10 @@ hourly in the background); the event keeps how many people came.
 Against spam, as for "Share your details": a signed form token that is neither
 too new nor too old, a field that only programs fill in, links are refused, and
 limits per visitor and per event.
+
+The online link isn't on the event page: guests get it when they join, and in
+their email. The contact details and the owner's Softcard profile are shown on
+the page, for questions.
 """
 
 import hashlib
@@ -56,6 +61,11 @@ SLUG_RE = re.compile(r"^[a-z0-9]{8}$")
 LOCAL_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$")         # <input type="datetime-local">
 TITLE_LIMIT, HOST_LIMIT, PLACE_LIMIT, DESCRIPTION_LIMIT = 120, 80, 200, 3000
 NAME_LIMIT, NOTE_LIMIT = 80, 500
+VENUE_LIMIT, PRICE_LIMIT, INFO_LIMIT, ANSWER_LIMIT = 120, 80, 200, 300
+AGENDA_MAX, AGENDA_TIME_LIMIT, AGENDA_TITLE_LIMIT = 10, 20, 120
+QUESTIONS_MAX, QUESTION_LIMIT = 3, 120
+KINDS = {"in_person": "In person", "online": "Online", "both": "In person and online"}
+INFO = (("dress_code", "Dress code"), ("bring", "What to bring"), ("parking", "Parking"))
 PEOPLE_MAX = 10                     # people one guest can bring, with themselves
 MAX_PEOPLE_LIMIT = 100_000
 GUESTS_KEPT_MAX = 5000              # per event, against abuse
@@ -161,10 +171,36 @@ def urls(e: Dict[str, Any]) -> Dict[str, str]:
     }
 
 
+def where_text(e: Dict[str, Any]) -> str:
+    """The venue and address, or "Online"."""
+    place = ", ".join(x for x in (e["venue"], e["place"]) if x)
+    return place or ("Online" if e["online_url"] or e["kind"] == "online" else "")
+
+
+def contact_view(e: Dict[str, Any], profile: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The contact for questions, with links. profile: the owner's profile row the event links to."""
+    c = e["contact"] or {}
+    out = {"name": c.get("name", ""), "email": c.get("email", ""), "phone": c.get("phone", ""),
+           "whatsapp": c.get("whatsapp", ""), "tel": re.sub(r"[^0-9+]", "", c.get("phone", "")),
+           "wa": "https://wa.me/" + re.sub(r"[^0-9]", "", c.get("whatsapp", "")) if c.get("whatsapp") else "",
+           "profile": None}
+    if profile:
+        from .profiles import urls as profile_urls
+        link = profile_urls(profile)["link"]
+        out["profile"] = {"link": link, "handle": link.rsplit("/p/", 1)[-1]}
+    out["any"] = bool(out["email"] or out["phone"] or out["whatsapp"] or out["profile"])
+    return out
+
+
 def view(e: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
     """What the pages show for one event."""
-    return dict(e, **urls(e), when=when_text(e), state=state(e), places_left=places_left(e),
-                edits_left=max(0, edit_limit - e["edits"]), day=_local(e["starts_at"], e["utc_offset"]))
+    info = e["info"] or {}
+    return dict(e, **urls(e), when=when_text(e), state=state(e), places_left=places_left(e), where=where_text(e),
+                edits_left=max(0, edit_limit - e["edits"]), day=_local(e["starts_at"], e["utc_offset"]),
+                kind_label=KINDS.get(e["kind"], ""), in_person=e["kind"] != "online", online=e["kind"] != "in_person",
+                extras=[(label, info[key]) for key, label in INFO if info.get(key)],
+                map_url="https://www.google.com/maps/search/?api=1&query=" + quote(where_text(e))
+                if e["kind"] != "online" and (e["place"] or e["venue"]) else "")
 
 
 def quota(user: Dict[str, Any]) -> Dict[str, Any]:
@@ -197,6 +233,31 @@ def validate_event(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
         raise ValidationError("Joining must close before the event is over.", "closes")
     if creating and d["starts_at"] < datetime.now(timezone.utc):
         raise ValidationError("The start is in the past.", "starts")
+    kind = body.get("kind", "in_person")
+    if kind not in KINDS:
+        raise ValidationError("Choose whether the event is in person, online or both.", "kind")
+    d["kind"] = kind
+    d["venue"] = check_text("venue", "The venue", normalize_text(body.get("venue")), VENUE_LIMIT, False)
+    if kind == "online":
+        d["venue"] = d["place"] = ""
+    if kind == "in_person":
+        d["online_url"] = ""
+    d["price"] = check_text("price", "The price", normalize_text(body.get("price")), PRICE_LIMIT, False)
+    d["agenda"] = _agenda(body.get("agenda"))
+    info = body.get("info") if isinstance(body.get("info"), dict) else {}
+    d["info"] = {key: check_text("info_" + key, label, normalize_text(info.get(key)), INFO_LIMIT, False) for key, label in INFO}
+    d["info"] = {k: v for k, v in d["info"].items() if v}
+    d["questions"] = _questions(body.get("questions"))
+    d["phone_required"] = body.get("phone_required") is True
+    c = body.get("contact") if isinstance(body.get("contact"), dict) else {}
+    d["contact"] = {k: v for k, v in {
+        "name": check_text("contact_name", "The contact person", normalize_text(c.get("name")), NAME_LIMIT, False),
+        "email": validate_email("contact_email", "The contact email", normalize_text(c.get("email"))),
+        "phone": validate_phone("contact_phone", "The contact number", normalize_text(c.get("phone")), False),
+        "whatsapp": validate_phone("contact_whatsapp", "The WhatsApp number", normalize_text(c.get("whatsapp")), False),
+    }.items() if v}
+    if d["contact"].get("whatsapp") and len(re.sub(r"[^0-9]", "", d["contact"]["whatsapp"])) < 7:
+        raise ValidationError("Enter the WhatsApp number with its country code, for example +880 1711-000000.", "contact_whatsapp")
     limit = body.get("max_people")
     if limit in (None, ""):
         d["max_people"] = None
@@ -208,10 +269,44 @@ def validate_event(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
     return d
 
 
-def validate_guest(body: Dict[str, Any]) -> Dict[str, Any]:
+def _agenda(value: Any) -> list:
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list) or len(value) > AGENDA_MAX:
+        raise ValidationError("The agenda can have up to %d lines." % AGENDA_MAX, "agenda")
+    out = []
+    for i, item in enumerate(value):
+        item = item if isinstance(item, dict) else {}
+        time = check_text("agenda_%d_time" % i, "The time", normalize_text(item.get("time")), AGENDA_TIME_LIMIT, False)
+        title = check_text("agenda_%d_title" % i, "The agenda line", normalize_text(item.get("title")), AGENDA_TITLE_LIMIT, False)
+        if time and not title:
+            raise ValidationError("Add what happens at %s." % time, "agenda_%d_title" % i)
+        if title:
+            out.append({"time": time, "title": title})
+    return out
+
+
+def _questions(value: Any) -> list:
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list) or len(value) > QUESTIONS_MAX:
+        raise ValidationError("You can ask guests up to %d questions." % QUESTIONS_MAX, "questions")
+    out = []
+    for i, item in enumerate(value):
+        item = item if isinstance(item, dict) else {}
+        text = check_text("question_%d" % i, "The question", normalize_text(item.get("text")), QUESTION_LIMIT, False)
+        if text:
+            out.append({"text": text, "required": item.get("required") is True})
+    if len({q["text"].lower() for q in out}) < len(out):
+        raise ValidationError("Two questions are the same.", "questions")
+    return out
+
+
+def validate_guest(body: Dict[str, Any], e: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    phone_label = "Your phone number"
     out = {"name": check_text("name", "Your name", normalize_text(body.get("name")), NAME_LIMIT, True),
            "email": validate_email("email", "Your email address", normalize_text(body.get("email"))),
-           "phone": validate_phone("phone", "Your phone number", normalize_text(body.get("phone")), False),
+           "phone": validate_phone("phone", phone_label, normalize_text(body.get("phone")), bool(e and e["phone_required"])),
            "note": validate_multiline("note", "Your message", body.get("note"), NOTE_LIMIT)}
     if not out["email"]:
         raise ValidationError("Your email address is required: we send you the details and a link to cancel.", "email")
@@ -222,7 +317,26 @@ def validate_guest(body: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("name", "note"):
         if LINK_RE.search(out[key]):
             raise ValidationError("Web addresses can't be sent here. Please remove the link.", key)
+    answers = body.get("answers") if isinstance(body.get("answers"), list) else []
+    out["answers"] = []
+    for i, q in enumerate((e or {}).get("questions") or []):
+        answer = check_text("answer_%d" % i, "The answer", normalize_text(answers[i] if i < len(answers) else ""),
+                            ANSWER_LIMIT, q["required"])
+        if LINK_RE.search(answer):
+            raise ValidationError("Web addresses can't be sent here. Please remove the link.", "answer_%d" % i)
+        out["answers"].append({"q": q["text"], "a": answer})
     return out
+
+
+def _profile_id(user: Dict[str, Any], body: Dict[str, Any]) -> Optional[int]:
+    """The owner's own profile to show on the event page, by its slug (or none)."""
+    slug = body.get("profile")
+    if slug in (None, ""):
+        return None
+    row = repo.get_own_profile(db(), user["id"], slug) if isinstance(slug, str) and SLUG_RE.match(slug) else None
+    if not row:
+        raise ValidationError("Choose one of your profiles.", "profile")
+    return row["id"]
 
 
 def _cover(body: Dict[str, Any]) -> Any:
@@ -249,8 +363,13 @@ def _form(user: Dict[str, Any], e: Optional[Dict[str, Any]]):
     if e:
         form = dict(view(e, limit), starts=_input_value(e["starts_at"], e["utc_offset"]),
                     ends=_input_value(e["ends_at"], e["utc_offset"]), closes=_input_value(e["closes_at"], e["utc_offset"]))
-    return render_template("app/event_edit.html", user=user, event=form, quota=quota(user), edit_limit=limit,
-                           limits={"title": TITLE_LIMIT, "host": HOST_LIMIT, "place": PLACE_LIMIT, "description": DESCRIPTION_LIMIT})
+    profiles = [{"slug": p["slug"], "label": p["data"].get("name") or p["label"], "id": p["id"]}
+                for p in repo.list_profiles(db(), user["id"])]
+    return render_template("app/event_edit.html", user=user, event=form, quota=quota(user), edit_limit=limit, kinds=KINDS,
+                           info_fields=INFO, profiles=profiles, agenda_max=AGENDA_MAX, questions_max=QUESTIONS_MAX,
+                           limits={"title": TITLE_LIMIT, "host": HOST_LIMIT, "place": PLACE_LIMIT, "description": DESCRIPTION_LIMIT,
+                                   "venue": VENUE_LIMIT, "price": PRICE_LIMIT, "info": INFO_LIMIT, "name": NAME_LIMIT,
+                                   "agenda_time": AGENDA_TIME_LIMIT, "agenda_title": AGENDA_TITLE_LIMIT, "question": QUESTION_LIMIT})
 
 
 @bp.get("/dashboard/events/new")
@@ -281,7 +400,7 @@ def event_page(slug: str):
         abort(404)
     guests = [dict(g, tel=re.sub(r"[^0-9+]", "", g["phone"])) for g in repo.event_guests(db(), e["id"])]
     return render_template("app/event.html", user=user, e=view(e, user["plan_info"]["event_edits"]), guests=guests,
-                           keep_days=KEEP_GUESTS_DAYS)
+                           keep_days=KEEP_GUESTS_DAYS, contact=contact_view(e, repo.event_profile(db(), user["id"], e["profile_id"])))
 
 
 @bp.get("/dashboard/events/<slug>/guests.xlsx")
@@ -293,9 +412,17 @@ def guests_spreadsheet(slug: str):
         abort(404)
     if not user["plan_info"]["premium"]:
         return redirect("/account#plan")
-    data = xlsx("Guests", (("Name", 28), ("Email", 32), ("Phone", 20), ("People", 8), ("Message", 50), ("Joined (UTC)", 18)),
-                ((g["name"], g["email"], g["phone"], str(g["people"]), g["note"],
-                  g["created_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")) for g in repo.event_guests(db(), e["id"])))
+    guests = repo.event_guests(db(), e["id"])
+    asked = [q["text"] for q in e["questions"]]                 # today's questions, then older ones that guests answered
+    for g in guests:
+        asked += [a["q"] for a in g["answers"] if a["q"] not in asked]
+
+    def row(g):
+        answers = {a["q"]: a["a"] for a in g["answers"]}
+        return ((g["name"], g["email"], g["phone"], str(g["people"]), g["note"]) + tuple(answers.get(q, "") for q in asked)
+                + (g["created_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"),))
+    data = xlsx("Guests", (("Name", 28), ("Email", 32), ("Phone", 20), ("People", 8), ("Message", 50))
+                + tuple((q, 30) for q in asked) + (("Joined (UTC)", 18),), (row(g) for g in guests))
     resp = Response(data, mimetype=MIME)
     resp.headers["Content-Disposition"] = 'attachment; filename="softcard-guests-%s.xlsx"' % slug
     return resp
@@ -315,6 +442,7 @@ def api_create():
         return api_error("Invalid request.", 400)
     try:
         d = validate_event(body, True)
+        d["profile_id"] = _profile_id(user, body)
         cover = process_cover(body["cover"]) if body.get("cover") else None
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
@@ -340,6 +468,7 @@ def api_update(slug: str):
         return api_error("This event does not exist.", 404)
     try:
         d = validate_event(body, False)
+        d["profile_id"] = _profile_id(user, body)
         cover = _cover(body)
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
@@ -403,6 +532,7 @@ def public_event(slug: str):
     e = _public(slug)
     v = view(e, 0)
     resp = Response(render_template("event_public.html", e=v, branding=not e["premium"], people_max=PEOPLE_MAX,
+                                    contact=contact_view(e, repo.event_profile(db(), e["user_id"], e["profile_id"])),
                                     token=_signer().dumps(slug) if v["state"] == "open" else ""))
     resp.headers["Content-Security-Policy"] = CSP_EVENT
     return _private(resp)
@@ -437,8 +567,8 @@ def calendar_file(slug: str):
              "BEGIN:VEVENT", "UID:%s@softcard-events" % e["slug"], "DTSTAMP:" + _ics_time(datetime.now(timezone.utc)),
              "DTSTART:" + _ics_time(e["starts_at"]), "DTEND:" + _ics_time(end), "SUMMARY:" + _ics_text(e["title"]),
              "DESCRIPTION:" + _ics_text((e["description"] + "\n\n" if e["description"] else "") + link)]
-    if e["place"] or e["online_url"]:
-        lines.append("LOCATION:" + _ics_text(e["place"] or e["online_url"]))
+    if where_text(e) and where_text(e) != "Online":
+        lines.append("LOCATION:" + _ics_text(where_text(e)))
     lines += ["URL:" + link, "END:VEVENT", "END:VCALENDAR"]
     resp = Response("\r\n".join(lines) + "\r\n", mimetype="text/calendar")
     resp.headers["Content-Type"] = "text/calendar; charset=utf-8"
@@ -477,7 +607,7 @@ def api_join(slug: str):
     if now_state == "full":
         return api_error("This event is full.", 409)
     try:
-        guest = validate_guest(body)
+        guest = validate_guest(body, e)
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     problem = _check_token(slug, body.get("token"))
@@ -496,7 +626,8 @@ def api_join(slug: str):
         return api_error("This event is full.", 409)
     current_app.logger.info("event %s: somebody joined", slug)
     v = view(e, 0)
-    send_email(guest["email"], "event_joined", title=e["title"], when=v["when"], place=e["place"], online_url=e["online_url"],
+    send_email(guest["email"], "event_joined", title=e["title"], when=v["when"], place=v["where"] if v["in_person"] else "",
+               online_url=e["online_url"],
                host=e["host"], people=guest["people"], name=guest["name"], event_url=v["link"],
                calendar_url=base_url() + v["ics"], cancel_url="%s/e/cancel?t=%s" % (base_url(), quote(token)))
     if e["notify"] and not limited("event_email", str(e["user_id"])):
@@ -504,7 +635,7 @@ def api_join(slug: str):
         if owner:
             send_email(owner["email"], "event_guest", name=guest["name"], people=guest["people"], title=e["title"],
                        total=e["people"] + guest["people"], page_url=base_url() + v["page"])
-    return jsonify(joined=True)
+    return jsonify(joined=True, online_url=e["online_url"] if v["online"] else "")
 
 
 @bp.get("/e/cancel")

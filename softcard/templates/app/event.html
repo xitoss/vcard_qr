@@ -9,7 +9,7 @@
     <div>
       <a class="back-link" href="/dashboard/events">{{ icon("chevron-left", "i-sm") }} Events</a>
       <h1>{{ e.title }}</h1>
-      <p>{{ icon("calendar", "i-sm") }} {{ e.when }}{% if e.place %} · {{ e.place }}{% elif e.online_url %} · Online{% endif %}</p>
+      <p>{{ icon("calendar", "i-sm") }} {{ e.when }}{% if e.where %} · {{ e.where }}{% endif %}</p>
     </div>
     <div class="btn-row">
       <a class="btn" href="{{ e.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
@@ -42,6 +42,7 @@
                 <a href="mailto:{{ g.email }}">{{ icon("mail", "i-sm") }} {{ g.email }}</a>
                 {% if g.phone %}<a href="tel:{{ g.tel }}">{{ icon("phone", "i-sm") }} {{ g.phone }}</a>{% endif %}
               </p>
+              {% if g.answers %}<dl class="guest-answers">{% for a in g.answers %}<dt>{{ a.q }}</dt><dd>{{ a.a or "—" }}</dd>{% endfor %}</dl>{% endif %}
               {% if g.note %}<p class="contact-note">{{ g.note }}</p>{% endif %}
               <p class="contact-when">Joined {{ g.created_at|date }}</p>
             </div>
@@ -77,6 +78,7 @@
       <section class="card" aria-labelledby="settings-title">
         <div class="card-head"><h2 id="settings-title">Settings</h2></div>
         <div class="card-body stack">
+          {% if e.online_url and e.online %}<p class="small">{{ icon("globe", "i-sm") }} Online link for guests: <a href="{{ e.online_url }}" target="_blank" rel="noopener noreferrer">{{ e.online_url|replace("https://", "")|replace("http://", "") }}</a></p>{% endif %}
           <label class="check check-top"><input type="checkbox" id="notify"{% if e.notify %} checked{% endif %}> <span>Email me when somebody joins</span></label>
           <p class="help">Joining closes {% if e.closes_at %}at the closing time you set{% else %}when the event starts{% endif %}.{% if e.places_left is not none %} {{ "{:,}".format(e.places_left) }} place{{ '' if e.places_left == 1 else 's' }} left.{% endif %}</p>
           <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the event</button>
