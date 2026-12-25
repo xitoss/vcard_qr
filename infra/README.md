@@ -343,7 +343,7 @@ sudo docker compose logs app | grep "logged in from" | tail -1
 
 It must show your own address (compare with https://www.cloudflare.com/cdn-cgi/trace, the `ip=` line), not one of Cloudflare's.
 
-**Cloudflare's addresses** are listed in the `Caddyfile` (`trusted_proxies`). They change rarely: compare them now and then with https://www.cloudflare.com/ips/. After editing the list, run `sudo ./deploy.sh`, which reloads the `Caddyfile`. Without a deployment: `sudo docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+**Cloudflare's addresses** are listed in the `Caddyfile` (`trusted_proxies`). They change rarely: compare them now and then with https://www.cloudflare.com/ips/. After editing the list, run `sudo ./deploy.sh`: it sees that the `Caddyfile` changed, checks it and restarts Caddy with it. Without a deployment: `sudo docker compose up -d --force-recreate caddy`. A plain `caddy reload` isn't enough after `git pull`, because the running container keeps seeing the old file.
 
 ## Security notes
 
