@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, legacy, mailings, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -179,6 +179,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(profiles.bp)
     app.register_blueprint(contacts.bp)
     app.register_blueprint(events.bp)
+    app.register_blueprint(overview.bp)
     app.register_blueprint(google_wallet.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
@@ -207,6 +208,17 @@ def create_app(config: Optional[dict] = None) -> Flask:
     # ------------------------------------------------------------ templates
 
     asset = asset_url_builder(app.config["APP_VERSION"])
+
+    def account_menu():
+        """The profile button in the header: a picture (the newest profile photo) or initials, and the name from the email."""
+        user = auth.current_user()
+        if not user:
+            return None
+        name = user["email"].split("@")[0]
+        photo = repo.menu_photo(db, user["id"]) if user["verified"] else None
+        letters = [w[0] for w in name.replace(".", " ").replace("_", " ").replace("-", " ").split() if w[:1].isalnum()]
+        return {"name": name, "email": user["email"], "initials": ("".join(letters[:2]) or name[:1] or "?").upper(),
+                "photo": "/p/%s/photo.jpg?v=%d" % (photo["slug"], int(photo["updated_at"].timestamp())) if photo else ""}
 
     def app_nav():
         """The sidebar of the signed-in pages (/dashboard..., /account): what the account uses. None elsewhere."""
@@ -237,6 +249,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "ad_settings": ads.settings,
             "new_contacts": contacts.new_contacts,
             "app_nav": app_nav,
+            "account_menu": account_menu,
             "ad_nonce": ads.nonce,
             "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),

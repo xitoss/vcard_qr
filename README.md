@@ -113,7 +113,8 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /ads.txt` | for Google AdSense, once a publisher ID is saved in the admin panel |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
-| `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages, with a sidebar: the menu and what the account uses |
+| `GET /dashboard` | the overview after logging in (`softcard/overview.py`): totals, busiest profiles, next events, newest contacts; views per day with Premium |
+| `GET /dashboard/profiles`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages, with a sidebar (Dashboard, Profiles, Events, Contacts, Account, and the plan's limits). The header has Static QR, Articles and the account menu (picture or initials, name from the email, Dashboard, Log out) |
 | `GET /dashboard/contacts`, `/dashboard/contacts.xlsx`, `/dashboard/contacts/<n>.vcf` | details that visitors shared; the spreadsheet is Premium |
 | `POST /api/share-back/<id>` | the "Share your details" form on a profile |
 | `GET /dashboard/events`, `/dashboard/events/new`, `/dashboard/events/<id>`, `/dashboard/events/<id>/edit`, `/dashboard/events/<id>/guests.xlsx` | the owner's events and guests; the spreadsheet is Premium |

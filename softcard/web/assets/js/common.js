@@ -201,6 +201,14 @@
       });
     }
 
+    var menu = document.querySelector('[data-user-menu]');
+    if (menu) {
+      document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+      });
+    }
+
     document.querySelectorAll('[data-logout]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
         try { await api('POST', '/api/auth/logout', {}); } catch (e) { /* the session is cleared either way */ }

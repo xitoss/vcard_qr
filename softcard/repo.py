@@ -506,6 +506,20 @@ def daily_stats(db: Database, profile_id: int, days: int) -> List[Dict[str, Any]
                   (days - 1, profile_id))
 
 
+def daily_totals(db: Database, user_id: int, days: int) -> List[Dict[str, Any]]:
+    """daily_stats for all the account's profiles together."""
+    return db.all("SELECT s::date AS day, coalesce(sum(d.views), 0)::int AS views, coalesce(sum(d.saves), 0)::int AS saves "
+                  "FROM generate_series((now() AT TIME ZONE 'UTC')::date - %s, (now() AT TIME ZONE 'UTC')::date, interval '1 day') AS s "
+                  "LEFT JOIN profile_daily d ON d.day = s::date AND d.profile_id IN (SELECT id FROM profiles WHERE user_id = %s) "
+                  "GROUP BY s ORDER BY s", (days - 1, user_id))
+
+
+def menu_photo(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
+    """For the account menu: the newest profile that has a photo."""
+    return db.one("SELECT slug, updated_at FROM profiles WHERE user_id = %s AND photo IS NOT NULL "
+                  "ORDER BY created_at DESC, id DESC LIMIT 1", (user_id,))
+
+
 def daily_stats_since(db: Database) -> Any:
     """The day this installation began to count per day, and to count saved contacts (migration 015)."""
     return db.one("SELECT (applied_at AT TIME ZONE 'UTC')::date AS day FROM schema_migrations WHERE version = 15")["day"]

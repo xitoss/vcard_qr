@@ -15,7 +15,7 @@
       <p class="lead">Create a digital business card with your contact details and links. Print its QR code on a visiting card, and whoever scans it can save your contact with one tap, and share theirs with you.</p>
       <div class="btn-row">
         {% if user %}
-          <a class="btn btn-primary btn-lg" href="/dashboard">Go to my profiles {{ icon("arrow-right") }}</a>
+          <a class="btn btn-primary btn-lg" href="/dashboard/profiles">Go to my profiles {{ icon("arrow-right") }}</a>
         {% else %}
           <a class="btn btn-primary btn-lg" href="/register">Create your free profile {{ icon("arrow-right") }}</a>
         {% endif %}
@@ -207,7 +207,7 @@
           <li>{{ icon("check") }} Several profiles, for example work and freelance</li>
           <li>{{ icon("check") }} Experience, education, skills and projects with Premium</li>
         </ul>
-        <a class="btn btn-primary btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open my profiles' if user else 'Create free account' }}</a>
+        <a class="btn btn-primary btn-lg btn-block" href="{{ '/dashboard/profiles' if user else '/register' }}">{{ 'Open my profiles' if user else 'Create free account' }}</a>
       </article>
     </div>
   </div>
@@ -284,7 +284,7 @@
     <div class="cta-band">
       <h2>Make your next business card smarter</h2>
       <p>Create your profile in a few minutes and download a QR code that is ready for print.</p>
-      <a class="btn btn-lg" href="{{ '/dashboard' if user else '/register' }}">{{ 'Go to my profiles' if user else 'Create free account' }} {{ icon("arrow-right") }}</a>
+      <a class="btn btn-lg" href="{{ '/dashboard/profiles' if user else '/register' }}">{{ 'Go to my profiles' if user else 'Create free account' }} {{ icon("arrow-right") }}</a>
     </div>
   </div>
 </section>

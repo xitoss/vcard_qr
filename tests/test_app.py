@@ -1529,10 +1529,10 @@ class ProfileTests(HttpTestCase):
         self.assertIn("immutable", photo.headers["Cache-Control"])
         self.assertEqual(anon.get(r.json["photo"], headers={"If-None-Match": photo.headers["ETag"]}).status_code, 304)
 
-        dash = self.client.get("/dashboard").data.decode()
+        dash = self.client.get("/dashboard/profiles").data.decode()
         self.assertIn("1 view", dash)                       # the owner's own visits are not counted
         self.client.get("/p/" + slug)
-        self.assertIn("1 view", self.client.get("/dashboard").data.decode())
+        self.assertIn("1 view", self.client.get("/dashboard/profiles").data.decode())
 
     def test_qr_design(self):
         slug = self.create_profile().json["slug"]
@@ -1552,7 +1552,7 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(r.json["design"]["body"], "dots")
         self.assertTrue(r.json["design"]["logo"].startswith("data:image/png;base64,"))
         self.assertNotIn("qrd-locked", self.client.get("/dashboard/p/%s/share" % slug).data.decode())
-        for path in ("/dashboard", "/dashboard/p/" + slug, "/dashboard/p/%s/share" % slug):
+        for path in ("/dashboard/profiles", "/dashboard/p/" + slug, "/dashboard/p/%s/share" % slug):
             self.assertIn("#1e40af", self.client.get(path).data.decode(), path)
         # Other users can't change it; unknown profiles are 404.
         other = self.app.test_client()
@@ -1562,10 +1562,10 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(other.get("/dashboard/p/%s/share" % slug).status_code, 404)
         # Back to Basic: the plain code is shown; the design is kept for later.
         self.set_plan("ada@example.com", "free")
-        self.assertNotIn("#1e40af", self.client.get("/dashboard").data.decode())
+        self.assertNotIn("#1e40af", self.client.get("/dashboard/profiles").data.decode())
         self.assertIn("Your saved design is kept", self.client.get("/dashboard/p/%s/share" % slug).data.decode())
         self.set_plan("ada@example.com", "premium")
-        self.assertIn("#1e40af", self.client.get("/dashboard").data.decode())
+        self.assertIn("#1e40af", self.client.get("/dashboard/profiles").data.decode())
         # Resetting to the default stores an empty design.
         self.assertEqual(self.client.put(url, json={}).json["design"], {})
 
@@ -1657,7 +1657,7 @@ class ProfileTests(HttpTestCase):
         self.assertIn('"url": "https://softcard.online/p/%s"' % slug, html)
         self.assertIn('"file": "Ada-Lovelace"', html)
         self.assertNotIn("Analyst", html)                   # only what the public profile shows
-        self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard").data.decode())
+        self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard/profiles").data.decode())
         mallory = self.app.test_client()
         self.register(mallory, email="mallory@example.com")
         self.assertEqual(mallory.get("/dashboard/p/%s/share" % slug).status_code, 404)
@@ -1865,7 +1865,7 @@ class AddressTests(HttpTestCase):
         self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)            # printed codes keep working
         self.assertEqual(self.db.one("SELECT view_count FROM profiles")["view_count"], 2)
         # Links to copy use the address; QR codes keep the permanent link.
-        dashboard = self.client.get("/dashboard").data.decode()
+        dashboard = self.client.get("/dashboard/profiles").data.decode()
         self.assertIn('data-link="https://softcard.online/p/ada-lovelace"', dashboard)
         self.assertIn('data-qr="https://softcard.online/p/%s"' % self.slug, dashboard)
         share = self.client.get("/dashboard/p/%s/share" % self.slug).data.decode()
@@ -1959,7 +1959,7 @@ class AddressTests(HttpTestCase):
         self.assertEqual(self.anon.get("/p/jane-d").status_code, 404)
         self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)
         self.assertEqual(self.put("ada").status_code, 403)
-        self.assertIn('data-link="https://softcard.online/p/%s"' % self.slug, self.client.get("/dashboard").data.decode())
+        self.assertIn('data-link="https://softcard.online/p/%s"' % self.slug, self.client.get("/dashboard/profiles").data.decode())
         share = self.client.get("/dashboard/p/%s/share" % self.slug).data.decode()
         self.assertIn("is reserved for you", share)
         self.assertNotIn('id="address-form"', share)
@@ -2024,7 +2024,7 @@ class StatisticsTests(HttpTestCase):
     def test_totals_for_everyone_and_days_for_premium(self):
         self.visit()
         self.visit("/contact.vcf")
-        dashboard = self.client.get("/dashboard").data.decode()
+        dashboard = self.client.get("/dashboard/profiles").data.decode()
         self.assertIn("1 view<", dashboard)
         self.assertIn("1 contact save<", dashboard)
         self.assertIn(self.page, dashboard)
@@ -2701,6 +2701,64 @@ class EventTests(HttpTestCase):
         self.assertNotIn('class="app-side"', fresh.get("/verify-email").data.decode())
         self.set_plan("ada@example.com", "premium")
         self.assertIn("No limit", self.client.get("/dashboard").data.decode())
+
+
+class OverviewTests(HttpTestCase):
+    """The dashboard's first page, the account menu in the header and the sidebar."""
+
+    def setUp(self):
+        super().setUp()
+        self.register(email="ada.lovelace@example.com")
+        self.db = self.app.extensions["softcard.db"]
+
+    def test_overview_totals_and_lists(self):
+        page = self.client.get("/dashboard").data.decode()
+        self.assertIn("Welcome back, ada.lovelace", page)
+        self.assertIn("Create your first profile", page)
+        slug = self.create_profile().json["slug"]
+        self.app.test_client().get("/p/" + slug, headers={"User-Agent": "Mozilla/5.0"})
+        self.db.run("UPDATE received_contacts SET seen = true")
+        page = self.client.get("/dashboard").data.decode()
+        self.assertRegex(page, r"Profile views</span>\s*<strong>1</strong>")
+        self.assertIn("/dashboard/p/%s/stats" % slug, page)
+        self.assertIn("Upgrade to Premium", page)               # per day is Premium
+        self.assertNotIn('data-chart="views"', page)
+        self.set_plan("ada.lovelace@example.com", "premium")
+        page = self.client.get("/dashboard").data.decode()
+        self.assertIn('data-chart="views"', page)
+        self.assertIn('id="stats-data"', page)
+        # The profile list moved to /dashboard/profiles.
+        self.assertIn('data-slug="%s"' % slug, self.client.get("/dashboard/profiles").data.decode())
+        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)
+
+    def test_account_menu_and_header(self):
+        page = self.client.get("/").data.decode()
+        self.assertIn("data-user-menu", page)
+        self.assertIn(">AL<", page)                              # initials from the email
+        self.assertIn("<strong>ada.lovelace</strong>", page)
+        self.assertIn("ada.lovelace@example.com", page)
+        self.assertIn('<a href="/dashboard">', page)
+        self.assertIn("data-logout", page)
+        self.assertIn('href="/qr"', page)
+        self.assertNotIn('href="/articles"', page)              # no published article yet
+        # With a profile photo, the menu shows it.
+        slug = self.create_profile().json["slug"]
+        self.assertIn('src="/p/%s/photo.jpg?v=' % slug, self.client.get("/account").data.decode())
+        # Logged out: no menu, the usual links.
+        anon = self.app.test_client().get("/").data.decode()
+        self.assertNotIn("data-user-menu", anon)
+        self.assertIn('href="/login"', anon)
+
+    def test_sidebar_items(self):
+        page = self.client.get("/dashboard").data.decode()
+        side = page[page.index('class="app-side"'):page.index("</aside>")]
+        for href in ("/dashboard", "/dashboard/profiles", "/dashboard/events", "/dashboard/contacts", "/account"):
+            self.assertIn('href="%s"' % href, side)
+        self.assertIn('href="/dashboard" class="active"', side)
+        self.assertIn("Basic · Free", side)
+        self.assertIn("Your limits", side)
+        self.assertIn('href="/dashboard/profiles" class="active"', self.client.get("/dashboard/profiles").data.decode())
+        self.assertIn('href="/dashboard/profiles" class="active"', self.client.get("/dashboard/new").data.decode())
 
 
 class LegacyCardTests(HttpTestCase):
@@ -4130,7 +4188,7 @@ class BillingTests(HttpTestCase):
         self.event("active", "subscription.created")
         data = dict(PROFILE, phone_work="+44 20 7946 0001")
         self.client.post("/api/profiles", json={"label": "", "data": data})
-        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
 
         def contact_text():
             html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
@@ -4145,7 +4203,7 @@ class BillingTests(HttpTestCase):
 
     def test_branding_only_on_basic_profiles(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE})
-        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
 
         def page():
             return self.app.test_client().get("/p/" + slug).data.decode()
@@ -4160,7 +4218,7 @@ class BillingTests(HttpTestCase):
 
     def test_subscription_lifecycle(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE, "photo": jpeg_b64()})
-        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
         self.assertFalse(self.premium_visible(slug))
 
         r = self.event("trialing", "subscription.created")
