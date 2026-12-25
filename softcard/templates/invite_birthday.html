@@ -1,0 +1,148 @@
+{% import "_invite.html" as ui with context %}<!DOCTYPE html>
+{# Birthday: balloons rise, the age (or the first letter of the name) fills with photos, photos drop in like prints,
+   and candles light one by one before the date appears. #}
+{% set name = c.name %}
+{% set where = ", ".join([c.venue, c.address]|select|list) %}
+{% set big = c.age|string if c.age else (name[:1]|upper) %}
+<html lang="en">
+<head>
+  {{ ui.head(name ~ "'s birthday · Invitation", "You're invited to " ~ name ~ "'s birthday",
+             inv.parts.text ~ (" · " ~ where if where else ""), og_image) }}
+</head>
+<body class="iv iv-birthday iv-palette-{{ inv.palette }}{{ ' iv-preview' if preview }}">
+<svg class="iv-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="balloon" viewBox="0 0 60 112">
+      <path class="bl-string" d="M30 77 C25 88 35 97 30 111"/>
+      <path class="bl-body" d="M30 3 C47 3 58 18 58 33 C58 53 42 69 30 71 C18 69 2 53 2 33 C2 18 13 3 30 3Z"/>
+      <path class="bl-body" d="M25 71 H35 L30 78 Z"/>
+      <path class="bl-shine" d="M14 26 C15 17 21 11 29 10"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="iv-story" id="main">
+{% for s in scenes %}
+{% if s == "cover" %}
+  <section class="sc sc-pin sc-cover bd-cover" data-scene="cover" aria-label="Cover">
+    <div class="sc-stage">
+      <div class="bd-balloons" aria-hidden="true">
+        {% for k in range(11) %}<svg class="bl bl-{{ k }}" viewBox="0 0 60 112"><use href="#balloon"/></svg>{% endfor %}
+      </div>
+      <div class="bd-text">
+        <p class="bd-intro">{{ c.intro or defaults.intro }}</p>
+        <h1 class="bd-name"><span>{{ name }}'s</span> Birthday</h1>
+        <p class="cv-date">{{ inv.parts.day }} {{ inv.parts.month }} {{ inv.parts.year }}</p>
+      </div>
+      <p class="cv-hint" aria-hidden="true"><span>Scroll</span><i></i></p>
+    </div>
+  </section>
+{% elif s == "age" %}
+  <section class="sc sc-pin bd-age{{ ' has-photos' if prints }}" data-scene="age" aria-label="{{ name ~ ' is turning ' ~ c.age if c.age else name }}">
+    <div class="sc-stage">
+      <div class="ag-wrap">
+        <svg class="ag-num n-{{ big|length }}" viewBox="0 0 400 300" aria-hidden="true">
+          <defs><clipPath id="ag-clip"><text class="ag-text" x="200" y="252" text-anchor="middle"{% if big|length > 2 %} textLength="380" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ big }}</text></clipPath></defs>
+          <g clip-path="url(#ag-clip)">
+            <g class="ag-fill"><rect class="ag-f1" width="400" height="300"/><rect class="ag-f2" y="150" width="400" height="150"/>
+              {% for k in range(14) %}<circle class="ag-dot d-{{ k % 4 }}" cx="{{ 20 + (k * 53) % 380 }}" cy="{{ 30 + (k * 71) % 250 }}" r="{{ 8 + (k % 3) * 5 }}"/>{% endfor %}</g>
+            {% if prints %}{% set strips = prints[:4] %}{% set w = 400 / strips|length %}
+            <g class="ag-photos">{% for p in strips %}<image href="{{ p.url }}" x="{{ (loop.index0 * w)|round(1) }}" y="0" width="{{ w|round(1) }}" height="300" preserveAspectRatio="xMidYMid slice"/>{% endfor %}</g>{% endif %}
+          </g>
+          <text class="ag-text ag-outline" x="200" y="252" text-anchor="middle"{% if big|length > 2 %} textLength="380" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ big }}</text>
+        </svg>
+        <div class="ag-words">
+          {% if c.age %}<p class="ag-line">{{ name }} is turning {{ c.age }}</p>{% endif %}
+          <p class="ag-message">{{ c.message or defaults.message }}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+{% elif s == "photos" %}
+  <section class="sc sc-pin bd-prints n-{{ prints|length }}" data-scene="photos" aria-labelledby="prints-title">
+    <div class="sc-stage">
+      <h2 class="sc-title" id="prints-title">Memories</h2>
+      <ol class="pr-list">
+        {% for p in prints %}
+        <li class="pr pr-{{ loop.index0 }}">
+          <img src="{{ p.url }}" alt="" loading="lazy">
+          {% if p.text %}<p>{{ p.text }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </section>
+{% elif s == "date" %}
+  <section class="sc sc-date bd-cake" data-scene="date" data-mode="through" id="when" aria-labelledby="date-title">
+    <div class="ck-glow" aria-hidden="true"></div>
+    <div class="sc-inner">
+      <h2 class="sc-title">Let's celebrate</h2>
+      <svg class="ck-art" viewBox="0 0 260 230" aria-hidden="true">
+        <ellipse class="ck-plate" cx="130" cy="214" rx="122" ry="12"/>
+        <rect class="ck-t1" x="36" y="138" width="188" height="72" rx="12"/>
+        <path class="ck-ice1" d="M36 150 V146 Q36 138 48 138 H212 Q224 138 224 146 V150 Q214 164 204 150 Q194 166 182 150 Q172 162 160 150 Q150 166 138 150 Q128 162 116 150 Q106 166 94 150 Q84 162 72 150 Q62 166 50 150 Q42 160 36 150Z"/>
+        <rect class="ck-t2" x="68" y="88" width="124" height="56" rx="12"/>
+        <path class="ck-ice2" d="M68 100 V98 Q68 88 80 88 H180 Q192 88 192 98 V100 Q184 112 176 100 Q166 114 156 100 Q146 112 136 100 Q126 114 116 100 Q106 112 96 100 Q86 114 76 100 Q72 108 68 100Z"/>
+        {% for k in range(5) %}{% set x = 86 + k * 22 %}
+        <g class="ck-candle c-{{ k }}">
+          <rect class="ck-stick s-{{ k % 2 }}" x="{{ x - 4 }}" y="56" width="8" height="34" rx="2"/>
+          <circle class="ck-halo" cx="{{ x }}" cy="44" r="13"/>
+          <path class="ck-flame" d="M{{ x }} 30 C{{ x + 7 }} 39 {{ x + 6 }} 48 {{ x }} 50 C{{ x - 6 }} 48 {{ x - 7 }} 39 {{ x }} 30Z"/>
+          <path class="ck-core" d="M{{ x }} 39 C{{ x + 3 }} 43 {{ x + 3 }} 47 {{ x }} 48 C{{ x - 3 }} 47 {{ x - 3 }} 43 {{ x }} 39Z"/>
+        </g>
+        {% endfor %}
+      </svg>
+      <div class="dt-card">
+        <p class="dt-title" id="date-title">The party</p>
+        <p class="dt-roll"><span class="r r-0"><span>{{ inv.parts.weekday }}</span></span></p>
+        <p class="dt-roll dt-big"><span class="r r-1"><span>{{ inv.parts.day }}</span></span></p>
+        <p class="dt-roll"><span class="r r-2"><span>{{ inv.parts.month }}</span></span> <span class="r r-3"><span>{{ inv.parts.year }}</span></span></p>
+        <p class="dt-time">at {{ inv.parts.time }} <span>({{ inv.parts.zone }})</span></p>
+      </div>
+    </div>
+  </section>
+{% elif s == "place" %}
+  {% call ui.place(inv, c, "Where") %}
+      <svg class="pl-art" viewBox="0 0 360 230" aria-hidden="true">
+        <g class="pl-l pl-0"><ellipse class="pl-ground" cx="180" cy="214" rx="176" ry="16"/></g>
+        <g class="pl-l pl-1">
+          <use class="bc-1" href="#balloon" x="14" y="52" width="44" height="82"/><use class="bc-2" href="#balloon" x="44" y="34" width="44" height="82"/><use class="bc-3" href="#balloon" x="30" y="92" width="40" height="75"/>
+          <use class="bc-4" href="#balloon" x="300" y="52" width="44" height="82"/><use class="bc-1" href="#balloon" x="272" y="34" width="44" height="82"/><use class="bc-2" href="#balloon" x="290" y="92" width="40" height="75"/>
+        </g>
+        <g class="pl-l pl-2">
+          <path class="pl-house" d="M86 210 V112 L180 52 L274 112 V210 Z"/>
+          <path class="pl-roof" d="M72 116 L180 44 L288 116"/>
+        </g>
+        <g class="pl-l pl-3">
+          <path class="pl-door" d="M156 210 V160 A24 24 0 0 1 204 160 V210 Z"/>
+          <path class="pl-win" d="M106 196 V150 A16 16 0 0 1 138 150 V196 Z"/><path class="pl-win" d="M222 196 V150 A16 16 0 0 1 254 150 V196 Z"/>
+          <circle class="pl-win" cx="180" cy="104" r="14"/>
+        </g>
+        <g class="pl-l pl-4">
+          <path class="pl-flags" d="M96 120 L120 134 L144 120 L168 134 L192 120 L216 134 L240 120 L264 134"/>
+          <path class="pl-flag f-0" d="M100 122 L116 131 L106 146Z"/><path class="pl-flag f-1" d="M148 122 L164 131 L154 146Z"/>
+          <path class="pl-flag f-2" d="M196 122 L212 131 L202 146Z"/><path class="pl-flag f-3" d="M244 122 L260 131 L250 146Z"/>
+        </g>
+      </svg>
+  {% endcall %}
+{% elif s == "closing" %}
+  <section class="sc sc-closing bd-closing" data-scene="closing" aria-label="Thank you">
+    <div class="cf-pieces" aria-hidden="true">{% for k in range(16) %}<i class="cf cf-{{ k }}"></i>{% endfor %}</div>
+    <div class="sc-inner">
+      <svg class="bd-bunch" viewBox="0 0 180 150" aria-hidden="true">
+        <use class="bc-2" href="#balloon" x="20" y="18" width="56" height="105"/><use class="bc-1" href="#balloon" x="62" y="0" width="60" height="112"/>
+        <use class="bc-3" href="#balloon" x="104" y="20" width="56" height="105"/>
+      </svg>
+      <p class="cl-text">{{ c.closing or defaults.closing }}</p>
+      <p class="cl-names">{{ name }}</p>
+    </div>
+    {{ ui.brand(branding) }}
+  </section>
+{% endif %}
+{% endfor %}
+</main>
+
+{{ ui.bar(inv, scenes) }}
+{{ ui.dialog(inv, token, preview, people_max) }}
+</body>
+</html>

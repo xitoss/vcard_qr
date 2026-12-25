@@ -1284,6 +1284,8 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-md, 0 8px 24px rgba(15, 23, 42, .08)); }
 .invite-kind.is-soon { opacity: .62; }
 .invite-kind-art { width: 46px; height: 46px; flex: none; border-radius: 12px; display: grid; place-items: center; background: #fdecee; color: #b4506a; }
+.invite-kind-engagement .invite-kind-art { background: #fbf1e1; color: #a5782f; }
+.invite-kind-birthday .invite-kind-art { background: #e8f0ff; color: #3d63c9; }
 .invite-kind.is-soon .invite-kind-art { background: var(--bg-2); color: var(--subtle); }
 .invite-kind-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .invite-kind-text > span { font-size: 13.5px; color: var(--muted); }
@@ -1308,6 +1310,12 @@ a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-m
 .iv-palette-blush i:nth-child(1) { background: #fbf3ee; } .iv-palette-blush i:nth-child(2) { background: #eaa9a7; } .iv-palette-blush i:nth-child(3) { background: #b5853a; }
 .iv-palette-sage i:nth-child(1) { background: #f3f5ee; } .iv-palette-sage i:nth-child(2) { background: #8aa57b; } .iv-palette-sage i:nth-child(3) { background: #a8873f; }
 .iv-palette-midnight i:nth-child(1) { background: #15223e; } .iv-palette-midnight i:nth-child(2) { background: #eadcc2; } .iv-palette-midnight i:nth-child(3) { background: #d8b46a; }
+.iv-palette-rosegold i:nth-child(1) { background: #fbf4f1; } .iv-palette-rosegold i:nth-child(2) { background: #f0b9ae; } .iv-palette-rosegold i:nth-child(3) { background: #b0705f; }
+.iv-palette-champagne i:nth-child(1) { background: #faf6ec; } .iv-palette-champagne i:nth-child(2) { background: #e9d9b4; } .iv-palette-champagne i:nth-child(3) { background: #a8843c; }
+.iv-palette-emerald i:nth-child(1) { background: #10362e; } .iv-palette-emerald i:nth-child(2) { background: #f3e7cf; } .iv-palette-emerald i:nth-child(3) { background: #e0c07a; }
+.iv-palette-confetti i:nth-child(1) { background: #fff8ec; } .iv-palette-confetti i:nth-child(2) { background: #ff6b6b; } .iv-palette-confetti i:nth-child(3) { background: #4dabf7; }
+.iv-palette-pastel i:nth-child(1) { background: #f7f4ff; } .iv-palette-pastel i:nth-child(2) { background: #ffadc4; } .iv-palette-pastel i:nth-child(3) { background: #a9d8ff; }
+.iv-palette-party i:nth-child(1) { background: #1b1638; } .iv-palette-party i:nth-child(2) { background: #ff5d8f; } .iv-palette-party i:nth-child(3) { background: #ffd166; }
 .scene-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
 .scene-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: 10px; min-height: 44px; font-size: 14.5px; }
 .scene-fixed { color: var(--muted); background: var(--bg); }

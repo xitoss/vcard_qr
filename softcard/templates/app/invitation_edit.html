@@ -29,6 +29,7 @@
     <div class="card-body stack">
       <div class="alert alert-error" id="form-error" role="alert" hidden></div>
 
+      {% if couple %}
       <h2 class="editor-sub">The couple</h2>
       <div class="grid-2">
         {% for i in [0, 1] %}
@@ -39,6 +40,22 @@
         </div>
         {% endfor %}
       </div>
+      {% else %}
+      <h2 class="editor-sub">Whose birthday</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-name">Name</label>
+          <input class="input" id="f-name" name="name" type="text" maxlength="{{ limits.name }}" required value="{{ c.name if inv }}" aria-describedby="e-name" placeholder="For example: Ayesha">
+          <p class="field-error" id="e-name" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-age">Turning <span class="muted">(optional)</span></label>
+          <input class="input" id="f-age" name="age" type="number" min="1" max="{{ age_max }}" inputmode="numeric" value="{{ c.age if inv and c.age }}" aria-describedby="h-age e-age" placeholder="For example: 30">
+          <p class="help" id="h-age">The age is shown big and filled with your photos. Empty: the first letter of the name instead.</p>
+          <p class="field-error" id="e-age" hidden></p>
+        </div>
+      </div>
+      {% endif %}
       <div class="field">
         <label for="f-intro">First line <span class="muted">(optional)</span></label>
         <input class="input" id="f-intro" name="intro" type="text" maxlength="{{ limits.intro }}" value="{{ c.intro if inv else defaults.intro }}" aria-describedby="e-intro">
@@ -79,7 +96,8 @@
         </div>
       </div>
 
-      <h2 class="editor-sub">Couple photo and message</h2>
+      {% if couple %}
+      <h2 class="editor-sub">{{ "Couple photo and message" if kind == "wedding" else "Your photo and message" }}</h2>
       <div class="field" id="f-photo" tabindex="-1">
         {{ photo_pick(c.photo if inv else "", "Choose a photo") }}
         <p class="help">It grows until it fills the screen, then the message appears over it. Without a photo, your initials are shown instead.</p>
@@ -87,10 +105,44 @@
       </div>
       <div class="field">
         <label for="f-message">Message <span class="muted">(optional)</span></label>
-        <textarea class="textarea" id="f-message" name="message" rows="4" maxlength="{{ limits.message }}" aria-describedby="e-message" placeholder="For example: We would love you to be with us as we begin our life together.">{{ c.message if inv }}</textarea>
+        <textarea class="textarea" id="f-message" name="message" rows="4" maxlength="{{ limits.message }}" aria-describedby="e-message" placeholder="For example: {{ defaults.message }}">{{ c.message if inv }}</textarea>
+        <p class="field-error" id="e-message" hidden></p>
+      </div>
+      {% else %}
+      <h2 class="editor-sub">Message</h2>
+      <div class="field">
+        <label for="f-message">Shown under the big number <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-message" name="message" rows="3" maxlength="{{ limits.message }}" aria-describedby="e-message" placeholder="For example: {{ defaults.message }}">{{ c.message if inv }}</textarea>
         <p class="field-error" id="e-message" hidden></p>
       </div>
 
+      <h2 class="editor-sub">Photos <span class="muted">(optional)</span></h2>
+      <p class="help">Up to {{ prints_max }}. They drop in like prints, each with a short caption if you like. The first 4 also fill the big number.</p>
+      <div class="rows-edit" id="photos" data-max="{{ prints_max }}">
+        {% for s in (c.photos if inv else []) %}
+        <div class="story-row" data-row>
+          {{ photo_pick(s.photo, "Photo", True) }}
+          <div class="story-text">
+            <input class="input" name="photos_text" type="text" maxlength="{{ limits.caption }}" value="{{ s.text }}" placeholder="Caption, e.g. Age 5, at the beach" aria-label="Caption">
+          </div>
+          <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this photo">{{ icon("x", "i-sm") }}</button>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="field-error" id="e-photos" hidden></p>
+      <button type="button" class="btn btn-sm btn-add" id="photos-add">{{ icon("plus", "i-sm") }} Add a photo</button>
+      <template id="photos-template">
+        <div class="story-row" data-row>
+          {{ photo_pick("", "Photo", True) }}
+          <div class="story-text">
+            <input class="input" name="photos_text" type="text" maxlength="{{ limits.caption }}" placeholder="Caption, e.g. Age 5, at the beach" aria-label="Caption">
+          </div>
+          <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this photo">{{ icon("x", "i-sm") }}</button>
+        </div>
+      </template>
+      {% endif %}
+
+      {% if kind == "wedding" %}
       <h2 class="editor-sub">Our story <span class="muted">(optional)</span></h2>
       <p class="help">Up to {{ story_max }} moments. They come forward one by one like photo cards, each with a date and a line.</p>
       <div class="rows-edit" id="story" data-max="{{ story_max }}">
@@ -137,6 +189,7 @@
           <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this line">{{ icon("x", "i-sm") }}</button>
         </div>
       </template>
+      {% endif %}
 
       <h2 class="editor-sub">Closing words</h2>
       <div class="field">

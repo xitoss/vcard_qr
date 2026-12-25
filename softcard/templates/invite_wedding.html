@@ -1,23 +1,15 @@
-{% from "_macros.html" import icon, favicon_links %}<!DOCTYPE html>
+{% import "_invite.html" as ui with context %}<!DOCTYPE html>
+{# Wedding and Engagement: the same scenes and drawings; Engagement has rings instead of the arch, and fewer scenes. #}
 {% set n1, n2 = inv.names[0], inv.names[1] %}
+{% set eng = inv.kind == "engagement" %}
 {% set where = ", ".join([c.venue, c.address]|select|list) %}
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="referrer" content="no-referrer">
-  <title>{{ n1 }} &amp; {{ n2 }} · Wedding invitation</title>
-  <meta name="description" content="{{ inv.parts.text }}{% if where %} · {{ where }}{% endif %}">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="{{ n1 }} &amp; {{ n2 }} are getting married">
-  <meta property="og:description" content="{{ inv.parts.text }}{% if where %} · {{ where }}{% endif %}">
-  <meta property="og:image" content="{{ og_image }}">
-  {{ favicon_links() }}
-  <link rel="preload" href="/assets/vendor/cormorant-garamond/cormorant-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{{ asset('css/invite.css') }}">
+  {{ ui.head(n1 ~ " & " ~ n2 ~ (" · Engagement invitation" if eng else " · Wedding invitation"),
+             n1 ~ " & " ~ n2 ~ (" are engaged" if eng else " are getting married"),
+             inv.parts.text ~ (" · " ~ where if where else ""), og_image) }}
 </head>
-<body class="iv iv-wedding iv-palette-{{ inv.palette }}{{ ' iv-preview' if preview }}">
+<body class="iv iv-{{ inv.kind }} iv-palette-{{ inv.palette }}{{ ' iv-preview' if preview }}">
 <svg class="iv-defs" aria-hidden="true" focusable="false">
   <defs>
     <symbol id="fl-rose" viewBox="-50 -50 100 100">
@@ -46,6 +38,12 @@
       <use class="fl-c" href="#fl-bloom" x="58" y="40" width="44" height="44"/><use class="fl-c" href="#fl-bloom" x="150" y="52" width="38" height="38"/>
       <use class="fl-c" href="#fl-bloom" x="100" y="150" width="40" height="40"/>
     </symbol>
+    <symbol id="rings" viewBox="0 0 240 170">
+      <circle class="rg-band rg-band-2" cx="148" cy="104" r="52"/>
+      <circle class="rg-band" cx="92" cy="104" r="52"/>
+      <path class="rg-band rg-band-2" d="M130.2 152.9 A52 52 0 0 1 111.2 140.8"/>
+      <path class="rg-stone" d="M80 40 H104 L92 56 Z M84 40 L88 32 H96 L100 40 Z"/>
+    </symbol>
     <symbol id="petal" viewBox="-10 -14 20 28"><path d="M0 -14 C10 -6 8 10 0 14 C-8 10 -10 -6 0 -14Z"/></symbol>
   </defs>
 </svg>
@@ -58,13 +56,23 @@
       <div class="cv-glow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <svg class="cv-back cv-back-l" viewBox="0 0 120 200" aria-hidden="true"><use href="#branch"/></svg>
       <svg class="cv-back cv-back-r" viewBox="0 0 120 200" aria-hidden="true"><use href="#branch"/></svg>
-      <div class="cv-arch">
+      <div class="cv-arch{{ ' cv-eng' if eng }}">
         <svg viewBox="0 0 300 420" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
-          <g aria-hidden="true"><path class="arch-line" d="M30 420 V170 A120 120 0 0 1 270 170 V420"/>
+          {% if eng %}<g aria-hidden="true">
+          <g class="cv-rings">
+            <circle class="rg-band rg-band-2 rg-r" cx="178" cy="118" r="56"/>
+            <circle class="rg-band rg-l" cx="122" cy="118" r="56"/>
+            <path class="rg-band rg-band-2 rg-r" d="M159.2 170.6 A56 56 0 0 1 138.6 157.6"/>
+            <path class="rg-stone rg-l" d="M108 54 H136 L122 72 Z M113 54 L117 45 H127 L131 54 Z"/>
+            <path class="rg-spark" d="M150 30 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 z"/>
+          </g>
+          <use href="#cluster" x="-40" y="300" width="150" height="125"/>
+          <use href="#cluster" x="190" y="300" width="150" height="125"/></g>
+          {% else %}<g aria-hidden="true"><path class="arch-line" d="M30 420 V170 A120 120 0 0 1 270 170 V420"/>
           <path class="arch-line arch-thin" d="M44 420 V172 A106 106 0 0 1 256 172 V420"/>
           <use href="#cluster" x="60" y="-6" width="180" height="150"/>
           <use href="#cluster" x="-40" y="300" width="150" height="125"/>
-          <use href="#cluster" x="190" y="300" width="150" height="125"/></g>
+          <use href="#cluster" x="190" y="300" width="150" height="125"/></g>{% endif %}
         </svg>
         <div class="cv-text">
           {% if c.intro %}<p class="cv-intro">{{ c.intro }}</p>{% endif %}
@@ -80,7 +88,7 @@
 {% elif s == "names" %}
   <section class="sc sc-names" data-scene="names">
     <div class="sc-inner">
-      <p class="nm-kicker">The wedding of</p>
+      <p class="nm-kicker">{{ "The engagement of" if eng else "The wedding of" }}</p>
       <h1 class="nm-names"><span class="nm-1">{{ n1 }}</span> <span class="nm-and">&amp;</span> <span class="nm-2">{{ n2 }}</span></h1>
       <svg class="nm-line" viewBox="0 0 300 24" aria-hidden="true"><path pathLength="1" d="M4 12 C70 2 110 22 150 12 C190 2 230 22 296 12"/><circle cx="150" cy="12" r="5"/></svg>
     </div>
@@ -94,7 +102,7 @@
         <div class="ph-shade" aria-hidden="true"></div>
       </div>
       <div class="ph-message">
-        {% if c.message %}<p>{{ c.message }}</p>{% else %}<p>We would love you to be with us.</p>{% endif %}
+        <p>{{ c.message or defaults.message }}</p>
         <p class="ph-sign">{{ n1 }} &amp; {{ n2 }}</p>
       </div>
     </div>
@@ -140,9 +148,7 @@
     </div>
   </section>
 {% elif s == "place" %}
-  <section class="sc sc-place" data-scene="place" id="where" aria-labelledby="place-title">
-    <div class="sc-inner">
-      <h2 class="sc-title" id="place-title">The place</h2>
+  {% call ui.place(inv, c) %}
       <svg class="pl-art" viewBox="0 0 360 230" aria-hidden="true">
         <g class="pl-l pl-0"><ellipse class="pl-ground" cx="180" cy="214" rx="176" ry="16"/></g>
         <g class="pl-l pl-1"><use href="#branch" x="6" y="70" width="80" height="140"/><use href="#branch" x="274" y="70" width="80" height="140"/></g>
@@ -161,13 +167,7 @@
           <use class="fl-a" href="#fl-rose" x="160" y="186" width="40" height="40"/>
         </g>
       </svg>
-      <div class="pl-text">
-        {% if c.venue %}<p class="pl-venue">{{ c.venue }}</p>{% endif %}
-        {% if c.address %}<p class="pl-address">{{ c.address }}</p>{% endif %}
-        {% if inv.map_url %}<a class="iv-btn iv-btn-ghost" href="{{ inv.map_url }}" target="_blank" rel="noopener noreferrer">Open the map</a>{% endif %}
-      </div>
-    </div>
-  </section>
+  {% endcall %}
 {% elif s == "reply" %}
   <section class="sc sc-reply" data-scene="reply" id="reply" aria-labelledby="reply-title">
     <div class="rp-petals" aria-hidden="true">{% for k in range(9) %}<svg class="petal pt-{{ k }}" viewBox="-10 -14 20 28"><use href="#petal"/></svg>{% endfor %}</div>
@@ -188,66 +188,20 @@
     <div class="sc-inner">
       <div class="cl-art" aria-hidden="true">
         <svg class="cl-l" viewBox="0 0 240 200"><use href="#cluster"/></svg>
-        <svg class="cl-arch" viewBox="0 0 300 300"><path class="arch-line" d="M40 300 V160 A110 110 0 0 1 260 160 V300"/></svg>
+        {% if eng %}<svg class="cl-arch cl-rings" viewBox="0 0 240 170"><use href="#rings"/></svg>
+        {% else %}<svg class="cl-arch" viewBox="0 0 300 300"><path class="arch-line" d="M40 300 V160 A110 110 0 0 1 260 160 V300"/></svg>{% endif %}
         <svg class="cl-r" viewBox="0 0 240 200"><use href="#cluster"/></svg>
       </div>
       <p class="cl-text">{{ c.closing or defaults.closing }}</p>
       <p class="cl-names">{{ n1 }} &amp; {{ n2 }}</p>
     </div>
-    {% if branding %}<p class="iv-brand"><a href="https://softcard.online/" target="_blank" rel="noopener">Made with Softcard</a></p>{% endif %}
+    {{ ui.brand(branding) }}
   </section>
 {% endif %}
 {% endfor %}
 </main>
 
-<nav class="iv-bar" aria-label="Invitation">
-  <a class="iv-chip" href="#{{ 'when' if 'date' in scenes else 'where' if 'place' in scenes else 'reply' }}">When &amp; where</a>
-  {% if inv.state == "open" %}
-  <button type="button" class="iv-btn iv-join" data-open-reply id="join-button">Join</button>
-  {% else %}
-  <span class="iv-chip iv-closed">Replies closed</span>
-  {% endif %}
-</nav>
-
-{% if inv.state == "open" %}
-<dialog class="iv-dialog" id="reply-dialog" aria-labelledby="reply-dialog-title">
-  <form id="reply-form" novalidate data-url="/api/i/{{ inv.slug }}/reply" data-token="{{ token }}" data-slug="{{ inv.slug }}"{% if preview %} data-preview{% endif %}>
-    <div class="iv-dialog-head">
-      <h2 id="reply-dialog-title">Will you join us?</h2>
-      <button type="button" class="iv-x" data-close aria-label="Close">×</button>
-    </div>
-    {% if preview %}<p class="iv-note">This is your preview. Replies sent here are not saved.</p>{% endif %}
-    <div class="iv-field">
-      <label for="r-name">Your name</label>
-      <input id="r-name" name="name" type="text" maxlength="80" autocomplete="name" required aria-describedby="re-name">
-      <p class="iv-err" id="re-name" hidden></p>
-    </div>
-    <fieldset class="iv-field iv-choice">
-      <legend>Are you coming?</legend>
-      <label><input type="radio" name="coming" value="yes" checked> <span>Yes, I'll be there</span></label>
-      <label><input type="radio" name="coming" value="no"> <span>Sorry, I can't come</span></label>
-    </fieldset>
-    <div class="iv-field" id="r-people-field">
-      <label for="r-people">How many people, with you?</label>
-      <select id="r-people" name="people" aria-describedby="re-people">{% for n in range(1, people_max + 1) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
-      <p class="iv-err" id="re-people" hidden></p>
-    </div>
-    <div class="iv-field">
-      <label for="r-message">A message for {{ n1 }} &amp; {{ n2 }} <span>(optional)</span></label>
-      <textarea id="r-message" name="message" rows="3" maxlength="300" aria-describedby="re-message"></textarea>
-      <p class="iv-err" id="re-message" hidden></p>
-    </div>
-    <div class="iv-trap" aria-hidden="true"><label for="r-site">Leave this empty</label><input id="r-site" name="company_site" type="text" tabindex="-1" autocomplete="off"></div>
-    <p class="iv-err iv-err-main" id="reply-error" role="alert" hidden></p>
-    <button type="submit" class="iv-btn iv-send" id="reply-send" data-busy-text="Sending…">Send my reply</button>
-  </form>
-  <div class="iv-done" id="reply-done" hidden>
-    <h2 id="reply-done-title" tabindex="-1">Thank you!</h2>
-    <p id="reply-done-text"></p>
-    <button type="button" class="iv-btn" data-close>Close</button>
-  </div>
-</dialog>
-{% endif %}
-<script src="{{ asset('js/invite.js') }}"></script>
+{{ ui.bar(inv, scenes) }}
+{{ ui.dialog(inv, token, preview, people_max) }}
 </body>
 </html>

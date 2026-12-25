@@ -115,8 +115,7 @@
       palette: (document.querySelector('[name="palette"]:checked') || {}).value,
       scenes: Array.prototype.filter.call(sceneList.querySelectorAll('.scene-item'), function (li) {
         return li.querySelector('input[type="checkbox"]').checked;
-      }).map(function (li) { return li.getAttribute('data-scene'); }),
-      branding: document.getElementById('f-branding').checked
+      }).map(function (li) { return li.getAttribute('data-scene'); })
     };
     QC.busy(document.getElementById('design-save'), async function () {
       try {

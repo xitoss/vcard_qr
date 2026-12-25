@@ -23,6 +23,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **New dashboard layout.** `/dashboard` is now an overview (totals, busiest profiles, next events, newest contacts; views per day with Premium); the profiles list moved to `/dashboard/profiles`. A sidebar on the signed-in pages has Dashboard, Profiles, Events, Contacts and Account, with the plan and its limits. The header has Static QR, Articles and an account menu (the account picture, or initials until one is uploaded on the Account page; name from the email, Dashboard, Log out). Profile photos aren't used for it, because a profile can be for someone else. On phones the sidebar opens from the menu button | `feature/events` | — |
 | **Events, more (R2):** in person / online / both, venue and address with a map, price note, agenda, good-to-know lines, up to 3 questions for guests, phone required, contact for questions (person, email, phone, WhatsApp, Softcard profile as @handle). The online link only for guests. A card for each guest after joining (a phone-sized picture with their own QR code). The owner shares an A5 flyer (picture and PDF). Premium: 3 layouts, colours and a logo | `feature/events-more` | Migration 027 runs by itself. The privacy policy changed (answers to the host's questions): set its date on release day |
 | **Invitations, step 1 (S): Wedding.** A live wedding invitation in 9 scenes that move as the guest scrolls (cover through an arch, names, couple photo, our story as photo cards, the date from day to evening, programme, place, reply, closing). 3 colour palettes; scenes in the middle can be hidden or moved; a phone preview on the owner's page. A Join button opens a form (coming or not, how many, a message); the owner sees the replies and gets an email. After the end, the link only says that the invitation has ended; replies and photos are deleted 90 days later. Basic: 1 invitation, Premium: no limit; 5 changes each. A new "Invitations" item in the sidebar | `feature/invitations` | Migration 028 runs by itself. The privacy policy changed (replies to invitations, invitation photos): set its date on release day. Optional settings `FREE_INVITATION_QUOTA` and `INVITATION_EDIT_LIMIT` (default 1 and 5) |
+| **Invitations, step 2 (S): Engagement and Birthday.** Engagement: the wedding page with rings instead of the arch, in 5 scenes plus the place (cover, names, photo and message, date, place, closing), 3 palettes (Rose gold, Champagne, Emerald). Birthday: balloons rise at three depths, the age (or the first letter of the name) fills with up to 4 photos, up to 6 photos drop in like prints with a caption, candles light one by one before the date, then the place and a confetti closing; 3 palettes (Confetti, Pastel, Party night). Own link-preview pictures. "Made with Softcard" now simply follows the plan: always on Basic, never on Premium (the switch is gone). Migration `029_invitation_kinds.sql`. | `feature/invitations-more` | — |
 | **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 
 ## Released in 2.0.14
@@ -121,7 +122,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
-| S | [Invitations](#s-invitations) | Large | Step 1 (Wedding) done on dev |
+| S | [Invitations](#s-invitations) | Large | Steps 1 and 2 (Wedding, Engagement, Birthday) done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -616,7 +617,7 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 
 - **Own place in the app:** an "Invitations" item in the dashboard sidebar, its own pages and its own reply. Behind the scenes it reuses what already works for Events: private random links, the guest list, the spreadsheet export, spam protection and the emails.
 - **Quota:** Basic can create and share **1** invitation in total (deleting it doesn't give it back). Premium: no limit. Every invitation can be changed **5 times**. Choosing a palette or hiding scenes doesn't count.
-- **"Made with Softcard":** always shown on Basic. Premium can switch it off (off by default for Business).
+- **"Made with Softcard":** always shown on Basic, never on Premium (changed in step 2: there is no switch).
 - **No music or sound.**
 - **Order of work:** 1. the base plus **Wedding** (it has the most scenes and proves the whole system); 2. Engagement and Birthday; 3. House party and Business. Each step can be released by itself.
 
@@ -642,9 +643,10 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 | 8. Reply | Petals settle, and the Join card rises |
 | 9. Closing | All layers come back together around a thank-you message |
 
-**Engagement / Save the date** (5 scenes): cover, names, photo, date, closing.
+**Engagement / Save the date** (5 scenes): cover, names, photo, date, closing. **Done in step 2**, plus the place scene when a venue is given; Join is in the bar at the bottom.
 
-**Birthday:** balloons rise at different depths, the age number fills with photos, photos drop in like prints, and candles light one by one before the details appear.
+
+**Birthday:** balloons rise at different depths, the age number fills with photos, photos drop in like prints, and candles light one by one before the details appear. **Done in step 2.** Without an age, the first letter of the name is filled instead.
 
 **House party** (warm, playful, 6 scenes):
 

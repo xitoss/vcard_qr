@@ -13,7 +13,7 @@
     <li>
       {% if k.ready %}
       <a class="card invite-kind invite-kind-{{ key }}" href="/dashboard/invitations/new/{{ key }}">
-        <span class="invite-kind-art" aria-hidden="true">{{ icon("heart") }}</span>
+        <span class="invite-kind-art" aria-hidden="true">{{ icon(k.icon) }}</span>
         <span class="invite-kind-text"><strong>{{ k.name }}</strong><span>{{ k.about }}</span></span>
         {{ icon("arrow-right") }}
       </a>

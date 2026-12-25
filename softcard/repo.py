@@ -1499,7 +1499,7 @@ def forget_old_guests(db: Database, days: int) -> int:
 # ------------------------------------------------------------- invitations
 
 INVITE_COLUMNS = ("i.id, i.user_id, i.slug, i.kind, i.title, i.content, i.starts_at, i.ends_at, i.closes_at, i.utc_offset, "
-                  "i.palette, i.scenes, i.branding, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, "
+                  "i.palette, i.scenes, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, "
                   "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id) AS replies, "
                   "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id AND NOT r.coming) AS declined, "
                   "(SELECT coalesce(sum(r.people), 0) FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) AS coming")
@@ -1536,6 +1536,7 @@ def get_public_invitation(db: Database, slug: str) -> Optional[Dict[str, Any]]:
 
 def _photo_keys(content: Dict[str, Any]) -> List[str]:
     keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
+    keys += [s.get("photo") or "" for s in content.get("photos") or []]
     return [k for k in keys if k]
 
 
@@ -1590,11 +1591,10 @@ def update_invitation(db: Database, user_id: int, slug: str, edit_limit: int, d:
         return conn.execute("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.id = %s", (row["id"],)).fetchone()
 
 
-def set_invitation_design(db: Database, user_id: int, slug: str, palette: str, scenes: List[str],
-                          branding: bool) -> Optional[Dict[str, Any]]:
-    """The palette, the scenes in the middle and "Made with Softcard": not counted as a change."""
-    db.run("UPDATE invitations SET palette = %s, scenes = %s, branding = %s, updated_at = now() WHERE user_id = %s AND slug = %s",
-           (palette, Jsonb(scenes), branding, user_id, slug))
+def set_invitation_design(db: Database, user_id: int, slug: str, palette: str, scenes: List[str]) -> Optional[Dict[str, Any]]:
+    """The palette and the scenes in the middle: not counted as a change."""
+    db.run("UPDATE invitations SET palette = %s, scenes = %s, updated_at = now() WHERE user_id = %s AND slug = %s",
+           (palette, Jsonb(scenes), user_id, slug))
     return get_own_invitation(db, user_id, slug)
 
 

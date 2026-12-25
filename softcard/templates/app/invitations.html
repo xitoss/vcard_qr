@@ -45,7 +45,7 @@
       <div class="event-date" aria-hidden="true"><span>{{ i.day.strftime("%b") }}</span><strong>{{ i.day.day }}</strong></div>
       <div class="event-main">
         <h2><a href="{{ i.page }}">{{ i.title }}</a> {% set s = states[i.state] %}<span class="badge {{ s[0] }}">{{ s[1] }}</span>{% if i.slug == created %} <span class="badge badge-brand">New</span>{% endif %}</h2>
-        <p class="event-when">{{ icon("heart", "i-sm") }} {{ i.kind_name }} · {{ i.parts.text }}</p>
+        <p class="event-when">{{ icon(i.kind_icon, "i-sm") }} {{ i.kind_name }} · {{ i.parts.text }}</p>
         <p class="event-facts">
           <span>{{ icon("users", "i-sm") }} {% if i.past_coming is not none and not i.replies %}{{ i.past_coming }} came{% else %}{{ "{:,}".format(i.coming) }} {{ "person" if i.coming == 1 else "people" }} coming{% endif %}</span>
           <span>{{ icon("edit", "i-sm") }} {{ i.edits_left }} change{{ '' if i.edits_left == 1 else 's' }} left</span>
@@ -65,7 +65,7 @@
   <div class="card empty mt-2">
     <div class="empty-icon">{{ icon("heart") }}</div>
     <h2>Create your first invitation</h2>
-    <p>A wedding to begin with. Names, photos and details come forward as guests scroll, and they reply with one tap. Only people with the link can open it.</p>
+    <p>A wedding, an engagement or a birthday. Names, photos and details come forward as guests scroll, and they reply with one tap. Only people with the link can open it.</p>
     {% if quota.left != 0 %}<a class="btn btn-primary btn-lg" href="/dashboard/invitations/new">{{ icon("plus") }} Create invitation</a>{% endif %}
   </div>
   {% endif %}

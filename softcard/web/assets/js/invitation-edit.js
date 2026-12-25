@@ -120,10 +120,11 @@
     setPhoto(btn.closest('[data-photo]'), '', '');
   });
 
-  // ------------------------------------------------- rows: story and programme
+  // ------------------------------------------- rows: story, programme and photos
 
   function rows(listId, addId, templateId) {
     var list = document.getElementById(listId), add = document.getElementById(addId);
+    if (!list) return null;                      // this type doesn't have them
     var max = Number(list.getAttribute('data-max'));
     var update = function () { add.hidden = list.querySelectorAll('[data-row]').length >= max; };
     add.addEventListener('click', function () {
@@ -143,17 +144,33 @@
     update();
     return list;
   }
-  var storyList = rows('story', 'story-add', 'story-template');
-  var programmeList = rows('programme', 'programme-add', 'programme-template');
+  var lists = {
+    story: rows('story', 'story-add', 'story-template'),
+    programme: rows('programme', 'programme-add', 'programme-template'),
+    photos: rows('photos', 'photos-add', 'photos-template')
+  };
 
-  /** The input for an error's field, also inside the rows (story_2_text, programme_0_title). */
+  /** The input for an error's field, also inside the rows (story_2_text, programme_0_title, photos_1_text). */
   function inputFor(field) {
-    var m = /^(story|programme)_(\d+)_(\w+)$/.exec(field);
+    var m = /^(story|programme|photos)_(\d+)_(\w+)$/.exec(field);
     if (m) {
-      var row = (m[1] === 'story' ? storyList : programmeList).querySelectorAll('[data-row]')[Number(m[2])];
+      var row = lists[m[1]] && lists[m[1]].querySelectorAll('[data-row]')[Number(m[2])];
       return row && (row.querySelector('[name="' + m[1] + '_' + m[3] + '"]') || row.querySelector('input.input'));
     }
     return document.getElementById('f-' + field);
+  }
+
+  /** The rows of a list as objects: each field from its input, and the photo key. */
+  function rowValues(name, fields) {
+    if (!lists[name]) return undefined;
+    return Array.prototype.map.call(lists[name].querySelectorAll('[data-row]'), function (row) {
+      var out = {};
+      fields.forEach(function (f) {
+        var el = f === 'photo' ? row.querySelector('[data-photo-key]') : row.querySelector('[name="' + name + '_' + f + '"]');
+        out[f] = el ? el.value : '';
+      });
+      return out;
+    });
   }
 
   form.addEventListener('submit', function (e) {
@@ -163,22 +180,25 @@
     if (uploading) { QC.showAlert('form-error', 'Please wait until the photos are uploaded.'); return; }
     var v = function (name) { return form.elements[name].value; };
     var body = {
-      kind: kind, names: [v('name_0'), v('name_1')], intro: v('intro'), message: v('message'), closing: v('closing'),
+      kind: kind, intro: v('intro'), message: v('message'), closing: v('closing'),
       starts: v('starts'), ends: v('ends'), closes: v('closes'), utc_offset: offsetFor(v('starts')),
-      venue: v('venue'), address: v('address'),
-      photo: document.querySelector('#f-photo [data-photo-key]').value,
-      story: Array.prototype.map.call(storyList.querySelectorAll('[data-row]'), function (row) {
-        return { date: row.querySelector('[name="story_date"]').value, text: row.querySelector('[name="story_text"]').value,
-                 photo: row.querySelector('[data-photo-key]').value };
-      }),
-      programme: Array.prototype.map.call(programmeList.querySelectorAll('[data-row]'), function (row) {
-        return { time: row.querySelector('[name="programme_time"]').value, title: row.querySelector('[name="programme_title"]').value };
-      })
+      venue: v('venue'), address: v('address')
     };
+    var photo = document.querySelector('#f-photo [data-photo-key]');
+    if (photo) body.photo = photo.value;
+    if (form.elements.name_0) body.names = [v('name_0'), v('name_1')];
+    if (form.elements.name) { body.name = v('name'); body.age = v('age') ? Number(v('age')) : null; }
+    if (lists.story) body.story = rowValues('story', ['date', 'text', 'photo']);
+    if (lists.programme) body.programme = rowValues('programme', ['time', 'title']);
+    if (lists.photos) body.photos = rowValues('photos', ['photo', 'text']);
     var palette = form.querySelector('[name="palette"]:checked');
     if (palette) body.palette = palette.value;
-    if (!body.names[0].trim()) { QC.fieldError('f-name_0', 'The name is required.').focus(); return; }
-    if (!body.names[1].trim()) { QC.fieldError('f-name_1', 'The name is required.').focus(); return; }
+    if (body.names && !body.names[0].trim()) { QC.fieldError('f-name_0', 'The name is required.').focus(); return; }
+    if (body.names && !body.names[1].trim()) { QC.fieldError('f-name_1', 'The name is required.').focus(); return; }
+    if (form.elements.name && !body.name.trim()) { QC.fieldError('f-name', 'The name is required.').focus(); return; }
+    if (form.elements.age && !form.elements.age.checkValidity()) {
+      QC.fieldError('f-age', 'The age must be a number from 1 to ' + form.elements.age.max + ', or empty.').focus(); return;
+    }
     if (!body.starts) { QC.fieldError('f-starts', 'The date and time are required.').focus(); return; }
     var button = document.getElementById('invite-save');
     QC.busy(button, async function () {
