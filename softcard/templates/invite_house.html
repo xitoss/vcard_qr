@@ -1,0 +1,157 @@
+{% import "_invite.html" as ui with context %}<!DOCTYPE html>
+{# House party (or housewarming): a house at dusk whose windows light up, the door opens and we go in, the room,
+   what's on, a wall clock turning to the party time with the address, and the reply. #}
+{% set host = c.host %}
+{% set hidden = c.hide_address and c.address %}
+<html lang="en">
+<head>
+  {{ ui.head(party_title ~ " · " ~ host, "You're invited: " ~ party_title, inv.parts.text ~ (" · " ~ c.venue if c.venue else ""), og_image) }}
+</head>
+<body class="iv iv-house_party iv-palette-{{ inv.palette }}{{ ' iv-preview' if preview }}" data-slug="{{ inv.slug }}">
+<svg class="iv-defs" aria-hidden="true" focusable="false">
+  <defs>
+    {{ ui.icon_defs() }}
+    <symbol id="hp-leaf" viewBox="-10 -40 20 40"><path d="M0 0 C-10 -12 -9 -30 0 -40 C9 -30 10 -12 0 0Z"/></symbol>
+    <symbol id="hp-plant" viewBox="0 0 80 120">
+      <use class="hp-lf" href="#hp-leaf" x="30" y="30" width="20" height="40" transform="rotate(-38 40 70)"/>
+      <use class="hp-lf hp-lf2" href="#hp-leaf" x="30" y="24" width="20" height="46" transform="rotate(30 40 70)"/>
+      <use class="hp-lf" href="#hp-leaf" x="30" y="16" width="20" height="54"/>
+      <use class="hp-lf hp-lf2" href="#hp-leaf" x="30" y="34" width="20" height="36" transform="rotate(-70 40 70)"/>
+      <use class="hp-lf" href="#hp-leaf" x="30" y="34" width="20" height="36" transform="rotate(68 40 70)"/>
+      <path class="hp-pot" d="M22 70 H58 L53 112 H27 Z"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="iv-story" id="main">
+{% for s in scenes %}
+{% if s == "cover" %}
+  <section class="sc sc-pin sc-cover hp-cover" data-scene="cover" aria-label="Cover">
+    <div class="sc-stage">
+      <div class="hp-sky" aria-hidden="true"><i class="hp-moon"></i><span class="hp-stars">{% for k in range(8) %}<i></i>{% endfor %}</span></div>
+      <div class="hp-text">
+        <p class="bd-intro">{{ c.intro or defaults.intro }}</p>
+        <h1 class="hp-title">{{ party_title }}</h1>
+        <p class="hp-host">hosted by {{ host }}</p>
+        <p class="cv-date">{{ inv.parts.day }} {{ inv.parts.month }} {{ inv.parts.year }}</p>
+      </div>
+      <svg class="hp-house" viewBox="0 0 320 250" aria-hidden="true">
+        <ellipse class="hp-ground" cx="160" cy="246" rx="200" ry="26"/>
+        <g class="hp-tree"><path class="hp-trunk" d="M38 240 V190"/><circle cx="38" cy="168" r="28"/><circle cx="24" cy="186" r="18"/><circle cx="54" cy="186" r="18"/></g>
+        <path class="hp-chimney" d="M206 72 V44 H224 V86"/>
+        <path class="hp-wall" d="M72 240 V128 L160 64 L248 128 V240 Z"/>
+        <path class="hp-roof" d="M58 134 L160 58 L262 134"/>
+        <rect class="hp-win-d" x="96" y="146" width="26" height="30" rx="3"/><rect class="hp-win-l w-0" x="96" y="146" width="26" height="30" rx="3"/>
+        <rect class="hp-win-d" x="198" y="146" width="26" height="30" rx="3"/><rect class="hp-win-l w-1" x="198" y="146" width="26" height="30" rx="3"/>
+        <rect class="hp-win-d" x="96" y="194" width="26" height="30" rx="3"/><rect class="hp-win-l w-2" x="96" y="194" width="26" height="30" rx="3"/>
+        <rect class="hp-win-d" x="198" y="194" width="26" height="30" rx="3"/><rect class="hp-win-l w-3" x="198" y="194" width="26" height="30" rx="3"/>
+        <circle class="hp-win-d" cx="160" cy="112" r="12"/><circle class="hp-win-l w-4" cx="160" cy="112" r="12"/>
+        <path class="hp-door" d="M144 240 V196 A16 16 0 0 1 176 196 V240 Z"/><path class="hp-win-l w-5" d="M147 240 V197 A13 13 0 0 1 173 197 V240 Z"/>
+        <circle class="hp-lamp" cx="186" cy="206" r="3"/>
+      </svg>
+      <p class="cv-hint" aria-hidden="true"><span>Scroll</span><i></i></p>
+    </div>
+  </section>
+{% elif s == "door" %}
+  <section class="sc sc-pin hp-door-sc" data-scene="door" aria-labelledby="door-title">
+    <div class="sc-stage">
+      <div class="dr-inside" aria-hidden="true"></div>
+      <div class="dr-wall" aria-hidden="true">
+        <div class="dr-frame">
+          <div class="dr-light"></div>
+          <div class="dr-door"><i class="dr-panel"></i><i class="dr-panel"></i><i class="dr-knob"></i>
+            <svg class="dr-wreath" viewBox="0 0 60 60"><circle cx="30" cy="30" r="20"/><path d="M24 50 L30 44 L36 50"/></svg></div>
+        </div>
+        <svg class="dr-plant dr-plant-l" viewBox="0 0 80 120"><use href="#hp-plant"/></svg>
+        <svg class="dr-plant dr-plant-r" viewBox="0 0 80 120"><use href="#hp-plant"/></svg>
+        <i class="dr-mat"></i>
+      </div>
+      <div class="dr-text">
+        <p class="nm-kicker">{{ "Welcome to our new home" if c.wording == "home" else "Come on in" }}</p>
+        <h2 id="door-title">{{ party_title }}</h2>
+        <p class="hp-host">with {{ host }}</p>
+      </div>
+    </div>
+  </section>
+{% elif s == "room" %}
+  <section class="sc hp-room" data-scene="room" aria-label="The room">
+    <div class="sc-inner">
+      <svg class="rm-art" viewBox="0 0 360 240" aria-hidden="true">
+        <g class="rm-l rm-0"><rect class="rm-frame" x="132" y="40" width="96" height="66" rx="4"/><path class="rm-pic" d="M140 98 L166 70 L184 88 L198 76 L220 98 Z"/></g>
+        <g class="rm-l rm-1"><path class="rm-string" d="M0 18 Q90 62 180 22 Q270 62 360 18"/>
+          {% for x, y in [(30, 30), (70, 44), (110, 46), (150, 34), (210, 34), (250, 46), (290, 44), (330, 30)] %}<circle class="rm-bulb b-{{ loop.index0 % 4 }}" cx="{{ x }}" cy="{{ y }}" r="6"/>{% endfor %}</g>
+        <g class="rm-l rm-2"><use href="#hp-plant" x="6" y="96" width="80" height="120"/></g>
+        <g class="rm-l rm-3"><rect class="rm-speaker" x="286" y="128" width="46" height="84" rx="8"/><circle class="rm-cone" cx="309" cy="154" r="10"/><circle class="rm-cone" cx="309" cy="188" r="15"/></g>
+        <g class="rm-l rm-4"><path class="rm-table" d="M96 176 H264 V186 H96 Z M110 186 V230 M250 186 V230"/>
+          <path class="rm-bowl" d="M118 176 a20 12 0 0 0 40 0 Z"/><circle class="rm-fruit" cx="130" cy="170" r="6"/><circle class="rm-fruit f2" cx="144" cy="168" r="6"/>
+          <path class="rm-glass" d="M178 150 h14 l-3 26 h-8 Z"/><path class="rm-glass" d="M200 150 h14 l-3 26 h-8 Z"/>
+          <path class="rm-cake" d="M226 160 h30 v16 h-30 Z"/><path class="rm-ice" d="M226 160 h30 v5 h-30 Z"/></g>
+      </svg>
+      <p class="rm-message">{{ c.message or defaults.message }}</p>
+      <p class="cl-names">{{ host }}</p>
+    </div>
+  </section>
+{% elif s == "whatson" %}
+  {{ ui.whatson(c) }}
+{% elif s == "when" %}
+  <section class="sc hp-when" data-scene="when" data-mode="through" id="when" aria-labelledby="when-title">
+    <div class="sc-inner">
+      <h2 class="sc-title" id="when-title">When and where</h2>
+      <svg class="hc-clock" viewBox="0 0 120 120" aria-hidden="true" data-vars="{{ clock }}">
+        <circle class="hc-face" cx="60" cy="60" r="54"/>
+        {% for k in range(12) %}<path class="hc-tick{{ ' hc-tick-big' if k % 3 == 0 }}" d="M60 {{ 10 if k % 3 == 0 else 12 }} V18" transform="rotate({{ k * 30 }} 60 60)"/>{% endfor %}
+        <path class="hc-h" d="M60 60 V32"/><path class="hc-m" d="M60 60 V18"/><circle class="hc-dot" cx="60" cy="60" r="4"/>
+      </svg>
+      <p class="hw-date">{{ inv.parts.weekday }} {{ inv.parts.day }} {{ inv.parts.month }} {{ inv.parts.year }}</p>
+      <p class="hw-time">from {{ inv.parts.time }} <span>({{ inv.parts.zone }})</span></p>
+      <div class="hw-place">
+        {% if c.venue %}<p class="pl-venue">{{ c.venue }}</p>{% endif %}
+        {% if hidden %}
+        <div class="hw-private" data-private-address>
+          <p data-address-hidden>{{ "The address is shown here after you reply that you're coming." if inv.state == "open" else "The host shares the address with their guests." }}</p>
+          <div data-address-shown hidden><p class="pl-address" data-address-text></p><a class="iv-btn iv-btn-ghost" data-address-map href="#" target="_blank" rel="noopener noreferrer" hidden>Open the map</a></div>
+        </div>
+        {% else %}
+        {% if c.address %}<p class="pl-address">{{ c.address }}</p>{% endif %}
+        {% if inv.map_url %}<a class="iv-btn iv-btn-ghost" href="{{ inv.map_url }}" target="_blank" rel="noopener noreferrer">Open the map</a>{% endif %}
+        {% endif %}
+      </div>
+      {% if c.bring or c.dress or c.parking or c.kids or c.pets %}
+      <ul class="hw-good" aria-label="Good to know">
+        {% if c.bring %}<li><strong>Bring:</strong> {{ c.bring }}</li>{% endif %}
+        {% if c.dress %}<li><strong>Dress code:</strong> {{ c.dress }}</li>{% endif %}
+        {% if c.parking %}<li><strong>Parking:</strong> {{ c.parking }}</li>{% endif %}
+        {% if c.kids %}<li>Kids welcome</li>{% endif %}
+        {% if c.pets %}<li>Pets welcome</li>{% endif %}
+      </ul>
+      {% endif %}
+    </div>
+  </section>
+{% elif s == "reply" %}
+  <section class="sc sc-reply hp-reply" data-scene="reply" id="reply" aria-labelledby="reply-title">
+    <div class="hr-glow" aria-hidden="true"></div>
+    <svg class="hr-lights" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true"><path class="rm-string" d="M0 10 Q90 50 180 14 Q270 50 360 10"/>
+      {% for x, y in [(30, 22), (70, 34), (110, 36), (150, 26), (210, 26), (250, 36), (290, 34), (330, 22)] %}<circle class="rm-bulb b-{{ loop.index0 % 4 }}" cx="{{ x }}" cy="{{ y }}" r="5"/>{% endfor %}</svg>
+    <div class="sc-inner">
+      <div class="rp-card">
+        <h2 id="reply-title">Will you come?</h2>
+        {% if inv.state == "open" %}
+        <p>{% if inv.closes_at %}Please reply by {{ inv.closes_text }}.{% else %}Let us know if you can make it.{% endif %}</p>
+        <button type="button" class="iv-btn" data-open-reply>Reply</button>
+        {% else %}
+        <p>Replies to this invitation have closed.</p>
+        {% endif %}
+      </div>
+      <p class="cl-text hr-closing">{{ c.closing or defaults.closing }}</p>
+      <p class="cl-names">{{ host }}</p>
+    </div>
+    {{ ui.brand(branding) }}
+  </section>
+{% endif %}
+{% endfor %}
+</main>
+
+{{ ui.bar(inv, scenes) }}
+{{ ui.dialog(inv, token, preview, people_max, "Will you come?", c) }}
+</body>
+</html>

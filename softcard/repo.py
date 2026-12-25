@@ -1536,7 +1536,7 @@ def get_public_invitation(db: Database, slug: str) -> Optional[Dict[str, Any]]:
 
 def _photo_keys(content: Dict[str, Any]) -> List[str]:
     keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
-    keys += [s.get("photo") or "" for s in content.get("photos") or []]
+    keys += [s.get("photo") or "" for s in content.get("photos") or []] + [content.get("logo") or ""]
     return [k for k in keys if k]
 
 
@@ -1633,7 +1633,8 @@ def get_public_invitation_photo(db: Database, slug: str, key: str) -> Optional[D
 
 
 def invitation_replies(db: Database, invitation_id: int) -> List[Dict[str, Any]]:
-    return db.all("SELECT id, name, coming, people, message, created_at FROM invitation_replies WHERE invitation_id = %s "
+    return db.all("SELECT id, name, coming, people, message, company, job_title, diet, vehicle, created_at "
+                  "FROM invitation_replies WHERE invitation_id = %s "
                   "ORDER BY created_at DESC, id DESC", (invitation_id,))
 
 
@@ -1645,8 +1646,10 @@ def add_invitation_reply(db: Database, invitation_id: int, r: Dict[str, Any], ke
         if conn.execute("SELECT count(*) AS n FROM invitation_replies WHERE invitation_id = %s",
                         (invitation_id,)).fetchone()["n"] >= kept_max:
             return "kept_max"
-        conn.execute("INSERT INTO invitation_replies (invitation_id, name, coming, people, message) VALUES (%s, %s, %s, %s, %s)",
-                     (invitation_id, r["name"], r["coming"], r["people"], r["message"]))
+        conn.execute("INSERT INTO invitation_replies (invitation_id, name, coming, people, message, company, job_title, diet, vehicle) "
+                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     (invitation_id, r["name"], r["coming"], r["people"], r["message"], r.get("company", ""),
+                      r.get("job_title", ""), r.get("diet", ""), r.get("vehicle", "")))
         return "ok"
 
 

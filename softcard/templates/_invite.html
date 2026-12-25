@@ -1,7 +1,7 @@
 {# Parts every live invitation (/i/<slug>) shares: the head, the place scene, the bottom bar and the reply form. #}
 {% from "_macros.html" import favicon_links %}
 
-{% macro head(title, og_title, description, og_image) -%}
+{% macro head(title, og_title, description, og_image, theme="") -%}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
@@ -15,6 +15,32 @@
   {{ favicon_links() }}
   <link rel="preload" href="/assets/vendor/cormorant-garamond/cormorant-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ asset('css/invite.css') }}">
+  {% if theme %}<link rel="stylesheet" href="{{ theme }}">{% endif %}
+{%- endmacro %}
+
+{# Small line pictures for "What's on", coloured by the palette. #}
+{% macro icon_defs() -%}
+    <symbol id="ic-food" viewBox="0 0 48 48"><path d="M6 26h36a18 18 0 0 1-36 0Z"/><path d="M4 26h40M17 18c0-4 4-4 4-8M25 18c0-4 4-4 4-8"/></symbol>
+    <symbol id="ic-drinks" viewBox="0 0 48 48"><path d="M12 8h24l-3 18a9 9 0 0 1-18 0Z"/><path d="M24 35v8M16 43h16M13 16h22"/></symbol>
+    <symbol id="ic-music" viewBox="0 0 48 48"><path d="M18 36V10l20-4v26"/><circle cx="13" cy="36" r="5"/><circle cx="33" cy="32" r="5"/></symbol>
+    <symbol id="ic-games" viewBox="0 0 48 48"><rect x="8" y="8" width="32" height="32" rx="7"/><circle cx="17" cy="17" r="2.5"/><circle cx="31" cy="31" r="2.5"/><circle cx="24" cy="24" r="2.5"/></symbol>
+    <symbol id="ic-dance" viewBox="0 0 48 48"><path d="M24 4v8"/><circle cx="24" cy="26" r="14"/><path d="M10 26h28M24 12c-6 8-6 20 0 28M24 12c6 8 6 20 0 28"/></symbol>
+    <symbol id="ic-gift" viewBox="0 0 48 48"><rect x="7" y="18" width="34" height="24" rx="3"/><path d="M5 18h38v-6H5ZM24 12v30M24 12c-4-8-14-6-10 0M24 12c4-8 14-6 10 0"/></symbol>
+    <symbol id="ic-talk" viewBox="0 0 48 48"><path d="M8 10h32v20H22l-9 8v-8H8Z"/><path d="M15 18h18M15 23h12"/></symbol>
+    <symbol id="ic-other" viewBox="0 0 48 48"><path d="M24 6l5 12 13 1-10 8 3 13-11-7-11 7 3-13-10-8 13-1Z"/></symbol>
+{%- endmacro %}
+
+{% macro whatson(c, title="What's on") -%}
+  <section class="sc sc-whatson" data-scene="whatson" data-mode="through" aria-labelledby="whatson-title">
+    <div class="sc-inner">
+      <h2 class="sc-title" id="whatson-title">{{ title }}</h2>
+      <ul class="wo-list n-{{ c.whatson|length }}">
+        {% for w in c.whatson %}
+        <li class="wo-item i-{{ loop.index0 }}"><svg class="wo-ic" viewBox="0 0 48 48" aria-hidden="true"><use href="#ic-{{ w.icon }}"/></svg><span>{{ w.text }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
 {%- endmacro %}
 
 {% macro place(inv, c, title="The place") -%}
@@ -47,7 +73,7 @@
 </nav>
 {%- endmacro %}
 
-{% macro dialog(inv, token, preview, people_max, question="Will you join us?") -%}
+{% macro dialog(inv, token, preview, people_max, question="Will you join us?", c=none) -%}
 {% if inv.state == "open" %}
 <dialog class="iv-dialog" id="reply-dialog" aria-labelledby="reply-dialog-title">
   <form id="reply-form" novalidate data-url="/api/i/{{ inv.slug }}/reply" data-token="{{ token }}" data-slug="{{ inv.slug }}"{% if preview %} data-preview{% endif %}>
@@ -71,6 +97,34 @@
       <select id="r-people" name="people" aria-describedby="re-people">{% for n in range(1, people_max + 1) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
       <p class="iv-err" id="re-people" hidden></p>
     </div>
+    {% if inv.kind == "business" %}
+    <div class="iv-row">
+      <div class="iv-field">
+        <label for="r-company">Company <span>(optional)</span></label>
+        <input id="r-company" name="company" type="text" maxlength="80" autocomplete="organization" aria-describedby="re-company">
+        <p class="iv-err" id="re-company" hidden></p>
+      </div>
+      <div class="iv-field">
+        <label for="r-job_title">Job title <span>(optional)</span></label>
+        <input id="r-job_title" name="job_title" type="text" maxlength="80" autocomplete="organization-title" aria-describedby="re-job_title">
+        <p class="iv-err" id="re-job_title" hidden></p>
+      </div>
+    </div>
+    {% if c and c.ask_diet %}
+    <div class="iv-field" data-coming-only>
+      <label for="r-diet">Dietary needs <span>(optional)</span></label>
+      <input id="r-diet" name="diet" type="text" maxlength="120" placeholder="For example: vegetarian, no nuts" aria-describedby="re-diet">
+      <p class="iv-err" id="re-diet" hidden></p>
+    </div>
+    {% endif %}
+    {% if c and c.ask_vehicle %}
+    <div class="iv-field" data-coming-only>
+      <label for="r-vehicle">Vehicle number, for parking <span>(optional)</span></label>
+      <input id="r-vehicle" name="vehicle" type="text" maxlength="20" aria-describedby="re-vehicle">
+      <p class="iv-err" id="re-vehicle" hidden></p>
+    </div>
+    {% endif %}
+    {% endif %}
     <div class="iv-field">
       <label for="r-message">A message for {{ inv.host }} <span>(optional)</span></label>
       <textarea id="r-message" name="message" rows="3" maxlength="300" aria-describedby="re-message"></textarea>
@@ -83,6 +137,7 @@
   <div class="iv-done" id="reply-done" hidden>
     <h2 id="reply-done-title" tabindex="-1">Thank you!</h2>
     <p id="reply-done-text"></p>
+    <p class="iv-done-address" id="reply-done-address" hidden></p>
     <button type="button" class="iv-btn" data-close>Close</button>
   </div>
 </dialog>

@@ -42,6 +42,8 @@
           <li class="contact" data-id="{{ r.id }}" data-name="{{ r.name }}">
             <div class="contact-main">
               <h3>{{ r.name }} {% if r.coming %}<span class="badge badge-ok">Coming{% if r.people > 1 %} · {{ r.people }} people{% endif %}</span>{% else %}<span class="badge">Can't come</span>{% endif %}</h3>
+              {% if r.company or r.job_title %}<p class="contact-sub">{{ [r.job_title, r.company]|select|join(" · ") }}</p>{% endif %}
+              {% if r.diet or r.vehicle %}<p class="contact-sub">{% if r.diet %}Dietary needs: {{ r.diet }}{% endif %}{% if r.diet and r.vehicle %} · {% endif %}{% if r.vehicle %}Vehicle: {{ r.vehicle }}{% endif %}</p>{% endif %}
               {% if r.message %}<p class="contact-note">{{ r.message }}</p>{% endif %}
               <p class="contact-when">Replied {{ r.created_at|date }}</p>
             </div>
@@ -64,6 +66,13 @@
         <div class="card-head"><h2 id="design-title">Colours and scenes</h2></div>
         <form class="card-body stack" id="design-form" novalidate>
           <div class="alert alert-error" id="design-error" role="alert" hidden></div>
+          {% if inv.kind == "business" %}
+          <div class="field">
+            <label for="f-palette">Company colour</label>
+            <input class="input input-color" id="f-palette" name="palette" type="color" value="{{ inv.palette }}">
+            <p class="help">Text and buttons adjust so they stay readable.</p>
+          </div>
+          {% else %}
           <fieldset class="field">
             <legend class="label">Colours</legend>
             <div class="palette-row">
@@ -72,6 +81,7 @@
               {% endfor %}
             </div>
           </fieldset>
+          {% endif %}
           <fieldset class="field">
             <legend class="label">Scenes</legend>
             <p class="help">The first and last scenes stay in place. Hide or move the ones in the middle. Scenes without content (for example no photos or no programme) are skipped anyway.</p>
