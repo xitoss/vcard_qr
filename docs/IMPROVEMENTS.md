@@ -120,6 +120,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
+| S | [Invitations](#s-invitations) | Large | To do |
 
 ### A. Save contact opens directly on the phone
 
@@ -605,3 +606,102 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 
 - Database changes: new columns on events and guests (the guests' answers). The privacy policy gets a line about the answers to the owner's questions.
 - Changing these fields counts as one of the 5 changes per event, as today. Changing the design doesn't.
+
+### S. Invitations
+
+**Owner's request:** a live invitation that the owner shares by link or QR code. As the guest scrolls, photos, names and details come forward, move and change. Guests press **Join**, and the owner sees in the dashboard how many people are coming.
+
+**Plan, agreed in discussion:**
+
+- **Own place in the app:** an "Invitations" item in the dashboard sidebar, its own pages and its own reply. Behind the scenes it reuses what already works for Events: private random links, the guest list, the spreadsheet export, spam protection and the emails.
+- **Quota:** Basic can create and share **1** invitation in total (deleting it doesn't give it back). Premium: no limit. Every invitation can be changed **5 times**. Choosing a palette or hiding scenes doesn't count.
+- **"Made with Softcard":** always shown on Basic. Premium can switch it off (off by default for Business).
+- **No music or sound.**
+- **Order of work:** 1. the base plus **Wedding** (it has the most scenes and proves the whole system); 2. Engagement and Birthday; 3. House party and Business. Each step can be released by itself.
+- **Drawings:** clean, flat SVG layers drawn by us, starting with Wedding. The owner judges them before the other types are built.
+
+**Types and scenes:**
+
+**Wedding** (9 scenes):
+
+| Scene | What happens as the guest scrolls |
+|---|---|
+| 1. Cover | Layers of flowers and an arch move apart at different speeds, and we travel through the arch |
+| 2. Names | The two names come from each side and meet; a gold line draws itself between them |
+| 3. Couple photo | A small framed photo grows until it fills the screen, then the message appears over it |
+| 4. Our story | The page holds still while photos come forward one by one like cards, each with a date and a line of text |
+| 5. The date | Day, month and year roll into place, and the background turns from day to evening |
+| 6. Programme | A line draws down the screen, and each ceremony lights up when it reaches it |
+| 7. Place | The venue drawing builds up in layers, then the map button appears |
+| 8. Reply | Petals settle, and the Join card rises |
+| 9. Closing | All layers come back together around a thank-you message |
+
+**Engagement / Save the date** (5 scenes): cover, names, photo, date, closing.
+
+**Birthday:** balloons rise at different depths, the age number fills with photos, photos drop in like prints, and candles light one by one before the details appear.
+
+**House party** (warm, playful, 6 scenes):
+
+| Scene | What happens as the guest scrolls |
+|---|---|
+| 1. Cover | A house at dusk; its windows light up one by one as we move closer |
+| 2. The door | The front door opens and we go inside, where the party title appears |
+| 3. The room | String lights, plants, a speaker and a table slide in at different depths |
+| 4. What's on | Food, music and games come forward one by one, each with a short line |
+| 5. When and where | A wall clock turns to the party time, then the address and map button appear |
+| 6. Reply | Lights dim to a warm glow and the Join card rises |
+
+- Extra fields: what to bring, dress code, kids or pets welcome, parking.
+- Option: show the full address only after the guest joins, since it is a private home.
+- Also suits a housewarming, with an "Our new home" wording choice.
+
+**Business** (any business invitation, for example "New shop opening" or "Coffee at our office"). The owner picks an occasion, which sets the wording and the scenes:
+
+| Occasion | Example | Scenes |
+|---|---|---|
+| **Opening** | "New shop opening" | 1. The logo comes together from separate pieces · 2. "You are invited", with a message and the host's name and title · 3. The building draws itself in lines, then fills with colour and light · 4. Who we are: photos and 2–3 key facts, the numbers count up · 5. Programme: a line moves down the schedule, lighting up each item and speaker · 6. Date and place: the date locks into place, then the map and parking · 7. Reply: a ribbon crosses the screen and is cut, showing the Join card |
+| **Visit** | "Coffee at our office", "Visit our factory" | 1. Glass doors slide open to show the logo and a welcome · 2. Purpose: why we are inviting you, from a named host · 3. The tour: we travel through photos of the places the guest will see · 4. The day: schedule from arrival to finish · 5. Getting there: map, parking, entrance, what to bring, contact person · 6. Reply: the Join card rises |
+| **Get-together** | "End-of-year dinner", "Customer evening" | Like Visit, with "What's on" instead of the tour |
+
+- Uses the company's own logo and colours instead of the 3 palettes. The text colour adjusts so it stays readable.
+- Wording: **Formal** or **Friendly**.
+- Scenes without content (no programme, no photos) are skipped, so a casual invitation stays short.
+- Join also asks for company and job title. Optional: dietary needs, vehicle number.
+
+**Photos:** as many as each design needs, no more. For example: Wedding has a couple photo plus up to 6 story photos; Engagement 1; Birthday up to 6; House party none; Business a logo plus up to 6. Every scene must also look good with no photo, a poor photo or a very long name. Photos are made small on upload (longest side 1600 px) and loaded just before they are needed.
+
+**Creating one:**
+
+- Choose type → fill in names, date, place, message and photos → choose one of 3 colour palettes → preview on a phone → share.
+- Scenes can be hidden or reordered in the middle. The movement can't be edited, so it always looks right.
+
+**Join:**
+
+- A **Join** button is always on screen. It opens a floating form, so the guest doesn't have to scroll to the end.
+- The form asks for name, coming or not, how many people, and an optional short message for the host (only the owner sees it).
+- The owner sees in the dashboard how many are coming and the list of replies, and can download it as a spreadsheet. Join can be switched off.
+
+**When it ends:**
+
+- The owner sets the date (and end time). After that, the link shows only a simple "This invitation has ended" page. No names, photos or details.
+- Replies stay in the owner's dashboard for 90 days after the date, then they are deleted with the photos. The owner can download the list before that.
+
+**Scroll rules:**
+
+- Normal phone scrolling is never slowed down or taken over. Only the content responds.
+- The page holds still for at most 2 scenes in a row, so guests never feel stuck.
+- Important details are readable whenever the guest stops.
+- A small button jumps straight to date and place.
+- The whole invitation takes about 60–90 seconds to scroll.
+
+**Technical:**
+
+- GSAP with ScrollTrigger for the scroll control (free to use, served from our own site because of the strict CSP). Layered SVG and images, no video.
+- Animate only position, size, rotation and opacity, to stay smooth on mid-range Android phones.
+- Allow for the phone's address bar hiding and showing, which can make scenes jump.
+- People who switch off motion on their phone get gentle fades.
+- Private random link, `noindex`, never in the sitemap, with a designed preview image for WhatsApp.
+
+**Not at first:** more types, music, a guest's name on the cover, a photo wall or public wishes, video download.
+
+**Good to know:** new database tables for invitations, their photos and replies. The privacy policy gets a short section about guests' replies and when they are deleted.
