@@ -1276,3 +1276,47 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .event-date-sm { width: 40px; border-radius: 9px; }
 .event-date-sm span { font-size: 9.5px; padding: 2px 0; }
 .event-date-sm strong { font-size: 15px; }
+
+/* ------------------------------------------------------- invitations (owner) */
+
+.invite-kinds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.invite-kind { display: flex; align-items: center; gap: 14px; padding: 18px; height: 100%; color: inherit; text-decoration: none; }
+a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-md, 0 8px 24px rgba(15, 23, 42, .08)); }
+.invite-kind.is-soon { opacity: .62; }
+.invite-kind-art { width: 46px; height: 46px; flex: none; border-radius: 12px; display: grid; place-items: center; background: #fdecee; color: #b4506a; }
+.invite-kind.is-soon .invite-kind-art { background: var(--bg-2); color: var(--subtle); }
+.invite-kind-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.invite-kind-text > span { font-size: 13.5px; color: var(--muted); }
+.invite-kind-text .badge { margin-left: 4px; vertical-align: 2px; }
+.photo-pick { display: flex; align-items: center; gap: 14px; }
+.photo-thumb { width: 112px; height: 84px; flex: none; border-radius: 10px; overflow: hidden; border: 1px dashed var(--line-2); background: var(--bg);
+  display: grid; place-items: center; color: var(--muted); }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-pick-sm .photo-thumb { width: 64px; height: 64px; }
+.photo-pick.is-busy .photo-thumb { opacity: .5; }
+.photo-pick .btn-row { flex-wrap: nowrap; }
+.story-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.story-row .photo-pick { flex-direction: column; gap: 6px; }
+.story-text { display: grid; gap: 6px; }
+.palette-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.palette-pick { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--line-2); border-radius: 12px; cursor: pointer; font-size: 14.5px; }
+.palette-pick:has(input:checked) { border-color: var(--brand-600); box-shadow: 0 0 0 2px var(--brand-100); }
+.palette-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.palette-pick:has(input:focus-visible) { outline: 2px solid var(--brand-600); outline-offset: 2px; }
+.palette-chip { display: flex; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.palette-chip i { width: 14px; height: 30px; }
+.iv-palette-blush i:nth-child(1) { background: #fbf3ee; } .iv-palette-blush i:nth-child(2) { background: #eaa9a7; } .iv-palette-blush i:nth-child(3) { background: #b5853a; }
+.iv-palette-sage i:nth-child(1) { background: #f3f5ee; } .iv-palette-sage i:nth-child(2) { background: #8aa57b; } .iv-palette-sage i:nth-child(3) { background: #a8873f; }
+.iv-palette-midnight i:nth-child(1) { background: #15223e; } .iv-palette-midnight i:nth-child(2) { background: #eadcc2; } .iv-palette-midnight i:nth-child(3) { background: #d8b46a; }
+.scene-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.scene-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: 10px; min-height: 44px; font-size: 14.5px; }
+.scene-fixed { color: var(--muted); background: var(--bg); }
+.scene-item .spacer { flex: 1; }
+.phone-frame { margin: 0 auto; width: 100%; max-width: 330px; aspect-ratio: 9 / 18; border: 10px solid #111827; border-radius: 34px; overflow: hidden; background: #111827; }
+.phone-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+@media (max-width: 560px) {
+  .story-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .story-row .photo-pick { justify-self: start; }
+  .story-row .photo-pick { flex-direction: row; grid-column: 1 / -1; }
+  .story-row .story-text { grid-column: 1; }
+}

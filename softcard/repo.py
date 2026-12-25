@@ -1494,3 +1494,176 @@ def forget_old_guests(db: Database, days: int) -> int:
                      (days,))
         return conn.execute("DELETE FROM event_guests WHERE event_id IN (SELECT id FROM events WHERE "
                             "coalesce(ends_at, starts_at) < now() - make_interval(days => %s))", (days,)).rowcount
+
+
+# ------------------------------------------------------------- invitations
+
+INVITE_COLUMNS = ("i.id, i.user_id, i.slug, i.kind, i.title, i.content, i.starts_at, i.ends_at, i.closes_at, i.utc_offset, "
+                  "i.palette, i.scenes, i.branding, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, "
+                  "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id) AS replies, "
+                  "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id AND NOT r.coming) AS declined, "
+                  "(SELECT coalesce(sum(r.people), 0) FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) AS coming")
+INVITE_FIELDS = ("kind", "title", "content", "starts_at", "ends_at", "closes_at", "utc_offset")
+STAGED_PHOTOS_MAX = 40          # photos uploaded but not saved with an invitation yet, per account
+
+
+def _invite_values(d: Dict[str, Any]) -> List[Any]:
+    return [Jsonb(d[k]) if k == "content" else d[k] for k in INVITE_FIELDS]
+
+
+def invitations_created(db: Database, user_id: int) -> int:
+    return db.one("SELECT invitations_created AS n FROM users WHERE id = %s", (user_id,))["n"]
+
+
+def list_invitations(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.user_id = %s ORDER BY i.starts_at DESC, i.id DESC",
+                  (user_id,))
+
+
+def count_invitations(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM invitations WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_own_invitation(db: Database, user_id: int, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.user_id = %s AND i.slug = %s", (user_id, slug))
+
+
+def get_public_invitation(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    """An invitation for its page, with the owner's plan (None if missing or the owner is suspended)."""
+    return db.one("SELECT " + INVITE_COLUMNS + ", " + PREMIUM_EXPR + " AS premium FROM invitations i "
+                  "JOIN users u ON u.id = i.user_id WHERE i.slug = %s AND u.disabled_at IS NULL", (slug,))
+
+
+def _photo_keys(content: Dict[str, Any]) -> List[str]:
+    keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
+    return [k for k in keys if k]
+
+
+def usable_photo_keys(db: Database, user_id: int, invitation_id: Optional[int], keys: List[str]) -> set:
+    """Of these photo keys, the ones the owner may use: uploaded by them and not saved yet, or already in this invitation."""
+    if not keys:
+        return set()
+    rows = db.all("SELECT key FROM invitation_photos WHERE key = ANY(%s) AND user_id = %s AND "
+                  "(invitation_id IS NULL OR invitation_id = %s)", (keys, user_id, invitation_id or 0))
+    return {r["key"] for r in rows}
+
+
+def _attach_photos(conn: Any, user_id: int, invitation_id: int, content: Dict[str, Any]) -> None:
+    """Attach the uploaded photos the invitation uses, and delete its photos that it doesn't use any more."""
+    keys = _photo_keys(content)
+    conn.execute("UPDATE invitation_photos SET invitation_id = %s WHERE key = ANY(%s) AND user_id = %s AND invitation_id IS NULL",
+                 (invitation_id, keys, user_id))
+    conn.execute("DELETE FROM invitation_photos WHERE invitation_id = %s AND NOT (key = ANY(%s))", (invitation_id, keys))
+
+
+def create_invitation(db: Database, user_id: int, quota: Optional[int], d: Dict[str, Any]) -> Dict[str, Any]:
+    """A new invitation with a random slug. quota: how many the plan may create in total (None = no limit)."""
+    with db.transaction() as conn:
+        created = conn.execute("SELECT invitations_created AS n FROM users WHERE id = %s FOR UPDATE", (user_id,)).fetchone()["n"]
+        if quota is not None and created >= quota:
+            raise QuotaReached()
+        for _ in range(20):
+            slug = new_slug()
+            if conn.execute("SELECT 1 FROM invitations WHERE slug = %s", (slug,)).fetchone():
+                continue
+            row = conn.execute("INSERT INTO invitations (user_id, slug, palette, " + ", ".join(INVITE_FIELDS) + ") VALUES (%s, %s, %s, "
+                               + ", ".join(["%s"] * len(INVITE_FIELDS)) + ") RETURNING id",
+                               [user_id, slug, d.get("palette", "")] + _invite_values(d)).fetchone()
+            _attach_photos(conn, user_id, row["id"], d["content"])
+            conn.execute("UPDATE users SET invitations_created = invitations_created + 1 WHERE id = %s", (user_id,))
+            return conn.execute("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.id = %s", (row["id"],)).fetchone()
+    raise RuntimeError("could not allocate a unique invitation slug")
+
+
+def update_invitation(db: Database, user_id: int, slug: str, edit_limit: int, d: Dict[str, Any]) -> Any:
+    """Change the details: the row, "limit" (no changes left) or None (no such invitation). The kind stays."""
+    fields = [k for k in INVITE_FIELDS if k != "kind"]
+    with db.transaction() as conn:
+        row = conn.execute("SELECT id, edits FROM invitations WHERE user_id = %s AND slug = %s FOR UPDATE", (user_id, slug)).fetchone()
+        if not row:
+            return None
+        if row["edits"] >= edit_limit:
+            return "limit"
+        conn.execute("UPDATE invitations SET " + ", ".join(k + " = %s" for k in fields) + ", edits = edits + 1, updated_at = now() "
+                     "WHERE id = %s", [Jsonb(d[k]) if k == "content" else d[k] for k in fields] + [row["id"]])
+        _attach_photos(conn, user_id, row["id"], d["content"])
+        return conn.execute("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.id = %s", (row["id"],)).fetchone()
+
+
+def set_invitation_design(db: Database, user_id: int, slug: str, palette: str, scenes: List[str],
+                          branding: bool) -> Optional[Dict[str, Any]]:
+    """The palette, the scenes in the middle and "Made with Softcard": not counted as a change."""
+    db.run("UPDATE invitations SET palette = %s, scenes = %s, branding = %s, updated_at = now() WHERE user_id = %s AND slug = %s",
+           (palette, Jsonb(scenes), branding, user_id, slug))
+    return get_own_invitation(db, user_id, slug)
+
+
+def set_invitation_flag(db: Database, user_id: int, slug: str, flag: str, on: bool) -> bool:
+    """notify (email the owner about replies) or replies_on (guests can reply)."""
+    assert flag in ("notify", "replies_on")
+    return db.run("UPDATE invitations SET " + flag + " = %s WHERE user_id = %s AND slug = %s", (on, user_id, slug)) == 1
+
+
+def delete_invitation(db: Database, user_id: int, slug: str) -> bool:
+    return db.run("DELETE FROM invitations WHERE user_id = %s AND slug = %s", (user_id, slug)) == 1
+
+
+def add_invitation_photo(db: Database, user_id: int, photo: bytes) -> Optional[str]:
+    """Keep an uploaded photo until the invitation is saved: its key, or None if the account has too many waiting."""
+    with db.transaction() as conn:
+        conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+        waiting = conn.execute("SELECT count(*) AS n FROM invitation_photos WHERE user_id = %s AND invitation_id IS NULL",
+                               (user_id,)).fetchone()["n"]
+        if waiting >= STAGED_PHOTOS_MAX:
+            return None
+        key = secrets.token_hex(8)
+        conn.execute("INSERT INTO invitation_photos (key, user_id, photo) VALUES (%s, %s, %s)", (key, user_id, photo))
+        return key
+
+
+def get_own_invitation_photo(db: Database, user_id: int, key: str) -> Optional[bytes]:
+    row = db.one("SELECT photo FROM invitation_photos WHERE key = %s AND user_id = %s", (key, user_id))
+    return bytes(row["photo"]) if row else None
+
+
+def get_public_invitation_photo(db: Database, slug: str, key: str) -> Optional[Dict[str, Any]]:
+    """A photo of an invitation for its page, with the invitation's end (None if missing or the owner is suspended)."""
+    return db.one("SELECT p.photo, i.ends_at FROM invitation_photos p JOIN invitations i ON i.id = p.invitation_id "
+                  "JOIN users u ON u.id = i.user_id WHERE p.key = %s AND i.slug = %s AND u.disabled_at IS NULL", (key, slug))
+
+
+def invitation_replies(db: Database, invitation_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, name, coming, people, message, created_at FROM invitation_replies WHERE invitation_id = %s "
+                  "ORDER BY created_at DESC, id DESC", (invitation_id,))
+
+
+def add_invitation_reply(db: Database, invitation_id: int, r: Dict[str, Any], kept_max: int) -> str:
+    """ok, or kept_max (too many replies, against abuse)."""
+    with db.transaction() as conn:
+        if not conn.execute("SELECT 1 FROM invitations WHERE id = %s FOR UPDATE", (invitation_id,)).fetchone():
+            return "gone"
+        if conn.execute("SELECT count(*) AS n FROM invitation_replies WHERE invitation_id = %s",
+                        (invitation_id,)).fetchone()["n"] >= kept_max:
+            return "kept_max"
+        conn.execute("INSERT INTO invitation_replies (invitation_id, name, coming, people, message) VALUES (%s, %s, %s, %s, %s)",
+                     (invitation_id, r["name"], r["coming"], r["people"], r["message"]))
+        return "ok"
+
+
+def delete_invitation_reply(db: Database, user_id: int, slug: str, reply_id: int) -> bool:
+    return db.run("DELETE FROM invitation_replies r USING invitations i WHERE r.invitation_id = i.id AND i.user_id = %s "
+                  "AND i.slug = %s AND r.id = %s", (user_id, slug, reply_id)) == 1
+
+
+def forget_old_invitations(db: Database, days: int) -> int:
+    """Delete the replies and photos of invitations that ended more than `days` ago (keeping how many came), and photos
+    that were uploaded more than a day ago but never saved with an invitation. Returns how many replies were deleted."""
+    with db.transaction() as conn:
+        old = "SELECT id FROM invitations WHERE ends_at < now() - make_interval(days => %s)"
+        conn.execute("UPDATE invitations i SET past_coming = coalesce(i.past_coming, 0) + (SELECT coalesce(sum(people), 0) "
+                     "FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) WHERE i.id IN (" + old + ") "
+                     "AND EXISTS (SELECT 1 FROM invitation_replies r WHERE r.invitation_id = i.id)", (days,))
+        removed = conn.execute("DELETE FROM invitation_replies WHERE invitation_id IN (" + old + ")", (days,)).rowcount
+        conn.execute("DELETE FROM invitation_photos WHERE invitation_id IN (" + old + ")", (days,))
+        conn.execute("DELETE FROM invitation_photos WHERE invitation_id IS NULL AND created_at < now() - interval '1 day'")
+        return removed

@@ -80,7 +80,7 @@
   {% endblock %}
 
   {% if side %}
-  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path == '/account' else 'profiles' %}
+  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path == '/account' else 'profiles' %}
   {% set side_quota = side.event_quota %}
   <div class="app-shell">
     <aside class="app-side" id="site-nav" aria-label="Your account">
@@ -88,6 +88,7 @@
         <a href="/dashboard"{% if side_at == 'overview' %} class="active" aria-current="page"{% endif %}>{{ icon("chart") }}<span>Dashboard</span></a>
         <a href="/dashboard/profiles"{% if side_at == 'profiles' %} class="active" aria-current="page"{% endif %}>{{ icon("id-card") }}<span>Profiles</span><span class="side-count">{{ side.profiles }}</span></a>
         <a href="/dashboard/events"{% if side_at == 'events' %} class="active" aria-current="page"{% endif %}>{{ icon("calendar") }}<span>Events</span><span class="side-count">{{ side.events }}</span></a>
+        <a href="/dashboard/invitations"{% if side_at == 'invitations' %} class="active" aria-current="page"{% endif %}>{{ icon("mail") }}<span>Invitations</span><span class="side-count">{{ side.invitations }}</span></a>
         <a href="/dashboard/contacts"{% if side_at == 'contacts' %} class="active" aria-current="page"{% endif %}>{{ icon("users") }}<span>Contacts</span>{% if side.contacts %}<span class="nav-count"><span class="visually-hidden">new: </span>{{ side.contacts if side.contacts < 100 else "99+" }}</span>{% endif %}</a>
         <a href="/account"{% if side_at == 'account' %} class="active" aria-current="page"{% endif %}>{{ icon("user") }}<span>Account</span></a>
         <a class="side-extra" href="/qr">{{ icon("qr") }}<span>Static QR</span></a>
@@ -105,6 +106,15 @@
           {% else %}
           <p><span>Events created</span><strong>{{ side_quota.used if side_quota.used < side_quota.total else side_quota.total }} of {{ side_quota.total }}</strong></p>
           <span class="meter{{ ' full' if not side_quota.left }}" aria-hidden="true"><span data-meter="{{ (100 * [side_quota.used, side_quota.total]|min / side_quota.total)|round|int }}"></span></span>
+          {% endif %}
+        </div>
+        {% set iq = side.invitation_quota %}
+        <div class="side-meter">
+          {% if iq.total is none %}
+          <p><span>Invitations</span><strong>No limit</strong></p>
+          {% else %}
+          <p><span>Invitations created</span><strong>{{ [iq.used, iq.total]|min }} of {{ iq.total }}</strong></p>
+          <span class="meter{{ ' full' if not iq.left }}" aria-hidden="true"><span data-meter="{{ (100 * [iq.used, iq.total]|min / iq.total)|round|int }}"></span></span>
           {% endif %}
         </div>
         {% if not side.plan.premium %}<a class="btn btn-sm side-upgrade" href="/account#plan">{{ icon("star", "i-sm") }} Upgrade to Premium</a>{% endif %}
@@ -142,6 +152,7 @@
             <li><a href="/dashboard">Dashboard</a></li>
             <li><a href="/dashboard/profiles">My profiles</a></li>
             <li><a href="/dashboard/events">Events</a></li>
+            <li><a href="/dashboard/invitations">Invitations</a></li>
             <li><a href="/dashboard/contacts">Contacts</a></li>
             <li><a href="/account">Account settings</a></li>
             {% else %}

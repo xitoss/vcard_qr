@@ -1213,7 +1213,8 @@ class EmailAuthTests(HttpTestCase):
                       subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t",
                       title="Product launch", people=2, total=3, place="Dhaka", online_url="", host="Ada & Co",
                       event_url="https://softcard.online/e/abcd1234", calendar_url="https://softcard.online/e/abcd1234/event.ics",
-                      cancel_url="https://softcard.online/e/cancel?t=t", pass_url="https://softcard.online/e/pass?t=t", page_url="https://softcard.online/dashboard/events/abcd1234")
+                      cancel_url="https://softcard.online/e/cancel?t=t", pass_url="https://softcard.online/e/pass?t=t", page_url="https://softcard.online/dashboard/events/abcd1234",
+                      coming=True)
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -2839,6 +2840,247 @@ class EventTests(HttpTestCase):
         self.assertNotIn('class="app-side"', fresh.get("/verify-email").data.decode())
         self.set_plan("ada@example.com", "premium")
         self.assertIn("No limit", self.client.get("/dashboard").data.decode())
+
+
+class InvitationTests(HttpTestCase):
+    """Invitations: quota, changes, photos, the private page, replies, the design and the end."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.invitations.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def later(days=30, hour=16):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=0).strftime("%Y-%m-%dT%H:%M")
+
+    def body(self, **extra):
+        body = {"kind": "wedding", "names": ["Ayesha", "Rahim"], "intro": "Together with their families",
+                "message": "Please come.\nWe would love to see you.", "photo": "", "starts": self.later(), "ends": "", "closes": "",
+                "utc_offset": 360, "venue": "Garden Pavilion", "address": "Gulshan 2, Dhaka", "closing": "Thank you.",
+                "story": [{"date": "2019", "text": "We met at university", "photo": ""}],
+                "programme": [{"time": "16:00", "title": "Ceremony"}, {"time": "18:00", "title": "Dinner"}], "palette": "sage"}
+        body.update(extra)
+        return body
+
+    def create(self, client=None, **extra):
+        return (client or self.client).post("/api/invitations", json=self.body(**extra))
+
+    def upload(self, client=None):
+        r = (client or self.client).post("/api/invitations/photos", json={"photo": png_data_url((900, 1200))})
+        self.assertEqual(r.status_code, 201, r.json)
+        return r.json["key"]
+
+    def token(self, slug):
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        found = re.search(r'data-token="([^"]+)"', page)
+        return found and found.group(1)
+
+    def reply(self, slug, ip="10.0.0.1", **data):
+        body = {"name": "Sara Khan", "coming": True, "people": 2, "message": "", "token": self.token(slug)}
+        body.update(data)
+        return self.app.test_client().post("/api/i/%s/reply" % slug, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def reply_email(self):
+        return next((m for m in reversed(self.outbox) if m["To"] == "ada@example.com"
+                     and m["Subject"].endswith("replied to your invitation")), None)
+
+    def test_basic_has_one_invitation_premium_no_limit(self):
+        self.assertIn("0 of 1", self.client.get("/dashboard/invitations").data.decode())
+        r = self.create()
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        self.assertEqual(self.create().status_code, 403)
+        self.assertEqual(self.client.get("/dashboard/invitations/new").headers["Location"], "/dashboard/invitations?quota=1")
+        # Deleting doesn't give it back.
+        self.assertEqual(self.client.delete("/api/invitations/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        self.set_plan("ada@example.com", "premium")
+        for _ in range(2):
+            self.assertEqual(self.create().status_code, 201)
+        page = self.client.get("/dashboard/invitations").data.decode()
+        self.assertIn("No limit", page)
+        self.assertIn("Ayesha &amp; Rahim", page)
+
+    def test_choose_type_and_form(self):
+        page = self.client.get("/dashboard/invitations/new").data.decode()
+        self.assertIn('href="/dashboard/invitations/new/wedding"', page)
+        self.assertIn("Coming soon", page)
+        self.assertEqual(self.client.get("/dashboard/invitations/new/wedding").status_code, 200)
+        self.assertEqual(self.client.get("/dashboard/invitations/new/birthday").status_code, 404)
+        self.assertEqual(self.client.post("/api/invitations", json=self.body(kind="birthday")).json["field"], "kind")
+
+    def test_details_can_be_changed_five_times_design_doesnt_count(self):
+        slug = self.create().json["slug"]
+        for n in range(5):
+            r = self.client.put("/api/invitations/" + slug, json=self.body(names=["Ayesha", "Rahim %d" % n]))
+            self.assertEqual(r.status_code, 200, r.json)
+            self.assertEqual(r.json["edits_left"], 4 - n)
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body()).status_code, 403)
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "midnight", "scenes": ["date", "place"], "branding": True})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["scenes"], ["date", "place"])
+        self.assertIn("Rahim 4", self.client.get("/dashboard/invitations/" + slug).data.decode())
+
+    def test_validation(self):
+        for change, field in (({"names": ["Ayesha", ""]}, "name_1"), ({"starts": ""}, "starts"),
+                              ({"starts": "2001-01-01T10:00"}, "starts"), ({"utc_offset": None}, "starts"),
+                              ({"ends": self.later(days=10)}, "ends"), ({"closes": self.later(days=40)}, "closes"),
+                              ({"story": [{"date": "", "text": "", "photo": "0123456789abcdef"}]}, "story_0_text"),
+                              ({"story": [{"date": "x", "text": "y", "photo": ""}] * 7}, "story"),
+                              ({"programme": [{"time": "16:00", "title": ""}]}, "programme_0_title"),
+                              ({"photo": "0123456789abcdef"}, "photo"), ({"photo": "../etc"}, "photo"),
+                              ({"message": "x" * 501}, "message")):
+            r = self.create(**change)
+            self.assertEqual(r.status_code, 400, change)
+            self.assertEqual(r.json["field"], field, change)
+
+    def test_photos_are_attached_kept_and_removed(self):
+        couple, story = self.upload(), self.upload()
+        slug = self.create(photo=couple, story=[{"date": "2019", "text": "Met", "photo": story}]).json["slug"]
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn("/i/%s/p/%s.jpg" % (slug, couple), page)
+        r = self.app.test_client().get("/i/%s/p/%s.jpg" % (slug, story))
+        self.assertEqual((r.status_code, r.mimetype), (200, "image/jpeg"))
+        self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
+        # Only the owner sees photos through the dashboard address.
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/invitations/photos/%s.jpg" % couple).status_code, 404)
+        self.assertEqual(self.client.get("/dashboard/invitations/photos/%s.jpg" % couple).status_code, 200)
+        # Somebody else can't use the photo in their own invitation.
+        self.assertEqual(self.create(client=other, photo=couple).json["field"], "photo")
+        # Removing the story photo on save deletes it.
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(photo=couple)).status_code, 200)
+        self.assertEqual(self.app.test_client().get("/i/%s/p/%s.jpg" % (slug, story)).status_code, 404)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos")["n"], 1)
+        # Bad uploads.
+        self.assertEqual(self.client.post("/api/invitations/photos", json={"photo": "data:image/png;base64,AAAA"}).status_code, 400)
+        self.assertEqual(self.client.post("/api/invitations/photos", json={"photo": png_data_url((20, 20))}).status_code, 400)
+
+    def test_public_page_is_private_and_shows_the_scenes(self):
+        slug = self.create().json["slug"]
+        r = self.app.test_client().get("/i/" + slug)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
+        self.assertIn("frame-ancestors 'self'", r.headers["Content-Security-Policy"])
+        page = r.data.decode()
+        for text in ("Ayesha", "Rahim", "Garden Pavilion", "We met at university", "Ceremony", "iv-palette-sage",
+                     'data-scene="story"', 'data-scene="programme"', "Made with Softcard", 'id="join-button"'):
+            self.assertIn(text, page)
+        self.assertNotIn("/sitemap", page)
+        self.assertNotIn("/i/" + slug, self.app.test_client().get("/sitemap.xml").data.decode())
+        # Scenes without content are skipped; hidden scenes aren't shown.
+        self.client.put("/api/invitations/" + slug, json=self.body(story=[], programme=[]))
+        self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["photo", "date"], "branding": True})
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertNotIn('data-scene="story"', page)
+        self.assertNotIn('data-scene="place"', page)
+        self.assertIn('data-scene="date"', page)
+        self.assertIn("iv-palette-blush", page)
+        self.assertEqual(self.app.test_client().get("/i/zzzzzzz1").status_code, 404)
+
+    def test_branding_can_only_be_switched_off_with_premium(self):
+        slug = self.create().json["slug"]
+        design = {"palette": "sage", "scenes": ["photo", "story", "date", "programme", "place"], "branding": False}
+        self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=design).status_code, 403)
+        for bad in ({"palette": "pink"}, {"scenes": ["cover"]}, {"scenes": ["date", "date"]}, {"branding": "no"}):
+            self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=dict(dict(design, branding=True), **bad)).status_code,
+                             400, bad)
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=design).status_code, 200)
+        self.assertNotIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+        # If Premium ends, "Made with Softcard" comes back.
+        self.set_plan("ada@example.com", "free")
+        self.assertIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+
+    def test_replies_counts_email_and_spreadsheet(self):
+        slug = self.create().json["slug"]
+        r = self.reply(slug)
+        self.assertEqual(r.status_code, 200, r.json)
+        email = self.reply_email()
+        self.assertIsNotNone(email)
+        self.assertIn("Sara Khan is coming", email.get_body(("plain",)).get_content())
+        self.assertEqual(self.reply(slug, name="Bob", coming=False, people=5).status_code, 200)
+        inv = self.db.one("SELECT (SELECT coalesce(sum(people), 0) FROM invitation_replies WHERE coming) AS coming, "
+                          "(SELECT people FROM invitation_replies WHERE name = 'Bob') AS bob")
+        self.assertEqual((inv["coming"], inv["bob"]), (2, 0))
+        page = self.client.get("/dashboard/invitations/" + slug).data.decode()
+        self.assertIn("Sara Khan", page)
+        self.assertIn("1 can't come", page)
+        # Bad replies.
+        for change, field in (({"name": ""}, "name"), ({"coming": "yes"}, "coming"), ({"people": 11}, "people"),
+                              ({"message": "see https://spam.example"}, "message")):
+            self.assertEqual(self.reply(slug, **change).json.get("field"), field, change)
+        self.assertEqual(self.reply(slug, token="bad").status_code, 400)
+        self.assertEqual(self.reply(slug, company_site="x").status_code, 200)        # a program filled the hidden field
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_replies")["n"], 2)
+        # Emails off.
+        self.client.put("/api/invitations/%s/notify" % slug, json={"on": False})
+        self.outbox.clear()
+        self.reply(slug, name="Cara")
+        self.assertIsNone(self.reply_email())
+        # The spreadsheet is Premium; removing a reply.
+        self.assertEqual(self.client.get("/dashboard/invitations/%s/replies.xlsx" % slug).headers["Location"], "/account#plan")
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.get("/dashboard/invitations/%s/replies.xlsx" % slug).status_code, 200)
+        reply_id = self.db.one("SELECT id FROM invitation_replies WHERE name = 'Cara'")["id"]
+        self.assertEqual(self.client.delete("/api/invitations/%s/replies/%d" % (slug, reply_id), json={}).status_code, 200)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_replies")["n"], 2)
+
+    def test_replies_close_and_the_invitation_ends(self):
+        slug = self.create().json["slug"]
+        self.client.put("/api/invitations/%s/replies" % slug, json={"on": False})
+        self.assertEqual(self.reply(slug).status_code, 409)
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn("Replies closed", page)
+        self.assertNotIn('id="reply-form"', page)
+        self.client.put("/api/invitations/%s/replies" % slug, json={"on": True})
+        token = self.token(slug)
+        self.db.run("UPDATE invitations SET closes_at = now() - interval '1 minute'")
+        self.assertEqual(self.reply(slug, token=token).status_code, 409)
+        # After the end, the page shows nothing of the invitation, and its photos are gone.
+        self.db.run("UPDATE invitations SET starts_at = now() - interval '2 days', ends_at = now() - interval '1 day', closes_at = NULL")
+        r = self.app.test_client().get("/i/" + slug)
+        page = r.data.decode()
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("This invitation has ended", page)
+        for text in ("Ayesha", "Rahim", "Garden Pavilion", "Ceremony"):
+            self.assertNotIn(text, page)
+
+    def test_old_replies_and_photos_are_deleted(self):
+        from softcard import invitations
+        couple = self.upload()
+        slug = self.create(photo=couple).json["slug"]
+        self.reply(slug)
+        self.reply(slug, name="Bob", coming=False)
+        self.upload()                                                   # never saved with an invitation
+        self.db.run("UPDATE invitation_photos SET created_at = now() - interval '2 days' WHERE invitation_id IS NULL")
+        self.db.run("UPDATE invitations SET starts_at = now() - interval '92 days', ends_at = now() - interval '91 days'")
+        with self.app.app_context():
+            self.assertEqual(invitations.forget_old(), 2)
+            self.assertEqual(invitations.forget_old(), 0)
+        self.assertEqual(self.db.one("SELECT past_coming FROM invitations")["past_coming"], 2)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos")["n"], 0)
+        self.assertIn("deleted 90 days after the invitation ended", self.client.get("/dashboard/invitations/" + slug).data.decode())
+
+    def test_other_accounts_cant_touch_it(self):
+        slug = self.create().json["slug"]
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/invitations/" + slug).status_code, 404)
+        self.assertEqual(other.put("/api/invitations/" + slug, json=self.body()).status_code, 404)
+        self.assertEqual(other.delete("/api/invitations/" + slug, json={}).status_code, 404)
+        self.assertEqual(other.put("/api/invitations/%s/design" % slug, json={"palette": "sage", "scenes": [], "branding": True}).status_code, 404)
+
+    def test_sidebar_shows_invitations(self):
+        page = self.client.get("/dashboard/invitations").data.decode()
+        self.assertIn('href="/dashboard/invitations" class="active"', page)
+        self.assertIn("Invitations created", page)
 
 
 class OverviewTests(HttpTestCase):

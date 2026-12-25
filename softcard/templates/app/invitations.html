@@ -1,0 +1,87 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Invitations · Softcard{% endblock %}
+{% block content %}
+{% set plan = user.plan_info %}
+{% set states = {"open": ("badge-ok", "Open for replies"), "closed": ("", "Replies closed"), "ended": ("", "Ended")} %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Invitations</h1>
+      <p>A live invitation that tells your story as guests scroll. Share its private link or QR code, and see who is coming.</p>
+    </div>
+    {% if quota.left == 0 %}
+      <span class="btn btn-primary" aria-disabled="true" title="You have created all the invitations of your plan">{{ icon("plus") }} New invitation</span>
+    {% else %}
+      <a class="btn btn-primary" href="/dashboard/invitations/new">{{ icon("plus") }} New invitation</a>
+    {% endif %}
+  </div>
+
+  <div class="card plan-strip">
+    <div class="copy">
+      {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+      {% if quota.total is none %}
+        <span><strong>No limit</strong> on invitations. Each invitation can be changed {{ edit_limit }} times.</span>
+      {% else %}
+        <span><strong>{{ [quota.used, quota.total]|min }} of {{ quota.total }}</strong> invitation{{ '' if quota.total == 1 else 's' }} created</span>
+        <span class="meter{{ ' full' if quota.left == 0 }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int }}"></span></span>
+      {% endif %}
+    </div>
+    {% if not plan.premium %}
+      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} Unlimited invitations with Premium</a>
+    {% endif %}
+  </div>
+
+  {% if quota.left == 0 %}
+  <div class="alert alert-warn mt-1" role="status">
+    {{ icon("info") }}<span>You have created the {{ "invitation" if quota.total == 1 else quota.total ~ " invitations" }} of the Basic plan. Deleting it doesn't give one back. <a href="/account#plan">Upgrade to Premium</a> to create as many as you like.</span>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="event-list mt-2" id="invitations">
+    {% for i in items %}
+    <li class="card event-row" data-slug="{{ i.slug }}" data-title="{{ i.title }}" data-link="{{ i.link }}">
+      <div class="event-date" aria-hidden="true"><span>{{ i.day.strftime("%b") }}</span><strong>{{ i.day.day }}</strong></div>
+      <div class="event-main">
+        <h2><a href="{{ i.page }}">{{ i.title }}</a> {% set s = states[i.state] %}<span class="badge {{ s[0] }}">{{ s[1] }}</span>{% if i.slug == created %} <span class="badge badge-brand">New</span>{% endif %}</h2>
+        <p class="event-when">{{ icon("heart", "i-sm") }} {{ i.kind_name }} · {{ i.parts.text }}</p>
+        <p class="event-facts">
+          <span>{{ icon("users", "i-sm") }} {% if i.past_coming is not none and not i.replies %}{{ i.past_coming }} came{% else %}{{ "{:,}".format(i.coming) }} {{ "person" if i.coming == 1 else "people" }} coming{% endif %}</span>
+          <span>{{ icon("edit", "i-sm") }} {{ i.edits_left }} change{{ '' if i.edits_left == 1 else 's' }} left</span>
+        </p>
+      </div>
+      <div class="event-do">
+        <a class="btn btn-sm" href="{{ i.page }}">{{ icon("users", "i-sm") }} Replies and link</a>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link of {{ i.title }}">{{ icon("copy", "i-sm") }}</button>
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ i.path }}" target="_blank" rel="noopener" title="Open the invitation" aria-label="Open the invitation {{ i.title }}">{{ icon("external", "i-sm") }}</a>
+        {% if i.edits_left and i.state != "ended" %}<a class="btn btn-sm btn-ghost btn-icon" href="{{ i.edit }}" title="Change" aria-label="Change {{ i.title }}">{{ icon("edit", "i-sm") }}</a>{% endif %}
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete {{ i.title }}">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="card empty mt-2">
+    <div class="empty-icon">{{ icon("heart") }}</div>
+    <h2>Create your first invitation</h2>
+    <p>A wedding to begin with. Names, photos and details come forward as guests scroll, and they reply with one tap. Only people with the link can open it.</p>
+    {% if quota.left != 0 %}<a class="btn btn-primary btn-lg" href="/dashboard/invitations/new">{{ icon("plus") }} Create invitation</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this invitation?</h2></div>
+  <div class="modal-body">
+    <p><strong id="delete-name"></strong>, its photos and its replies will be deleted permanently. Its link and QR code will stop working.{% if quota.total is not none %} Deleting it doesn't give you an invitation back.{% endif %}</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete invitation</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/invitations.js') }}"></script>
+{% endblock %}

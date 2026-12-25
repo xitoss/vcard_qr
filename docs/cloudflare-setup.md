@@ -16,6 +16,7 @@ The server (Caddy) and the app take care of the important parts on their own:
 | The same files without `?v=` (favicon, icons, preview pictures) | `public, max-age=3600` | Their address never changes, so they are only kept for an hour. |
 | Profile photos and logos with `?v=` | `public, max-age=31536000, immutable` | A new photo gets a new address. |
 | Your account picture `/account/picture.jpg?v=` | `private, max-age=31536000, immutable` | Only your own browser keeps it; Cloudflare never does. A new picture gets a new address. |
+| Invitation photos: the owner's `/dashboard/invitations/photos/<key>.jpg`, the guests' `/i/<id>/p/<key>.jpg` | `private, max-age=31536000, immutable` · `private, max-age=86400` | Only the browser keeps them; Cloudflare never does. A key never changes its photo. Guests' copies last a day, because the photos stop being served when the invitation ends. |
 | Sign-in, sign-up, dashboard, account, checkout, `/api/`, the whole admin panel | `private, no-store` | Personal. Nothing may keep a copy. |
 | **Any response that sets a cookie** | `private, no-store` | A shared copy would hand one person's session to somebody else. Public files (assets, photos, logos) never carry a cookie at all. |
 | Public profiles `/p/<address>` and their contact files | `private, no-cache` | Not cached by Cloudflare, on purpose (see below). |

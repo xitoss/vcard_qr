@@ -1,0 +1,31 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}New invitation · Softcard{% endblock %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head">
+    <a class="back-link" href="/dashboard/invitations">{{ icon("chevron-left", "i-sm") }} Invitations</a>
+    <h1>Choose the type</h1>
+    <p>Each type has its own design and scenes. You fill in names, the date, the place and photos; the movement is done for you.</p>
+  </div>
+  <ul class="invite-kinds">
+    {% for key, k in kinds.items() %}
+    <li>
+      {% if k.ready %}
+      <a class="card invite-kind invite-kind-{{ key }}" href="/dashboard/invitations/new/{{ key }}">
+        <span class="invite-kind-art" aria-hidden="true">{{ icon("heart") }}</span>
+        <span class="invite-kind-text"><strong>{{ k.name }}</strong><span>{{ k.about }}</span></span>
+        {{ icon("arrow-right") }}
+      </a>
+      {% else %}
+      <div class="card invite-kind is-soon" aria-disabled="true">
+        <span class="invite-kind-art" aria-hidden="true">{{ icon("calendar") }}</span>
+        <span class="invite-kind-text"><strong>{{ k.name }} <span class="badge">Coming soon</span></strong><span>{{ k.about }}</span></span>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if quota.total is not none %}<p class="help mt-2">The Basic plan includes {{ "1 invitation" if quota.total == 1 else quota.total ~ " invitations" }}, and each can be changed {{ user.plan_info.invitation_edits }} times. Premium has no limit.</p>{% endif %}
+</div>
+{% endblock %}

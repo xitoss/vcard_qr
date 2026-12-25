@@ -1,0 +1,9 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import button, muted %}
+{% block title %}A guest replied to your invitation{% endblock %}
+{% block preheader %}{% if coming %}{{ name }} is coming.{% else %}{{ name }} can't come.{% endif %}{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">{% if coming %}<strong>{{ name }}</strong> is coming to <strong>{{ title }}</strong>{% if people > 1 %} with {{ people }} people{% endif %}.{% else %}<strong>{{ name }}</strong> can't come to <strong>{{ title }}</strong>.{% endif %} {{ total }} {{ "person is" if total == 1 else "people are" }} coming now.</p>
+{{ button(page_url, "See the replies") }}
+{{ muted("The guest typed this name; we can't check who sent it. You can switch these emails off on the page of the invitation.") }}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% from "_macros.html" import favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>This invitation has ended</title>
+  {{ favicon_links() }}
+  <link rel="stylesheet" href="{{ asset('css/invite.css') }}">
+</head>
+<body class="iv iv-ended iv-palette-{{ inv.palette }}">
+<main class="iv-ended-box">
+  <svg viewBox="-30 -30 60 60" aria-hidden="true"><g class="b-pet"><circle cx="0" cy="-14" r="11"/><circle cx="13.3" cy="-4.3" r="11"/><circle cx="8.2" cy="11.3" r="11"/><circle cx="-8.2" cy="11.3" r="11"/><circle cx="-13.3" cy="-4.3" r="11"/></g><circle class="b-mid" r="6"/></svg>
+  <h1>This invitation has ended</h1>
+  <p>Thank you for visiting.</p>
+</main>
+</body>
+</html>

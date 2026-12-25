@@ -1,0 +1,8 @@
+{% extends "email/_base.txt" %}
+{% block content %}A guest replied to your invitation
+
+{% if coming %}{{ name }} is coming to {{ title }}{% if people > 1 %} with {{ people }} people{% endif %}.{% else %}{{ name }} can't come to {{ title }}.{% endif %} {{ total }} {{ "person is" if total == 1 else "people are" }} coming now.
+
+See the replies: {{ page_url }}
+
+The guest typed this name; we can't check who sent it. You can switch these emails off on the page of the invitation.{% endblock %}

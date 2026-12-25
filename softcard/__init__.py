@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, invitations, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -172,13 +172,16 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "two_factor_account": RateLimiter(10, 900),    # and per account (twofactor.WRONG_PER_ACCOUNT)
         "event_visitor": RateLimiter(30, 3600),    # joining events and "Can't come", per IP
         "event_join": RateLimiter(300, 3600),      # people joining one event
-        "event_email": RateLimiter(30, 3600),      # emails to an event's owner about guests, per owner
+        "event_email": RateLimiter(30, 3600),      # emails to an event's owner about guests and replies, per owner
+        "invite_reply": RateLimiter(300, 3600),    # replies to one invitation
+        "invite_photo": RateLimiter(60, 3600),     # photos uploaded for invitations, per account
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
     app.register_blueprint(contacts.bp)
     app.register_blueprint(events.bp)
+    app.register_blueprint(invitations.bp)
     app.register_blueprint(overview.bp)
     app.register_blueprint(google_wallet.bp)
     app.register_blueprint(legacy.bp)
@@ -204,6 +207,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         mailings.start(app)
         google_wallet.start(app)
         events.start(app)
+        invitations.start(app)
 
     # ------------------------------------------------------------ templates
 
@@ -227,6 +231,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             return None
         return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
                 "events": repo.count_events(db, user["id"]), "event_quota": events.quota(user),
+                "invitations": repo.count_invitations(db, user["id"]), "invitation_quota": invitations.quota(user),
                 "contacts": contacts.new_contacts(), "plan": user["plan_info"]}
 
     @app.context_processor

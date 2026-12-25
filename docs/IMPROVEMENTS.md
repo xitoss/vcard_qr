@@ -22,6 +22,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Events** (R): create an event, share its private link or QR code, guests join without an account and get an email with a "Can't come" link; the owner sees the guest list. Basic: 3 events in total, Premium: no limit; 5 changes per event | `feature/events` | Database change (migration 025, runs by itself). The privacy policy changed: set its "Last updated" date on release day. Optional settings `FREE_EVENT_QUOTA` and `EVENT_EDIT_LIMIT` (default 3 and 5) |
 | **New dashboard layout.** `/dashboard` is now an overview (totals, busiest profiles, next events, newest contacts; views per day with Premium); the profiles list moved to `/dashboard/profiles`. A sidebar on the signed-in pages has Dashboard, Profiles, Events, Contacts and Account, with the plan and its limits. The header has Static QR, Articles and an account menu (the account picture, or initials until one is uploaded on the Account page; name from the email, Dashboard, Log out). Profile photos aren't used for it, because a profile can be for someone else. On phones the sidebar opens from the menu button | `feature/events` | — |
 | **Events, more (R2):** in person / online / both, venue and address with a map, price note, agenda, good-to-know lines, up to 3 questions for guests, phone required, contact for questions (person, email, phone, WhatsApp, Softcard profile as @handle). The online link only for guests. A card for each guest after joining (a phone-sized picture with their own QR code). The owner shares an A5 flyer (picture and PDF). Premium: 3 layouts, colours and a logo | `feature/events-more` | Migration 027 runs by itself. The privacy policy changed (answers to the host's questions): set its date on release day |
+| **Invitations, step 1 (S): Wedding.** A live wedding invitation in 9 scenes that move as the guest scrolls (cover through an arch, names, couple photo, our story as photo cards, the date from day to evening, programme, place, reply, closing). 3 colour palettes; scenes in the middle can be hidden or moved; a phone preview on the owner's page. A Join button opens a form (coming or not, how many, a message); the owner sees the replies and gets an email. After the end, the link only says that the invitation has ended; replies and photos are deleted 90 days later. Basic: 1 invitation, Premium: no limit; 5 changes each. A new "Invitations" item in the sidebar | `feature/invitations` | Migration 028 runs by itself. The privacy policy changed (replies to invitations, invitation photos): set its date on release day. Optional settings `FREE_INVITATION_QUOTA` and `INVITATION_EDIT_LIMIT` (default 1 and 5) |
 | **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 
 ## Released in 2.0.14
@@ -120,7 +121,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
-| S | [Invitations](#s-invitations) | Large | To do |
+| S | [Invitations](#s-invitations) | Large | Step 1 (Wedding) done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -618,6 +619,11 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - **"Made with Softcard":** always shown on Basic. Premium can switch it off (off by default for Business).
 - **No music or sound.**
 - **Order of work:** 1. the base plus **Wedding** (it has the most scenes and proves the whole system); 2. Engagement and Birthday; 3. House party and Business. Each step can be released by itself.
+
+**Step 1 done on `dev`** (`feature/invitations`): the base and Wedding, as planned below. Two things differ from the technical notes:
+
+- No GSAP. A small script of our own (`invite.js`, about 60 lines for the scroll part) gives each scene its progress, and the CSS does the movement. It is lighter, needs no outside library under the strict CSP, and avoids GSAP's licence terms for products that let users build animated pages.
+- The WhatsApp preview picture is the couple photo, or a designed picture for weddings (`images/invite/wedding-preview.jpg`) when there is none. A preview made for each invitation (with the names) can come later.
 - **Drawings:** clean, flat SVG layers drawn by us, starting with Wedding. The owner judges them before the other types are built.
 
 **Types and scenes:**
