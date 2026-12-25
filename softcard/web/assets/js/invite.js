@@ -6,6 +6,10 @@
  * data-mode="through", while they pass through it. With "reduce motion" the scenes only fade in.
  *
  * Reply: the Join button opens a form in a dialog. After replying, this browser remembers it (if it may store data).
+ * A house party may show its address only to guests who are coming: the reply gives it, and this browser keeps it.
+ *
+ * data-vars='{"--name": "value"}' sets CSS variables on an element (the page allows no inline styles), and
+ * data-count="25" counts a number up with its scene's progress.
  */
 (function () {
   'use strict';
@@ -13,8 +17,24 @@
   var scenes = Array.prototype.slice.call(document.querySelectorAll('.sc'));
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  document.querySelectorAll('[data-vars]').forEach(function (el) {
+    try {
+      var vars = JSON.parse(el.getAttribute('data-vars'));
+      Object.keys(vars).forEach(function (k) { if (/^--[a-z0-9-]+$/.test(k)) el.style.setProperty(k, String(vars[k])); });
+    } catch (e) { /* leave the defaults */ }
+  });
+
+  var counters = scenes.map(function (el) { return Array.prototype.slice.call(el.querySelectorAll('[data-count]')); });
+  function count(i, p) {
+    counters[i].forEach(function (el) {
+      var to = Number(el.getAttribute('data-count')) || 0, f = Math.min(1, Math.max(0, (p - 0.15) * 2));
+      el.textContent = Math.round(to * f).toLocaleString();
+    });
+  }
+
   if (calm || !window.requestAnimationFrame) {
     root.classList.add('iv-calm');
+    scenes.forEach(function (el, i) { count(i, 1); });
     if ('IntersectionObserver' in window) {
       var io = new IntersectionObserver(function (entries) {
         entries.forEach(function (e) {
@@ -46,6 +66,7 @@
         if (p !== last[i]) {
           last[i] = p;
           el.style.setProperty('--p', p);
+          if (counters[i].length) count(i, p);
         }
       });
     };
@@ -56,6 +77,23 @@
     window.addEventListener('resize', request);
     frame();
   }
+
+  // --------------------------------------------- a private home's address
+
+  var addressKey = 'softcard-address-' + (document.body.getAttribute('data-slug') || '');
+  function showAddress(address, mapUrl) {
+    document.querySelectorAll('[data-private-address]').forEach(function (box) {
+      box.querySelector('[data-address-text]').textContent = address;
+      var map = box.querySelector('[data-address-map]');
+      if (map && /^https:\/\/www\.google\.com\/maps\//.test(mapUrl || '')) { map.href = mapUrl; map.hidden = false; }
+      box.querySelectorAll('[data-address-hidden]').forEach(function (el) { el.hidden = true; });
+      box.querySelector('[data-address-shown]').hidden = false;
+    });
+  }
+  try {
+    var kept = JSON.parse(window.localStorage.getItem(addressKey) || 'null');
+    if (kept && kept.address) showAddress(kept.address, kept.map_url);
+  } catch (e) { /* nothing kept */ }
 
   // -------------------------------------------------------------- reply
 
@@ -98,7 +136,9 @@
   var peopleField = document.getElementById('r-people-field');
   function coming() { return (form.querySelector('[name="coming"]:checked') || {}).value !== 'no'; }
   form.addEventListener('change', function (e) {
-    if (e.target.name === 'coming') peopleField.hidden = !coming();
+    if (e.target.name !== 'coming') return;
+    peopleField.hidden = !coming();
+    form.querySelectorAll('[data-coming-only]').forEach(function (el) { el.hidden = !coming(); });
   });
 
   function clear() {
@@ -114,9 +154,16 @@
     input.setAttribute('aria-invalid', 'true');
     input.focus();
   }
-  function finish(yes) {
+  function finish(yes, data) {
     form.hidden = true;
     done.hidden = false;
+    var where = document.getElementById('reply-done-address');
+    if (data && data.address) {
+      where.textContent = 'The address: ' + data.address;
+      where.hidden = false;
+      showAddress(data.address, data.map_url);
+      try { window.localStorage.setItem(addressKey, JSON.stringify({ address: data.address, map_url: data.map_url })); } catch (e) { /* fine */ }
+    }
     document.getElementById('reply-done-text').textContent = preview
       ? 'This was only your preview, so nothing was saved.'
       : yes ? 'We can\u2019t wait to see you. Your reply has been sent.' : 'Thank you for letting us know. Your reply has been sent.';
@@ -133,6 +180,7 @@
       people: yes ? Number(form.elements.people.value) || 1 : 0, message: form.elements.message.value,
       company_site: form.elements.company_site.value
     };
+    ['company', 'job_title', 'diet', 'vehicle'].forEach(function (k) { if (form.elements[k]) body[k] = form.elements[k].value; });
     if (!body.name.trim()) { fail('Your name is required.', 'name'); return; }
     if (preview) { finish(yes); return; }
     var label = send.textContent;
@@ -153,6 +201,6 @@
     if (!res.ok) { fail((data && data.error) || 'Something went wrong. Please try again.', data && data.field); return; }
     remember(yes ? 'yes' : 'no');
     showReplied();
-    finish(yes);
+    finish(yes, data);
   });
 })();

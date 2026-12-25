@@ -2909,10 +2909,9 @@ class InvitationTests(HttpTestCase):
     def test_choose_type_and_form(self):
         page = self.client.get("/dashboard/invitations/new").data.decode()
         self.assertIn('href="/dashboard/invitations/new/wedding"', page)
-        self.assertIn("Coming soon", page)
         self.assertEqual(self.client.get("/dashboard/invitations/new/wedding").status_code, 200)
-        self.assertEqual(self.client.get("/dashboard/invitations/new/business").status_code, 404)
-        self.assertEqual(self.client.post("/api/invitations", json=self.body(kind="business")).json["field"], "kind")
+        self.assertEqual(self.client.get("/dashboard/invitations/new/party").status_code, 404)
+        self.assertEqual(self.client.post("/api/invitations", json=self.body(kind="party")).json["field"], "kind")
 
     def test_details_can_be_changed_five_times_design_doesnt_count(self):
         slug = self.create().json["slug"]
@@ -3083,13 +3082,160 @@ class InvitationTests(HttpTestCase):
         self.assertEqual(self.reply(slug).status_code, 200)
         self.assertIn("Bilal&#39;s birthday", self.client.get("/dashboard/invitations").data.decode())
 
+    def party_body(self, **extra):
+        body = {"kind": "house_party", "host": "Sara & Imran", "wording": "home", "title": "", "intro": "", "message": "",
+                "starts": self.later(hour=19), "ends": "", "closes": "", "utc_offset": 360, "venue": "Our flat, Banani",
+                "address": "House 12, Road 5, Banani, Dhaka", "closing": "", "hide_address": True, "kids": True, "pets": False,
+                "bring": "Something to drink", "dress": "", "parking": "",
+                "whatson": [{"icon": "food", "text": "Biryani"}, {"icon": "bogus", "text": "Board games"}, {"icon": "music", "text": ""}],
+                "palette": "cosy"}
+        body.update(extra)
+        return body
+
+    def test_house_party(self):
+        r = self.client.post("/api/invitations", json=self.party_body())
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT title, content FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual(inv["title"], "Our new home \u00b7 Sara & Imran")
+        self.assertEqual([w["icon"] for w in inv["content"]["whatson"]], ["food", "other"])     # unknown picture -> other; empty line dropped
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("cover", "door", "room", "whatson", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertIn("Our new home", page)
+        self.assertIn("Our flat, Banani", page)
+        self.assertNotIn("Road 5", page)                                   # the address is only for guests who come
+        self.assertNotIn("google.com/maps", page)
+        self.assertIn("shown here after you reply", page)
+        self.assertIn("Kids welcome", page)
+        self.assertNotIn("Pets welcome", page)
+        self.assertIn('data-vars="{&#34;--ha&#34;: &#34;', page)
+        r = self.reply(slug, coming=False, people=0)
+        self.assertNotIn("address", r.json)
+        r = self.reply(slug, ip="10.0.0.2")
+        self.assertEqual(r.json["address"], "Our flat, Banani, House 12, Road 5, Banani, Dhaka")
+        self.assertTrue(r.json["map_url"].startswith("https://www.google.com/maps/"))
+        # Without hiding, the address is on the page.
+        self.client.put("/api/invitations/" + slug, json=self.party_body(hide_address=False, wording="party"))
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn("Road 5", page)
+        self.assertIn("A house party", page)
+        self.assertEqual(self.client.post("/api/invitations", json=self.party_body()).status_code, 403)    # Basic: 1
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/invitations", json=self.party_body(host=""))
+        self.assertEqual((r.status_code, r.json["field"]), (400, "host"))
+
+    def business_body(self, **extra):
+        body = {"kind": "business", "occasion": "opening", "wording": "formal", "company": "Nova Coffee", "title": "Opening of our new shop",
+                "logo": "", "host": "Rahim Chowdhury", "host_title": "Managing Director", "intro": "", "message": "Please join us.",
+                "starts": self.later(hour=10), "ends": "", "closes": "", "utc_offset": 360, "venue": "Nova Coffee Gulshan",
+                "address": "Road 11, Gulshan 2, Dhaka", "closing": "", "photos": [], "parking": "Behind the building", "entrance": "",
+                "bring": "", "contact_name": "Nadia", "contact_phone": "+880 1700 000000", "ask_diet": True, "ask_vehicle": False,
+                "facts": [{"value": "1,250", "suffix": "+", "label": "cups a day"}, {"value": "", "suffix": "", "label": ""}],
+                "programme": [{"time": "10:00", "title": "Ribbon cutting", "who": "Rahim Chowdhury"}], "whatson": [],
+                "palette": "#0E7C66"}
+        body.update(extra)
+        return body
+
+    def test_business_opening(self):
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/invitations/photos", json={"photo": png_data_url((300, 300)), "kind": "logo"})
+        self.assertEqual(r.status_code, 201, r.json)
+        logo = r.json["key"]
+        self.assertEqual(self.client.get(r.json["url"]).mimetype, "image/png")
+        photo = self.upload()
+        r = self.client.post("/api/invitations", json=self.business_body(logo=logo, photos=[{"photo": photo, "text": "Our roastery"}]))
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT title, palette, content FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual((inv["title"], inv["palette"]), ("Opening of our new shop \u00b7 Nova Coffee", "#0e7c66"))
+        self.assertEqual(inv["content"]["facts"], [{"value": 1250, "suffix": "+", "label": "cups a day"}])
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("logo", "invite", "building", "about", "programme", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        for scene in ("tour", "whatson"):
+            self.assertNotIn('data-scene="%s"' % scene, page)
+        self.assertIn("You are cordially invited", page)
+        self.assertIn('href="/i/%s/theme.css?c=0e7c66"' % slug, page)
+        self.assertIn("iv-palette-brand", page)
+        self.assertIn('data-count="1250"', page)
+        self.assertIn("Managing Director", page)
+        self.assertIn('class="pg-who">Rahim Chowdhury', page)
+        self.assertIn('href="tel:+8801700000000"', page)
+        self.assertIn('id="r-diet"', page)
+        self.assertNotIn('id="r-vehicle"', page)
+        self.assertIn("rb-scissors", page)
+        logo_url = "/i/%s/p/%s.jpg" % (slug, logo)
+        self.assertIn(logo_url, page)
+        self.assertEqual(self.app.test_client().get(logo_url).mimetype, "image/png")
+        css = self.app.test_client().get("/i/%s/theme.css" % slug)
+        self.assertEqual(css.mimetype, "text/css")
+        self.assertIn("--btn: #0e7c66;", css.data.decode())
+        # Replies carry the company and job title.
+        r = self.reply(slug, company="Acme Ltd", job_title="Buyer", diet="Vegetarian", vehicle="DHA-1234")
+        self.assertEqual(r.status_code, 200, r.json)
+        row = self.db.one("SELECT company, job_title, diet, vehicle FROM invitation_replies")
+        self.assertEqual(tuple(row.values()), ("Acme Ltd", "Buyer", "Vegetarian", ""))      # no vehicle asked
+        owner = self.client.get("/dashboard/invitations/" + slug).data.decode()
+        self.assertIn("Buyer \u00b7 Acme Ltd", owner)
+        self.assertIn('type="color"', owner)
+        sheet = self.client.get("/dashboard/invitations/%s/replies.xlsx" % slug)
+        self.assertEqual(sheet.status_code, 200)
+        # The company colour, and the occasion stays.
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["invite"]})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "#FFD400", "scenes": ["invite", "when"]})
+        self.assertEqual(r.json["palette"], "#ffd400")
+        r = self.client.put("/api/invitations/" + slug, json=self.business_body(occasion="visit", logo=logo))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(self.db.one("SELECT content FROM invitations WHERE slug = %s", (slug,))["content"]["occasion"], "opening")
+        for bad, field in ((self.business_body(company=""), "company"), (self.business_body(title=""), "title"),
+                           (self.business_body(occasion="party"), "occasion"),
+                           (self.business_body(facts=[{"value": "lots", "suffix": "", "label": "x"}]), "facts_0_value"),
+                           (self.business_body(facts=[{"value": "5", "suffix": "", "label": ""}]), "facts_0_label"),
+                           (self.business_body(programme=[{"time": "10:00", "title": "", "who": ""}]), "programme_0_title")):
+            r = self.client.post("/api/invitations", json=bad)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+
+    def test_business_visit_and_get_together(self):
+        self.set_plan("ada@example.com", "premium")
+        keys = [self.upload(), self.upload()]
+        r = self.client.post("/api/invitations", json=self.business_body(
+            occasion="visit", wording="friendly", facts=[], photos=[{"photo": k, "text": "Step %d" % i} for i, k in enumerate(keys)]))
+        self.assertEqual(r.status_code, 201, r.json)
+        page = self.app.test_client().get("/i/" + r.json["slug"]).data.decode()
+        for scene in ("logo", "invite", "tour", "programme", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertNotIn('data-scene="building"', page)
+        self.assertIn('class="gd gd-l"', page)
+        self.assertIn("Can you make it?", page)
+        self.assertIn("Getting there", page)
+        self.assertIn("Step 1", page)
+        r = self.client.post("/api/invitations", json=self.business_body(
+            occasion="together", facts=[], programme=[], whatson=[{"icon": "food", "text": "Dinner"}, {"icon": "talk", "text": "A short talk"}]))
+        page = self.app.test_client().get("/i/" + r.json["slug"]).data.decode()
+        for scene in ("logo", "invite", "whatson", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertNotIn('data-scene="programme"', page)                  # empty: skipped
+        self.assertIn("#ic-talk", page)
+        form = self.client.get("/dashboard/invitations/new/business?occasion=visit").data.decode()
+        self.assertIn('value="visit" checked', form)
+
+    def test_company_colours_stay_readable(self):
+        from softcard.invitations import brand_colours, contrast, _rgb
+        for brand in ("#ffd400", "#ffffff", "#000000", "#0e7c66", "#e11d48", "#7dd3fc", "#808080"):
+            c = brand_colours(brand)
+            self.assertGreaterEqual(contrast(_rgb(c["--accent"]), _rgb(c["--bg"])), 4.5, brand)
+            self.assertGreaterEqual(contrast(_rgb(c["--btn-ink"]), _rgb(c["--btn"])), 4.5, brand)
+            self.assertGreaterEqual(contrast(_rgb(c["--ink"]), _rgb(c["--bg"])), 7, brand)
+
     def test_choosing_the_type(self):
         page = self.client.get("/dashboard/invitations/new").data.decode()
-        for kind in ("wedding", "engagement", "birthday"):
+        for kind in ("wedding", "engagement", "birthday", "house_party", "business"):
             self.assertIn('href="/dashboard/invitations/new/%s"' % kind, page)
             self.assertEqual(self.client.get("/dashboard/invitations/new/" + kind).status_code, 200)
-        self.assertNotIn('href="/dashboard/invitations/new/business"', page)
-        self.assertEqual(self.client.get("/dashboard/invitations/new/business").status_code, 404)
+        self.assertIn('href="/dashboard/invitations/new/business"', page)
+        self.assertNotIn("Coming soon", page)
         self.assertIn("Confetti", self.client.get("/dashboard/invitations/new/birthday").data.decode())
 
     def test_replies_counts_email_and_spreadsheet(self):

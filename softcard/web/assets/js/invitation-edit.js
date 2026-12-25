@@ -37,17 +37,22 @@
 
   // ------------------------------------------------------------ photos
 
-  /** A JPEG data URL of at most 1600 px on its longest side, small enough to upload. */
-  function shrink(file) {
+  /** A JPEG data URL of at most 1600 px on its longest side, small enough to upload (a logo: a PNG of 600 px). */
+  function shrink(file, logo) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
         URL.revokeObjectURL(url);
-        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var scale = Math.min(1, (logo ? 600 : 1600) / Math.max(img.naturalWidth, img.naturalHeight));
         var canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
         var ctx = canvas.getContext('2d');
+        if (logo) {                                   // keep the transparency
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/png'));
+          return;
+        }
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -74,7 +79,8 @@
     } else {
       thumb.innerHTML = EMPTY;
     }
-    box.querySelector('[data-photo-label]').textContent = key ? 'Change' : box.classList.contains('photo-pick-sm') ? 'Photo' : 'Choose a photo';
+    box.querySelector('[data-photo-label]').textContent = key ? 'Change'
+      : box.classList.contains('photo-pick-sm') ? 'Photo' : box.hasAttribute('data-photo-kind') ? 'Choose the logo' : 'Choose a photo';
     box.querySelector('[data-photo-remove]').hidden = !key;
   }
   var EMPTY = '<svg class="i" aria-hidden="true" focusable="false"><use href="/assets/images/icons.svg#image"></use></svg>';
@@ -85,7 +91,7 @@
       QC.showAlert('form-error', message);
       document.getElementById('form-error').scrollIntoView({ block: 'nearest' });
     } else {
-      QC.fieldError(document.getElementById('f-photo'), message);
+      QC.fieldError(box.closest('.field') || document.getElementById('f-photo'), message);
     }
   }
 
@@ -103,8 +109,9 @@
     box.classList.add('is-busy');
     labelEl.textContent = 'Uploading…';
     try {
-      var data = await shrink(file);
-      var res = await QC.api('POST', '/api/invitations/photos', { photo: data });
+      var logo = box.getAttribute('data-photo-kind') === 'logo';
+      var data = await shrink(file, logo);
+      var res = await QC.api('POST', '/api/invitations/photos', logo ? { photo: data, kind: 'logo' } : { photo: data });
       setPhoto(box, res.key, data);
     } catch (err) {
       setPhoto(box, box.querySelector('[data-photo-key]').value, box.querySelector('[data-photo-thumb] img') ? box.querySelector('[data-photo-thumb] img').src : '');
@@ -147,12 +154,27 @@
   var lists = {
     story: rows('story', 'story-add', 'story-template'),
     programme: rows('programme', 'programme-add', 'programme-template'),
-    photos: rows('photos', 'photos-add', 'photos-template')
+    photos: rows('photos', 'photos-add', 'photos-template'),
+    whatson: rows('whatson', 'whatson-add', 'whatson-template'),
+    facts: rows('facts', 'facts-add', 'facts-template')
   };
+
+  // Business: some parts belong to one occasion only.
+  function showOccasion() {
+    var picked = form.querySelector('[name="occasion"]:checked');
+    var occasion = picked ? picked.value : form.getAttribute('data-occasion');
+    form.querySelectorAll('[data-occasions]').forEach(function (el) {
+      el.hidden = el.getAttribute('data-occasions').split(' ').indexOf(occasion) < 0;
+    });
+  }
+  if (form.querySelector('[data-occasions]')) {
+    form.addEventListener('change', function (e) { if (e.target.name === 'occasion') showOccasion(); });
+    showOccasion();
+  }
 
   /** The input for an error's field, also inside the rows (story_2_text, programme_0_title, photos_1_text). */
   function inputFor(field) {
-    var m = /^(story|programme|photos)_(\d+)_(\w+)$/.exec(field);
+    var m = /^(story|programme|photos|whatson|facts)_(\d+)_(\w+)$/.exec(field);
     if (m) {
       var row = lists[m[1]] && lists[m[1]].querySelectorAll('[data-row]')[Number(m[2])];
       return row && (row.querySelector('[name="' + m[1] + '_' + m[3] + '"]') || row.querySelector('input.input'));
@@ -178,7 +200,8 @@
     QC.clearErrors(form);
     QC.showAlert('form-error', '');
     if (uploading) { QC.showAlert('form-error', 'Please wait until the photos are uploaded.'); return; }
-    var v = function (name) { return form.elements[name].value; };
+    // Not every type has every field (Business has no first line), so a missing field is empty.
+    var v = function (name) { return form.elements[name] ? form.elements[name].value : ''; };
     var body = {
       kind: kind, intro: v('intro'), message: v('message'), closing: v('closing'),
       starts: v('starts'), ends: v('ends'), closes: v('closes'), utc_offset: offsetFor(v('starts')),
@@ -186,12 +209,26 @@
     };
     var photo = document.querySelector('#f-photo [data-photo-key]');
     if (photo) body.photo = photo.value;
+    var logoKey = document.querySelector('#f-logo [data-photo-key]');
+    if (logoKey) body.logo = logoKey.value;
+    ['host', 'title', 'bring', 'dress', 'parking', 'company', 'host_title', 'entrance', 'contact_name', 'contact_phone'].forEach(function (k) {
+      if (form.elements[k]) body[k] = form.elements[k].value;
+    });
+    ['kids', 'pets', 'hide_address', 'ask_diet', 'ask_vehicle'].forEach(function (k) {
+      if (form.elements[k]) body[k] = form.elements[k].checked;
+    });
+    ['wording', 'occasion'].forEach(function (k) {
+      var picked = form.querySelector('[name="' + k + '"]:checked');
+      if (picked) body[k] = picked.value;
+    });
     if (form.elements.name_0) body.names = [v('name_0'), v('name_1')];
     if (form.elements.name) { body.name = v('name'); body.age = v('age') ? Number(v('age')) : null; }
     if (lists.story) body.story = rowValues('story', ['date', 'text', 'photo']);
-    if (lists.programme) body.programme = rowValues('programme', ['time', 'title']);
+    if (lists.programme) body.programme = rowValues('programme', ['time', 'title', 'who']);
     if (lists.photos) body.photos = rowValues('photos', ['photo', 'text']);
-    var palette = form.querySelector('[name="palette"]:checked');
+    if (lists.whatson) body.whatson = rowValues('whatson', ['icon', 'text']);
+    if (lists.facts) body.facts = rowValues('facts', ['value', 'suffix', 'label']);
+    var palette = form.querySelector('[name="palette"]:checked') || form.querySelector('input[type="color"][name="palette"]');
     if (palette) body.palette = palette.value;
     if (body.names && !body.names[0].trim()) { QC.fieldError('f-name_0', 'The name is required.').focus(); return; }
     if (body.names && !body.names[1].trim()) { QC.fieldError('f-name_1', 'The name is required.').focus(); return; }

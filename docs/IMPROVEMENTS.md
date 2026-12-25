@@ -24,6 +24,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Events, more (R2):** in person / online / both, venue and address with a map, price note, agenda, good-to-know lines, up to 3 questions for guests, phone required, contact for questions (person, email, phone, WhatsApp, Softcard profile as @handle). The online link only for guests. A card for each guest after joining (a phone-sized picture with their own QR code). The owner shares an A5 flyer (picture and PDF). Premium: 3 layouts, colours and a logo | `feature/events-more` | Migration 027 runs by itself. The privacy policy changed (answers to the host's questions): set its date on release day |
 | **Invitations, step 1 (S): Wedding.** A live wedding invitation in 9 scenes that move as the guest scrolls (cover through an arch, names, couple photo, our story as photo cards, the date from day to evening, programme, place, reply, closing). 3 colour palettes; scenes in the middle can be hidden or moved; a phone preview on the owner's page. A Join button opens a form (coming or not, how many, a message); the owner sees the replies and gets an email. After the end, the link only says that the invitation has ended; replies and photos are deleted 90 days later. Basic: 1 invitation, Premium: no limit; 5 changes each. A new "Invitations" item in the sidebar | `feature/invitations` | Migration 028 runs by itself. The privacy policy changed (replies to invitations, invitation photos): set its date on release day. Optional settings `FREE_INVITATION_QUOTA` and `INVITATION_EDIT_LIMIT` (default 1 and 5) |
 | **Invitations, step 2 (S): Engagement and Birthday.** Engagement: the wedding page with rings instead of the arch, in 5 scenes plus the place (cover, names, photo and message, date, place, closing), 3 palettes (Rose gold, Champagne, Emerald). Birthday: balloons rise at three depths, the age (or the first letter of the name) fills with up to 4 photos, up to 6 photos drop in like prints with a caption, candles light one by one before the date, then the place and a confetti closing; 3 palettes (Confetti, Pastel, Party night). Own link-preview pictures. "Made with Softcard" now simply follows the plan: always on Basic, never on Premium (the switch is gone). Migration `029_invitation_kinds.sql`. | `feature/invitations-more` | — |
+| **Invitations, step 3 (S): House party and Business.** House party: a house at dusk whose windows light up, the door opens, the room, what's on with icons, a clock that turns to the time, and a warm reply; 3 palettes (Dusk, Cosy, Garden); "A house party" or "Our new home" wording; the address can be shown only to guests who reply that they're coming. Business: the occasion (Opening, Visit, Get-together) is chosen when it's created and sets the scenes: the logo comes together (Opening) or glass doors slide open (Visit, Get-together), the invitation from a named host, the building draws itself, who we are with photos and facts that count up, a tour through photos, what's on, a programme with who leads each part, getting there, and a reply (Opening cuts a ribbon). One company colour instead of palettes, adjusted so text stays readable; Formal or Friendly wording; the reply asks for company and job title, and optionally dietary needs and a vehicle number. Own link-preview pictures. Migration `030_invitation_party_business.sql`. | `feature/invitations-step3` | — |
 | **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 
 ## Released in 2.0.14
@@ -122,7 +123,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
-| S | [Invitations](#s-invitations) | Large | Steps 1 and 2 (Wedding, Engagement, Birthday) done on dev |
+| S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -663,6 +664,8 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - Option: show the full address only after the guest joins, since it is a private home.
 - Also suits a housewarming, with an "Our new home" wording choice.
 
+**Done in step 3**, as above.
+
 **Business** (any business invitation, for example "New shop opening" or "Coffee at our office"). The owner picks an occasion, which sets the wording and the scenes:
 
 | Occasion | Example | Scenes |
@@ -675,6 +678,8 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - Wording: **Formal** or **Friendly**.
 - Scenes without content (no programme, no photos) are skipped, so a casual invitation stays short.
 - Join also asks for company and job title. Optional: dietary needs, vehicle number.
+
+**Done in step 3**, as above. The occasion can't be changed after the invitation is created (it decides the scenes and fields). There is no separate closing scene: the reply scene ends the page with the closing words.
 
 **Photos:** as many as each design needs, no more. For example: Wedding has a couple photo plus up to 6 story photos; Engagement 1; Birthday up to 6; House party none; Business a logo plus up to 6. Every scene must also look good with no photo, a poor photo or a very long name. Photos are made small on upload (longest side 1600 px) and loaded just before they are needed.
 

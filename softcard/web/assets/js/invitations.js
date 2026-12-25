@@ -112,7 +112,7 @@
     e.preventDefault();
     QC.showAlert('design-error', '');
     var body = {
-      palette: (document.querySelector('[name="palette"]:checked') || {}).value,
+      palette: (document.querySelector('[name="palette"]:checked') || document.querySelector('input[type="color"][name="palette"]') || {}).value,
       scenes: Array.prototype.filter.call(sceneList.querySelectorAll('.scene-item'), function (li) {
         return li.querySelector('input[type="checkbox"]').checked;
       }).map(function (li) { return li.getAttribute('data-scene'); })

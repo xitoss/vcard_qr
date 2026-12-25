@@ -1,7 +1,7 @@
 {% from "_macros.html" import icon %}
 {% extends "base.html" %}
-{% macro photo_pick(key, label, small=False) -%}
-<div class="photo-pick{{ ' photo-pick-sm' if small }}" data-photo>
+{% macro photo_pick(key, label, small=False, kind="") -%}
+<div class="photo-pick{{ ' photo-pick-sm' if small }}" data-photo{% if kind %} data-photo-kind="{{ kind }}"{% endif %}>
   <div class="photo-thumb" data-photo-thumb>{% if key %}<img src="{{ photos[key] }}" alt="">{% else %}{{ icon("image") }}{% endif %}</div>
   <input type="hidden" data-photo-key value="{{ key or '' }}">
   <div class="btn-row">
@@ -9,6 +9,32 @@
     <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-photo-remove aria-label="Remove the photo"{% if not key %} hidden{% endif %}>{{ icon("trash", "i-sm") }}</button>
   </div>
 </div>
+{%- endmacro %}
+{% macro text(name, label, limit, value, required=False, placeholder="", help="") -%}
+<div class="field">
+  <label for="f-{{ name }}">{{ label }}{% if not required %} <span class="muted">(optional)</span>{% endif %}</label>
+  <input class="input" id="f-{{ name }}" name="{{ name }}" type="text" maxlength="{{ limit }}"{% if required %} required{% endif %} value="{{ value or '' }}" aria-describedby="{% if help %}h-{{ name }} {% endif %}e-{{ name }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
+  {% if help %}<p class="help" id="h-{{ name }}">{{ help }}</p>{% endif %}
+  <p class="field-error" id="e-{{ name }}" hidden></p>
+</div>
+{%- endmacro %}
+{% macro check(name, label, on) -%}
+<label class="check"><input type="checkbox" name="{{ name }}"{% if on %} checked{% endif %}> <span>{{ label }}</span></label>
+{%- endmacro %}
+{% macro whatson_row(w) -%}
+<div class="agenda-row whatson-row" data-row>
+  <select class="input" name="whatson_icon" aria-label="Picture">{% for key, name in whatson_icons.items() %}<option value="{{ key }}"{% if w and w.icon == key %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  <input class="input" name="whatson_text" type="text" maxlength="{{ limits.whatson }}" value="{{ w.text if w }}" placeholder="For example: A barbecue in the garden" aria-label="What's on">
+  <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this line">{{ icon("x", "i-sm") }}</button>
+</div>
+{%- endmacro %}
+{% macro whatson_block(c) -%}
+<h2 class="editor-sub">What's on <span class="muted">(optional)</span></h2>
+<p class="help">Up to {{ whatson_max }} things, each with a picture and a short line. They come forward one by one.</p>
+<div class="rows-edit" id="whatson" data-max="{{ whatson_max }}">{% for w in (c.whatson or []) %}{{ whatson_row(w) }}{% endfor %}</div>
+<p class="field-error" id="e-whatson" hidden></p>
+<button type="button" class="btn btn-sm btn-add" id="whatson-add">{{ icon("plus", "i-sm") }} Add a line</button>
+<template id="whatson-template">{{ whatson_row(none) }}</template>
 {%- endmacro %}
 {% block title %}{{ "Change invitation" if inv else "New invitation" }} · Softcard{% endblock %}
 {% block content %}
@@ -25,7 +51,7 @@
   </div>
 
   {% if not inv or inv.edits_left %}
-  <form class="card" id="invite-form" novalidate data-kind="{{ kind }}" data-slug="{{ inv.slug if inv else '' }}"{% if inv %} data-offset="{{ inv.utc_offset }}"{% endif %}>
+  <form class="card" id="invite-form" novalidate data-kind="{{ kind }}" data-occasion="{{ occasion }}" data-slug="{{ inv.slug if inv else '' }}"{% if inv %} data-offset="{{ inv.utc_offset }}"{% endif %}>
     <div class="card-body stack">
       <div class="alert alert-error" id="form-error" role="alert" hidden></div>
 
@@ -39,6 +65,54 @@
           <p class="field-error" id="e-name_{{ i }}" hidden></p>
         </div>
         {% endfor %}
+      </div>
+      {% elif kind == "house_party" %}
+      <h2 class="editor-sub">The party</h2>
+      <fieldset class="field">
+        <legend class="label">Kind of party</legend>
+        <div class="btn-row">
+          <label class="check"><input type="radio" name="wording" value="party"{% if not inv or c.wording != "home" %} checked{% endif %}> <span>A house party</span></label>
+          <label class="check"><input type="radio" name="wording" value="home"{% if inv and c.wording == "home" %} checked{% endif %}> <span>A housewarming (“Our new home”)</span></label>
+        </div>
+      </fieldset>
+      <div class="grid-2">
+        {{ text("host", "Who invites", limits.host, c.host if inv, True, "For example: Sara & Imran") }}
+        {{ text("title", "Title", limits.title, c.title if inv, False, "For example: Summer evening", "Empty: “A house party” or “Our new home”.") }}
+      </div>
+      {% elif kind == "business" %}
+      <h2 class="editor-sub">The occasion</h2>
+      {% if inv %}
+      <p><strong>{{ occasions[occasion] }}</strong> <span class="muted">· {{ occasion_about[occasion] }}. The occasion can't be changed, because it decides the scenes.</span></p>
+      {% else %}
+      <fieldset class="field">
+        <legend class="visually-hidden">Occasion</legend>
+        <div class="occasion-pick">
+          {% for key, name in occasions.items() %}
+          <label class="palette-pick occasion"><input type="radio" name="occasion" value="{{ key }}"{% if key == occasion %} checked{% endif %}><span><strong>{{ name }}</strong><small>{{ occasion_about[key] }}</small></span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endif %}
+      <fieldset class="field">
+        <legend class="label">Wording</legend>
+        <div class="btn-row">
+          <label class="check"><input type="radio" name="wording" value="formal"{% if not inv or c.wording != "friendly" %} checked{% endif %}> <span>Formal (“You are cordially invited”)</span></label>
+          <label class="check"><input type="radio" name="wording" value="friendly"{% if inv and c.wording == "friendly" %} checked{% endif %}> <span>Friendly (“You're invited”)</span></label>
+        </div>
+      </fieldset>
+      <div class="grid-2">
+        {{ text("company", "Company", limits.company, c.company if inv, True, "For example: Nova Coffee") }}
+        {{ text("title", "What it is", limits.title, c.title if inv, True, "For example: Opening of our new shop") }}
+      </div>
+      <div class="field" id="f-logo" tabindex="-1">
+        <span class="label">Logo <span class="muted">(optional)</span></span>
+        {{ photo_pick(c.logo if inv else "", "Choose the logo", False, "logo") }}
+        <p class="help">A PNG with a transparent background looks best. Without a logo, your company's initials are shown.</p>
+        <p class="field-error" id="e-logo" hidden></p>
+      </div>
+      <div class="grid-2">
+        {{ text("host", "Host", limits.host, c.host if inv, False, "For example: Rahim Chowdhury", "Shown under the invitation.") }}
+        {{ text("host_title", "Host's job title", limits.host, c.host_title if inv, False, "For example: Managing Director") }}
       </div>
       {% else %}
       <h2 class="editor-sub">Whose birthday</h2>
@@ -56,11 +130,13 @@
         </div>
       </div>
       {% endif %}
+      {% if kind != "business" %}
       <div class="field">
         <label for="f-intro">First line <span class="muted">(optional)</span></label>
         <input class="input" id="f-intro" name="intro" type="text" maxlength="{{ limits.intro }}" value="{{ c.intro if inv else defaults.intro }}" aria-describedby="e-intro">
         <p class="field-error" id="e-intro" hidden></p>
       </div>
+      {% endif %}
 
       <h2 class="editor-sub">When and where</h2>
       <div class="grid-2">
@@ -95,6 +171,27 @@
           <p class="field-error" id="e-address" hidden></p>
         </div>
       </div>
+      {% if kind == "house_party" %}
+      {{ check("hide_address", "Show the address only to guests who reply that they're coming (for a private home)", c.hide_address if inv) }}
+      <h3 class="editor-sub-sm">Good to know <span class="muted">(optional)</span></h3>
+      <div class="grid-2">
+        {{ text("bring", "What to bring", limits.extra, c.bring if inv, False, "For example: Something to drink") }}
+        {{ text("dress", "Dress code", limits.extra, c.dress if inv, False, "For example: Casual") }}
+      </div>
+      {{ text("parking", "Parking", limits.extra, c.parking if inv, False, "For example: On the street") }}
+      <div class="btn-row">{{ check("kids", "Kids welcome", c.kids if inv) }} {{ check("pets", "Pets welcome", c.pets if inv) }}</div>
+      {% elif kind == "business" %}
+      <h3 class="editor-sub-sm">Getting there <span class="muted">(optional)</span></h3>
+      <div class="grid-2">
+        {{ text("parking", "Parking", limits.extra, c.parking if inv, False, "For example: Free parking behind the building") }}
+        {{ text("entrance", "Entrance", limits.extra, c.entrance if inv, False, "For example: Main door, 2nd floor") }}
+      </div>
+      {{ text("bring", "Guests should bring", limits.extra, c.bring if inv, False, "For example: Your ID for the reception") }}
+      <div class="grid-2">
+        {{ text("contact_name", "Contact person", limits.contact, c.contact_name if inv, False, "For example: Nadia, reception") }}
+        {{ text("contact_phone", "Contact phone", limits.phone, c.contact_phone if inv, False, "+880 1700 000000") }}
+      </div>
+      {% endif %}
 
       {% if couple %}
       <h2 class="editor-sub">{{ "Couple photo and message" if kind == "wedding" else "Your photo and message" }}</h2>
@@ -108,7 +205,7 @@
         <textarea class="textarea" id="f-message" name="message" rows="4" maxlength="{{ limits.message }}" aria-describedby="e-message" placeholder="For example: {{ defaults.message }}">{{ c.message if inv }}</textarea>
         <p class="field-error" id="e-message" hidden></p>
       </div>
-      {% else %}
+      {% elif kind == "birthday" %}
       <h2 class="editor-sub">Message</h2>
       <div class="field">
         <label for="f-message">Shown under the big number <span class="muted">(optional)</span></label>
@@ -140,6 +237,97 @@
           <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this photo">{{ icon("x", "i-sm") }}</button>
         </div>
       </template>
+      {% elif kind == "house_party" %}
+      <h2 class="editor-sub">Message</h2>
+      <div class="field">
+        <label for="f-message">Shown in the room <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-message" name="message" rows="3" maxlength="{{ limits.message }}" aria-describedby="e-message" placeholder="For example: {{ defaults.message }}">{{ c.message if inv }}</textarea>
+        <p class="field-error" id="e-message" hidden></p>
+      </div>
+      {{ whatson_block(c if inv else {}) }}
+      {% elif kind == "business" %}
+      <h2 class="editor-sub">Message</h2>
+      <div class="field">
+        <label for="f-message">The invitation's text <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-message" name="message" rows="4" maxlength="{{ limits.message }}" aria-describedby="e-message" placeholder="For example: We are opening our new shop and would be honoured to welcome you.">{{ c.message if inv }}</textarea>
+        <p class="field-error" id="e-message" hidden></p>
+      </div>
+
+      <div data-occasions="opening visit">
+        <h2 class="editor-sub">Photos <span class="muted">(optional)</span></h2>
+        <p class="help"><span data-occasions="opening">Up to {{ prints_max }}, shown under “Who we are”.</span><span data-occasions="visit">Up to {{ prints_max }} places the guest will see. The tour goes through them one by one, with your caption.</span></p>
+        <div class="rows-edit" id="photos" data-max="{{ prints_max }}">
+          {% for s in (c.photos if inv else []) %}
+          <div class="story-row" data-row>
+            {{ photo_pick(s.photo, "Photo", True) }}
+            <div class="story-text"><input class="input" name="photos_text" type="text" maxlength="{{ limits.caption }}" value="{{ s.text }}" placeholder="Caption, e.g. Our roastery" aria-label="Caption"></div>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this photo">{{ icon("x", "i-sm") }}</button>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-photos" hidden></p>
+        <button type="button" class="btn btn-sm btn-add" id="photos-add">{{ icon("plus", "i-sm") }} Add a photo</button>
+        <template id="photos-template">
+          <div class="story-row" data-row>
+            {{ photo_pick("", "Photo", True) }}
+            <div class="story-text"><input class="input" name="photos_text" type="text" maxlength="{{ limits.caption }}" placeholder="Caption, e.g. Our roastery" aria-label="Caption"></div>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this photo">{{ icon("x", "i-sm") }}</button>
+          </div>
+        </template>
+      </div>
+
+      <div data-occasions="opening">
+        <h2 class="editor-sub">Key facts <span class="muted">(optional)</span></h2>
+        <p class="help">Up to {{ facts_max }} numbers that count up, for example “25+ years in business”.</p>
+        <div class="rows-edit" id="facts" data-max="{{ facts_max }}">
+          {% for f in (c.facts if inv else []) %}
+          <div class="agenda-row facts-row" data-row>
+            <input class="input" name="facts_value" type="text" inputmode="numeric" maxlength="13" value="{{ f.value }}" placeholder="25" aria-label="Number">
+            <input class="input" name="facts_suffix" type="text" maxlength="{{ limits.fact_suffix }}" value="{{ f.suffix }}" placeholder="+" aria-label="After the number">
+            <input class="input" name="facts_label" type="text" maxlength="{{ limits.fact_label }}" value="{{ f.label }}" placeholder="years in business" aria-label="What it counts">
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this fact">{{ icon("x", "i-sm") }}</button>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-facts" hidden></p>
+        <button type="button" class="btn btn-sm btn-add" id="facts-add">{{ icon("plus", "i-sm") }} Add a fact</button>
+        <template id="facts-template">
+          <div class="agenda-row facts-row" data-row>
+            <input class="input" name="facts_value" type="text" inputmode="numeric" maxlength="13" placeholder="25" aria-label="Number">
+            <input class="input" name="facts_suffix" type="text" maxlength="{{ limits.fact_suffix }}" placeholder="+" aria-label="After the number">
+            <input class="input" name="facts_label" type="text" maxlength="{{ limits.fact_label }}" placeholder="years in business" aria-label="What it counts">
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this fact">{{ icon("x", "i-sm") }}</button>
+          </div>
+        </template>
+      </div>
+
+      <div data-occasions="together">{{ whatson_block(c if inv else {}) }}</div>
+
+      <h2 class="editor-sub">Programme <span class="muted">(optional)</span></h2>
+      <div class="rows-edit" id="programme" data-max="{{ programme_max }}">
+        {% for p in (c.programme if inv else []) %}
+        <div class="agenda-row programme-who" data-row>
+          <input class="input" name="programme_time" type="text" maxlength="{{ limits.programme_time }}" value="{{ p.time }}" placeholder="10:00" aria-label="Time">
+          <input class="input" name="programme_title" type="text" maxlength="{{ limits.programme_title }}" value="{{ p.title }}" placeholder="For example: Welcome and coffee" aria-label="What happens">
+          <input class="input" name="programme_who" type="text" maxlength="{{ limits.who }}" value="{{ p.who }}" placeholder="Who (optional)" aria-label="Who">
+          <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this line">{{ icon("x", "i-sm") }}</button>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="field-error" id="e-programme" hidden></p>
+      <button type="button" class="btn btn-sm btn-add" id="programme-add">{{ icon("plus", "i-sm") }} Add a line</button>
+      <template id="programme-template">
+        <div class="agenda-row programme-who" data-row>
+          <input class="input" name="programme_time" type="text" maxlength="{{ limits.programme_time }}" placeholder="10:00" aria-label="Time">
+          <input class="input" name="programme_title" type="text" maxlength="{{ limits.programme_title }}" placeholder="For example: Welcome and coffee" aria-label="What happens">
+          <input class="input" name="programme_who" type="text" maxlength="{{ limits.who }}" placeholder="Who (optional)" aria-label="Who">
+          <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this line">{{ icon("x", "i-sm") }}</button>
+        </div>
+      </template>
+
+      <h2 class="editor-sub">The reply</h2>
+      <p class="help">Guests give their name, company and job title. You can also ask for:</p>
+      <div class="btn-row">{{ check("ask_diet", "Dietary needs", c.ask_diet if inv) }} {{ check("ask_vehicle", "Vehicle number, for parking", c.ask_vehicle if inv) }}</div>
       {% endif %}
 
       {% if kind == "wedding" %}
@@ -194,11 +382,17 @@
       <h2 class="editor-sub">Closing words</h2>
       <div class="field">
         <label for="f-closing">Shown at the end <span class="muted">(optional)</span></label>
-        <textarea class="textarea" id="f-closing" name="closing" rows="2" maxlength="{{ limits.closing }}" aria-describedby="e-closing">{{ c.closing if inv else defaults.closing }}</textarea>
+        <textarea class="textarea" id="f-closing" name="closing" rows="2" maxlength="{{ limits.closing }}" aria-describedby="e-closing"{% if kind == "business" %} placeholder="Empty: “We look forward to welcoming you.” or “See you there!”"{% endif %}>{{ c.closing if inv else defaults.closing }}</textarea>
         <p class="field-error" id="e-closing" hidden></p>
       </div>
 
-      {% if not inv %}
+      {% if not inv and kind == "business" %}
+      <div class="field">
+        <label for="f-palette">Company colour</label>
+        <input class="input input-color" id="f-palette" name="palette" type="color" value="{{ brand }}">
+        <p class="help">The page is made in this colour. Text and buttons adjust so they stay readable. You can change it later.</p>
+      </div>
+      {% elif not inv %}
       <fieldset class="field">
         <legend class="label">Colours</legend>
         <div class="palette-row">

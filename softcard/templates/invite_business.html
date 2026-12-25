@@ -1,0 +1,171 @@
+{% import "_invite.html" as ui with context %}<!DOCTYPE html>
+{# Business, in the company's colour (theme.css). The occasion sets the scenes:
+   Opening: the logo comes together, invitation, the building draws itself, who we are, programme, date and place,
+   a ribbon is cut. Visit: glass doors open, why we invite you, a tour through photos, the day, getting there, reply.
+   Get-together: like Visit, with "What's on" instead of the tour. #}
+{% set company = c.company %}
+{% set opening = c.occasion == "opening" %}
+{% set initials = (company.split()[:2]|map("first")|join)|upper if company else "?" %}
+{% macro mark() -%}{% if logo %}<img src="{{ logo }}" alt="">{% else %}<span class="bz-mono">{{ initials }}</span>{% endif %}{%- endmacro %}
+<html lang="en">
+<head>
+  {{ ui.head(c.title ~ " · " ~ company, words.invited ~ ": " ~ c.title, inv.parts.text ~ (" · " ~ c.venue if c.venue else "") ~ " · " ~ company, og_image, theme) }}
+</head>
+<body class="iv iv-business iv-palette-brand iv-{{ c.occasion }}{{ ' iv-preview' if preview }}" data-slug="{{ inv.slug }}">
+<svg class="iv-defs" aria-hidden="true" focusable="false"><defs>{{ ui.icon_defs() }}</defs></svg>
+
+<main class="iv-story" id="main">
+{% for s in scenes %}
+{% if s == "logo" %}
+  <section class="sc sc-pin sc-cover bz-cover" data-scene="logo" aria-label="{{ company }}">
+    <div class="sc-stage">
+      {% if opening %}
+      <div class="bz-front">
+        <div class="bz-logo" role="img" aria-label="{{ company }}">{% for k in range(4) %}<span class="pc pc-{{ k }}" aria-hidden="true">{{ mark() }}</span>{% endfor %}</div>
+        <p class="bz-company">{{ company }}</p>
+        <h1 class="bz-title">{{ c.title }}</h1>
+        <p class="cv-date">{{ inv.parts.day }} {{ inv.parts.month }} {{ inv.parts.year }}</p>
+      </div>
+      {% else %}
+      <div class="bz-front bz-behind">
+        <div class="bz-logo bz-logo-one" role="img" aria-label="{{ company }}"><span class="pc" aria-hidden="true">{{ mark() }}</span></div>
+        <p class="nm-kicker">{{ "Welcome" if c.wording == "friendly" else words.invited }}</p>
+        <h1 class="bz-title">{{ c.title }}</h1>
+        <p class="cv-date">{{ inv.parts.day }} {{ inv.parts.month }} {{ inv.parts.year }}</p>
+      </div>
+      <div class="gd gd-l" aria-hidden="true"><span>{{ company }}</span><i></i></div>
+      <div class="gd gd-r" aria-hidden="true"><i></i></div>
+      {% endif %}
+      <p class="cv-hint" aria-hidden="true"><span>Scroll</span><i></i></p>
+    </div>
+  </section>
+{% elif s == "invite" %}
+  <section class="sc bz-invite" data-scene="invite" aria-labelledby="invite-title">
+    <div class="sc-inner">
+      <p class="nm-kicker">{{ words.why if c.occasion == "visit" else words.invited }}</p>
+      <h2 class="bz-h" id="invite-title">{{ c.title }}</h2>
+      <svg class="nm-line" viewBox="0 0 300 24" aria-hidden="true"><path pathLength="1" d="M4 12 H296"/><circle cx="150" cy="12" r="5"/></svg>
+      {% if c.message %}<p class="bz-message">{{ c.message }}</p>{% endif %}
+      {% if c.host %}<p class="bz-sign"><strong>{{ c.host }}</strong>{% if c.host_title %}<span>{{ c.host_title }}</span>{% endif %}<span>{{ company }}</span></p>
+      {% else %}<p class="bz-sign"><strong>{{ company }}</strong></p>{% endif %}
+    </div>
+  </section>
+{% elif s == "building" %}
+  <section class="sc bz-building" data-scene="building" data-mode="through" aria-labelledby="building-title">
+    <div class="sc-inner">
+      <h2 class="sc-title" id="building-title">{{ "Our new place" if c.wording == "friendly" else "Opening our doors" }}</h2>
+      <svg class="bd-art" viewBox="0 0 360 270" aria-hidden="true">
+        <g class="bd-fill">
+          <rect class="bd-wall" x="40" y="92" width="280" height="166"/>
+          <path class="bd-awning" d="M48 132 H312 L302 162 H58 Z"/>
+          <rect class="bd-glow" x="70" y="176" width="80" height="62" rx="3"/><rect class="bd-glow" x="210" y="176" width="80" height="62" rx="3"/>
+          <rect class="bd-doorfill" x="160" y="172" width="40" height="86"/>
+          <rect class="bd-sign" x="96" y="100" width="168" height="26" rx="4"/>
+        </g>
+        <g class="bd-lines">
+          <path pathLength="1" d="M40 258 V92 H320 V258"/><path pathLength="1" d="M28 92 H332"/><path pathLength="1" d="M20 258 H340"/>
+          <path pathLength="1" d="M48 132 H312 L302 162 H58 Z"/>
+          <path pathLength="1" d="M70 176 H150 V238 H70 Z"/><path pathLength="1" d="M210 176 H290 V238 H210 Z"/>
+          <path pathLength="1" d="M160 258 V172 H200 V258"/><path pathLength="1" d="M96 100 H264 V126 H96 Z"/>
+        </g>
+        <text class="bd-name" x="180" y="118" text-anchor="middle"{% if company|length > 18 %} textLength="156" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ company }}</text>
+      </svg>
+      {% if c.venue %}<p class="bz-caption">{{ c.venue }}</p>{% endif %}
+    </div>
+  </section>
+{% elif s == "about" %}
+  <section class="sc bz-about" data-scene="about" data-mode="through" aria-labelledby="about-title">
+    <div class="sc-inner">
+      <h2 class="sc-title" id="about-title">{{ "About us" if c.wording == "friendly" else "Who we are" }}</h2>
+      {% if prints %}
+      <ul class="ab-photos n-{{ prints|length }}">
+        {% for p in prints %}<li class="ab-ph i-{{ loop.index0 }}"><img src="{{ p.url }}" alt="{{ p.text }}" loading="lazy">{% if p.text %}<span>{{ p.text }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if c.facts %}
+      <ul class="ab-facts n-{{ c.facts|length }}">
+        {% for f in c.facts %}
+        <li><strong><span class="visually-hidden">{{ "{:,}".format(f.value) }}{{ f.suffix }}</span><span aria-hidden="true"><span data-count="{{ f.value }}">{{ "{:,}".format(f.value) }}</span>{{ f.suffix }}</span></strong><span>{{ f.label }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </section>
+{% elif s == "tour" %}
+  <section class="sc sc-pin bz-tour n-{{ prints|length }}" data-scene="tour" aria-labelledby="tour-title">
+    <div class="sc-stage">
+      <h2 class="sc-title" id="tour-title">{{ "Your visit" if c.wording == "friendly" else "The tour" }}</h2>
+      <ol class="tr-track">
+        {% for p in prints %}<li class="tr-card"><img src="{{ p.url }}" alt="" loading="lazy"><p><span>{{ loop.index }}</span>{{ p.text }}</p></li>{% endfor %}
+      </ol>
+    </div>
+  </section>
+{% elif s == "whatson" %}
+  {{ ui.whatson(c) }}
+{% elif s == "programme" %}
+  <section class="sc sc-programme" data-scene="programme" data-mode="through" aria-labelledby="programme-title">
+    <div class="sc-inner">
+      <h2 class="sc-title" id="programme-title">{{ "The day" if c.occasion == "visit" else "Programme" }}</h2>
+      <ol class="pg-list n-{{ c.programme|length }}">
+        <li class="pg-line" aria-hidden="true"></li>
+        {% for p in c.programme %}
+        <li class="pg-item i-{{ loop.index0 }}"><span class="pg-dot" aria-hidden="true"></span>{% if p.time %}<span class="pg-time">{{ p.time }}</span>{% endif %}<span class="pg-title">{{ p.title }}{% if p.who %}<span class="pg-who">{{ p.who }}</span>{% endif %}</span></li>
+        {% endfor %}
+      </ol>
+    </div>
+  </section>
+{% elif s == "when" %}
+  <section class="sc sc-date bz-when" data-scene="when" data-mode="through" id="when" aria-labelledby="date-title">
+    <div class="sc-inner">
+      <div class="dt-card">
+        <h2 class="dt-title" id="date-title">{{ "Getting there" if c.occasion == "visit" else "Date and place" }}</h2>
+        <p class="dt-roll"><span class="r r-0"><span>{{ inv.parts.weekday }}</span></span></p>
+        <p class="dt-roll dt-big"><span class="r r-1"><span>{{ inv.parts.day }}</span></span></p>
+        <p class="dt-roll"><span class="r r-2"><span>{{ inv.parts.month }}</span></span> <span class="r r-3"><span>{{ inv.parts.year }}</span></span></p>
+        <p class="dt-time">at {{ inv.parts.time }} <span>({{ inv.parts.zone }})</span></p>
+      </div>
+      <div class="bw-place">
+        {% if c.venue %}<p class="pl-venue">{{ c.venue }}</p>{% endif %}
+        {% if c.address %}<p class="pl-address">{{ c.address }}</p>{% endif %}
+        {% if inv.map_url %}<a class="iv-btn iv-btn-ghost" href="{{ inv.map_url }}" target="_blank" rel="noopener noreferrer">Open the map</a>{% endif %}
+      </div>
+      {% if c.parking or c.entrance or c.bring or c.contact_name or c.contact_phone %}
+      <ul class="hw-good" aria-label="Good to know">
+        {% if c.parking %}<li><strong>Parking:</strong> {{ c.parking }}</li>{% endif %}
+        {% if c.entrance %}<li><strong>Entrance:</strong> {{ c.entrance }}</li>{% endif %}
+        {% if c.bring %}<li><strong>Please bring:</strong> {{ c.bring }}</li>{% endif %}
+        {% if c.contact_name or c.contact_phone %}<li><strong>Contact:</strong> {{ c.contact_name }}{% if c.contact_phone %}{{ ", " if c.contact_name }}<a href="tel:{{ c.contact_phone|replace(' ', '') }}">{{ c.contact_phone }}</a>{% endif %}</li>{% endif %}
+      </ul>
+      {% endif %}
+    </div>
+  </section>
+{% elif s == "reply" %}
+  <section class="sc sc-reply bz-reply{{ ' bz-ribbon' if opening }}" data-scene="reply" id="reply" aria-labelledby="reply-title">
+    {% if opening %}
+    <div class="rb" aria-hidden="true"><i class="rb-half rb-l"></i><i class="rb-half rb-r"></i>
+      <svg class="rb-bow" viewBox="0 0 80 50"><path d="M40 25 C20 0 4 8 8 25 C4 42 20 50 40 25 C60 50 76 42 72 25 C76 8 60 0 40 25Z"/><circle cx="40" cy="25" r="7"/></svg>
+      <svg class="rb-scissors" viewBox="0 0 48 48"><circle cx="12" cy="14" r="7"/><circle cx="12" cy="34" r="7"/><path d="M18 18 L44 34 M18 30 L44 14"/></svg></div>
+    {% endif %}
+    <div class="sc-inner">
+      <div class="rp-card">
+        <h2 id="reply-title">{{ words.question }}</h2>
+        {% if inv.state == "open" %}
+        <p>{% if inv.closes_at %}{{ words.reply }} by {{ inv.closes_text }}.{% else %}{{ words.reply }}, so we can plan.{% endif %}</p>
+        <button type="button" class="iv-btn" data-open-reply>Reply</button>
+        {% else %}
+        <p>Replies to this invitation have closed.</p>
+        {% endif %}
+      </div>
+      <p class="cl-text hr-closing">{{ c.closing or words.closing }}</p>
+      <p class="cl-names">{{ company }}</p>
+    </div>
+    {{ ui.brand(branding) }}
+  </section>
+{% endif %}
+{% endfor %}
+</main>
+
+{{ ui.bar(inv, scenes) }}
+{{ ui.dialog(inv, token, preview, people_max, words.question, c) }}
+</body>
+</html>
