@@ -10,10 +10,12 @@
                                                        phone_required, contact, profile, max_people, cover, notify}
   PUT    /api/events/<slug>                   change the details (same fields; remove_cover)
   PUT    /api/events/<slug>/notify            email the owner when somebody joins? {on}
+  PUT    /api/events/<slug>/design            Premium: {accent, layout, logo | remove_logo}; not counted as a change
   DELETE /api/events/<slug>                   delete the event and its guests
   DELETE /api/events/<slug>/guests/<id>       remove one guest
   GET    /e/<slug>                            the event page (what the link and QR code open); never in search engines
   GET    /e/<slug>/cover.jpg                  its cover picture
+  GET    /e/<slug>/logo.png                   the owner's logo (Premium design)
   GET    /e/<slug>/event.ics                  "Add to calendar"
   POST   /api/e/<slug>/join                   join {name, email, phone, people, note, answers, token}
   GET    /e/pass?t=<token>                    the guest's event card (picture and PDF), with a QR code of this link
@@ -51,7 +53,7 @@ from . import repo
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .contacts import LINK_RE
 from .mailer import send_email
-from .photo import process_cover
+from .photo import process_cover, process_logo
 from .spreadsheet import MIME, xlsx
 from .validation import (ValidationError, check_text, normalize_text, validate_email, validate_multiline, validate_phone,
                          validate_url)
@@ -436,8 +438,13 @@ def event_page(slug: str):
     if not e:
         abort(404)
     guests = [dict(g, tel=re.sub(r"[^0-9+]", "", g["phone"])) for g in repo.event_guests(db(), e["id"])]
-    return render_template("app/event.html", user=user, e=view(e, user["plan_info"]["event_edits"]), guests=guests,
-                           keep_days=KEEP_GUESTS_DAYS, contact=contact_view(e, repo.event_profile(db(), user["id"], e["profile_id"])))
+    from .profile_schema import THEMES
+    premium = user["plan_info"]["premium"]
+    v = view(e, user["plan_info"]["event_edits"])
+    return render_template("app/event.html", user=user, e=v, guests=guests, keep_days=KEEP_GUESTS_DAYS,
+                           contact=contact_view(e, repo.event_profile(db(), user["id"], e["profile_id"])),
+                           themes=THEMES, layouts=LAYOUTS, design=design_of(e, premium), saved_design=e["design"] or {},
+                           card=card_data(e, premium, v["link"], "SCAN TO JOIN"), logo_url=_logo_url(e))
 
 
 @bp.get("/dashboard/events/<slug>/guests.xlsx")
@@ -530,6 +537,31 @@ def api_notify(slug: str):
     return jsonify(on=on)
 
 
+@bp.put("/api/events/<slug>/design")
+@api_login_required
+def api_design(slug: str):
+    from .profile_schema import THEMES
+    user = current_user()
+    body = _body()
+    if body is None:
+        return api_error("Invalid request.", 400)
+    if not SLUG_RE.match(slug) or not repo.get_own_event(db(), user["id"], slug):
+        return api_error("This event does not exist.", 404)
+    if not user["plan_info"]["premium"]:
+        return api_error("Event designs are part of Premium.", 403)
+    if body.get("accent") not in THEMES:
+        return api_error("Choose one of the colours.", 400, "accent")
+    if body.get("layout") not in LAYOUTS:
+        return api_error("Choose one of the layouts.", 400, "layout")
+    try:
+        logo = (process_logo(body["logo"], "logo", 600, 250_000, "The logo") if body.get("logo")
+                else None if body.get("remove_logo") is True else repo.KEEP_PHOTO)
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    e = repo.set_event_design(db(), user["id"], slug, {"accent": body["accent"], "layout": body["layout"]}, logo)
+    return jsonify(design=design_of(e, True), logo=_logo_url(e))
+
+
 @bp.delete("/api/events/<slug>")
 @api_login_required
 def api_delete(slug: str):
@@ -569,6 +601,8 @@ def public_event(slug: str):
     e = _public(slug)
     v = view(e, 0)
     resp = Response(render_template("event_public.html", e=v, branding=not e["premium"], people_max=PEOPLE_MAX,
+                                    design=design_of(e, e["premium"]), parts=when_parts(e),
+                                    logo_url=_logo_url(e) if e["premium"] else "",
                                     contact=contact_view(e, repo.event_profile(db(), e["user_id"], e["profile_id"])),
                                     token=_signer().dumps(slug) if v["state"] == "open" else ""))
     resp.headers["Content-Security-Policy"] = CSP_EVENT
@@ -585,6 +619,16 @@ def cover(slug: str):
     resp = _private(resp)
     resp.headers["Cache-Control"] = "private, max-age=31536000, immutable" if request.args.get("v") else "private, max-age=300"
     return resp.make_conditional(request)
+
+
+@bp.get("/e/<slug>/logo.png")
+def logo(slug: str):
+    row = repo.get_event_logo(db(), slug) if SLUG_RE.match(slug) else None
+    if not row:
+        abort(404)
+    resp = _private(Response(bytes(row["logo"]), mimetype="image/png"))
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable" if request.args.get("v") else "private, max-age=300"
+    return resp
 
 
 def _ics_text(value: str) -> str:

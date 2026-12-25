@@ -13,13 +13,19 @@
   {{ favicon_links() }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="event-body">
+<body class="event-body ev-accent-{{ design.accent }} ev-layout-{{ design.layout }}">
 <main class="event-page" id="main">
   <article class="card event-card">
     {% if e.cover %}<img class="event-cover" src="{{ e.cover }}" alt="">{% endif %}
     <div class="event-card-body">
-      {% if e.host %}<p class="event-host">{{ e.host }} invites you</p>{% endif %}
-      <h1>{{ e.title }}</h1>
+      <header class="event-head">
+        {% if logo_url %}<img class="event-logo" src="{{ logo_url }}" alt="">{% endif %}
+        <div class="event-day" aria-hidden="true"><span>{{ parts.weekday[:3] }}</span><strong>{{ parts.day }}</strong><span>{{ parts.month }}</span></div>
+        <div class="event-head-text">
+          {% if e.host %}<p class="event-host">{{ e.host }} invites you</p>{% endif %}
+          <h1>{{ e.title }}</h1>
+        </div>
+      </header>
       <ul class="event-info">
         <li>{{ icon("calendar") }}<span>{{ e.when }}</span></li>
         {% if e.in_person and (e.venue or e.place) %}<li>{{ icon("map-pin") }}<span>{% if e.venue %}<strong>{{ e.venue }}</strong>{% if e.place %}<br>{% endif %}{% endif %}{{ e.place }}</span></li>{% endif %}

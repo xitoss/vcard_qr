@@ -109,15 +109,15 @@
     /** The details: date and time, place, guest. Returns the y below them. */
     k.rows = function (x, y, maxW, s) {
       var d = k.d, gap = s.gap || 64;
-      var row = function (icon, main, sub) {
+      var row = function (icon, main, sub, lines) {
         if (!main) return;
         k.icon(icon, x, y - 24, 30, s.icon);
-        k.text(main, x + 48, y, { size: s.size || 26, min: 18, weight: 700, color: s.main, maxW: maxW - 48 });
-        if (sub) k.text(sub, x + 48, y + 32, { size: 20, min: 15, color: s.sub, maxW: maxW - 48 });
-        y += sub ? gap + 26 : gap;
+        var end = k.text(main, x + 48, y, { size: s.size || 26, min: 18, weight: 700, color: s.main, maxW: maxW - 48, lines: lines || 1 });
+        if (sub) end = k.text(sub, x + 48, end + 32, { size: 20, min: 15, color: s.sub, maxW: maxW - 48 }) - 6;
+        y = end + gap;
       };
       if (!s.noDate) row('calendar', d.date, d.time);
-      if (d.where && d.where !== 'Online') row('pin', d.where, d.online ? 'and online' : '');
+      if (d.where && d.where !== 'Online') row('pin', d.where, d.online ? 'and online' : '', s.placeLines || 1);
       else if (d.online) row('globe', 'Online', '');
       if (d.guest) row('users', d.guest.name, d.guest.people > 1 ? d.guest.people + ' people' : '1 person');
       return y;
@@ -178,7 +178,7 @@
     else y += 20;
     k.text(d.title, 64, y + 6, { size: 50, min: 34, weight: 800, lines: 2, color: '#ffffff', maxW: W - 64 - right, leading: 1.1 });
     var size = 214;
-    k.rows(64, 312, W - 64 - size - 120, { icon: c.accent, main: '#0f172a', sub: '#475569' });
+    k.rows(64, 300, W - 64 - size - 120, { icon: c.accent, main: '#0f172a', sub: '#475569', gap: 56, placeLines: d.guest ? 1 : 2 });
     k.qr(W - 64 - size, 272, size, d.label, c.accent);
     k.fill(c.accent, 0, H - 14, W, 14);
     k.brand(64, H - 36, '#94a3b8');
@@ -198,7 +198,7 @@
     if (d.host) { k.text(d.host.toUpperCase(), x, y, { size: 16, weight: 700, spacing: 2, color: c.accent, maxW: maxW }); y += 50; }
     y = k.text(d.title, x, y + 4, { size: 44, min: 30, weight: 800, lines: 2, color: '#0f172a', maxW: maxW, leading: 1.12 }) + 64;
     var size = 180, rowsW = maxW - size - 40;
-    k.rows(x, y, rowsW, { icon: c.accent, main: '#0f172a', sub: '#475569', size: 22, gap: 58, noDate: true });
+    k.rows(x, y, rowsW, { icon: c.accent, main: '#0f172a', sub: '#475569', size: 22, gap: 58, noDate: true, placeLines: 3 });
     k.qr(W - 56 - size, H - 56 - size - 26, size, d.label, c.accent);
     k.brand(x, H - 40, '#94a3b8');
   }
@@ -219,7 +219,7 @@
     k.ctx.fillStyle = c.accent2;
     roundRect(k.ctx, x, y, 64, 5, 2.5);
     k.ctx.fill();
-    k.rows(x, y + 64, maxW, { icon: c.accent, main: '#0f172a', sub: '#475569', size: 23, gap: 58 });
+    k.rows(x, y + 64, maxW, { icon: c.accent, main: '#0f172a', sub: '#475569', size: 23, gap: 58, placeLines: d.guest ? 1 : 2 });
     k.qr(W - 82 - size, (H - size) / 2 - 14, size, d.label, c.accent);
     k.brand(W - 82 - size / 2, H - 50, '#94a3b8', 'center');
   }

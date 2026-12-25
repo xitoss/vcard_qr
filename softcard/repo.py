@@ -1410,6 +1410,21 @@ def update_event(db: Database, user_id: int, slug: str, edit_limit: int, d: Dict
         return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
 
 
+def set_event_design(db: Database, user_id: int, slug: str, design: Dict[str, Any], logo: Any) -> Optional[Dict[str, Any]]:
+    """The Premium design and logo (bytes, None or KEEP_PHOTO). Not counted as a change of the details."""
+    sets, params = ["design = %s", "updated_at = now()"], [Jsonb(design)]
+    if logo is not KEEP_PHOTO:
+        sets.append("logo = %s")
+        params.append(logo)
+    db.run("UPDATE events SET " + ", ".join(sets) + " WHERE user_id = %s AND slug = %s", params + [user_id, slug])
+    return get_own_event(db, user_id, slug)
+
+
+def get_event_logo(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT e.logo, e.updated_at FROM events e JOIN users u ON u.id = e.user_id "
+                  "WHERE e.slug = %s AND e.logo IS NOT NULL AND u.disabled_at IS NULL", (slug,))
+
+
 def set_event_notify(db: Database, user_id: int, slug: str, on: bool) -> bool:
     return db.run("UPDATE events SET notify = %s WHERE user_id = %s AND slug = %s", (on, user_id, slug)) == 1
 

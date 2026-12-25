@@ -2764,6 +2764,42 @@ class EventTests(HttpTestCase):
         self.app.test_client().post("/api/e/cancel", json={"token": unquote(cancel)})
         self.assertEqual(self.app.test_client().get(path).status_code, 404)
 
+    def test_premium_design_and_logo(self):
+        import base64, json
+        from PIL import Image
+        slug = self.create().json["slug"]
+        body = {"accent": "rose", "layout": "split"}
+        r = self.client.put("/api/events/%s/design" % slug, json=body)
+        self.assertEqual(r.status_code, 403)                          # Basic: the standard design
+        owner = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("Upgrade to Premium", owner)
+        self.assertIn('"layout": "banner"', owner)
+        self.set_plan("ada@example.com", "premium")
+        for bad, field in (({"accent": "neon"}, "accent"), ({"layout": "poster"}, "layout"),
+                           ({"logo": "data:image/png;base64,AAAA"}, "logo")):
+            r = self.client.put("/api/events/%s/design" % slug, json=dict(body, **bad))
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        buf = io.BytesIO()
+        Image.new("RGBA", (900, 300), (190, 18, 60, 255)).save(buf, "PNG")
+        r = self.client.put("/api/events/%s/design" % slug,
+                            json=dict(body, logo="data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["design"], body)
+        self.assertEqual(self.db.one("SELECT edits FROM events WHERE slug = %s", (slug,))["edits"], 0)   # not a change
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("ev-accent-rose ev-layout-split", page)
+        self.assertNotIn("Made with <strong>Softcard</strong>", page)
+        logo = re.search(r'class="event-logo" src="([^"]+)"', page).group(1)
+        self.assertEqual(self.app.test_client().get(logo).mimetype, "image/png")
+        card = json.loads(re.search(r'id="card-data">(.*?)</script>', self.client.get("/dashboard/events/" + slug).data.decode(), re.S).group(1))
+        self.assertEqual((card["accent"], card["layout"], card["brand"], card["logo"]), ("rose", "split", False, logo))
+        # When Premium ends, the standard design is back (the choice is kept for later).
+        self.set_plan("ada@example.com", "free")
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("ev-accent-teal ev-layout-banner", page)
+        self.assertNotIn("event-logo", page)
+        self.assertEqual(self.client.put("/api/events/%s/design" % slug, json={"accent": "teal", "layout": "banner", "remove_logo": True}).status_code, 403)
+
     def test_validation_of_the_new_details(self):
         other = self.app.test_client()
         self.register(other, email="grace@example.com")

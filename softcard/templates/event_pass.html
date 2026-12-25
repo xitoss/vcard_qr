@@ -9,7 +9,7 @@
   {{ favicon_links() }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="event-body">
+<body class="event-body{% if e %} ev-accent-{{ card.accent }}{% endif %}">
 <main class="event-page" id="main">
   {% if e %}
   <section class="card event-join">
