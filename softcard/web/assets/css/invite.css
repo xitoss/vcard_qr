@@ -139,16 +139,17 @@ body.iv {
   transform: scale(calc(.5 + .5 * var(--g))); border-radius: calc((1 - var(--g)) * 36px);
   box-shadow: 0 0 0 calc((1 - var(--g)) * 16px) var(--card), 0 24px 60px var(--shadow); }
 .ph-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ph-shade { position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(0, 0, 0, .66)); opacity: var(--m); }
+.ph-shade { position: absolute; inset: 0; background: linear-gradient(transparent 25%, rgba(0, 0, 0, .5) 50%, rgba(0, 0, 0, .82) 78%); opacity: var(--m); }
 .ph-mono { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(90% 70% at 50% 40%, var(--card), var(--bg2)); }
 .ph-mono svg { position: absolute; top: 9%; width: min(62vw, 320px); }
 .ph-mono span { font-size: clamp(90px, 34vw, 200px); line-height: 1; color: var(--accent); font-weight: 500; display: flex; align-items: center; gap: .1em; }
 .ph-mono i { font-size: .45em; color: var(--soft); }
 .ph-message { position: absolute; left: 0; right: 0; bottom: 120px; margin: 0 auto; max-width: 520px; padding: 0 28px; color: #fff; text-align: center;
-  font-size: 23px; line-height: 1.45; white-space: pre-line; opacity: var(--m); transform: translateY(calc((1 - var(--m)) * 30px)); }
+  font-size: 23px; line-height: 1.45; white-space: pre-line; opacity: var(--m); transform: translateY(calc((1 - var(--m)) * 30px));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 18px rgba(0, 0, 0, .55); }
 .ph-sign { font-style: italic; margin-top: 12px; opacity: .9; }
 .no-photo .ph-shade { background: linear-gradient(transparent 40%, var(--bg) 82%); }
-.no-photo .ph-message { color: var(--ink); }
+.no-photo .ph-message { color: var(--ink); text-shadow: none; }
 
 /* ------------------------------------------------------------ our story */
 
