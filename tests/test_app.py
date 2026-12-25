@@ -383,7 +383,9 @@ class Infrastructure(unittest.TestCase):
             self.assertNotRegex(r, r"^(0\.|10\.|127\.|192\.168\.|::/|fc|fd)", r)
             self.assertRegex(r, r"/\d+$")
         deploy = (Path(__file__).parent.parent / "infra/deploy.sh").read_text(encoding="utf-8")
-        self.assertIn("caddy reload --config /etc/caddy/Caddyfile", deploy)      # a changed Caddyfile is used
+        self.assertIn("cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile", deploy)   # a changed Caddyfile...
+        self.assertIn("caddy validate --config /etc/caddy/Caddyfile", deploy)                 # ...is checked first...
+        self.assertIn("up -d --no-deps --force-recreate caddy", deploy)                        # ...then really loaded
 
 
 class ProfileSchema(unittest.TestCase):

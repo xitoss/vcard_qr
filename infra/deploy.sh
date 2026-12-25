@@ -99,10 +99,23 @@ fi
 
 docker compose up -d --remove-orphans
 
-# Caddy reads the Caddyfile only when it starts: load a changed one (from git pull).
-# An invalid file is refused and the old one stays in use.
-if ! docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
-  echo "    The Caddyfile was not reloaded. Check it: docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile" >&2
+# A Caddyfile changed by git pull. The container sees the Caddyfile as one mounted
+# file, and git pull replaces that file instead of editing it, so the running
+# container keeps the old copy and `caddy reload` would load the old settings
+# again. When the copies differ: check the new file in a throw-away container,
+# then recreate Caddy (a second or two). An invalid file is refused and the old
+# Caddy keeps running.
+if ! docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile; then
+  echo "==> The Caddyfile changed: checking it"
+  if docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    docker compose up -d --no-deps --force-recreate caddy
+  else
+    echo "    The new Caddyfile has an error and was NOT loaded; the old one is still in use." >&2
+    echo "    See it: docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile" >&2
+  fi
+else
+  # Same file (or edited in place on the server): a reload is enough and drops no connections.
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || true
 fi
 
 echo "==> Waiting for the app to become healthy (it applies database migrations on start)"

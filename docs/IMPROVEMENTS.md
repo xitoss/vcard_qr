@@ -19,6 +19,7 @@ To release it, follow the [release checklist](RELEASE.md).
 |---|---|---|
 | **Two-step sign-in (2FA)** for users and admins (O): an authenticator app code after the password or Google, 10 recovery codes, an email for every change. Editors can switch it off for a user who lost their phone (**People > Users**), and managers for another admin (**Settings > Admins**) | `feature/two-factor` | Database change (migration 024, runs by itself). The privacy policy changed: set its "Last updated" date on release day |
 | **Email limit text** under **Content > Emails** no longer names a provider | `feature/two-factor` | — |
+| **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 
 ## Released in 2.0.14
 
@@ -68,18 +69,16 @@ On 20 December 2026. The steps of the last column are in the [release checklist]
 
 ## Found, not fixed yet
 
-| Problem | What happens | Fix |
-|---|---|---|
-| **`deploy.sh` doesn't load a changed `Caddyfile`.** Docker connects the Caddyfile into the Caddy container as a single file. `git pull` replaces the file instead of editing it, so the running container keeps the old copy, and `caddy reload` loads the old settings again | Found when releasing 2.0.14: the real visitor address behind Cloudflare only worked after `sudo docker compose up -d --force-recreate caddy` | In `deploy.sh`, compare the Caddyfile in the container with the one on the server, and recreate Caddy only when they differ. Until then: after a `git pull` that changes the Caddyfile, run `sudo docker compose up -d --force-recreate caddy` |
+Nothing at the moment.
 
 ## Planned
 
-Nothing is started yet, and the next release isn't planned soon. In the suggested order. Add new points at the bottom.
+In the suggested order. Add new points at the bottom.
 
 | # | Improvement | Size | Notes |
 |---|---|---|---|
-| 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Done on dev.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
-| 2 | ~~**Google Wallet card**~~ | Large | **Done on dev.** Free with Softcard's name and logo, Premium without. Needs the setup in [google_wallet.md](google_wallet.md). HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
+| 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Released in 2.0.14.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
+| 2 | ~~**Google Wallet card**~~ | Large | **Released in 2.0.14, switched off** until the Google Wallet account is ready: then follow [google_wallet.md](google_wallet.md). Free with Softcard's name and logo, Premium without |
 | 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year (will be done after a yer in 2028)|
 | 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
 | 5 | **Send contacts to sales software (CRM)**, such as HubSpot | Large | Mostly for companies. Wait until customers ask for it; the spreadsheet already covers the simple case |
@@ -110,6 +109,10 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | I | [Articles in the admin panel](#i-articles-in-the-admin-panel) | Large | Done, more articles to follow |
 | J | [Emails to all users](#j-emails-to-all-users) | Medium | Done |
 | K | [Improve appearance](#k-improve-appearance) | Large | Done |
+| L | [Cloudflare](#l-cloudflare-cdn-https-security) | Medium | App changes done. The dashboard steps in L.1 are still to do |
+| M | [Company registration number](#m-new-field-in-profile) | Small | Done |
+| N | [Emails through Resend](#n-resend-email-api) | Small | Done, no code change |
+| O | [Two-step sign-in (2FA)](#o-2fa-for-admins-and-users) | Large | Done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -312,7 +315,7 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Problems:** if the mail server is busy, Softcard tries again later. If it refuses the email, the sending stops and the page shows the reason.
 - **Privacy policy:** it now explains the emails about new features.
 
-**Mail provider:** Hostinger. Its [limits](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email/) are 100 emails a day for each mailbox on the free plan, and 1,000 or 3,000 on the paid ones. Verification codes count too, so stay about 20% below.
+**Mail provider:** Resend (see N), 100 emails a day on the free plan. Verification codes and password links count too, so keep the daily limit on the Emails page about 20% below the provider's.
 
 ### K. Improve appearance
 
@@ -441,14 +444,20 @@ Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the 
 Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters, shown as "Reg. No. ...". On the card it is on the back, under the company name, in all 11 designs. It isn't added to the saved contact, because contact files have no field for it.
 
 ### N. RESEND email api
-**Done, no code change:** Resend works through the SMTP settings in `.env` (`SMTP_HOST=smtp.resend.com`, `SMTP_USER=resend`, the API key as `SMTP_PASS`). Another provider later is the same: change those lines only.
 
-**Now** Otp and and other email are sending from hostinger email server.
-**todo** 
-- I have registered `Resend` email service for these kind of emails. so that emails goes from `no-reply@softcard.online`
-- The feature need to in a way so that if incase in future i change the email service provider i can change without updating the application, instead just updating the values in .env file (if possible)
+- Send Softcard's emails through Resend, from `no-reply@softcard.online`. Before, they went through the Hostinger mail server.
+- Changing the email provider later must need only new values in `.env`, not a new version of the app.
 
-### O. 2FA for admins and users.
-**Done on dev.** See "Done on dev" above.
+**Done, no code change:** Softcard sends email over SMTP, the standard way that every provider accepts. Resend works with these lines in `.env`: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_USER=resend`, the API key as `SMTP_PASS`, and `MAIL_FROM=Softcard <no-reply@softcard.online>`. Another provider later works the same way. Replies still reach the support mailbox, because every email has it as Reply-To.
 
-- user and admin can enable 2fa in their account, and disable it at their choice.
+### O. 2FA for admins and users
+
+- Users and admins can switch on two-step sign-in in their account, and switch it off when they like.
+
+**Done** on `feature/two-factor`:
+
+- **Authenticator app:** after the password or Google, a 6-digit code from an app such as Google Authenticator or Microsoft Authenticator. A "Forgot password" link doesn't skip it.
+- **Recovery codes:** 10 codes that each work once, for a lost phone, with Copy and Download. New ones replace the old ones.
+- **Changes** need the password (if the account has one) and a current code. Every change sends an email, and switching it on or off logs out other devices.
+- **Lost phone and no codes:** an editor can switch it off for a user (**People > Users**), after checking it's really them; a manager can do it for another admin (**Settings > Admins**).
+- **Safety:** each code works once, 10 wrong codes in 15 minutes block more tries, and recovery codes are stored only as hashes.
