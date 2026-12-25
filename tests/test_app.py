@@ -2741,13 +2741,43 @@ class OverviewTests(HttpTestCase):
         self.assertIn("data-logout", page)
         self.assertIn('href="/qr"', page)
         self.assertNotIn('href="/articles"', page)              # no published article yet
-        # With a profile photo, the menu shows it.
+        # A profile photo is never used: a profile can be for someone else.
         slug = self.create_profile().json["slug"]
-        self.assertIn('src="/p/%s/photo.jpg?v=' % slug, self.client.get("/account").data.decode())
+        self.assertNotIn('/p/%s/photo.jpg' % slug, self.client.get("/").data.decode())
         # Logged out: no menu, the usual links.
         anon = self.app.test_client().get("/").data.decode()
         self.assertNotIn("data-user-menu", anon)
         self.assertIn('href="/login"', anon)
+
+    def test_account_picture(self):
+        out = io.BytesIO()
+        Image.new("RGBA", (600, 300), (15, 118, 110, 255)).save(out, "PNG")
+        png = "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+        self.assertIn("Upload a picture", self.client.get("/account").data.decode())
+        self.assertEqual(self.client.get("/account/picture.jpg").status_code, 404)
+        for bad in ("", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64,bm90IGFuIGltYWdl", 5):
+            r = self.client.put("/api/account/picture", json={"picture": bad})
+            self.assertEqual((r.status_code, r.json["field"]), (400, "picture"), bad)
+        self.assertEqual(self.client.put("/api/account/picture", json={"picture": png}).status_code, 200)
+        page = self.client.get("/").data.decode()
+        self.assertIn('src="/account/picture.jpg?v=', page)
+        self.assertNotIn(">AL<", page)
+        pic = self.client.get("/account/picture.jpg")
+        self.assertEqual((pic.status_code, pic.mimetype), (200, "image/jpeg"))
+        self.assertTrue(pic.headers["Cache-Control"].startswith("private"))
+        with Image.open(io.BytesIO(pic.data)) as img:
+            self.assertEqual((img.format, img.size), ("JPEG", (256, 256)))       # the middle square, made small
+        self.assertIn("Change picture", self.client.get("/account").data.decode())
+        # Only the account itself can see it.
+        self.assertEqual(self.app.test_client().get("/account/picture.jpg").status_code, 302)
+        other = self.app.test_client()
+        self.register(other, email="grace@example.com")
+        self.assertEqual(other.get("/account/picture.jpg").status_code, 404)
+        self.assertEqual(self.app.test_client().put("/api/account/picture", json={"picture": png}).status_code, 401)
+        # Removing it brings the initials back.
+        self.assertEqual(self.client.delete("/api/account/picture", json={}).status_code, 200)
+        self.assertIn(">AL<", self.client.get("/").data.decode())
+        self.assertEqual(self.client.get("/account/picture.jpg").status_code, 404)
 
     def test_sidebar_items(self):
         page = self.client.get("/dashboard").data.decode()

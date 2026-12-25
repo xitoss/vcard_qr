@@ -152,6 +152,46 @@ def logo_from_bytes(raw: bytes, field: str = "logo", max_px: int = 400, max_byte
     return data
 
 
+AVATAR_PX = 256
+AVATAR_MAX_BYTES = 60_000
+
+
+def process_avatar(value: Any) -> bytes:
+    """The account picture (data URL or base64 of a PNG, JPG or WebP) -> a clean square JPEG of 256 x 256."""
+    label, field = "The picture", "picture"
+    if not isinstance(value, str) or not value or len(value) > LOGO_MAX_INPUT:
+        raise ValidationError("%s is too large or missing." % label, field)
+    match = LOGO_RE.match(value)
+    if not match:
+        raise ValidationError("%s must be a PNG, JPG or WebP image." % label, field)
+    try:
+        raw = base64.b64decode("".join(match.group(1).split()), validate=True)
+        with Image.open(io.BytesIO(raw), formats=LOGO_FORMATS) as img:
+            if img.format not in LOGO_FORMATS or img.width * img.height > MAX_LOGO_SOURCE_PIXELS:
+                raise ValidationError("%s must be a PNG, JPG or WebP image of normal size." % label, field)
+            img.load()
+            rgba = img.convert("RGBA")
+    except ValidationError:
+        raise
+    except Exception:
+        raise ValidationError("%s could not be read." % label, field)
+    if min(rgba.size) < MIN_DIMENSION:
+        raise ValidationError("%s is too small." % label, field)
+    side = min(rgba.size)                       # the middle square
+    left, top = (rgba.width - side) // 2, (rgba.height - side) // 2
+    rgba = rgba.crop((left, top, left + side, top + side)).resize((AVATAR_PX, AVATAR_PX), Image.LANCZOS)
+    clean = Image.new("RGB", rgba.size, (255, 255, 255))
+    clean.paste(rgba, mask=rgba.getchannel("A"))
+    out = b""
+    for quality in QUALITIES:
+        buf = io.BytesIO()
+        clean.save(buf, "JPEG", quality=quality, optimize=True)
+        out = buf.getvalue()
+        if len(out) <= AVATAR_MAX_BYTES:
+            break
+    return out
+
+
 COVER_MAX_PX = (1600, 900)
 COVER_MAX_BYTES = 350_000
 

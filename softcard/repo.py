@@ -11,7 +11,7 @@ from .addresses import EARLIER_KEPT, GRACE_DAYS, SLUG_ALPHABET, SLUG_LENGTH
 from .db import Database, UniqueViolation
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
-                "disabled_at, google_sub, totp_on_at")
+                "disabled_at, google_sub, totp_on_at, avatar_at")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.save_count, p.created_at, p.updated_at, "
                    "p.qr_design, p.listed, p.share_back, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at, totp_on_at"
@@ -514,10 +514,15 @@ def daily_totals(db: Database, user_id: int, days: int) -> List[Dict[str, Any]]:
                   "GROUP BY s ORDER BY s", (days - 1, user_id))
 
 
-def menu_photo(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
-    """For the account menu: the newest profile that has a photo."""
-    return db.one("SELECT slug, updated_at FROM profiles WHERE user_id = %s AND photo IS NOT NULL "
-                  "ORDER BY created_at DESC, id DESC LIMIT 1", (user_id,))
+def set_avatar(db: Database, user_id: int, jpeg: Optional[bytes]) -> None:
+    """The account picture (None removes it). Only the account itself sees it, in the header."""
+    db.run("UPDATE users SET avatar = %s, avatar_at = CASE WHEN %s THEN now() END, updated_at = now() WHERE id = %s",
+               (jpeg, jpeg is not None, user_id))
+
+
+def get_avatar(db: Database, user_id: int) -> Optional[bytes]:
+    row = db.one("SELECT avatar FROM users WHERE id = %s", (user_id,))
+    return bytes(row["avatar"]) if row and row["avatar"] is not None else None
 
 
 def daily_stats_since(db: Database) -> Any:

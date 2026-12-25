@@ -210,15 +210,15 @@ def create_app(config: Optional[dict] = None) -> Flask:
     asset = asset_url_builder(app.config["APP_VERSION"])
 
     def account_menu():
-        """The profile button in the header: a picture (the newest profile photo) or initials, and the name from the email."""
+        """The account button in the header: the account picture (Account page) or initials, and the name from the email.
+        Profile photos aren't used, because a profile can be for someone else."""
         user = auth.current_user()
         if not user:
             return None
         name = user["email"].split("@")[0]
-        photo = repo.menu_photo(db, user["id"]) if user["verified"] else None
         letters = [w[0] for w in name.replace(".", " ").replace("_", " ").replace("-", " ").split() if w[:1].isalnum()]
         return {"name": name, "email": user["email"], "initials": ("".join(letters[:2]) or name[:1] or "?").upper(),
-                "photo": "/p/%s/photo.jpg?v=%d" % (photo["slug"], int(photo["updated_at"].timestamp())) if photo else ""}
+                "photo": "/account/picture.jpg?v=%d" % int(user["avatar_at"].timestamp()) if user["avatar_at"] else ""}
 
     def app_nav():
         """The sidebar of the signed-in pages (/dashboard..., /account): what the account uses. None elsewhere."""

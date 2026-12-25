@@ -872,6 +872,40 @@ def email_password_link():
     return jsonify(ok=True)
 
 
+# ------------------------------------------------------- account picture
+
+@bp.get("/account/picture.jpg")
+@login_required(verified=False)
+def account_picture():
+    """The account picture, only for the account itself (the header's account menu)."""
+    jpeg = repo.get_avatar(db(), current_user()["id"])
+    if jpeg is None:
+        abort(404)
+    resp = current_app.response_class(jpeg, mimetype="image/jpeg")
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"     # the URL has ?v=<time of upload>
+    return resp
+
+
+@bp.put("/api/account/picture")
+@api_login_required
+def api_set_picture():
+    from .photo import process_avatar
+    data = request.get_json(silent=True) or {}
+    try:
+        jpeg = process_avatar(data.get("picture"))
+    except ValidationError as exc:
+        return api_error(str(exc), 400, "picture")
+    repo.set_avatar(db(), current_user()["id"], jpeg)
+    return jsonify(ok=True)
+
+
+@bp.delete("/api/account/picture")
+@api_login_required
+def api_remove_picture():
+    repo.set_avatar(db(), current_user()["id"], None)
+    return jsonify(ok=True)
+
+
 @bp.delete("/api/account")
 @api_login_required(verified=False)
 def delete_account():

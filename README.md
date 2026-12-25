@@ -131,6 +131,7 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `POST /api/auth/google/finish` | `{accept_terms: true}`: create the account after a new Google sign-in |
 | `POST /api/account/email` · `/email/confirm` | `{email, password}`: send a code to the new address · `{code}`: change it |
 | `GET /restore-email?token=…`, `POST /api/auth/restore-email` | the link in the notice to the old address: undo the change, then choose a new password |
+| `PUT` / `DELETE /api/account/picture` · `GET /account/picture.jpg` | the account picture in the header's account menu (only the account itself sees it; profile photos aren't used, because a profile can be for someone else) |
 | `POST /api/account/password` · `/password-link` · `DELETE /api/account` | change password (logs out other devices) · email a link to set/reset it · delete the account |
 | `POST /api/profiles` · `PUT/DELETE /api/profiles/<id>` | `{label, data, photo}`; on update, omit `photo` to keep it, or send `remove_photo: true` |
 | `PUT/DELETE /api/profiles/<id>/address` | `{address}`: the profile's own address (choosing one needs Premium) |
