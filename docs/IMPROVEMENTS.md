@@ -568,7 +568,7 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 **2. Contact for questions** (shown on the event page, all optional)
 
 - **Contact person** (name), **email**, **phone number**, **WhatsApp** (opens a WhatsApp chat).
-- **Softcard profile:** the owner picks one of their own profiles. The page shows the Softcard logo and **@handle** (the profile's custom address, or its ID), like the WhatsApp line, and links to the profile.
+- **Softcard profile:** the owner picks one of their own profiles (not any handle, so an event can't point to someone else's profile). The page shows the Softcard logo and **@handle** (the profile's custom address, or its ID), like the WhatsApp line, and links to the profile.
 - Emails and phone numbers are shown as buttons, not as plain text, to make them a little harder for bots to collect.
 
 **3. Event card for guests**
@@ -580,9 +580,8 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 
 **4. Designs for Premium**
 
-- Premium owners choose a **design** for the event page and its cards: colours, a few layouts, and their own logo.
+- Premium owners choose a **design** for the event page and its cards: the **colours of the visiting card designs**, one of **3 event layouts**, and their own logo. The event card then matches the owner's visiting card.
 - Basic events use the standard design with "Made with Softcard", as today. Premium events don't show "Made with Softcard".
-- To decide before starting: how many designs, and whether they reuse the visiting card designs.
 
 **5. Sharing**
 
