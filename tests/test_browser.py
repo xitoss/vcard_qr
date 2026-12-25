@@ -12,6 +12,7 @@ the internet, reports a JavaScript error or is stopped by the security policy.
 When a test fails, a picture of the page is saved in BROWSER_SHOTS (if set).
 """
 
+import datetime
 import hashlib
 import hmac
 import io
@@ -386,6 +387,29 @@ class MailingTests(BrowserTestCase):
         expect(page.locator("h1")).to_have_text("You're unsubscribed")
         page.goto("/account")
         expect(page.locator("#news")).not_to_be_checked()
+
+
+class InvitationFormTests(BrowserTestCase):
+    def test_every_type_saves_from_the_form(self):
+        """Each type's form has different fields; the form must still send them all (Business has no first line)."""
+        page = self.page
+        self.log_in("premium")
+        starts = (datetime.date.today() + datetime.timedelta(days=20)).isoformat() + "T18:30"
+        cases = [("wedding", "", {"#f-name_0": "Sara", "#f-name_1": "Imran"}), ("birthday", "", {"#f-name": "Ayesha"}),
+                 ("house_party", "", {"#f-host": "Sara"}),
+                 ("business", "?occasion=opening", {"#f-company": "Nova Coffee", "#f-title": "Opening of our shop"}),
+                 ("business", "?occasion=visit", {"#f-company": "Nova Coffee", "#f-title": "Coffee at our office"})]
+        for kind, query, fields in cases:
+            with self.subTest(kind=kind + query):
+                page.goto("/dashboard/invitations/new/" + kind + query)
+                for selector, value in dict(fields, **{"#f-starts": starts}).items():
+                    page.fill(selector, value)
+                page.click("#invite-save")
+                page.wait_for_url("**/dashboard/invitations/*?created=1")
+        page.goto(page.url.split("?")[0] + "/edit")          # and a change to the last one
+        page.fill("#f-message", "See you there")
+        page.click("#invite-save")
+        page.wait_for_url("**?saved=1")
 
 
 if __name__ == "__main__":

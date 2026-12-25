@@ -200,7 +200,8 @@
     QC.clearErrors(form);
     QC.showAlert('form-error', '');
     if (uploading) { QC.showAlert('form-error', 'Please wait until the photos are uploaded.'); return; }
-    var v = function (name) { return form.elements[name].value; };
+    // Not every type has every field (Business has no first line), so a missing field is empty.
+    var v = function (name) { return form.elements[name] ? form.elements[name].value : ''; };
     var body = {
       kind: kind, intro: v('intro'), message: v('message'), closing: v('closing'),
       starts: v('starts'), ends: v('ends'), closes: v('closes'), utc_offset: offsetFor(v('starts')),
