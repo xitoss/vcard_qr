@@ -118,6 +118,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
 | Q | [NFC cards](#q-nfc-cards) | Small | To do |
 | R | [Events](#r-events) | Large | Done on dev |
+| R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | To do |
 
 ### A. Save contact opens directly on the phone
 
@@ -540,3 +541,60 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - The owner can **remove a guest**, and `forget-visitor` also deletes event guests.
 - Times are shown as the owner typed them, with the time zone (for example "18:30 (GMT+6)").
 - The admin panel's user page shows how many events the user has and has created.
+
+### R2. Events: more fields, guest card, designs, sharing
+
+- Events are incomplete: they need more fields, and contact details for the host.
+- Contact person, contact email, contact number, contact WhatsApp, and a Softcard profile. Show the Softcard profile like WhatsApp: the Softcard logo and @handle.
+- After joining, the guest can download an event card, keep it, and show it when they arrive at the event.
+- Premium users can customize events.
+- Share an event as a link, a QR code or a small event card (event name, venue, QR code), and as a printable event card like the profile visiting card.
+
+**Plan:**
+
+**1. More fields** (all optional except the title and the start time)
+
+| Field | What it does |
+|---|---|
+| **Event type:** in person, online, or both | The page shows only what matters: the place and map for in person, the link for online |
+| **Venue name + address** | Replaces the one "place" line. A **Map** button opens the address in Google Maps |
+| **Online link only for guests** | The meeting link isn't on the page. Guests get it after joining, on the confirmation and in their email |
+| **Price note** | Text only, for example "Free" or "$10 at the door". No payment in the app |
+| **Agenda** | Up to 10 lines, each with a time and a title |
+| **Extra info** | Dress code, what to bring, parking: short optional lines |
+| **Questions for guests** | Up to 3 of the owner's own questions, for example "Food allergies?" or "Company name". Each can be required. Answers appear in the guest list and the spreadsheet |
+| **Phone required** | On or off. Off by default, as today |
+
+**2. Contact for questions** (shown on the event page, all optional)
+
+- **Contact person** (name), **email**, **phone number**, **WhatsApp** (opens a WhatsApp chat).
+- **Softcard profile:** the owner picks one of their own profiles. The page shows the Softcard logo and **@handle** (the profile's custom address, or its ID), like the WhatsApp line, and links to the profile.
+- Emails and phone numbers are shown as buttons, not as plain text, to make them a little harder for bots to collect.
+
+**3. Event card for guests**
+
+- After joining, the guest can **download their event card** (a picture they can keep on their phone, and a PDF to print).
+- It shows the event name, date and time, venue, the guest's name, how many people are coming, and a **QR code**.
+- The QR code holds a link only for that guest. Today it opens the event page with "You're on the list". Later it can be used for **check-in at the door**.
+- The confirmation email also has a link to the card.
+
+**4. Designs for Premium**
+
+- Premium owners choose a **design** for the event page and its cards: colours, a few layouts, and their own logo.
+- Basic events use the standard design with "Made with Softcard", as today. Premium events don't show "Made with Softcard".
+- To decide before starting: how many designs, and whether they reuse the visiting card designs.
+
+**5. Sharing**
+
+- On the owner's event page, a **Share** section like the profile's Share page:
+  - **Link:** copy, or share with the phone's share menu.
+  - **QR code:** download as PNG or SVG.
+  - **Small event card:** a picture with the event name, venue, date and QR code, made for messaging apps and social posts.
+  - **Printable event card:** a PDF like the profile visiting card, to print and hand out or put on a poster.
+
+**Later, not now:** show who's coming (first names), a waiting list when the event is full, a reminder email the day before, check-in at the door with the guest's QR code.
+
+**Good to know:**
+
+- Database changes: new columns on events and guests (the guests' answers). The privacy policy gets a line about the answers to the owner's questions.
+- Changing these fields counts as one of the 5 changes per event, as today. Changing the design doesn't.
