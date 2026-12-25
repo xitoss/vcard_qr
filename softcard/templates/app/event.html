@@ -87,8 +87,12 @@
             </fieldset>
             <div class="field">
               <span class="label">Logo <span class="muted">(optional)</span></span>
+              <div class="logo-pick">
+                <div class="logo-thumb" id="logo-thumb">{% if logo_url %}<img src="{{ logo_url }}" alt="Your logo">{% else %}{{ icon("image") }}{% endif %}</div>
+                <p class="logo-status" id="logo-status" aria-live="polite">{% if logo_url %}Logo saved.{% else %}No logo yet.{% endif %}</p>
+              </div>
               <div class="btn-row">
-                <label class="btn btn-sm" for="f-logo">{{ icon("image", "i-sm") }} Choose a logo</label>
+                <label class="btn btn-sm" for="f-logo">{{ icon("image", "i-sm") }} <span id="logo-pick-text">{% if logo_url %}Change logo{% else %}Choose a logo{% endif %}</span></label>
                 <input class="visually-hidden" id="f-logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="e-logo">
                 <button type="button" class="btn btn-sm btn-danger-ghost" id="logo-remove"{% if not logo_url %} hidden{% endif %}>{{ icon("trash", "i-sm") }} Remove</button>
               </div>

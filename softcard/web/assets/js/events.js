@@ -109,6 +109,29 @@
         }
       });
       var removeBtn = document.getElementById('logo-remove');
+      var thumb = document.getElementById('logo-thumb');
+      var emptyThumb = thumb.innerHTML;
+      var savedLogo = data.logo || '';
+      // Show in the field itself whether there is a logo, and whether it is saved.
+      function logoState() {
+        var src = logoData || (removeLogo ? '' : savedLogo);
+        if (src) {
+          var img = document.createElement('img');
+          img.src = src;
+          img.alt = 'Your logo';
+          thumb.replaceChildren(img);
+        } else {
+          thumb.innerHTML = emptyThumb;
+        }
+        var text = logoData ? 'New logo chosen. Press “Save design” to keep it.'
+          : (removeLogo && savedLogo) ? 'The logo will be removed when you press “Save design”.'
+          : savedLogo ? 'Logo saved.' : 'No logo yet.';
+        var status = document.getElementById('logo-status');
+        status.textContent = text;
+        status.classList.toggle('is-pending', !!logoData || (removeLogo && !!savedLogo));
+        document.getElementById('logo-pick-text').textContent = src ? 'Change logo' : 'Choose a logo';
+        removeBtn.hidden = !src;
+      }
       document.getElementById('f-logo').addEventListener('change', function () {
         var file = this.files && this.files[0];
         this.value = '';
@@ -126,7 +149,7 @@
           logoData = c.toDataURL('image/png');
           removeLogo = false;
           EC.loadImage(logoData).then(function (loaded) { images.logo = loaded; render(); });
-          removeBtn.hidden = false;
+          logoState();
         };
         img.onerror = function () { URL.revokeObjectURL(url); QC.fieldError('f-logo', 'This picture could not be read. Use a PNG, JPG or WebP file.'); };
         img.src = url;
@@ -135,7 +158,7 @@
         logoData = null;
         removeLogo = true;
         images.logo = null;
-        removeBtn.hidden = true;
+        logoState();
         render();
       });
       designForm.addEventListener('submit', function (e) {
@@ -149,8 +172,10 @@
           try {
             var res = await QC.api('PUT', '/api/events/' + slug + '/design', body);
             data.logo = res.logo;
+            savedLogo = res.logo || '';
             logoData = null;
             removeLogo = false;
+            logoState();
             QC.toast('Design saved. The event page and the cards use it now.');
           } catch (err) {
             if (err.field === 'logo') QC.fieldError('f-logo', err.message);
