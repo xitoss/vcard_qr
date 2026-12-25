@@ -2911,8 +2911,8 @@ class InvitationTests(HttpTestCase):
         self.assertIn('href="/dashboard/invitations/new/wedding"', page)
         self.assertIn("Coming soon", page)
         self.assertEqual(self.client.get("/dashboard/invitations/new/wedding").status_code, 200)
-        self.assertEqual(self.client.get("/dashboard/invitations/new/birthday").status_code, 404)
-        self.assertEqual(self.client.post("/api/invitations", json=self.body(kind="birthday")).json["field"], "kind")
+        self.assertEqual(self.client.get("/dashboard/invitations/new/business").status_code, 404)
+        self.assertEqual(self.client.post("/api/invitations", json=self.body(kind="business")).json["field"], "kind")
 
     def test_details_can_be_changed_five_times_design_doesnt_count(self):
         slug = self.create().json["slug"]
@@ -2921,7 +2921,7 @@ class InvitationTests(HttpTestCase):
             self.assertEqual(r.status_code, 200, r.json)
             self.assertEqual(r.json["edits_left"], 4 - n)
         self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body()).status_code, 403)
-        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "midnight", "scenes": ["date", "place"], "branding": True})
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "midnight", "scenes": ["date", "place"]})
         self.assertEqual(r.status_code, 200, r.json)
         self.assertEqual(r.json["scenes"], ["date", "place"])
         self.assertIn("Rahim 4", self.client.get("/dashboard/invitations/" + slug).data.decode())
@@ -2976,7 +2976,7 @@ class InvitationTests(HttpTestCase):
         self.assertNotIn("/i/" + slug, self.app.test_client().get("/sitemap.xml").data.decode())
         # Scenes without content are skipped; hidden scenes aren't shown.
         self.client.put("/api/invitations/" + slug, json=self.body(story=[], programme=[]))
-        self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["photo", "date"], "branding": True})
+        self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["photo", "date"]})
         page = self.app.test_client().get("/i/" + slug).data.decode()
         self.assertNotIn('data-scene="story"', page)
         self.assertNotIn('data-scene="place"', page)
@@ -2984,19 +2984,113 @@ class InvitationTests(HttpTestCase):
         self.assertIn("iv-palette-blush", page)
         self.assertEqual(self.app.test_client().get("/i/zzzzzzz1").status_code, 404)
 
-    def test_branding_can_only_be_switched_off_with_premium(self):
+    def test_made_with_softcard_follows_the_plan(self):
         slug = self.create().json["slug"]
-        design = {"palette": "sage", "scenes": ["photo", "story", "date", "programme", "place"], "branding": False}
-        self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=design).status_code, 403)
-        for bad in ({"palette": "pink"}, {"scenes": ["cover"]}, {"scenes": ["date", "date"]}, {"branding": "no"}):
-            self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=dict(dict(design, branding=True), **bad)).status_code,
-                             400, bad)
-        self.set_plan("ada@example.com", "premium")
+        design = {"palette": "sage", "scenes": ["photo", "story", "date", "programme", "place"]}
+        for bad in ({"palette": "pink"}, {"palette": "confetti"}, {"scenes": ["cover"]}, {"scenes": ["date", "date"]}):
+            self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=dict(design, **bad)).status_code, 400, bad)
         self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=design).status_code, 200)
+        self.assertIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+        self.assertIn("Premium invitations don", self.client.get("/dashboard/invitations/" + slug).data.decode())
+        # Premium: never shown, with nothing to switch off.
+        self.set_plan("ada@example.com", "premium")
         self.assertNotIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
-        # If Premium ends, "Made with Softcard" comes back.
+        self.assertNotIn("f-branding", self.client.get("/dashboard/invitations/" + slug).data.decode())
+        # If Premium ends, it comes back.
         self.set_plan("ada@example.com", "free")
         self.assertIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+
+    def test_engagement(self):
+        self.set_plan("ada@example.com", "premium")
+        photo = self.upload()
+        body = {k: v for k, v in self.body(kind="engagement", palette="emerald", photo=photo).items() if k not in ("story", "programme")}
+        r = self.client.post("/api/invitations", json=dict(body, story=[{"date": "x", "text": "y", "photo": ""}]))
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT kind, title, content, palette FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual((inv["kind"], inv["title"], inv["palette"]), ("engagement", "Ayesha & Rahim", "emerald"))
+        self.assertNotIn("story", inv["content"])                   # an engagement has no story or programme
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("cover", "names", "photo", "date", "place", "closing"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        for scene in ("story", "programme", "reply"):
+            self.assertNotIn('data-scene="%s"' % scene, page)
+        self.assertIn("The engagement of", page)
+        self.assertIn("are engaged", page)
+        self.assertIn("iv-palette-emerald", page)
+        self.assertIn('class="cv-rings"', page)
+        self.assertIn("/i/%s/p/%s.jpg" % (slug, photo), page)
+        self.assertIn("A message for Ayesha &amp; Rahim", page)
+        # Its own palettes and scenes.
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["date"]})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "rosegold", "scenes": ["date", "photo"]})
+        self.assertEqual(r.json["scenes"], ["date", "photo"])
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertNotIn('data-scene="place"', page)
+        self.assertLess(page.index('data-scene="date"'), page.index('data-scene="photo"'))
+        # The form shows only what an engagement has.
+        form = self.client.get("/dashboard/invitations/%s/edit" % slug).data.decode()
+        self.assertIn('id="f-name_1"', form)
+        self.assertNotIn('id="story"', form)
+        self.assertNotIn('id="programme"', form)
+        self.assertEqual(self.reply(slug).status_code, 200)
+
+    def test_birthday(self):
+        self.set_plan("ada@example.com", "premium")
+        keys = [self.upload() for _ in range(3)]
+        body = {"kind": "birthday", "name": "Ayesha", "age": 30, "intro": "", "message": "", "starts": self.later(), "ends": "",
+                "closes": "", "utc_offset": 360, "venue": "Our home", "address": "Gulshan 2, Dhaka", "closing": "",
+                "photos": [{"photo": keys[0], "text": "Age 5"}, {"photo": keys[1], "text": ""}, {"photo": "", "text": "no photo"},
+                           {"photo": keys[2], "text": "Last summer"}], "palette": "party"}
+        r = self.client.post("/api/invitations", json=body)
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT id, title, content FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual(inv["title"], "Ayesha's birthday")
+        self.assertEqual(inv["content"]["age"], 30)
+        self.assertEqual([p["photo"] for p in inv["content"]["photos"]], [keys[0], keys[1], keys[2]])   # a caption alone is dropped
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos WHERE invitation_id = %s", (inv["id"],))["n"], 3)
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("cover", "age", "photos", "date", "place", "closing"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertIn("Ayesha's</span> Birthday", page)
+        self.assertIn("Ayesha is turning 30", page)
+        self.assertIn("You&#39;re invited to", page)                 # the default first line
+        self.assertIn("Age 5", page)
+        self.assertIn("iv-palette-party", page)
+        self.assertIn('class="ck-candle c-4"', page)
+        self.assertEqual(page.count("/i/%s/p/%s.jpg" % (slug, keys[0])), 3)   # link preview, big number, print
+        self.assertIn("A message for Ayesha <span>", page)
+        # Without age and photos: the first letter, and no photo scene.
+        r = self.client.put("/api/invitations/" + slug, json=dict(body, age=None, photos=[], name="Bilal"))
+        self.assertEqual(r.status_code, 200, r.json)
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn(">B</text>", page)
+        self.assertNotIn('data-scene="photos"', page)
+        self.assertNotIn("is turning", page)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos WHERE invitation_id = %s", (inv["id"],))["n"], 0)
+        # Checks.
+        for bad, field in ((dict(body, name=""), "name"), (dict(body, age=0), "age"), (dict(body, age=131), "age"),
+                           (dict(body, age="ten"), "age"), (dict(body, photos=[{"photo": "0123456789abcdef", "text": ""}]), "photos_0_text"),
+                           (dict(body, photos=[{"photo": keys[0]}] * 7), "photos")):
+            r = self.client.post("/api/invitations", json=bad)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        form = self.client.get("/dashboard/invitations/%s/edit" % slug).data.decode()
+        self.assertIn('id="f-age"', form)
+        self.assertIn('id="photos"', form)
+        self.assertNotIn('id="f-name_1"', form)
+        self.assertEqual(self.reply(slug).status_code, 200)
+        self.assertIn("Bilal&#39;s birthday", self.client.get("/dashboard/invitations").data.decode())
+
+    def test_choosing_the_type(self):
+        page = self.client.get("/dashboard/invitations/new").data.decode()
+        for kind in ("wedding", "engagement", "birthday"):
+            self.assertIn('href="/dashboard/invitations/new/%s"' % kind, page)
+            self.assertEqual(self.client.get("/dashboard/invitations/new/" + kind).status_code, 200)
+        self.assertNotIn('href="/dashboard/invitations/new/business"', page)
+        self.assertEqual(self.client.get("/dashboard/invitations/new/business").status_code, 404)
+        self.assertIn("Confetti", self.client.get("/dashboard/invitations/new/birthday").data.decode())
 
     def test_replies_counts_email_and_spreadsheet(self):
         slug = self.create().json["slug"]
@@ -3075,7 +3169,7 @@ class InvitationTests(HttpTestCase):
         self.assertEqual(other.get("/dashboard/invitations/" + slug).status_code, 404)
         self.assertEqual(other.put("/api/invitations/" + slug, json=self.body()).status_code, 404)
         self.assertEqual(other.delete("/api/invitations/" + slug, json={}).status_code, 404)
-        self.assertEqual(other.put("/api/invitations/%s/design" % slug, json={"palette": "sage", "scenes": [], "branding": True}).status_code, 404)
+        self.assertEqual(other.put("/api/invitations/%s/design" % slug, json={"palette": "sage", "scenes": []}).status_code, 404)
 
     def test_sidebar_shows_invitations(self):
         page = self.client.get("/dashboard/invitations").data.decode()

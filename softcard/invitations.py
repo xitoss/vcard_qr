@@ -8,10 +8,12 @@
   GET    /dashboard/invitations/<slug>/replies.xlsx   the replies as a spreadsheet (Premium)
   GET    /dashboard/invitations/photos/<key>.jpg      one of the owner's photos, also before it is saved
   POST   /api/invitations/photos                      upload a photo {photo} -> {key, url}; used by the form
-  POST   /api/invitations                             create {kind, names, intro, message, photo, story, starts, ends,
-                                                              closes, utc_offset, programme, venue, address, closing, palette}
+  POST   /api/invitations                             create {kind, intro, message, starts, ends, closes, utc_offset,
+                                                              venue, address, closing, palette} plus the type's own:
+                                                              wedding {names, photo, story, programme}, engagement
+                                                              {names, photo}, birthday {name, age, photos}
   PUT    /api/invitations/<slug>                      change the details (same fields, without kind)
-  PUT    /api/invitations/<slug>/design               {palette, scenes, branding}; not counted as a change
+  PUT    /api/invitations/<slug>/design               {palette, scenes}; not counted as a change
   PUT    /api/invitations/<slug>/notify               email the owner about replies? {on}
   PUT    /api/invitations/<slug>/replies              can guests reply? {on}
   DELETE /api/invitations/<slug>                      delete the invitation, its photos and replies
@@ -22,7 +24,7 @@
 
 Plans: Basic may create the plan's invitation_quota (1) in total; deleting one doesn't give it back. Premium has no
 limit. Every invitation's details can be changed invitation_edits times. The design (palette, the order of the scenes
-in the middle, hidden scenes) can be changed any time; only Premium can switch off "Made with Softcard".
+in the middle, hidden scenes) can be changed any time. "Made with Softcard" is shown on Basic invitations only.
 
 After ends_at the page only says that the invitation has ended. KEEP_DAYS later the replies and photos are deleted
 (forget_old, hourly in the background); the invitation keeps how many people came.
@@ -55,6 +57,8 @@ SLUG_RE = re.compile(r"^[a-z0-9]{8}$")
 KEY_RE = re.compile(r"^[0-9a-f]{16}$")
 NAME_LIMIT, INTRO_LIMIT, MESSAGE_LIMIT, CLOSING_LIMIT = 60, 120, 500, 300
 STORY_MAX, STORY_DATE_LIMIT, STORY_TEXT_LIMIT = 6, 40, 160
+PRINTS_MAX, CAPTION_LIMIT = 6, 80     # birthday photos
+AGE_MAX = 130
 PROGRAMME_MAX, PROGRAMME_TIME_LIMIT, PROGRAMME_TITLE_LIMIT = 8, 20, 80
 VENUE_LIMIT, ADDRESS_LIMIT = 120, 200
 GUEST_NAME_LIMIT, GUEST_MESSAGE_LIMIT = 80, 300
@@ -67,16 +71,20 @@ CLEANUP_EVERY = 3600
 CSP_INVITE = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
               "font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 
-# The types. Only Wedding is built so far; the others are shown as "coming soon" when choosing.
+# The types. The ones not built yet are shown as "coming soon" when choosing.
 KINDS = {
-    "wedding": {"name": "Wedding", "ready": True, "about": "Names, your story, the programme and the place, in 9 scenes."},
-    "engagement": {"name": "Engagement / Save the date", "ready": False, "about": "A short invitation in 5 scenes."},
-    "birthday": {"name": "Birthday", "ready": False, "about": "Balloons, photos and candles."},
+    "wedding": {"name": "Wedding", "ready": True, "icon": "heart",
+                "about": "Names, your story, the programme and the place, in 9 scenes."},
+    "engagement": {"name": "Engagement / Save the date", "ready": True, "icon": "heart",
+                   "about": "A short invitation: rings, your names, a photo and the date."},
+    "birthday": {"name": "Birthday", "ready": True, "icon": "star",
+                 "about": "Balloons, photos and candles."},
     "house_party": {"name": "House party", "ready": False, "about": "A warm evening at home, or a housewarming."},
     "business": {"name": "Business", "ready": False, "about": "An opening, a visit or a get-together."},
 }
+COUPLE_KINDS = ("wedding", "engagement")
 
-# Wedding: the scenes in order. The ones in the middle can be hidden or moved; the first two and the last two stay.
+# The scenes of each type, in order. The ones in the middle can be hidden or moved; the first and last ones stay.
 SCENES = {
     "wedding": {
         "first": ["cover", "names"],
@@ -85,13 +93,35 @@ SCENES = {
         "names": {"cover": "Cover", "names": "Names", "photo": "Couple photo", "story": "Our story", "date": "The date",
                   "programme": "Programme", "place": "Place", "reply": "Reply", "closing": "Closing"},
     },
+    "engagement": {
+        "first": ["cover", "names"],
+        "middle": ["photo", "date", "place"],
+        "last": ["closing"],
+        "names": {"cover": "Cover", "names": "Names", "photo": "Photo and message", "date": "The date", "place": "Place",
+                  "closing": "Closing"},
+    },
+    "birthday": {
+        "first": ["cover"],
+        "middle": ["age", "photos", "date", "place"],
+        "last": ["closing"],
+        "names": {"cover": "Cover", "age": "The big number", "photos": "Photos", "date": "Cake and date", "place": "Place",
+                  "closing": "Closing"},
+    },
 }
 PALETTES = {
     "wedding": {"blush": "Blush", "sage": "Sage", "midnight": "Midnight"},
+    "engagement": {"rosegold": "Rose gold", "champagne": "Champagne", "emerald": "Emerald"},
+    "birthday": {"confetti": "Confetti", "pastel": "Pastel", "party": "Party night"},
 }
 DEFAULT_TEXT = {
-    "wedding": {"intro": "Together with their families", "closing": "Thank you. We can't wait to celebrate with you."},
+    "wedding": {"intro": "Together with their families", "closing": "Thank you. We can't wait to celebrate with you.",
+                "message": "We would love you to be with us."},
+    "engagement": {"intro": "Save the date", "closing": "Thank you. We can't wait to celebrate with you.",
+                   "message": "We're engaged, and we would love to celebrate with you."},
+    "birthday": {"intro": "You're invited to", "closing": "Thank you! See you at the party.",
+                 "message": "Come and celebrate with me."},
 }
+PREVIEW_IMAGES = {"wedding": "wedding-preview.jpg", "engagement": "engagement-preview.jpg", "birthday": "birthday-preview.jpg"}
 
 
 def _signer() -> URLSafeTimedSerializer:
@@ -151,7 +181,7 @@ def scene_order(inv: Dict[str, Any]) -> List[str]:
 def scenes_shown(inv: Dict[str, Any]) -> List[str]:
     """Every scene of the page, in order, without those that have nothing to show."""
     c = inv["content"]
-    empty = {"story": not c.get("story"), "programme": not c.get("programme"),
+    empty = {"story": not c.get("story"), "programme": not c.get("programme"), "photos": not c.get("photos"),
              "place": not (c.get("venue") or c.get("address"))}
     s = SCENES[inv["kind"]]
     return s["first"] + [x for x in scene_order(inv) if not empty.get(x)] + s["last"]
@@ -169,13 +199,30 @@ def _day_text(value: Optional[datetime], offset: int) -> str:
     return "%d %s %d, %s" % (local.day, local.strftime("%B"), local.year, local.strftime("%H:%M")) if local else ""
 
 
+def photo_keys(content: Dict[str, Any]) -> List[str]:
+    """Every photo an invitation's details use."""
+    keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
+    keys += [s.get("photo") or "" for s in content.get("photos") or []]
+    return [k for k in keys if k]
+
+
+def host_of(inv: Dict[str, Any]) -> str:
+    """Who invites: "Ayesha & Rahim", or the person whose birthday it is."""
+    c = inv["content"]
+    if inv["kind"] in COUPLE_KINDS:
+        names = c.get("names") or ["", ""]
+        return "%s & %s" % (names[0], names[1])
+    return c.get("name") or ""
+
+
 def view(inv: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
     """What the pages show for one invitation."""
     c = inv["content"]
-    names = c.get("names") or ["", ""]
+    names = c.get("names") or [c.get("name") or "", ""]
     address = ", ".join(x for x in (c.get("venue"), c.get("address")) if x)
     return dict(inv, **urls(inv), state=state(inv), parts=when_parts(inv), kind_name=KINDS[inv["kind"]]["name"],
-                edits_left=max(0, edit_limit - inv["edits"]), palette=palette_of(inv), names=names,
+                kind_icon=KINDS[inv["kind"]].get("icon", "calendar"),
+                edits_left=max(0, edit_limit - inv["edits"]), palette=palette_of(inv), names=names, host=host_of(inv),
                 initials=[(n or "?")[:1].upper() for n in names],
                 day=_local(inv["starts_at"], inv["utc_offset"]),
                 closes_text=_day_text(inv["closes_at"], inv["utc_offset"]), ends_text=_day_text(inv["ends_at"], inv["utc_offset"]),
@@ -200,30 +247,14 @@ def _rows(value: Any, most: int, label: str, field: str, parts: List[tuple]) -> 
     return out
 
 
-def validate_wedding(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
+def _common(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
+    """The details every type has: the first line, the message, when, where and the closing words."""
     offset = body.get("utc_offset")
     if not isinstance(offset, int) or isinstance(offset, bool) or not -840 <= offset <= 840:
         raise ValidationError("The time zone is missing. Reload the page, then try again.", "starts")
-    names = body.get("names") if isinstance(body.get("names"), list) else []
-    names = (names + ["", ""])[:2]
-    names = [check_text("name_%d" % i, "The name", normalize_text(n), NAME_LIMIT, True) for i, n in enumerate(names)]
-    story = _rows(body.get("story"), STORY_MAX, "Our story", "story",
-                  [("date", "The date", STORY_DATE_LIMIT), ("text", "The line", STORY_TEXT_LIMIT), ("photo", "The photo", 16)])
-    for i, item in enumerate(story):
-        if item["photo"] and not item["text"] and not item["date"]:
-            raise ValidationError("Add a date or a line to this photo.", "story_%d_text" % i)
-    programme = _rows(body.get("programme"), PROGRAMME_MAX, "The programme", "programme",
-                      [("time", "The time", PROGRAMME_TIME_LIMIT), ("title", "What happens", PROGRAMME_TITLE_LIMIT)])
-    for i, item in enumerate(programme):
-        if item["time"] and not item["title"]:
-            raise ValidationError("Add what happens at %s." % item["time"], "programme_%d_title" % i)
     content = {
-        "names": names,
         "intro": check_text("intro", "The first line", normalize_text(body.get("intro")), INTRO_LIMIT, False),
         "message": validate_multiline("message", "The message", body.get("message"), MESSAGE_LIMIT),
-        "photo": normalize_text(body.get("photo")),
-        "story": story,
-        "programme": programme,
         "venue": check_text("venue", "The venue", normalize_text(body.get("venue")), VENUE_LIMIT, False),
         "address": check_text("address", "The address", normalize_text(body.get("address")), ADDRESS_LIMIT, False),
         "closing": validate_multiline("closing", "The closing words", body.get("closing"), CLOSING_LIMIT),
@@ -240,25 +271,72 @@ def validate_wedding(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
         raise ValidationError("Replies must close before the invitation ends.", "closes")
     if creating and starts < datetime.now(timezone.utc):
         raise ValidationError("The date is in the past.", "starts")
-    return {"title": "%s & %s" % (names[0], names[1]), "content": content, "starts_at": starts, "ends_at": ends,
-            "closes_at": closes, "utc_offset": offset}
+    return {"content": content, "starts_at": starts, "ends_at": ends, "closes_at": closes, "utc_offset": offset}
 
 
-VALIDATORS = {"wedding": validate_wedding}
+def _couple(body: Dict[str, Any], d: Dict[str, Any]) -> List[str]:
+    names = body.get("names") if isinstance(body.get("names"), list) else []
+    names = (names + ["", ""])[:2]
+    names = [check_text("name_%d" % i, "The name", normalize_text(n), NAME_LIMIT, True) for i, n in enumerate(names)]
+    d["title"] = "%s & %s" % (names[0], names[1])
+    d["content"].update(names=names, photo=normalize_text(body.get("photo")))
+    return names
+
+
+def validate_wedding(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
+    d = _common(body, creating)
+    _couple(body, d)
+    story = _rows(body.get("story"), STORY_MAX, "Our story", "story",
+                  [("date", "The date", STORY_DATE_LIMIT), ("text", "The line", STORY_TEXT_LIMIT), ("photo", "The photo", 16)])
+    for i, item in enumerate(story):
+        if item["photo"] and not item["text"] and not item["date"]:
+            raise ValidationError("Add a date or a line to this photo.", "story_%d_text" % i)
+    programme = _rows(body.get("programme"), PROGRAMME_MAX, "The programme", "programme",
+                      [("time", "The time", PROGRAMME_TIME_LIMIT), ("title", "What happens", PROGRAMME_TITLE_LIMIT)])
+    for i, item in enumerate(programme):
+        if item["time"] and not item["title"]:
+            raise ValidationError("Add what happens at %s." % item["time"], "programme_%d_title" % i)
+    d["content"].update(story=story, programme=programme)
+    return d
+
+
+def validate_engagement(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
+    d = _common(body, creating)
+    _couple(body, d)
+    return d
+
+
+def validate_birthday(body: Dict[str, Any], creating: bool) -> Dict[str, Any]:
+    d = _common(body, creating)
+    name = check_text("name", "The name", normalize_text(body.get("name")), NAME_LIMIT, True)
+    age = body.get("age")
+    if age in (None, ""):
+        age = None
+    elif isinstance(age, str) and age.strip().isdigit():
+        age = int(age.strip())
+    if age is not None and (not isinstance(age, int) or isinstance(age, bool) or not 1 <= age <= AGE_MAX):
+        raise ValidationError("The age must be a number from 1 to %d, or empty." % AGE_MAX, "age")
+    photos = _rows(body.get("photos"), PRINTS_MAX, "The photos", "photos",
+                   [("photo", "The photo", 16), ("text", "The caption", CAPTION_LIMIT)])
+    photos = [p for p in photos if p["photo"]]          # a caption without a photo has nothing to show
+    d["title"] = "%s's birthday" % name
+    d["content"].update(name=name, age=age, photos=photos)
+    return d
+
+
+VALIDATORS = {"wedding": validate_wedding, "engagement": validate_engagement, "birthday": validate_birthday}
 
 
 def _check_photos(user: Dict[str, Any], invitation_id: Optional[int], content: Dict[str, Any]) -> None:
     """Photo keys must be the owner's own uploads or photos already in this invitation."""
-    keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
-    keys = [k for k in keys if k]
-    if any(not KEY_RE.match(k) for k in keys):
-        raise ValidationError("A photo could not be found. Choose it again.", "photo")
-    usable = repo.usable_photo_keys(db(), user["id"], invitation_id, keys)
+    keys = photo_keys(content)
+    usable = repo.usable_photo_keys(db(), user["id"], invitation_id, [k for k in keys if KEY_RE.match(k)])
     if content.get("photo") and content["photo"] not in usable:
-        raise ValidationError("The couple photo could not be found. Choose it again.", "photo")
-    for i, item in enumerate(content.get("story") or []):
-        if item.get("photo") and item["photo"] not in usable:
-            raise ValidationError("This photo could not be found. Choose it again.", "story_%d_text" % i)
+        raise ValidationError("The photo could not be found. Choose it again.", "photo")
+    for rows in ("story", "photos"):
+        for i, item in enumerate(content.get(rows) or []):
+            if item.get("photo") and item["photo"] not in usable:
+                raise ValidationError("This photo could not be found. Choose it again.", "%s_%d_text" % (rows, i))
 
 
 def validate_reply(body: Dict[str, Any]) -> Dict[str, Any]:
@@ -311,17 +389,16 @@ def _form(user: Dict[str, Any], kind: str, inv: Optional[Dict[str, Any]]):
     if inv:
         form = dict(view(inv, limit), starts=_input_value(inv["starts_at"], inv["utc_offset"]),
                     ends=_input_value(inv["ends_at"], inv["utc_offset"]), closes=_input_value(inv["closes_at"], inv["utc_offset"]))
-        c = inv["content"]
-        for key in [c.get("photo")] + [s.get("photo") for s in c.get("story") or []]:
-            if key:
-                photos[key] = photo_url(inv, key, owner=True)
+        for key in photo_keys(inv["content"]):
+            photos[key] = photo_url(inv, key, owner=True)
     return render_template("app/invitation_edit.html", user=user, kind=kind, kind_name=KINDS[kind]["name"], inv=form,
                            photos=photos, quota=quota(user), edit_limit=limit, palettes=PALETTES[kind],
                            defaults=DEFAULT_TEXT[kind], story_max=STORY_MAX, programme_max=PROGRAMME_MAX,
+                           prints_max=PRINTS_MAX, age_max=AGE_MAX, couple=kind in COUPLE_KINDS,
                            limits={"name": NAME_LIMIT, "intro": INTRO_LIMIT, "message": MESSAGE_LIMIT, "closing": CLOSING_LIMIT,
                                    "story_date": STORY_DATE_LIMIT, "story_text": STORY_TEXT_LIMIT, "venue": VENUE_LIMIT,
                                    "address": ADDRESS_LIMIT, "programme_time": PROGRAMME_TIME_LIMIT,
-                                   "programme_title": PROGRAMME_TITLE_LIMIT})
+                                   "programme_title": PROGRAMME_TITLE_LIMIT, "caption": CAPTION_LIMIT})
 
 
 @bp.get("/dashboard/invitations/new/<kind>")
@@ -474,13 +551,8 @@ def api_design(slug: str):
     scenes = body.get("scenes")
     if not isinstance(scenes, list) or len(set(scenes)) != len(scenes) or any(s not in middle for s in scenes):
         return api_error("Invalid request.", 400)
-    branding = body.get("branding", True)
-    if not isinstance(branding, bool):
-        return api_error("Invalid request.", 400)
-    if not branding and not user["plan_info"]["premium"]:
-        return api_error("Switching off \u201cMade with Softcard\u201d is part of Premium.", 403)
-    inv = repo.set_invitation_design(db(), user["id"], slug, body["palette"], scenes, branding)
-    return jsonify(palette=inv["palette"], scenes=scene_order(inv), branding=inv["branding"])
+    inv = repo.set_invitation_design(db(), user["id"], slug, body["palette"], scenes)
+    return jsonify(palette=inv["palette"], scenes=scene_order(inv))
 
 
 def _flag(slug: str, flag: str):
@@ -544,10 +616,13 @@ def public_invitation(slug: str):
         c = inv["content"]
         photo = photo_url(inv, c.get("photo") or "")
         story = [dict(s, url=photo_url(inv, s.get("photo") or "")) for s in c.get("story") or []]
-        resp = Response(render_template("invite_wedding.html", inv=v, c=c, photo=photo, story=story, scenes=scenes_shown(inv),
-                                        defaults=DEFAULT_TEXT[inv["kind"]], branding=inv["branding"] or not inv["premium"],
+        prints = [dict(s, url=photo_url(inv, s.get("photo") or "")) for s in c.get("photos") or []]
+        cover = photo or (prints[0]["url"] if prints else "")
+        template = "invite_birthday.html" if inv["kind"] == "birthday" else "invite_wedding.html"
+        resp = Response(render_template(template, inv=v, c=c, photo=photo, story=story, prints=prints, scenes=scenes_shown(inv),
+                                        defaults=DEFAULT_TEXT[inv["kind"]], branding=not inv["premium"],
                                         people_max=PEOPLE_MAX, preview=request.args.get("preview") == "1",
-                                        og_image=base_url() + (photo or "/assets/images/invite/wedding-preview.jpg"),
+                                        og_image=base_url() + (cover or "/assets/images/invite/" + PREVIEW_IMAGES[inv["kind"]]),
                                         token=_signer().dumps(slug) if v["state"] == "open" else ""))
     resp.headers["Content-Security-Policy"] = CSP_INVITE
     return _private(resp)

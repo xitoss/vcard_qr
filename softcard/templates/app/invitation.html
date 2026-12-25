@@ -9,7 +9,7 @@
     <div>
       <a class="back-link" href="/dashboard/invitations">{{ icon("chevron-left", "i-sm") }} Invitations</a>
       <h1>{{ inv.title }}</h1>
-      <p>{{ icon("heart", "i-sm") }} {{ inv.kind_name }} · {{ inv.parts.text }} ({{ inv.parts.zone }})</p>
+      <p>{{ icon(inv.kind_icon, "i-sm") }} {{ inv.kind_name }} · {{ inv.parts.text }} ({{ inv.parts.zone }})</p>
     </div>
     <div class="btn-row">
       <a class="btn" href="{{ inv.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the invitation</a>
@@ -74,7 +74,7 @@
           </fieldset>
           <fieldset class="field">
             <legend class="label">Scenes</legend>
-            <p class="help">The first and last scenes stay in place. Hide or move the ones in the middle. Scenes without content (no story, no programme) are skipped anyway.</p>
+            <p class="help">The first and last scenes stay in place. Hide or move the ones in the middle. Scenes without content (for example no photos or no programme) are skipped anyway.</p>
             <ol class="scene-list" id="scene-list">
               {% for key in first %}<li class="scene-fixed">{{ icon("lock", "i-sm") }} <span>{{ scene_names[key] }}</span></li>{% endfor %}
               {% for key in order + middle|reject("in", order)|list %}
@@ -88,7 +88,7 @@
               {% for key in last %}<li class="scene-fixed">{{ icon("lock", "i-sm") }} <span>{{ scene_names[key] }}</span></li>{% endfor %}
             </ol>
           </fieldset>
-          <label class="check check-top"><input type="checkbox" id="f-branding"{% if inv.branding or not premium %} checked{% endif %}{% if not premium %} disabled{% endif %}> <span>Show “Made with Softcard” at the end{% if not premium %} <span class="badge badge-premium">{{ icon("star", "i-sm") }} Premium can switch it off</span>{% endif %}</span></label>
+          {% if not premium %}<p class="help">Basic invitations show “Made with Softcard” at the end. <span class="badge badge-premium">{{ icon("star", "i-sm") }} Premium invitations don't</span></p>{% endif %}
           <div class="btn-row">
             <button class="btn btn-primary" type="submit" id="design-save" data-busy-text="Saving…">{{ icon("check") }} Save colours and scenes</button>
           </div>

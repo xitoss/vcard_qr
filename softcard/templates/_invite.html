@@ -1,0 +1,91 @@
+{# Parts every live invitation (/i/<slug>) shares: the head, the place scene, the bottom bar and the reply form. #}
+{% from "_macros.html" import favicon_links %}
+
+{% macro head(title, og_title, description, og_image) -%}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ title }}</title>
+  <meta name="description" content="{{ description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:image" content="{{ og_image }}">
+  {{ favicon_links() }}
+  <link rel="preload" href="/assets/vendor/cormorant-garamond/cormorant-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ asset('css/invite.css') }}">
+{%- endmacro %}
+
+{% macro place(inv, c, title="The place") -%}
+  <section class="sc sc-place" data-scene="place" id="where" aria-labelledby="place-title">
+    <div class="sc-inner">
+      <h2 class="sc-title" id="place-title">{{ title }}</h2>
+      {{ caller() }}
+      <div class="pl-text">
+        {% if c.venue %}<p class="pl-venue">{{ c.venue }}</p>{% endif %}
+        {% if c.address %}<p class="pl-address">{{ c.address }}</p>{% endif %}
+        {% if inv.map_url %}<a class="iv-btn iv-btn-ghost" href="{{ inv.map_url }}" target="_blank" rel="noopener noreferrer">Open the map</a>{% endif %}
+      </div>
+    </div>
+  </section>
+{%- endmacro %}
+
+{% macro brand(branding) -%}
+{% if branding %}<p class="iv-brand"><a href="https://softcard.online/" target="_blank" rel="noopener">Made with Softcard</a></p>{% endif %}
+{%- endmacro %}
+
+{% macro bar(inv, scenes) -%}
+<nav class="iv-bar" aria-label="Invitation">
+  {% set target = 'when' if 'date' in scenes else 'where' if 'place' in scenes else 'reply' if 'reply' in scenes else '' %}
+  {% if target %}<a class="iv-chip" href="#{{ target }}">When &amp; where</a>{% endif %}
+  {% if inv.state == "open" %}
+  <button type="button" class="iv-btn iv-join" data-open-reply id="join-button">Join</button>
+  {% else %}
+  <span class="iv-chip iv-closed">Replies closed</span>
+  {% endif %}
+</nav>
+{%- endmacro %}
+
+{% macro dialog(inv, token, preview, people_max, question="Will you join us?") -%}
+{% if inv.state == "open" %}
+<dialog class="iv-dialog" id="reply-dialog" aria-labelledby="reply-dialog-title">
+  <form id="reply-form" novalidate data-url="/api/i/{{ inv.slug }}/reply" data-token="{{ token }}" data-slug="{{ inv.slug }}"{% if preview %} data-preview{% endif %}>
+    <div class="iv-dialog-head">
+      <h2 id="reply-dialog-title">{{ question }}</h2>
+      <button type="button" class="iv-x" data-close aria-label="Close">×</button>
+    </div>
+    {% if preview %}<p class="iv-note">This is your preview. Replies sent here are not saved.</p>{% endif %}
+    <div class="iv-field">
+      <label for="r-name">Your name</label>
+      <input id="r-name" name="name" type="text" maxlength="80" autocomplete="name" required aria-describedby="re-name">
+      <p class="iv-err" id="re-name" hidden></p>
+    </div>
+    <fieldset class="iv-field iv-choice">
+      <legend>Are you coming?</legend>
+      <label><input type="radio" name="coming" value="yes" checked> <span>Yes, I'll be there</span></label>
+      <label><input type="radio" name="coming" value="no"> <span>Sorry, I can't come</span></label>
+    </fieldset>
+    <div class="iv-field" id="r-people-field">
+      <label for="r-people">How many people, with you?</label>
+      <select id="r-people" name="people" aria-describedby="re-people">{% for n in range(1, people_max + 1) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+      <p class="iv-err" id="re-people" hidden></p>
+    </div>
+    <div class="iv-field">
+      <label for="r-message">A message for {{ inv.host }} <span>(optional)</span></label>
+      <textarea id="r-message" name="message" rows="3" maxlength="300" aria-describedby="re-message"></textarea>
+      <p class="iv-err" id="re-message" hidden></p>
+    </div>
+    <div class="iv-trap" aria-hidden="true"><label for="r-site">Leave this empty</label><input id="r-site" name="company_site" type="text" tabindex="-1" autocomplete="off"></div>
+    <p class="iv-err iv-err-main" id="reply-error" role="alert" hidden></p>
+    <button type="submit" class="iv-btn iv-send" id="reply-send" data-busy-text="Sending…">Send my reply</button>
+  </form>
+  <div class="iv-done" id="reply-done" hidden>
+    <h2 id="reply-done-title" tabindex="-1">Thank you!</h2>
+    <p id="reply-done-text"></p>
+    <button type="button" class="iv-btn" data-close>Close</button>
+  </div>
+</dialog>
+{% endif %}
+<script src="{{ asset('js/invite.js') }}"></script>
+{%- endmacro %}
