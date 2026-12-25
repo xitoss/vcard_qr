@@ -235,6 +235,7 @@
           <li>{{ icon("check") }} A simple visiting card, with a file ready for the print shop</li>
           <li>{{ icon("check") }} Email signature</li>
           <li>{{ icon("check") }} Total views and contact saves</li>
+          <li>{{ icon("check") }} {{ plans.free.event_quota }} events with a private link and a guest list</li>
         </ul>
         <a class="btn btn-lg btn-block" href="{{ '/dashboard' if user else '/register' }}">{{ 'Open dashboard' if user else 'Get started' }}</a>
       </div>
@@ -254,6 +255,7 @@
           <li>{{ icon("check") }} Ten more visiting card designs</li>
           <li>{{ icon("check") }} All the details visitors share with you, also as a spreadsheet</li>
           <li>{{ icon("check") }} Charts of your views and contact saves per day</li>
+          <li>{{ icon("check") }} As many events as you like, with the guest list as a spreadsheet</li>
           <li>{{ icon("check") }} No Softcard branding on your profile page</li>
           {% if ad_settings().on %}<li>{{ icon("check") }} No ads on Softcard</li>{% endif %}
         </ul>

@@ -443,13 +443,15 @@ def delete_received(db: Database, user_id: int, contact_id: Optional[int] = None
 
 
 def forget_visitor(db: Database, phone_or_email: str) -> int:
-    """Delete what a visitor sent to any profile, found by their email address or phone number (digits only are compared)."""
+    """Delete what a visitor sent to any profile or event, found by their email address or phone number (digits only are compared)."""
     digits = "".join(c for c in phone_or_email if c.isdigit())
     if "@" in phone_or_email:
-        return db.run("DELETE FROM received_contacts WHERE lower(email) = lower(%s)", (phone_or_email.strip(),))
+        return (db.run("DELETE FROM received_contacts WHERE lower(email) = lower(%s)", (phone_or_email.strip(),))
+                + db.run("DELETE FROM event_guests WHERE lower(email) = lower(%s)", (phone_or_email.strip(),)))
     if len(digits) < 7:
         return 0
-    return db.run("DELETE FROM received_contacts WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,))
+    return (db.run("DELETE FROM received_contacts WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,))
+            + db.run("DELETE FROM event_guests WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,)))
 
 
 def listed_profiles(db: Database, limit: int) -> List[Dict[str, Any]]:
@@ -571,7 +573,8 @@ def user_summary(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
                u.updated_at, u.last_login_at, u.totp_on_at,
                u.email_verified_at, u.password_hash IS NOT NULL AS has_password, u.google_sub IS NOT NULL AS has_google,
                count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
-               coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit
+               coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit,
+               (SELECT count(*) FROM events e WHERE e.user_id = u.id) AS events, u.events_created
         FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.id = %s GROUP BY u.id
     """, (user_id,))
@@ -1296,3 +1299,139 @@ def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
                  "WHERE id = %s AND totp_on_at IS NOT NULL RETURNING session_epoch", (row_id,))
     return row["session_epoch"] if row else None
 
+
+# ------------------------------------------------------------------ events
+
+EVENT_COLUMNS = ("e.id, e.user_id, e.slug, e.title, e.host, e.starts_at, e.ends_at, e.utc_offset, e.place, e.online_url, "
+                 "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, "
+                 "e.cover IS NOT NULL AS has_cover, "
+                 "(SELECT count(*) FROM event_guests g WHERE g.event_id = e.id) AS guests, "
+                 "(SELECT coalesce(sum(g.people), 0) FROM event_guests g WHERE g.event_id = e.id) AS people")
+EVENT_FIELDS = ("title", "host", "starts_at", "ends_at", "utc_offset", "place", "online_url", "description", "max_people", "closes_at")
+
+
+class QuotaReached(Exception):
+    """The account has used all the events its plan may create."""
+
+
+def events_created(db: Database, user_id: int) -> int:
+    return db.one("SELECT events_created AS n FROM users WHERE id = %s", (user_id,))["n"]
+
+
+def list_events(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.user_id = %s ORDER BY e.starts_at DESC, e.id DESC",
+                  (user_id,))
+
+
+def count_events(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM events WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_own_event(db: Database, user_id: int, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.user_id = %s AND e.slug = %s", (user_id, slug))
+
+
+def get_public_event(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    """An event for its page, with the owner's plan (None if missing or the owner is suspended)."""
+    return db.one("SELECT " + EVENT_COLUMNS + ", " + PREMIUM_EXPR + " AS premium FROM events e JOIN users u ON u.id = e.user_id "
+                  "WHERE e.slug = %s AND u.disabled_at IS NULL", (slug,))
+
+
+def get_event_cover(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT e.cover, e.updated_at FROM events e JOIN users u ON u.id = e.user_id "
+                  "WHERE e.slug = %s AND e.cover IS NOT NULL AND u.disabled_at IS NULL", (slug,))
+
+
+def create_event(db: Database, user_id: int, quota: Optional[int], d: Dict[str, Any], cover: Optional[bytes]) -> Dict[str, Any]:
+    """A new event with a random slug. quota: how many events the plan may create in total (None = no limit)."""
+    with db.transaction() as conn:
+        created = conn.execute("SELECT events_created AS n FROM users WHERE id = %s FOR UPDATE", (user_id,)).fetchone()["n"]
+        if quota is not None and created >= quota:
+            raise QuotaReached()
+        for _ in range(20):
+            slug = new_slug()
+            if conn.execute("SELECT 1 FROM events WHERE slug = %s", (slug,)).fetchone():
+                continue
+            conn.execute("INSERT INTO events (user_id, slug, cover, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, "
+                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover] + [d[k] for k in EVENT_FIELDS])
+            conn.execute("UPDATE users SET events_created = events_created + 1 WHERE id = %s", (user_id,))
+            return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
+    raise RuntimeError("could not allocate a unique event slug")
+
+
+def update_event(db: Database, user_id: int, slug: str, edit_limit: int, d: Dict[str, Any], cover: Any) -> Any:
+    """Change the details: the row, "limit" (no changes left) or None (no such event). cover: bytes, None or KEEP_PHOTO."""
+    sets = [k + " = %s" for k in EVENT_FIELDS] + ["edits = edits + 1", "updated_at = now()"]
+    params: List[Any] = [d[k] for k in EVENT_FIELDS]
+    if cover is not KEEP_PHOTO:
+        sets.append("cover = %s")
+        params.append(cover)
+    with db.transaction() as conn:
+        row = conn.execute("SELECT edits FROM events WHERE user_id = %s AND slug = %s FOR UPDATE", (user_id, slug)).fetchone()
+        if not row:
+            return None
+        if row["edits"] >= edit_limit:
+            return "limit"
+        conn.execute("UPDATE events SET " + ", ".join(sets) + " WHERE user_id = %s AND slug = %s", params + [user_id, slug])
+        return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
+
+
+def set_event_notify(db: Database, user_id: int, slug: str, on: bool) -> bool:
+    return db.run("UPDATE events SET notify = %s WHERE user_id = %s AND slug = %s", (on, user_id, slug)) == 1
+
+
+def delete_event(db: Database, user_id: int, slug: str) -> bool:
+    return db.run("DELETE FROM events WHERE user_id = %s AND slug = %s", (user_id, slug)) == 1
+
+
+def event_guests(db: Database, event_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, name, email, phone, people, note, created_at FROM event_guests WHERE event_id = %s ORDER BY id DESC",
+                  (event_id,))
+
+
+def add_guest(db: Database, event_id: int, g: Dict[str, Any], cancel_hash: str, kept_max: int) -> str:
+    """Join: "added", "again" (this email has already joined), "full" (not enough places) or "kept_max"."""
+    with db.transaction() as conn:
+        event = conn.execute("SELECT max_people FROM events WHERE id = %s FOR UPDATE", (event_id,)).fetchone()
+        if not event:
+            return "full"
+        if conn.execute("SELECT 1 FROM event_guests WHERE event_id = %s AND lower(email) = lower(%s)",
+                        (event_id, g["email"])).fetchone():
+            return "again"
+        taken = conn.execute("SELECT count(*) AS n, coalesce(sum(people), 0) AS people FROM event_guests WHERE event_id = %s",
+                             (event_id,)).fetchone()
+        if taken["n"] >= kept_max:
+            return "kept_max"
+        if event["max_people"] is not None and taken["people"] + g["people"] > event["max_people"]:
+            return "full"
+        conn.execute("INSERT INTO event_guests (event_id, name, email, phone, people, note, cancel_hash) "
+                     "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                     (event_id, g["name"], g["email"], g["phone"], g["people"], g["note"], cancel_hash))
+        return "added"
+
+
+def guest_by_cancel(db: Database, cancel_hash: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT g.id, g.name, g.people, e.slug, e.title FROM event_guests g JOIN events e ON e.id = g.event_id "
+                  "WHERE g.cancel_hash = %s", (cancel_hash,))
+
+
+def cancel_guest(db: Database, cancel_hash: str) -> bool:
+    return db.run("DELETE FROM event_guests WHERE cancel_hash = %s", (cancel_hash,)) == 1
+
+
+def delete_guest(db: Database, user_id: int, slug: str, guest_id: int) -> bool:
+    """The owner removes one guest."""
+    return db.run("DELETE FROM event_guests g USING events e WHERE g.event_id = e.id AND e.user_id = %s AND e.slug = %s "
+                  "AND g.id = %s", (user_id, slug, guest_id)) == 1
+
+
+def forget_old_guests(db: Database, days: int) -> int:
+    """Delete the guests of events that ended more than `days` ago, keeping how many people came."""
+    with db.transaction() as conn:
+        old = ("SELECT id FROM events WHERE coalesce(ends_at, starts_at) < now() - make_interval(days => %s) "
+               "AND EXISTS (SELECT 1 FROM event_guests g WHERE g.event_id = events.id)")
+        conn.execute("UPDATE events e SET past_people = coalesce(e.past_people, 0) + "
+                     "(SELECT coalesce(sum(people), 0) FROM event_guests g WHERE g.event_id = e.id) WHERE e.id IN (" + old + ")",
+                     (days,))
+        return conn.execute("DELETE FROM event_guests WHERE event_id IN (SELECT id FROM events WHERE "
+                            "coalesce(ends_at, starts_at) < now() - make_interval(days => %s))", (days,)).rowcount

@@ -150,3 +150,39 @@ def logo_from_bytes(raw: bytes, field: str = "logo", max_px: int = 400, max_byte
     if len(data) > max_bytes:
         raise ValidationError("%s is too detailed. Try a simpler or smaller image." % label, field)
     return data
+
+
+COVER_MAX_PX = (1600, 900)
+COVER_MAX_BYTES = 350_000
+
+
+def process_cover(value: Any) -> bytes:
+    """An event's cover picture (data URL or base64 of a PNG, JPG or WebP) -> a clean JPEG of at most 1600 x 900."""
+    label, field = "The cover picture", "cover"
+    if not isinstance(value, str) or not value or len(value) > LOGO_MAX_INPUT:
+        raise ValidationError("%s is too large or missing." % label, field)
+    match = LOGO_RE.match(value)
+    if not match:
+        raise ValidationError("%s must be a PNG, JPG or WebP image." % label, field)
+    try:
+        raw = base64.b64decode("".join(match.group(1).split()), validate=True)
+        with Image.open(io.BytesIO(raw), formats=LOGO_FORMATS) as img:
+            if img.format not in LOGO_FORMATS or img.width * img.height > MAX_LOGO_SOURCE_PIXELS:
+                raise ValidationError("%s must be a PNG, JPG or WebP image of normal size." % label, field)
+            img.load()
+            rgba = img.convert("RGBA")
+    except ValidationError:
+        raise
+    except Exception:
+        raise ValidationError("%s could not be read." % label, field)
+    if min(rgba.size) < 64:
+        raise ValidationError("%s is too small." % label, field)
+    clean = Image.new("RGB", rgba.size, (255, 255, 255))
+    clean.paste(rgba, mask=rgba.getchannel("A"))
+    clean.thumbnail(COVER_MAX_PX, Image.LANCZOS)
+    for quality in QUALITIES:
+        buf = io.BytesIO()
+        clean.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
+        if buf.tell() <= COVER_MAX_BYTES:
+            return buf.getvalue()
+    raise ValidationError("%s is too detailed. Try a simpler or smaller picture." % label, field)

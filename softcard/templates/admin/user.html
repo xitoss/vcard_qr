@@ -30,6 +30,7 @@
             <dt>Last login</dt><dd>{{ user.last_login_at|datetime }} <span class="muted small">({{ user.last_login_at|ago }})</span></dd>
             <dt>Last profile edit</dt><dd>{{ user.last_edit|datetime }}</dd>
             <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed</dd>
+            <dt>Events</dt><dd>{{ user.events }}, {{ user.events_created }} created in total{% if plan.event_quota is not none %} of {{ plan.event_quota }} allowed{% endif %}</dd>
             <dt>Profile views</dt><dd>{{ user.views|num }}</dd>
           </dl>
         </div>

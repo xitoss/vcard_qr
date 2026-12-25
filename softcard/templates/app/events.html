@@ -1,0 +1,88 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Events · Softcard{% endblock %}
+{% block content %}
+{% set plan = user.plan_info %}
+{% set states = {"open": ("badge-ok", "Open"), "full": ("badge-warn", "Full"), "closed": ("", "Joining closed"), "ended": ("", "Ended")} %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Events</h1>
+      <p>Create an event and share its private link or QR code. Guests join without an account, and you see who is coming.</p>
+    </div>
+    {% if quota.left == 0 %}
+      <span class="btn btn-primary" aria-disabled="true" title="You have created all the events of your plan">{{ icon("plus") }} New event</span>
+    {% else %}
+      <a class="btn btn-primary" href="/dashboard/events/new">{{ icon("plus") }} New event</a>
+    {% endif %}
+  </div>
+
+  <div class="card plan-strip">
+    <div class="copy">
+      {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+      {% if quota.total is none %}
+        <span><strong>No limit</strong> on events. Each event's details can be changed {{ edit_limit }} times.</span>
+      {% else %}
+        <span><strong>{{ [quota.used, quota.total]|min }} of {{ quota.total }}</strong> events created</span>
+        <span class="meter{{ ' full' if quota.left == 0 }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int }}"></span></span>
+      {% endif %}
+    </div>
+    {% if not plan.premium %}
+      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} Unlimited events with Premium</a>
+    {% endif %}
+  </div>
+
+  {% if quota.left == 0 %}
+  <div class="alert alert-warn mt-1" role="status">
+    {{ icon("info") }}<span>You have created the {{ quota.total }} events of the Basic plan. Deleting an event doesn't give one back. <a href="/account#plan">Upgrade to Premium</a> to create as many as you like.</span>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="event-list mt-2" id="events">
+    {% for e in items %}
+    <li class="card event-row" data-slug="{{ e.slug }}" data-title="{{ e.title }}" data-link="{{ e.link }}">
+      <div class="event-date" aria-hidden="true"><span>{{ e.day.strftime("%b") }}</span><strong>{{ e.day.day }}</strong></div>
+      <div class="event-main">
+        <h2><a href="{{ e.page }}">{{ e.title }}</a> {% set s = states[e.state] %}<span class="badge {{ s[0] }}">{{ s[1] }}</span>{% if e.slug == created %} <span class="badge badge-brand">New</span>{% endif %}</h2>
+        <p class="event-when">{{ icon("calendar", "i-sm") }} {{ e.when }}</p>
+        {% if e.place or e.online_url %}<p class="event-when">{{ icon("map-pin", "i-sm") }} {{ e.place or "Online" }}</p>{% endif %}
+        <p class="event-facts">
+          <span>{{ icon("users", "i-sm") }} {% if e.past_people is not none and not e.guests %}{{ e.past_people }} came{% else %}{{ "{:,}".format(e.people) }} {{ "person" if e.people == 1 else "people" }} coming{% if e.max_people %} of {{ "{:,}".format(e.max_people) }}{% endif %}{% endif %}</span>
+          <span>{{ icon("edit", "i-sm") }} {{ e.edits_left }} change{{ '' if e.edits_left == 1 else 's' }} left</span>
+        </p>
+      </div>
+      <div class="event-do">
+        <a class="btn btn-sm" href="{{ e.page }}">{{ icon("users", "i-sm") }} Guests and link</a>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link of {{ e.title }}">{{ icon("copy", "i-sm") }}</button>
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ e.path }}" target="_blank" rel="noopener" title="Open the event page" aria-label="Open the page of {{ e.title }}">{{ icon("external", "i-sm") }}</a>
+        {% if e.edits_left %}<a class="btn btn-sm btn-ghost btn-icon" href="{{ e.edit }}" title="Change" aria-label="Change {{ e.title }}">{{ icon("edit", "i-sm") }}</a>{% endif %}
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete {{ e.title }}">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="card empty mt-2">
+    <div class="empty-icon">{{ icon("calendar") }}</div>
+    <h2>Create your first event</h2>
+    <p>A meeting, a workshop, a party or an open day. Share the link with the people you want to invite: the page can't be found in search engines.</p>
+    {% if quota.left != 0 %}<a class="btn btn-primary btn-lg" href="/dashboard/events/new">{{ icon("plus") }} Create event</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this event?</h2></div>
+  <div class="modal-body">
+    <p><strong id="delete-name"></strong> and its guest list will be deleted permanently. Its link and QR code will stop working.{% if quota.total is not none %} Deleting it doesn't give you an event back.{% endif %}</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete event</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/events.js') }}"></script>
+{% endblock %}

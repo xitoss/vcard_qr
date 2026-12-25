@@ -34,6 +34,9 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | Custom QR design (colours, body and eye shapes, logo) for profiles and static codes | | ✓ |
 | Visiting card designs | Simple | Simple and ten more |
 | No "Made with Softcard" footer on the profile page | | ✓ |
+| Events with a private link and a guest list | 3 in total (`FREE_EVENT_QUOTA`) | No limit |
+| Changes to an event's details | 5 per event (`EVENT_EDIT_LIMIT`) | 5 per event |
+| Guest list as a spreadsheet; no Softcard branding on the event page | | ✓ |
 
 The server enforces the plan. `profiles.premium` follows the owner's current Premium status: when Premium ends, premium content and the QR design are kept but hidden (the plain QR code is shown), and they come back when the account is Premium again.
 
@@ -68,6 +71,8 @@ The server enforces the plan. `profiles.premium` follows the owner's current Pre
 Profile IDs are random 8-character strings. Profile pages are `noindex` unless the owner switches on "Show in search engines", and the owner's own visits are not counted.
 
 **Share your details.** On the Contacts page, the owner can switch on a button for each profile. Visitors then send their name, phone or email and a message without an account, and the owner gets an email with the name only. The details are in `received_contacts` and belong to the account, so they stay when the profile is deleted. Basic shows the newest 10, Premium all of them (up to 5,000) and a spreadsheet. The code is in `softcard/contacts.py`. Against spam there are a signed form token, a hidden field, limits per visitor, profile and owner, and links are refused. If a visitor asks you to delete their details, run `python -m softcard.manage forget-visitor <email or phone>`.
+
+**Events.** Under Events (`softcard/events.py`), the owner creates an event: name, start and end, place or online link, host, description, an optional cover picture, an optional number of places and closing time. It gets a private link `/e/<id>` and a QR code. Event pages are always `noindex`, never in the sitemap, and send no referrer. Guests join without an account (name, email, optional phone, people with them, message) and get an email with the details, a calendar file and a "Can't come" link; the owner gets an email too, unless switched off for that event. Joining closes at the closing time, or when the event starts. Times are stored in UTC with the owner's offset, so the page shows them as typed ("18:30 (GMT+6)"). Basic may create `FREE_EVENT_QUOTA` events in total (`users.events_created`; deleting one doesn't give it back), Premium has no limit; every event's details can be changed `EVENT_EDIT_LIMIT` times. Guests' details are deleted 90 days after the event (hourly, in the background), keeping how many people came. Against spam: the same signed form token, hidden field, refused links and limits as "Share your details". `forget-visitor` also deletes event guests.
 
 **Statistics.** Softcard counts profile views and uses of Save contact, as a total on the profile and per day (UTC) in `profile_daily`. It stores numbers only, nothing about visitors. Bots, link previews, prefetching and the owner aren't counted, and the same visitor's contact download counts once in 20 seconds (some phones ask twice; this is remembered in memory only). Scans of a contact QR code never reach the server, so they can't be counted. `/dashboard/p/<id>/stats` shows the totals to everyone and the last 30 days to Premium owners.
 
@@ -108,9 +113,13 @@ Browser ──HTTPS──▶ Caddy (TLS) ──▶ app: Flask + Gunicorn (Docker
 | `GET /ads.txt` | for Google AdSense, once a publisher ID is saved in the admin panel |
 | `GET /verify-email` | enter the emailed 6-digit code (accounts that haven't confirmed their email) |
 | `GET /auth/google` → `/auth/google/callback` → `/auth/google/finish` | sign in with Google; new users confirm the Terms on the last page |
-| `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages |
+| `GET /dashboard`, `/dashboard/new`, `/dashboard/p/<id>`, `/account` | signed-in pages, with a sidebar: the menu and what the account uses |
 | `GET /dashboard/contacts`, `/dashboard/contacts.xlsx`, `/dashboard/contacts/<n>.vcf` | details that visitors shared; the spreadsheet is Premium |
 | `POST /api/share-back/<id>` | the "Share your details" form on a profile |
+| `GET /dashboard/events`, `/dashboard/events/new`, `/dashboard/events/<id>`, `/dashboard/events/<id>/edit`, `/dashboard/events/<id>/guests.xlsx` | the owner's events and guests; the spreadsheet is Premium |
+| `POST /api/events` · `PUT/DELETE /api/events/<id>` · `PUT /api/events/<id>/notify` · `DELETE /api/events/<id>/guests/<n>` | create · change (counts toward `EVENT_EDIT_LIMIT`) or delete · email the owner about guests? `{on}` · remove a guest |
+| `GET /e/<id>` · `/e/<id>/cover.jpg` · `/e/<id>/event.ics` · `POST /api/e/<id>/join` | the private event page (never indexed), its cover, a calendar file, joining |
+| `GET /e/cancel?t=…` · `POST /api/e/cancel` | the "Can't come" link from the guest's email |
 | `GET /dashboard/p/<id>/stats` | views and contact saves; per day with Premium |
 | `GET /dashboard/p/<id>/share` | share kit: QR code and its design, visiting card, email signature |
 | `GET /checkout?plan=month\|year`, `?sponsor=<token>`, `?_ptxn=<id>` | every payment is completed here, in Paddle's window; a login is needed for `plan` only |
@@ -164,6 +173,7 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `SUPPORT_EMAIL` | `support@softcard.online` | contact address in the footer, Privacy Policy, Terms of Use and suspension messages |
 | `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
 | `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |
+| `FREE_EVENT_QUOTA` / `EVENT_EDIT_LIMIT` | `3` / `5` | events a Basic account may create in total (deleting one doesn't give it back; Premium has no limit) · changes to each event's details, on every plan |
 | `REGISTER_RATE_PER_HOUR` / `LOGIN_RATE_PER_15MIN` | `10` / `20` | per-IP limits |
 | `DATA_DIR` | `/data` | 1.x cards |
 | `TRUST_PROXY` | `1` | trust one reverse proxy's `X-Forwarded-*` headers (Caddy) |

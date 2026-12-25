@@ -3,6 +3,8 @@
 Basic (internally "free") gets the contact essentials. Premium unlocks every
 portfolio section (see profile_schema.PREMIUM_KEYS) and more profiles.
 Profile limits can be changed with FREE_MAX_PROFILES / PREMIUM_MAX_PROFILES.
+Events: Basic may create FREE_EVENT_QUOTA events in total (Premium has no
+limit), and each event's details can be changed EVENT_EDIT_LIMIT times.
 
 An account is Premium while it has an active Paddle subscription, or a
 complimentary grant from the admin panel (users.plan = "premium").
@@ -36,4 +38,6 @@ def plan_info(plan: str, subscription: Optional[Dict[str, Any]] = None) -> Dict:
         "subscription": subscription if subscribed else None,
         "max_profiles": (_env_int("PREMIUM_MAX_PROFILES", 25) if premium
                          else _env_int("FREE_MAX_PROFILES", 3)),
+        "event_quota": None if premium else _env_int("FREE_EVENT_QUOTA", 3),     # None = no limit
+        "event_edits": _env_int("EVENT_EDIT_LIMIT", 5),
     }

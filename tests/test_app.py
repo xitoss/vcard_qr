@@ -1210,7 +1210,10 @@ class EmailAuthTests(HttpTestCase):
         values = dict(code="123456", minutes=15, url="https://softcard.online/reset-password?token=t", when="now",
                       has_google=True, was_set=False, password_removed=False, base_url="https://softcard.online",
                       name="Sara Khan", profile="Ada Lovelace", support_email="support@softcard.online",
-                      subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t")
+                      subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t",
+                      title="Product launch", people=2, total=3, place="Dhaka", online_url="", host="Ada & Co",
+                      event_url="https://softcard.online/e/abcd1234", calendar_url="https://softcard.online/e/abcd1234/event.ics",
+                      cancel_url="https://softcard.online/e/cancel?t=t", page_url="https://softcard.online/dashboard/events/abcd1234")
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -2439,6 +2442,265 @@ class SharedDetailsTests(HttpTestCase):
         token = self.token()
         self.db.run("UPDATE users SET disabled_at = now()")
         self.assertEqual(self.send(token=token).status_code, 404)
+
+
+class EventTests(HttpTestCase):
+    """Events: quota, changes, the private page, joining, "Can't come" and old guests."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.events.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def later(days=10, hour=18):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=30).strftime("%Y-%m-%dT%H:%M")
+
+    def event_body(self, **extra):
+        body = {"title": "Product launch", "host": "Ada & Co", "starts": self.later(), "ends": self.later(hour=21),
+                "utc_offset": 360, "place": "Gulshan 2, Dhaka", "online_url": "", "description": "Snacks.\nBring a friend.",
+                "max_people": None, "closes": ""}
+        body.update(extra)
+        return body
+
+    def create(self, client=None, **extra):
+        return (client or self.client).post("/api/events", json=self.event_body(**extra))
+
+    def token(self, slug):
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        found = re.search(r'data-token="([^"]+)"', page)
+        return found and found.group(1)
+
+    def join(self, slug, ip="10.0.0.1", **data):
+        body = {"name": "Sara Khan", "email": "sara@example.com", "phone": "+880 1812-345678", "people": 2, "note": "",
+                "token": self.token(slug)}
+        body.update(data)
+        return self.app.test_client().post("/api/e/%s/join" % slug, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def test_basic_quota_counts_every_event_ever_created(self):
+        for n in range(3):
+            r = self.create(title="Event %d" % n)
+            self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        self.assertEqual(self.create().status_code, 403)
+        self.assertEqual(self.client.get("/dashboard/events/new").headers["Location"], "/dashboard/events?quota=1")
+        page = self.client.get("/dashboard/events").data.decode()
+        self.assertIn("3 of 3", page)
+        # Deleting doesn't give one back.
+        self.assertEqual(self.client.delete("/api/events/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        # Premium: no limit.
+        self.set_plan("ada@example.com", "premium")
+        for n in range(3):
+            self.assertEqual(self.create().status_code, 201)
+        self.assertIn("No limit", self.client.get("/dashboard/events").data.decode())
+
+    def test_details_can_be_changed_five_times(self):
+        slug = self.create().json["slug"]
+        for n in range(5):
+            r = self.client.put("/api/events/" + slug, json=self.event_body(title="Launch %d" % n))
+            self.assertEqual(r.status_code, 200, r.json)
+            self.assertEqual(r.json["edits_left"], 4 - n)
+        r = self.client.put("/api/events/" + slug, json=self.event_body(title="Once more"))
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("can't be changed again", r.json["error"])
+        self.assertIn(b"Launch 4", self.app.test_client().get("/e/" + slug).data)
+        # Premium has the same limit; switching emails off isn't a change.
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put("/api/events/" + slug, json=self.event_body()).status_code, 403)
+        self.assertEqual(self.client.put("/api/events/%s/notify" % slug, json={"on": False}).json, {"on": False})
+        self.assertNotIn(b'href="/dashboard/events/%s/edit"' % slug.encode(), self.client.get("/dashboard/events").data)
+
+    def test_validation(self):
+        bad = [{"title": ""}, {"starts": ""}, {"starts": "2026-13-40T10:00"}, {"utc_offset": "360"}, {"utc_offset": 2000},
+               {"ends": self.later(days=5)}, {"closes": self.later(days=20)}, {"max_people": 0}, {"max_people": "ten"},
+               {"online_url": "not a link at all"}, {"starts": self.later(days=-1)}, {"title": "x" * 121}]
+        for change in bad:
+            r = self.create(**change)
+            self.assertEqual(r.status_code, 400, change)
+        self.assertEqual(self.db.all("SELECT * FROM events"), [])
+        self.assertEqual(self.client.post("/api/events", json=[]).status_code, 400)
+
+    def test_times_are_kept_in_the_owners_time_zone(self):
+        from datetime import timezone
+        slug = self.create(starts="2030-01-15T18:30", ends="2030-01-15T21:00").json["slug"]
+        row = self.db.one("SELECT starts_at, ends_at FROM events WHERE slug = %s", (slug,))
+        self.assertEqual(row["starts_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"), "2030-01-15 12:30")
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("Tue 15 Jan 2030, 18:30 - 21:00 (GMT+6)", page)
+        form = self.client.get("/dashboard/events/%s/edit" % slug).data.decode()
+        self.assertIn('value="2030-01-15T18:30"', form)
+        ics = self.app.test_client().get("/e/%s/event.ics" % slug)
+        self.assertEqual(ics.mimetype, "text/calendar")
+        self.assertIn(b"DTSTART:20300115T123000Z", ics.data)
+        self.assertIn(b"SUMMARY:Product launch", ics.data)
+
+    def test_the_page_is_private(self):
+        slug = self.create().json["slug"]
+        r = self.app.test_client().get("/e/" + slug)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("noindex", r.headers["X-Robots-Tag"])
+        self.assertIn(b'content="noindex, nofollow"', r.data)
+        self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
+        self.assertNotIn("public", r.headers["Cache-Control"])
+        self.assertIn(b"Made with <strong>Softcard</strong>", r.data)
+        self.assertNotIn(b"/e/" + slug.encode(), self.app.test_client().get("/sitemap.xml").data)
+        self.assertEqual(self.app.test_client().get("/e/abcdefg1").status_code, 404)
+        self.assertEqual(self.app.test_client().get("/e/../x").status_code, 404)
+        # Premium: no Softcard branding.
+        self.set_plan("ada@example.com", "premium")
+        self.assertNotIn(b"Made with", self.app.test_client().get("/e/" + slug).data)
+        # Only the owner sees the guests.
+        other = self.app.test_client()
+        self.register(other, "bob@example.com")
+        self.assertEqual(other.get("/dashboard/events/" + slug).status_code, 404)
+        self.assertEqual(other.put("/api/events/" + slug, json=self.event_body()).status_code, 404)
+        self.assertEqual(other.delete("/api/events/" + slug, json={}).status_code, 404)
+
+    def test_join_emails_and_the_owner_sees_the_guest(self):
+        slug = self.create().json["slug"]
+        r = self.join(slug, note="See you there")
+        self.assertEqual(r.status_code, 200, r.json)
+        guest = self.db.one("SELECT * FROM event_guests")
+        self.assertEqual((guest["name"], guest["people"], guest["note"]), ("Sara Khan", 2, "See you there"))
+        self.assertEqual(len(guest["cancel_hash"]), 64)
+        mail = self.last_email("sara@example.com").get_body(("plain",)).get_content()
+        self.assertIn("Product launch", mail)
+        self.assertIn("with 2 people", mail)
+        self.assertIn("/e/%s/event.ics" % slug, mail)
+        self.assertIn("/e/cancel?t=", mail)
+        owner = self.last_email("ada@example.com")
+        self.assertEqual(owner["Subject"], "Sara Khan is coming to Product launch")
+        page = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("sara@example.com", page)
+        self.assertIn("See you there", page)
+        # The same email can't join twice; programs that fill the hidden field get no place.
+        self.assertEqual(self.join(slug).status_code, 409)
+        self.assertEqual(self.join(slug, email="bot@example.com", company_site="x").status_code, 200)
+        # Bad input and links.
+        for change in ({"email": ""}, {"name": ""}, {"people": 11}, {"people": 0}, {"people": "2"}, {"note": "www.spam.example"},
+                       {"token": "forged"}):
+            self.assertEqual(self.join(slug, **dict({"email": "new@example.com"}, **change)).status_code, 400, change)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM event_guests")["n"], 1)
+        # Emails to the owner can be switched off.
+        self.client.put("/api/events/%s/notify" % slug, json={"on": False})
+        before = len(self.outbox)
+        self.assertEqual(self.join(slug, email="tom@example.com", name="Tom").status_code, 200)
+        self.assertEqual([m["To"] for m in self.outbox[before:]], ["tom@example.com"])
+        # Premium owners can download the list.
+        self.assertEqual(self.client.get("/dashboard/events/%s/guests.xlsx" % slug).headers["Location"], "/account#plan")
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.get("/dashboard/events/%s/guests.xlsx" % slug).mimetype,
+                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    def test_places_and_closing(self):
+        slug = self.create(max_people=3).json["slug"]
+        self.assertEqual(self.join(slug, people=2).status_code, 200)
+        r = self.join(slug, email="tom@example.com", people=2)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Only 1 place left", r.json["error"])
+        self.assertEqual(self.join(slug, email="tom@example.com", people=1).status_code, 200)
+        page = self.app.test_client().get("/e/" + slug).data
+        self.assertIn(b"This event is full", page)
+        self.assertNotIn(b"join-form", page)
+        self.assertEqual(self.join(slug, email="kim@example.com", people=1, token="x").status_code, 409)
+        # Joining closes at the closing time, or when the event starts.
+        other = self.create(closes=self.later(days=1)).json["slug"]
+        self.db.run("UPDATE events SET closes_at = now() - interval '1 minute' WHERE slug = %s", (other,))
+        self.assertEqual(self.join(other, token="x").status_code, 409)
+        self.assertIn(b"Joining has closed", self.app.test_client().get("/e/" + other).data)
+        self.db.run("UPDATE events SET closes_at = NULL, starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' "
+                    "WHERE slug = %s", (other,))
+        self.assertIn(b"This event has ended", self.app.test_client().get("/e/" + other).data)
+
+    def test_cant_come_link(self):
+        slug = self.create().json["slug"]
+        self.join(slug)
+        mail = self.last_email("sara@example.com").get_body(("plain",)).get_content()
+        token = re.search(r"/e/cancel\?t=([A-Za-z0-9_%-]+)", mail).group(1)
+        from urllib.parse import unquote
+        token = unquote(token)
+        page = self.app.test_client().get("/e/cancel?t=" + token)
+        self.assertIn(b"Can't come to Product launch?", page.data)
+        self.assertIn("noindex", page.headers["X-Robots-Tag"])
+        self.assertEqual(self.app.test_client().post("/api/e/cancel", json={"token": token}).status_code, 200)
+        self.assertEqual(self.db.all("SELECT * FROM event_guests"), [])
+        self.assertEqual(self.app.test_client().post("/api/e/cancel", json={"token": token}).status_code, 404)
+        self.assertIn(b"doesn't work any more", self.app.test_client().get("/e/cancel?t=" + token).data)
+        # Joining again works.
+        self.assertEqual(self.join(slug).status_code, 200)
+
+    def test_owner_removes_a_guest_and_deleting_the_event_removes_all(self):
+        slug = self.create().json["slug"]
+        self.join(slug)
+        gid = self.db.one("SELECT id FROM event_guests")["id"]
+        other = self.app.test_client()
+        self.register(other, "bob@example.com")
+        self.assertEqual(other.delete("/api/events/%s/guests/%d" % (slug, gid), json={}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/events/%s/guests/%d" % (slug, gid), json={}).status_code, 200)
+        self.join(slug, email="tom@example.com")
+        self.assertEqual(self.client.delete("/api/events/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.db.all("SELECT * FROM event_guests"), [])
+        self.assertEqual(self.app.test_client().get("/e/" + slug).status_code, 404)
+
+    def test_old_guests_are_deleted_after_90_days(self):
+        from softcard import events
+        old, recent = self.create().json["slug"], self.create(title="Next").json["slug"]
+        self.join(old)
+        self.join(old, email="tom@example.com", people=1)
+        self.join(recent)
+        self.db.run("UPDATE events SET starts_at = now() - interval '91 days', ends_at = now() - interval '91 days' WHERE slug = %s", (old,))
+        with self.app.app_context():
+            self.assertEqual(events.forget_old_guests(), 2)
+            self.assertEqual(events.forget_old_guests(), 0)
+        self.assertEqual(self.db.one("SELECT past_people FROM events WHERE slug = %s", (old,))["past_people"], 3)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM event_guests")["n"], 1)
+        self.assertIn("deleted 90 days after the event", self.client.get("/dashboard/events/" + old).data.decode())
+
+    def test_cover_picture(self):
+        import base64, io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (2000, 1000), (20, 120, 110)).save(buf, "PNG")
+        cover = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        slug = self.create(cover=cover).json["slug"]
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        src = re.search(r'class="event-cover" src="([^"]+)"', page).group(1)
+        r = self.app.test_client().get(src)
+        self.assertEqual(r.mimetype, "image/jpeg")
+        self.assertEqual(Image.open(io.BytesIO(r.data)).size, (1600, 800))
+        self.assertEqual(self.create(cover="data:image/png;base64,AAAA").status_code, 400)
+        self.assertEqual(self.client.put("/api/events/" + slug, json=self.event_body(remove_cover=True)).status_code, 200)
+        self.assertEqual(self.app.test_client().get("/e/%s/cover.jpg" % slug).status_code, 404)
+
+    def test_forget_visitor_also_deletes_guests(self):
+        from softcard import repo
+        slug = self.create().json["slug"]
+        self.join(slug)
+        self.assertEqual(repo.forget_visitor(self.db, "SARA@example.com"), 1)
+        self.assertEqual(self.db.all("SELECT * FROM event_guests"), [])
+
+    def test_sidebar_on_the_signed_in_pages(self):
+        self.create()
+        for path in ("/dashboard", "/dashboard/events", "/dashboard/contacts", "/account"):
+            page = self.client.get(path).data.decode()
+            self.assertIn('class="app-side"', page, path)
+            self.assertIn('href="/dashboard/events"', page)
+            self.assertIn("Events created", page)
+            self.assertIn("1 of 3", page)
+        self.assertIn('href="/dashboard/events" class="active"', self.client.get("/dashboard/events").data.decode())
+        # Not on public pages, and not before the email is confirmed.
+        self.assertNotIn('class="app-side"', self.client.get("/").data.decode())
+        self.assertNotIn('class="app-side"', self.client.get("/qr").data.decode())
+        fresh = self.app.test_client()
+        self.register(fresh, "new@example.com", verify=False)
+        self.assertNotIn('class="app-side"', fresh.get("/verify-email").data.decode())
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn("No limit", self.client.get("/dashboard").data.decode())
 
 
 class LegacyCardTests(HttpTestCase):

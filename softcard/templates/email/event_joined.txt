@@ -1,0 +1,16 @@
+{% extends "email/_base.txt" %}
+{% block content %}You're on the list
+
+Hello {{ name }}, you joined {{ title }}{% if people > 1 %} with {{ people }} people, you included{% endif %}.
+
+When: {{ when }}
+{% if place %}Where: {{ place }}
+{% endif %}{% if online_url %}Online: {{ online_url }}
+{% endif %}{% if host %}Host: {{ host }}
+{% endif %}
+See the event: {{ event_url }}
+Add it to your calendar: {{ calendar_url }}
+
+Can't come after all? Let the host know, and your place is freed: {{ cancel_url }}
+
+You get this email because you joined this event on its Softcard page. The host sees your name, email, phone and message. Your details are deleted 90 days after the event.{% endblock %}

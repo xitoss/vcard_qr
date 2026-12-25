@@ -1,0 +1,104 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ e.title }} · Events · Softcard{% endblock %}
+{% block content %}
+{% set premium = user.plan_info.premium %}
+{% set states = {"open": ("badge-ok", "Open for joining"), "full": ("badge-warn", "Full"), "closed": ("", "Joining closed"), "ended": ("", "Ended")} %}
+<div class="container app-main" id="event-owner" data-slug="{{ e.slug }}" data-title="{{ e.title }}" data-link="{{ e.link }}">
+  <div class="page-head page-head-row">
+    <div>
+      <a class="back-link" href="/dashboard/events">{{ icon("chevron-left", "i-sm") }} Events</a>
+      <h1>{{ e.title }}</h1>
+      <p>{{ icon("calendar", "i-sm") }} {{ e.when }}{% if e.place %} · {{ e.place }}{% elif e.online_url %} · Online{% endif %}</p>
+    </div>
+    <div class="btn-row">
+      <a class="btn" href="{{ e.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
+      {% if e.edits_left %}<a class="btn" href="{{ e.edit }}">{{ icon("edit", "i-sm") }} Change ({{ e.edits_left }} left)</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="event-layout">
+    <div class="stack">
+      <section class="stat-tiles event-tiles" aria-label="Summary">
+        <div class="card stat-tile"><span class="stat-tile-label">{{ icon("users") }} People coming</span><strong>{{ "{:,}".format(e.people if e.guests or e.past_people is none else e.past_people) }}</strong>{% if e.max_people %}<small>of {{ "{:,}".format(e.max_people) }} places</small>{% endif %}</div>
+        <div class="card stat-tile"><span class="stat-tile-label">{{ icon("user-plus") }} Sign-ups</span><strong>{{ "{:,}".format(e.guests) }}</strong><small>{% set s = states[e.state] %}<span class="badge {{ s[0] }}">{{ s[1] }}</span></small></div>
+      </section>
+
+      <section class="card" aria-labelledby="guests-title">
+        <div class="card-head">
+          <h2 id="guests-title">Guests</h2>
+          {% if guests %}
+          <span class="spacer"></span>
+          {% if premium %}<a class="btn btn-sm" href="{{ e.xlsx }}" download>{{ icon("download", "i-sm") }} Spreadsheet</a>{% endif %}
+          {% endif %}
+        </div>
+        {% if guests %}
+        <ul class="contact-list" id="guests">
+          {% for g in guests %}
+          <li class="contact" data-id="{{ g.id }}" data-name="{{ g.name }}">
+            <div class="contact-main">
+              <h3>{{ g.name }}{% if g.people > 1 %} <span class="badge">{{ g.people }} people</span>{% endif %}</h3>
+              <p class="contact-ways">
+                <a href="mailto:{{ g.email }}">{{ icon("mail", "i-sm") }} {{ g.email }}</a>
+                {% if g.phone %}<a href="tel:{{ g.tel }}">{{ icon("phone", "i-sm") }} {{ g.phone }}</a>{% endif %}
+              </p>
+              {% if g.note %}<p class="contact-note">{{ g.note }}</p>{% endif %}
+              <p class="contact-when">Joined {{ g.created_at|date }}</p>
+            </div>
+            <div class="contact-do">
+              <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-remove title="Remove" aria-label="Remove {{ g.name }}">{{ icon("trash", "i-sm") }}</button>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="card-body"><p class="muted">{% if e.past_people is not none %}The guests' details were deleted {{ keep_days }} days after the event.{% else %}Nobody has joined yet. Share the link or the QR code with the people you invite.{% endif %}</p></div>
+        {% endif %}
+        {% if guests and not premium %}
+        <div class="card-body pt-0"><div class="note-box">{{ icon("lock") }}<span>Download the guest list as a spreadsheet with Premium. <a href="/account#plan">Upgrade to Premium</a></span></div></div>
+        {% endif %}
+      </section>
+      <p class="help">For privacy, the guests' details are deleted automatically {{ keep_days }} days after the event. The number of people who came is kept.</p>
+    </div>
+
+    <aside class="stack">
+      <section class="card" aria-labelledby="share-title">
+        <div class="card-head"><h2 id="share-title">Invite people</h2></div>
+        <div class="card-body stack">
+          <p class="muted small">Only people with the link or the QR code can open the event page. It never appears in search engines.</p>
+          <div class="event-qr"><span data-qr="{{ e.link }}"></span></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" data-action="png">{{ icon("download", "i-sm") }} PNG</button>
+            <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG for print</button>
+          </div>
+          <div class="link-box"><code>{{ e.link }}</code><button type="button" class="btn btn-sm" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="settings-title">
+        <div class="card-head"><h2 id="settings-title">Settings</h2></div>
+        <div class="card-body stack">
+          <label class="check check-top"><input type="checkbox" id="notify"{% if e.notify %} checked{% endif %}> <span>Email me when somebody joins</span></label>
+          <p class="help">Joining closes {% if e.closes_at %}at the closing time you set{% else %}when the event starts{% endif %}.{% if e.places_left is not none %} {{ "{:,}".format(e.places_left) }} place{{ '' if e.places_left == 1 else 's' }} left.{% endif %}</p>
+          <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the event</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this event?</h2></div>
+  <div class="modal-body">
+    <p><strong id="delete-name"></strong> and its guest list will be deleted permanently. Its link and QR code will stop working.{% if user.plan_info.event_quota is not none %} Deleting it doesn't give you an event back.{% endif %}</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete event</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/events.js') }}"></script>
+{% endblock %}

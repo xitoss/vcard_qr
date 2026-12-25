@@ -1,0 +1,17 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import button, muted %}
+{% block title %}You're on the list{% endblock %}
+{% block preheader %}{{ title }}, {{ when }}{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">Hello {{ name }}, you joined <strong>{{ title }}</strong>{% if people > 1 %} with {{ people }} people, you included{% endif %}.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px; font-size:15px; line-height:1.6;">
+  <tr><td style="padding:2px 12px 2px 0; color:#64748b;">When</td><td>{{ when }}</td></tr>
+  {% if place %}<tr><td style="padding:2px 12px 2px 0; color:#64748b;">Where</td><td>{{ place }}</td></tr>{% endif %}
+  {% if online_url %}<tr><td style="padding:2px 12px 2px 0; color:#64748b;">Online</td><td><a href="{{ online_url }}" style="color:#0f766e;">{{ online_url }}</a></td></tr>{% endif %}
+  {% if host %}<tr><td style="padding:2px 12px 2px 0; color:#64748b;">Host</td><td>{{ host }}</td></tr>{% endif %}
+</table>
+{{ button(event_url, "See the event") }}
+<p style="margin:0 0 12px;"><a href="{{ calendar_url }}" style="color:#0f766e;">Add it to your calendar</a></p>
+<p style="margin:0 0 12px;">Can't come after all? <a href="{{ cancel_url }}" style="color:#0f766e;">Let the host know</a>, and your place is freed.</p>
+{{ muted("You get this email because you joined this event on its Softcard page. The host sees your name, email, phone and message. Your details are deleted 90 days after the event.") }}
+{% endblock %}
