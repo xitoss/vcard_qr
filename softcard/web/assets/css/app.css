@@ -1141,6 +1141,8 @@ label.btn[for] { cursor: pointer; }
   padding: 6px 12px 6px 8px; border: 1px solid var(--line-2); border-radius: 999px; }
 .event-softcard:hover { border-color: var(--brand-600); }
 .event-online { margin: 0; font-size: 15px; word-break: break-all; }
+.btn-row-center { justify-content: center; }
+.pass-preview canvas { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 10px 30px rgba(2, 6, 23, .16); }
 .kind-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .kind-pick { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer; font-size: 14.5px; }
 .kind-pick:has(input:checked) { border-color: var(--brand-600); background: var(--brand-50, #f0fdfa); }

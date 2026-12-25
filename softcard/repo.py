@@ -1324,6 +1324,7 @@ def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
 EVENT_COLUMNS = ("e.id, e.user_id, e.slug, e.title, e.host, e.starts_at, e.ends_at, e.utc_offset, e.place, e.online_url, "
                  "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, "
                  "e.kind, e.venue, e.price, e.agenda, e.info, e.questions, e.phone_required, e.contact, e.profile_id, "
+                 "e.design, e.logo IS NOT NULL AS has_logo, "
                  "e.cover IS NOT NULL AS has_cover, "
                  "(SELECT count(*) FROM event_guests g WHERE g.event_id = e.id) AS guests, "
                  "(SELECT coalesce(sum(g.people), 0) FROM event_guests g WHERE g.event_id = e.id) AS people")
@@ -1423,7 +1424,7 @@ def event_guests(db: Database, event_id: int) -> List[Dict[str, Any]]:
                   (event_id,))
 
 
-def add_guest(db: Database, event_id: int, g: Dict[str, Any], cancel_hash: str, kept_max: int) -> str:
+def add_guest(db: Database, event_id: int, g: Dict[str, Any], cancel_hash: str, kept_max: int, pass_hash: Optional[str] = None) -> str:
     """Join: "added", "again" (this email has already joined), "full" (not enough places) or "kept_max"."""
     with db.transaction() as conn:
         event = conn.execute("SELECT max_people FROM events WHERE id = %s FOR UPDATE", (event_id,)).fetchone()
@@ -1438,10 +1439,19 @@ def add_guest(db: Database, event_id: int, g: Dict[str, Any], cancel_hash: str, 
             return "kept_max"
         if event["max_people"] is not None and taken["people"] + g["people"] > event["max_people"]:
             return "full"
-        conn.execute("INSERT INTO event_guests (event_id, name, email, phone, people, note, answers, cancel_hash) "
-                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                     (event_id, g["name"], g["email"], g["phone"], g["people"], g["note"], Jsonb(g.get("answers", [])), cancel_hash))
+        conn.execute("INSERT INTO event_guests (event_id, name, email, phone, people, note, answers, cancel_hash, pass_hash) "
+                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     (event_id, g["name"], g["email"], g["phone"], g["people"], g["note"], Jsonb(g.get("answers", [])), cancel_hash,
+                      pass_hash))
         return "added"
+
+
+def guest_by_pass(db: Database, pass_hash: str) -> Optional[Dict[str, Any]]:
+    """A guest and their event, from the link to the guest's event card (None if missing or the owner is suspended)."""
+    row = db.one("SELECT g.id AS guest_id, g.name AS guest_name, g.people AS guest_people, " + EVENT_COLUMNS + ", "
+                 + PREMIUM_EXPR + " AS premium FROM event_guests g JOIN events e ON e.id = g.event_id JOIN users u ON u.id = e.user_id "
+                 "WHERE g.pass_hash = %s AND u.disabled_at IS NULL", (pass_hash,))
+    return row
 
 
 def guest_by_cancel(db: Database, cancel_hash: str) -> Optional[Dict[str, Any]]:

@@ -16,6 +16,7 @@
   GET    /e/<slug>/cover.jpg                  its cover picture
   GET    /e/<slug>/event.ics                  "Add to calendar"
   POST   /api/e/<slug>/join                   join {name, email, phone, people, note, answers, token}
+  GET    /e/pass?t=<token>                    the guest's event card (picture and PDF), with a QR code of this link
   GET    /e/cancel?t=<token>                  the "Can't come" link from the guest's email
   POST   /api/e/cancel                        {token}
 
@@ -119,6 +120,16 @@ def when_text(e: Dict[str, Any]) -> str:
     return "%s (%s)" % (text, label)
 
 
+def when_parts(e: Dict[str, Any]) -> Dict[str, str]:
+    """For the event cards: the date, the time line, and the day, month and weekday on their own."""
+    start, end, label = _local(e["starts_at"], e["utc_offset"]), _local(e["ends_at"], e["utc_offset"]), _offset_label(e["utc_offset"])
+    time = start.strftime("%H:%M")
+    if end:
+        time += " - " + (end.strftime("%H:%M") if end.date() == start.date() else "%s, %s" % (_day(end), end.strftime("%H:%M")))
+    return {"date": _day(start), "time": "%s (%s)" % (time, label), "day": str(start.day), "month": start.strftime("%b %Y"),
+            "weekday": start.strftime("%A")}
+
+
 def _parse_local(field: str, label: str, value: Any, offset: int, required: bool) -> Optional[datetime]:
     text = normalize_text(value)
     if not text:
@@ -201,6 +212,32 @@ def view(e: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
                 extras=[(label, info[key]) for key, label in INFO if info.get(key)],
                 map_url="https://www.google.com/maps/search/?api=1&query=" + quote(where_text(e))
                 if e["kind"] != "online" and (e["place"] or e["venue"]) else "")
+
+
+LAYOUTS = {"banner": "Banner", "split": "Split", "minimal": "Minimal"}
+DEFAULT_DESIGN = {"accent": "teal", "layout": "banner"}
+
+
+def design_of(e: Dict[str, Any], premium: bool) -> Dict[str, str]:
+    """The event's design: the owner's choice with Premium, otherwise the standard one."""
+    from .profile_schema import THEMES
+    d = e.get("design") or {}
+    if not premium:
+        return dict(DEFAULT_DESIGN)
+    return {"accent": d.get("accent") if d.get("accent") in THEMES else DEFAULT_DESIGN["accent"],
+            "layout": d.get("layout") if d.get("layout") in LAYOUTS else DEFAULT_DESIGN["layout"]}
+
+
+def card_data(e: Dict[str, Any], premium: bool, qr: str, label: str, guest: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What event-card.js draws: only what the event page shows (never the online link)."""
+    v = view(e, 0)
+    return dict(when_parts(e), **design_of(e, premium), title=e["title"], host=e["host"],
+                where=v["where"] if v["in_person"] else "", online=v["online"], qr=qr, label=label, brand=not premium,
+                guest=guest, logo=_logo_url(e) if premium else "", file="event-" + e["slug"])
+
+
+def _logo_url(e: Dict[str, Any]) -> str:
+    return "/e/%s/logo.png?v=%d" % (e["slug"], int(e["updated_at"].timestamp())) if e.get("has_logo") else ""
 
 
 def quota(user: Dict[str, Any]) -> Dict[str, Any]:
@@ -615,8 +652,8 @@ def api_join(slug: str):
         return api_error(*problem)
     if limited("event_visitor", client_ip()) or limited("event_join", str(e["id"])):
         return api_error("Too many people joined at once. Please try again later.", 429)
-    token = secrets.token_urlsafe(24)
-    result = repo.add_guest(db(), e["id"], guest, _hash(token), GUESTS_KEPT_MAX)
+    token, pass_token = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+    result = repo.add_guest(db(), e["id"], guest, _hash(token), GUESTS_KEPT_MAX, _hash(pass_token))
     if result == "again":
         return api_error("This email address has already joined. Look for our email with the details.", 409, "email")
     if result in ("full", "kept_max"):
@@ -629,13 +666,35 @@ def api_join(slug: str):
     send_email(guest["email"], "event_joined", title=e["title"], when=v["when"], place=v["where"] if v["in_person"] else "",
                online_url=e["online_url"],
                host=e["host"], people=guest["people"], name=guest["name"], event_url=v["link"],
-               calendar_url=base_url() + v["ics"], cancel_url="%s/e/cancel?t=%s" % (base_url(), quote(token)))
+               calendar_url=base_url() + v["ics"], cancel_url="%s/e/cancel?t=%s" % (base_url(), quote(token)),
+               pass_url=pass_url(pass_token))
     if e["notify"] and not limited("event_email", str(e["user_id"])):
         owner = repo.get_user(db(), e["user_id"])
         if owner:
             send_email(owner["email"], "event_guest", name=guest["name"], people=guest["people"], title=e["title"],
                        total=e["people"] + guest["people"], page_url=base_url() + v["page"])
-    return jsonify(joined=True, online_url=e["online_url"] if v["online"] else "")
+    return jsonify(joined=True, online_url=e["online_url"] if v["online"] else "", pass_url=pass_url(pass_token))
+
+
+def pass_url(token: str) -> str:
+    return "%s/e/pass?t=%s" % (base_url(), quote(token))
+
+
+@bp.get("/e/pass")
+def pass_page():
+    """The guest's event card: its QR code is this link, so it can be used at the door later."""
+    from .profile_schema import THEMES
+    token = request.args.get("t", "")
+    row = repo.guest_by_pass(db(), _hash(token)) if 10 < len(token) < 100 else None
+    if not row:
+        resp = Response(render_template("event_pass.html", e=None), status=404)
+    else:
+        v = view(row, 0)
+        guest = {"name": row["guest_name"], "people": row["guest_people"]}
+        resp = Response(render_template("event_pass.html", e=v, guest=guest, themes=THEMES,
+                                        card=card_data(row, row["premium"], pass_url(token), "GUEST CARD", guest)))
+    resp.headers["Content-Security-Policy"] = CSP_EVENT
+    return _private(resp)
 
 
 @bp.get("/e/cancel")

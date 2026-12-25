@@ -111,7 +111,10 @@
       <h2>You're on the list</h2>
       <p>We sent the details to your email, with a link in case you can't come.</p>
       <p class="event-online" id="join-online" hidden>{{ icon("globe", "i-sm") }} Online link: <a id="join-online-link" href="#" rel="noopener noreferrer nofollow" target="_blank"></a></p>
-      <a class="btn" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
+      <div class="btn-row btn-row-center">
+        <a class="btn btn-primary" id="join-pass" href="#" hidden>{{ icon("id-card", "i-sm") }} Your event card</a>
+        <a class="btn" href="{{ e.ics }}">{{ icon("calendar", "i-sm") }} Add to calendar</a>
+      </div>
     </div>
     {% else %}
     <div class="card-body event-done">

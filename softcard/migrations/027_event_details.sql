@@ -15,3 +15,10 @@ UPDATE events SET kind = CASE WHEN online_url <> '' AND place <> '' THEN 'both' 
 
 -- answers: [{"q", "a"}], the questions as they were when the guest joined.
 ALTER TABLE event_guests ADD COLUMN answers jsonb NOT NULL DEFAULT '[]';
+
+-- pass_hash: SHA-256 of the guest's own link to their event card (/e/pass?t=...); its QR code can be used at the door.
+ALTER TABLE event_guests ADD COLUMN pass_hash text UNIQUE;
+
+-- Premium designs: {"accent": a profile theme, "layout": banner | split | minimal}, and the owner's logo (PNG).
+ALTER TABLE events ADD COLUMN design jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE events ADD COLUMN logo bytea;

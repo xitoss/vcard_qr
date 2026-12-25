@@ -63,6 +63,11 @@
       var result = await post(form.getAttribute('data-url'), body);
       busy(send, false);
       if (result.error) { fail(result.error, result.field); return; }
+      if (result.ok && result.ok.pass_url) {
+        var pass = document.getElementById('join-pass');
+        pass.href = result.ok.pass_url;
+        pass.hidden = false;
+      }
       if (result.ok && result.ok.online_url) {
         var link = document.getElementById('join-online-link');
         link.href = result.ok.online_url;

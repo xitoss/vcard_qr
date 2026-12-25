@@ -1213,7 +1213,7 @@ class EmailAuthTests(HttpTestCase):
                       subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t",
                       title="Product launch", people=2, total=3, place="Dhaka", online_url="", host="Ada & Co",
                       event_url="https://softcard.online/e/abcd1234", calendar_url="https://softcard.online/e/abcd1234/event.ics",
-                      cancel_url="https://softcard.online/e/cancel?t=t", page_url="https://softcard.online/dashboard/events/abcd1234")
+                      cancel_url="https://softcard.online/e/cancel?t=t", pass_url="https://softcard.online/e/pass?t=t", page_url="https://softcard.online/dashboard/events/abcd1234")
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -2738,6 +2738,31 @@ class EventTests(HttpTestCase):
             sheet = " ".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
         for text in ("Food allergies?", "Company name", "None"):
             self.assertIn(text, sheet)
+
+    def test_guest_card(self):
+        import json
+        slug = self.create(**self.full_details()).json["slug"]
+        r = self.join(slug, answers=["None"])
+        url = r.json["pass_url"]
+        self.assertRegex(url, r"/e/pass\?t=[\w-]{20,}$")
+        self.assertIn(url, self.last_email("sara@example.com").get_body(("plain",)).get_content())
+        path = url[url.index("/e/pass"):]
+        page = self.app.test_client().get(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
+        html = page.data.decode()
+        card = json.loads(re.search(r'id="card-data">(.*?)</script>', html, re.S).group(1))
+        self.assertEqual((card["title"], card["guest"]["name"], card["guest"]["people"], card["qr"]),
+                         ("Product launch", "Sara Khan", 2, url))
+        self.assertEqual((card["layout"], card["accent"], card["brand"]), ("banner", "teal", True))   # Basic: the standard card
+        self.assertNotIn("meet.example.com", json.dumps(card))       # the card never has the online link
+        self.assertIn("meet.example.com/abc", html)                  # but the guest sees it on the page
+        self.assertEqual(self.app.test_client().get("/e/pass?t=wrongwrongwrongwrong").status_code, 404)
+        # Leaving the list ends the card.
+        cancel = re.search(r"/e/cancel\?t=([\w%-]+)", self.last_email("sara@example.com").get_body(("plain",)).get_content()).group(1)
+        from urllib.parse import unquote
+        self.app.test_client().post("/api/e/cancel", json={"token": unquote(cancel)})
+        self.assertEqual(self.app.test_client().get(path).status_code, 404)
 
     def test_validation_of_the_new_details(self):
         other = self.app.test_client()

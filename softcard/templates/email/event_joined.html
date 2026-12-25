@@ -10,7 +10,8 @@
   {% if online_url %}<tr><td style="padding:2px 12px 2px 0; color:#64748b;">Online</td><td><a href="{{ online_url }}" style="color:#0f766e;">{{ online_url }}</a></td></tr>{% endif %}
   {% if host %}<tr><td style="padding:2px 12px 2px 0; color:#64748b;">Host</td><td>{{ host }}</td></tr>{% endif %}
 </table>
-{{ button(event_url, "See the event") }}
+{{ button(pass_url, "Your event card") }}
+<p style="margin:0 0 12px;">Keep it on your phone and show it at the entrance. <a href="{{ event_url }}" style="color:#0f766e;">See the event</a></p>
 <p style="margin:0 0 12px;"><a href="{{ calendar_url }}" style="color:#0f766e;">Add it to your calendar</a></p>
 <p style="margin:0 0 12px;">Can't come after all? <a href="{{ cancel_url }}" style="color:#0f766e;">Let the host know</a>, and your place is freed.</p>
 {{ muted("You get this email because you joined this event on its Softcard page. The host sees your name, email, phone and message. Your details are deleted 90 days after the event.") }}

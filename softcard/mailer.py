@@ -55,7 +55,7 @@ EMAILS: Dict[str, EmailType] = {
     "contact_received": EmailType("{name} shared their details with you on Softcard",
                                   "To the owner of a profile, when a visitor used 'Share your details'."),
     "event_joined": EmailType("You're on the list: {title}",
-                              "To a guest who joined an event: the details, a calendar file and a 'Can't come' link."),
+                              "To a guest who joined an event: the details, their event card, a calendar file and a 'Can't come' link."),
     "event_guest": EmailType("{name} is coming to {title}",
                              "To the owner of an event when somebody joins (the owner can switch it off)."),
     # Admin panel accounts (separate from user accounts).
