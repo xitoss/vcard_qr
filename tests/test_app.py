@@ -584,8 +584,12 @@ class PagesTests(HttpTestCase):
 
     def test_landing_page(self):
         html = self.client.get("/").data.decode()
-        for part in ('id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="features"', 'id="how"', 'id="paths"', 'id="pricing"', 'id="faq"'):
+        for part in ('id="everything"', 'id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="events"',
+                     'Basic includes 3 events', 'id="invitations"', 'Basic includes 1 invitation', 'id="features"', 'id="how"', 'id="paths"',
+                     'id="pricing"', 'id="faq"', "What is a live invitation?"):
             self.assertIn(part, html)
+        for made_up in ("Sara Rahman", "Northwind", "Ismail Hossain"):                # placeholders, not made-up people
+            self.assertNotIn(made_up, html)
         self.assertIn("choose from 10 more", html)
         self.assertIn("10 more, including these", html)
         self.assertIn('data-qr="https://softcard.online/"', html)          # the examples lead to a page that exists

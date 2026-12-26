@@ -61,7 +61,7 @@
         {% for i in [0, 1] %}
         <div class="field">
           <label for="f-name_{{ i }}">{{ "First name" if i == 0 else "Second name" }}</label>
-          <input class="input" id="f-name_{{ i }}" name="name_{{ i }}" type="text" maxlength="{{ limits.name }}" required value="{{ c.names[i] if inv }}" aria-describedby="e-name_{{ i }}" placeholder="{{ 'For example: Ayesha' if i == 0 else 'For example: Rahim' }}">
+          <input class="input" id="f-name_{{ i }}" name="name_{{ i }}" type="text" maxlength="{{ limits.name }}" required value="{{ c.names[i] if inv }}" aria-describedby="e-name_{{ i }}" placeholder="{{ 'Bride Name' if i == 0 else 'Groom Name' }}">
           <p class="field-error" id="e-name_{{ i }}" hidden></p>
         </div>
         {% endfor %}
@@ -76,7 +76,7 @@
         </div>
       </fieldset>
       <div class="grid-2">
-        {{ text("host", "Who invites", limits.host, c.host if inv, True, "For example: Sara & Imran") }}
+        {{ text("host", "Who invites", limits.host, c.host if inv, True, "Your Names") }}
         {{ text("title", "Title", limits.title, c.title if inv, False, "For example: Summer evening", "Empty: “A house party” or “Our new home”.") }}
       </div>
       {% elif kind == "business" %}
@@ -101,7 +101,7 @@
         </div>
       </fieldset>
       <div class="grid-2">
-        {{ text("company", "Company", limits.company, c.company if inv, True, "For example: Nova Coffee") }}
+        {{ text("company", "Company", limits.company, c.company if inv, True, "Your Company Name") }}
         {{ text("title", "What it is", limits.title, c.title if inv, True, "For example: Opening of our new shop") }}
       </div>
       <div class="field" id="f-logo" tabindex="-1">
@@ -111,7 +111,7 @@
         <p class="field-error" id="e-logo" hidden></p>
       </div>
       <div class="grid-2">
-        {{ text("host", "Host", limits.host, c.host if inv, False, "For example: Rahim Chowdhury", "Shown under the invitation.") }}
+        {{ text("host", "Host", limits.host, c.host if inv, False, "Your Name", "Shown under the invitation.") }}
         {{ text("host_title", "Host's job title", limits.host, c.host_title if inv, False, "For example: Managing Director") }}
       </div>
       {% else %}
@@ -119,7 +119,7 @@
       <div class="grid-2">
         <div class="field">
           <label for="f-name">Name</label>
-          <input class="input" id="f-name" name="name" type="text" maxlength="{{ limits.name }}" required value="{{ c.name if inv }}" aria-describedby="e-name" placeholder="For example: Ayesha">
+          <input class="input" id="f-name" name="name" type="text" maxlength="{{ limits.name }}" required value="{{ c.name if inv }}" aria-describedby="e-name" placeholder="Birthday Person's Name">
           <p class="field-error" id="e-name" hidden></p>
         </div>
         <div class="field">
@@ -175,7 +175,7 @@
       </div>
       {{ text("bring", "Guests should bring", limits.extra, c.bring if inv, False, "For example: Your ID for the reception") }}
       <div class="grid-2">
-        {{ text("contact_name", "Contact person", limits.contact, c.contact_name if inv, False, "For example: Nadia, reception") }}
+        {{ text("contact_name", "Contact person", limits.contact, c.contact_name if inv, False, "Contact Name, reception") }}
         {{ text("contact_phone", "Contact phone", limits.phone, c.contact_phone if inv, False, "+880 1700 000000") }}
       </div>
       {% endif %}
