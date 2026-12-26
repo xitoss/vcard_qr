@@ -40,7 +40,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
 from . import (admin_articles, admin_mailings, ads, caching, paddle, pricing, reconcile, repo, sponsors as sponsorship,
-               twofactor)
+               twofactor, usage)
 from .auth import check_new_password, clean_email, password_ok
 from .mailer import send_email
 from .db import Database
@@ -475,10 +475,26 @@ def create_admin_app(site_config, db: Database) -> Flask:
     @login_required
     def user_detail(user_id: int):
         user = load_user(user_id)
-        return render_template("admin/user.html", user=user,
-                               plan=plan_info(user["plan"], repo.current_subscription(db, user_id)),
+        plan = plan_info(user["plan"], repo.current_subscription(db, user_id))
+        return render_template("admin/user.html", user=user, plan=plan,
                                subscription=repo.latest_subscription(db, user_id),
+                               credits=usage.credits({"id": user_id, "plan_info": plan}), max_grant=usage.MAX_GRANT,
+                               credit_history=repo.credit_history(db, user_id),
                                profiles=repo.list_profiles(db, user_id), site=site_url())
+
+    @app.post("/users/<int:user_id>/credits")
+    @editor_required
+    def user_credits(user_id: int):
+        user = load_user(user_id)
+        raw = request.form.get("credits", "").strip()
+        note = normalize_text(request.form.get("note", ""))[:200]
+        if not raw.isdecimal() or not 1 <= int(raw) <= usage.MAX_GRANT:
+            flash("Credits: a whole number from 1 to %d." % usage.MAX_GRANT, "error")
+        else:
+            repo.add_credits(db, user_id, int(raw), "grant", note, current_admin()["id"])
+            log.info("admin %s gave user %s %s credits", current_admin()["id"], user_id, raw)
+            flash("%s now has %s more credit%s." % (user["email"], raw, "" if raw == "1" else "s"), "ok")
+        return redirect(url_for("user_detail", user_id=user_id) + "#credits")
 
     @app.post("/users/<int:user_id>/plan")
     @editor_required
@@ -762,6 +778,37 @@ def create_admin_app(site_config, db: Database) -> Flask:
         return render_template("admin/ads.html", form=form, error=error, field=field, now=now, base=row["id"] if row else 0,
                                places=ads.PLACES, place_names=ads.names, input_max=ads.INPUT_MAX, site=site_url(),
                                history=repo.ad_settings_history(db)), 400 if error else 200
+
+    # --------------------------------------------------------------- usage
+
+    @app.route("/usage", methods=["GET", "POST"])
+    @manager_required
+    def usage_settings():
+        row = repo.usage_settings(db)
+        now, error, field = usage.settings(), "", ""
+        form = {"free_credits": str(now["free_credits"]), **{"email_" + k: "1" if on else "" for k, on in now["emails"].items()}}
+        if request.method == "POST":
+            form = {key: request.form.get(key, "")[:20] for key in ("free_credits", *("email_" + k for k in usage.OPTIONAL_EMAILS))}
+            try:
+                new = usage.validate(form)
+            except ValidationError as exc:
+                error, field = exc.message, exc.field or ""
+            else:
+                base = request.form.get("base", "")
+                if row and new == now:
+                    flash("Nothing was changed.", "ok")
+                elif not repo.save_usage_settings(db, new, current_admin()["id"], int(base) if base.isdecimal() else -1):
+                    flash("Another admin changed these settings while you were here. These are the current settings: make "
+                          "your change again.", "error")
+                else:
+                    log.info("admin %s changed the usage settings: %s", current_admin()["id"], json.dumps(new, sort_keys=True))
+                    flash("Saved.", "ok")
+                return redirect(url_for("usage_settings"))
+        return render_template("admin/usage.html", form=form, error=error, field=field, now=now, base=row["id"] if row else 0,
+                               emails=usage.OPTIONAL_EMAILS, costs=usage.COSTS, max_free=usage.MAX_FREE_CREDITS,
+                               history=repo.usage_settings_history(db), email_names=lambda e: ", ".join(
+                                   usage.OPTIONAL_EMAILS[k][0] for k, on in e.items() if on and k in usage.OPTIONAL_EMAILS)), \
+            400 if error else 200
 
     # -------------------------------------------------------------- admins
 

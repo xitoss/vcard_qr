@@ -1085,6 +1085,7 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .side-meter p { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 13px; color: var(--muted); }
 .side-meter p strong { color: var(--ink); font-weight: 600; }
 .side-meter .meter { display: block; width: 100%; }
+.side-meter p.side-meter-note { display: block; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
 .side-upgrade { justify-content: center; }
 .side-logout {
   margin-top: auto; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 0; border-radius: 10px; background: none;
@@ -1238,8 +1239,6 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .event-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .event-done-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-bg); color: var(--ok); }
 .event-done-icon .i { width: 28px; height: 28px; }
-.event-brand { text-align: center; font-size: 13px; color: var(--muted); }
-.event-brand a { color: inherit; }
 .p-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 /* ======================================================= header: account menu */

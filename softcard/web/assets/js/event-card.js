@@ -5,10 +5,10 @@
  *
  * Drawings are 1000 units wide; the height follows the format. The colours are
  * the profile themes (#theme-data) and the layout is one of LAYOUTS. Premium
- * owners choose both; Basic events use teal and "banner", with "Made with Softcard".
+ * owners choose both; Basic events use teal and "banner".
  *
  * data = {format, title, host, date, time, day, month, weekday, where, online, qr, label,
- *         accent, layout, brand, guest: {name, people} | null}
+ *         accent, layout, guest: {name, people} | null}
  * images = {logo: HTMLImageElement | null}
  */
 (function () {
@@ -176,10 +176,6 @@
       ctx.drawImage(k.logo, x, y, size[0], size[1]);
       return y + size[1] + (tile ? 16 : 0);
     };
-
-    k.brand = function (color) {
-      if (k.d.brand) k.text('Made with Softcard', W / 2, H - 50, { size: 24, weight: 600, color: color, align: 'center', maxW: 600 });
-    };
     return k;
   }
 
@@ -201,7 +197,6 @@
     var rowsEnd = k.rows(X, titleEnd + 80 + 140);
     k.qr(rowsEnd, H - 110);
     k.fill(c.accent, 0, H - 22, W, 22);
-    k.brand('#94a3b8');
   }
 
   function split(k) {
@@ -222,7 +217,6 @@
       { color: '#0f172a' })) + (short ? 100 : 120);
     var rowsEnd = k.rows(X, y, { noDate: true });
     k.qr(rowsEnd, H - 110);
-    k.brand('#94a3b8');
   }
 
   function minimal(k) {
@@ -243,7 +237,6 @@
     k.ctx.fill();
     var rowsEnd = k.rows(X, y + 120);
     k.qr(rowsEnd, H - 130);
-    k.brand('#94a3b8');
   }
 
   var LAYOUTS = { banner: banner, split: split, minimal: minimal };

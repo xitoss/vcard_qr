@@ -31,9 +31,9 @@
                                                       {company, job_title, diet, vehicle}. A house party that hides
                                                       its address gives it to guests who are coming.
 
-Plans: Basic may create the plan's invitation_quota (1) in total; deleting one doesn't give it back. Premium has no
+Plans: on Basic a new invitation costs a credit (usage.py); deleting one doesn't give it back. Premium has no
 limit. Every invitation's details can be changed invitation_edits times. The design (palette, the order of the scenes
-in the middle, hidden scenes) can be changed any time. "Made with Softcard" is shown on Basic invitations only.
+in the middle, hidden scenes) can be changed any time.
 
 After ends_at the page only says that the invitation has ended. KEEP_DAYS later the replies and photos are deleted
 (forget_old, hourly in the background); the invitation keeps how many people came.
@@ -51,7 +51,7 @@ from urllib.parse import quote
 from flask import Blueprint, Flask, Response, abort, current_app, jsonify, redirect, render_template, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import repo
+from . import repo, usage
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .contacts import LINK_RE
 from .events import _input_value, _local, _offset_label, _parse_local, base_url
@@ -194,10 +194,8 @@ def state(inv: Dict[str, Any], now: Optional[datetime] = None) -> str:
 
 
 def quota(user: Dict[str, Any]) -> Dict[str, Any]:
-    """How many invitations the account may still create (left None = no limit)."""
-    total = user["plan_info"]["invitation_quota"]
-    used = repo.invitations_created(db(), user["id"])
-    return {"total": total, "used": used, "left": None if total is None else max(0, total - used)}
+    """The account's credits and whether it can create an invitation (usage.for_new)."""
+    return usage.for_new(user, "invitation")
 
 
 def urls(inv: Dict[str, Any]) -> Dict[str, str]:
@@ -605,7 +603,7 @@ def list_page():
 @login_required
 def choose_kind():
     user = current_user()
-    if quota(user)["left"] == 0:
+    if not quota(user)["enough"]:
         return redirect("/dashboard/invitations?quota=1")
     return render_template("app/invitation_new.html", user=user, kinds=KINDS, quota=quota(user))
 
@@ -640,7 +638,7 @@ def new_invitation(kind: str):
     user = current_user()
     if kind not in KINDS or not KINDS[kind]["ready"]:
         abort(404)
-    if quota(user)["left"] == 0:
+    if not quota(user)["enough"]:
         return redirect("/dashboard/invitations?quota=1")
     occasion = request.args.get("occasion", "")
     return _form(user, kind, None, occasion if occasion in OCCASIONS else "opening")
@@ -752,11 +750,9 @@ def api_create():
         return api_error(exc.message, 400, exc.field)
     d["kind"], d["palette"] = kind, _palette(kind, body.get("palette"))
     try:
-        inv = repo.create_invitation(db(), user["id"], user["plan_info"]["invitation_quota"], d)
+        inv = repo.create_invitation(db(), user["id"], usage.cost(user, "invitation"), usage.free_credits(), d)
     except repo.QuotaReached:
-        total = user["plan_info"]["invitation_quota"]
-        return api_error("You have created the %s of the Basic plan. Upgrade to Premium to create more."
-                         % ("invitation" if total == 1 else "%d invitations" % total), 403)
+        return api_error("You have no credits left for a new invitation. Upgrade to Premium to create as many as you like.", 403)
     current_app.logger.info("user %s created invitation %s", user["id"], inv["slug"])
     return jsonify(slug=inv["slug"], page=urls(inv)["page"], link=urls(inv)["link"]), 201
 
@@ -879,7 +875,7 @@ def public_invitation(slug: str):
                                         logo=photo_url(inv, c.get("logo") or ""), words=words(inv), icons=WHATSON_ICONS,
                                         party_title=party_title(c) if inv["kind"] == "house_party" else "",
                                         clock=_clock(inv), theme=_theme_url(inv),
-                                        defaults=DEFAULT_TEXT[inv["kind"]], branding=not inv["premium"],
+                                        defaults=DEFAULT_TEXT[inv["kind"]],
                                         people_max=PEOPLE_MAX, preview=request.args.get("preview") == "1",
                                         og_image=base_url() + (cover or "/assets/images/invite/" + PREVIEW_IMAGES[inv["kind"]]),
                                         token=_signer().dumps(slug) if v["state"] == "open" else ""))
@@ -951,7 +947,7 @@ def api_reply(slug: str):
     if result == "kept_max":
         return api_error("This invitation can't take more replies.", 409)
     current_app.logger.info("invitation %s: somebody replied", slug)
-    if inv["notify"] and not limited("event_email", str(inv["user_id"])):
+    if inv["notify"] and usage.email_on("invitation_reply") and not limited("event_email", str(inv["user_id"])):
         owner = repo.get_user(db(), inv["user_id"])
         if owner:
             send_email(owner["email"], "invitation_reply", name=reply["name"], coming=reply["coming"], people=reply["people"],

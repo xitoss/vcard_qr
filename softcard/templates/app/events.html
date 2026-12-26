@@ -10,8 +10,8 @@
       <h1>Events</h1>
       <p>Create an event and share its private link or QR code. Guests join without an account, and you see who is coming.</p>
     </div>
-    {% if quota.left == 0 %}
-      <span class="btn btn-primary" aria-disabled="true" title="You have created all the events of your plan">{{ icon("plus") }} New event</span>
+    {% if not quota.enough %}
+      <span class="btn btn-primary" aria-disabled="true" title="You have no credits left">{{ icon("plus") }} New event</span>
     {% else %}
       <a class="btn btn-primary" href="/dashboard/events/new">{{ icon("plus") }} New event</a>
     {% endif %}
@@ -23,18 +23,18 @@
       {% if quota.total is none %}
         <span><strong>No limit</strong> on events. Each event's details can be changed {{ edit_limit }} times.</span>
       {% else %}
-        <span><strong>{{ [quota.used, quota.total]|min }} of {{ quota.total }}</strong> events created</span>
-        <span class="meter{{ ' full' if quota.left == 0 }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int }}"></span></span>
+        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new event uses {{ quota.cost }}.</span>
+        <span class="meter{{ ' full' if not quota.enough }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int if quota.total else 100 }}"></span></span>
       {% endif %}
     </div>
     {% if not plan.premium %}
-      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} Unlimited events with Premium</a>
+      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} No limits with Premium</a>
     {% endif %}
   </div>
 
-  {% if quota.left == 0 %}
+  {% if not quota.enough %}
   <div class="alert alert-warn mt-1" role="status">
-    {{ icon("info") }}<span>You have created the {{ quota.total }} events of the Basic plan. Deleting an event doesn't give one back. <a href="/account#plan">Upgrade to Premium</a> to create as many as you like.</span>
+    {{ icon("info") }}<span>You have no credits left for a new event. Deleting an event doesn't give its credit back. <a href="/account#plan">Upgrade to Premium</a> to create as many as you like.</span>
   </div>
   {% endif %}
 
@@ -67,7 +67,7 @@
     <div class="empty-icon">{{ icon("calendar") }}</div>
     <h2>Create your first event</h2>
     <p>A meeting, a workshop, a party or an open day. Share the link with the people you want to invite: the page can't be found in search engines.</p>
-    {% if quota.left != 0 %}<a class="btn btn-primary btn-lg" href="/dashboard/events/new">{{ icon("plus") }} Create event</a>{% endif %}
+    {% if quota.enough %}<a class="btn btn-primary btn-lg" href="/dashboard/events/new">{{ icon("plus") }} Create event</a>{% endif %}
   </div>
   {% endif %}
 </div>
@@ -75,7 +75,7 @@
 <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
   <div class="modal-head"><h2 id="delete-title">Delete this event?</h2></div>
   <div class="modal-body">
-    <p><strong id="delete-name"></strong> and its guest list will be deleted permanently. Its link and QR code will stop working.{% if quota.total is not none %} Deleting it doesn't give you an event back.{% endif %}</p>
+    <p><strong id="delete-name"></strong> and its guest list will be deleted permanently. Its link and QR code will stop working.{% if quota.total is not none %} Deleting it doesn't give its credit back.{% endif %}</p>
   </div>
   <div class="modal-foot">
     <button type="button" class="btn" data-close>Cancel</button>

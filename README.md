@@ -34,10 +34,10 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 | Custom QR design (colours, body and eye shapes, logo) for profiles and static codes | | ✓ |
 | Visiting card designs | Simple | Simple and ten more |
 | No "Made with Softcard" footer on the profile page | | ✓ |
-| Events with a private link and a guest list | 3 in total (`FREE_EVENT_QUOTA`) | No limit |
+| Events with a private link and a guest list | 1 credit each, from the free credits (**Settings > Usage**, 3 at first) | No limit |
 | Changes to an event's details | 5 per event (`EVENT_EDIT_LIMIT`) | 5 per event |
 | Guest list as a spreadsheet; no Softcard branding on the event page | | ✓ |
-| Live invitations (Wedding, Engagement, Birthday, House party, Business) with replies | 1 in total (`FREE_INVITATION_QUOTA`) | No limit |
+| Live invitations (Wedding, Engagement, Birthday, House party, Business) with replies | 1 credit each, from the same free credits | No limit |
 | Changes to an invitation's details | 5 per invitation (`INVITATION_EDIT_LIMIT`) | 5 per invitation |
 | Replies as a spreadsheet; no "Made with Softcard" on invitations | | ✓ |
 
@@ -188,8 +188,8 @@ Validation errors come back as `{"error": "...", "field": "experience.2.title"}`
 | `SUPPORT_EMAIL` | `support@softcard.online` | contact address in the footer, Privacy Policy, Terms of Use and suspension messages |
 | `UPGRADE_URL` | empty | target of the "Upgrade to Premium" button (payment page or `mailto:`) |
 | `FREE_MAX_PROFILES` / `PREMIUM_MAX_PROFILES` | `3` / `25` | profiles per account |
-| `FREE_EVENT_QUOTA` / `EVENT_EDIT_LIMIT` | `3` / `5` | events a Basic account may create in total (deleting one doesn't give it back; Premium has no limit) · changes to each event's details, on every plan |
-| `FREE_INVITATION_QUOTA` / `INVITATION_EDIT_LIMIT` | `1` / `5` | invitations a Basic account may create in total (deleting one doesn't give it back; Premium has no limit) · changes to each invitation's details, on every plan |
+| `EVENT_EDIT_LIMIT` | `5` | changes to each event's details, on every plan. How many events a Basic account can create depends on its credits, set in the admin panel under **Settings > Usage** |
+| `INVITATION_EDIT_LIMIT` | `5` | changes to each invitation's details, on every plan |
 | `REGISTER_RATE_PER_HOUR` / `LOGIN_RATE_PER_15MIN` | `10` / `20` | per-IP limits |
 | `DATA_DIR` | `/data` | 1.x cards |
 | `TRUST_PROXY` | `1` | trust one reverse proxy's `X-Forwarded-*` headers (Caddy) |

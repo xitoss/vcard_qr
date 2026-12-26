@@ -10,8 +10,8 @@
       <h1>Invitations</h1>
       <p>A live invitation that tells your story as guests scroll. Share its private link or QR code, and see who is coming.</p>
     </div>
-    {% if quota.left == 0 %}
-      <span class="btn btn-primary" aria-disabled="true" title="You have created all the invitations of your plan">{{ icon("plus") }} New invitation</span>
+    {% if not quota.enough %}
+      <span class="btn btn-primary" aria-disabled="true" title="You have no credits left">{{ icon("plus") }} New invitation</span>
     {% else %}
       <a class="btn btn-primary" href="/dashboard/invitations/new">{{ icon("plus") }} New invitation</a>
     {% endif %}
@@ -23,18 +23,18 @@
       {% if quota.total is none %}
         <span><strong>No limit</strong> on invitations. Each invitation can be changed {{ edit_limit }} times.</span>
       {% else %}
-        <span><strong>{{ [quota.used, quota.total]|min }} of {{ quota.total }}</strong> invitation{{ '' if quota.total == 1 else 's' }} created</span>
-        <span class="meter{{ ' full' if quota.left == 0 }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int }}"></span></span>
+        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new invitation uses {{ quota.cost }}.</span>
+        <span class="meter{{ ' full' if not quota.enough }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int if quota.total else 100 }}"></span></span>
       {% endif %}
     </div>
     {% if not plan.premium %}
-      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} Unlimited invitations with Premium</a>
+      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} No limits with Premium</a>
     {% endif %}
   </div>
 
-  {% if quota.left == 0 %}
+  {% if not quota.enough %}
   <div class="alert alert-warn mt-1" role="status">
-    {{ icon("info") }}<span>You have created the {{ "invitation" if quota.total == 1 else quota.total ~ " invitations" }} of the Basic plan. Deleting it doesn't give one back. <a href="/account#plan">Upgrade to Premium</a> to create as many as you like.</span>
+    {{ icon("info") }}<span>You have no credits left for a new invitation. Deleting an invitation doesn't give its credit back. <a href="/account#plan">Upgrade to Premium</a> to create as many as you like.</span>
   </div>
   {% endif %}
 
@@ -66,7 +66,7 @@
     <div class="empty-icon">{{ icon("heart") }}</div>
     <h2>Create your first invitation</h2>
     <p>A wedding, an engagement or a birthday. Names, photos and details come forward as guests scroll, and they reply with one tap. Only people with the link can open it.</p>
-    {% if quota.left != 0 %}<a class="btn btn-primary btn-lg" href="/dashboard/invitations/new">{{ icon("plus") }} Create invitation</a>{% endif %}
+    {% if quota.enough %}<a class="btn btn-primary btn-lg" href="/dashboard/invitations/new">{{ icon("plus") }} Create invitation</a>{% endif %}
   </div>
   {% endif %}
 </div>
@@ -74,7 +74,7 @@
 <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
   <div class="modal-head"><h2 id="delete-title">Delete this invitation?</h2></div>
   <div class="modal-body">
-    <p><strong id="delete-name"></strong>, its photos and its replies will be deleted permanently. Its link and QR code will stop working.{% if quota.total is not none %} Deleting it doesn't give you an invitation back.{% endif %}</p>
+    <p><strong id="delete-name"></strong>, its photos and its replies will be deleted permanently. Its link and QR code will stop working.{% if quota.total is not none %} Deleting it doesn't give its credit back.{% endif %}</p>
   </div>
   <div class="modal-foot">
     <button type="button" class="btn" data-close>Cancel</button>

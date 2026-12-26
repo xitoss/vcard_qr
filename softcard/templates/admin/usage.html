@@ -1,0 +1,63 @@
+{% extends "admin/base.html" %}
+{% block title %}Usage{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Usage</h1>
+    <p>How much Basic accounts can create for free, and which emails Softcard sends besides the ones about the account itself.</p>
+  </div>
+
+  <section class="card sp-add">
+    <div class="card-head"><h2>Settings</h2></div>
+    <div class="card-body">
+      <form method="post" action="/usage" class="stack" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="base" value="{{ base }}">
+        {% if error %}<div class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></div>{% endif %}
+
+        <fieldset class="stack">
+          <legend><h3>Free credits</h3></legend>
+          <div class="field">
+            <label for="free_credits">Free credits for every Basic account</label>
+            <input class="input" id="free_credits" name="free_credits" type="number" min="0" max="{{ max_free }}" step="1" inputmode="numeric" required value="{{ form.free_credits }}" aria-describedby="h-free_credits"{% if field == 'free_credits' %} aria-invalid="true" autofocus{% endif %}>
+            <p class="help" id="h-free_credits">A new event costs {{ costs.event }} credit{{ '' if costs.event == 1 else 's' }}, a new invitation {{ costs.invitation }}. Deleting one doesn't give its credit back. Profiles don't use credits, and Premium accounts have no limit. A change applies to every Basic account at once: raising it gives everyone more, lowering it leaves anyone who already used more with none left.</p>
+          </div>
+        </fieldset>
+
+        <fieldset class="stack">
+          <legend><h3>Emails</h3></legend>
+          <p class="help">Every email counts against your mail provider's daily limit. Emails about the account itself are always sent: sign-up codes, password links, a new email address, and two-step sign-in.</p>
+          {% for kind, (name, about) in emails.items() %}
+          <label class="check check-top"><input type="checkbox" name="email_{{ kind }}" value="1"{% if form['email_' ~ kind] %} checked{% endif %}> <span><strong>{{ name }}</strong><br><span class="muted small">{{ about }}</span></span></label>
+          {% endfor %}
+          <div class="note-box">{{ icon("info") }}<span>When an email is off, users no longer see the option to get it, and guests who join an event are told to keep their event card instead.</span></div>
+        </fieldset>
+
+        <div class="btn-row"><button class="btn btn-primary" type="submit">{{ icon("check") }} Save</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>History</h2></div>
+    {% if history %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Saved</th><th class="num">Free credits</th><th>Emails on</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          <tr>
+            <td>{{ h.created_at|datetime }}<div class="small muted">By {{ h.admin_email or "a removed admin" }}</div></td>
+            <td class="num">{{ h.data.free_credits }}</td>
+            <td class="muted">{{ email_names(h.data.emails) or "None" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-body muted">Nothing saved yet: {{ now.free_credits }} free credits, and all these emails are on.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

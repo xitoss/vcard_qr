@@ -46,7 +46,7 @@
     {% if inv %}
     <p>{% if inv.edits_left %}You can change this invitation <strong>{{ inv.edits_left }} more time{{ '' if inv.edits_left == 1 else 's' }}</strong>. Each save counts once, so make all your changes before you save. The colours and scenes can be changed on the invitation's page any time.{% else %}This invitation has been changed {{ edit_limit }} times, which is the most.{% endif %}</p>
     {% else %}
-    <p>Fill in what guests should see. Leave out what you don't need: scenes without content are skipped. You can change it {{ edit_limit }} times later.{% if quota.total is not none %} This uses your <strong>{{ "invitation" if quota.total == 1 else "1 of the " ~ quota.left ~ " invitations" }}</strong> of the Basic plan.{% endif %}</p>
+    <p>Fill in what guests should see. Leave out what you don't need: scenes without content are skipped. You can change it {{ edit_limit }} times later.{% if quota.total is not none %} This uses <strong>{{ quota.cost }} of your {{ quota.left }}</strong> credit{{ '' if quota.left == 1 else 's' }}.{% endif %}</p>
     {% endif %}
   </div>
 
