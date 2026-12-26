@@ -27,6 +27,7 @@
   {% block meta %}{% endblock %}
   {{ favicon_links(manifest=True) }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+  {% block styles %}{% endblock %}
 </head>
 {% set side = app_nav() %}
 <body class="{% block body_class %}{% endblock %}{{ ' has-side' if side }}">

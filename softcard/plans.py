@@ -21,6 +21,11 @@ FREE = "free"
 PREMIUM = "premium"
 PLANS = (FREE, PREMIUM)
 
+# Planned: Basic gets this many free credits to spend on any feature, and can buy more when
+# they run out (no subscription needed), with no Softcard branding on any plan. Only the
+# landing page shows it so far; the number moves to the admin settings with that work.
+FREE_CREDITS = 3
+
 
 def _env_int(name: str, default: int) -> int:
     try:
