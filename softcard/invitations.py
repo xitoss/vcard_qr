@@ -269,7 +269,7 @@ def photo_keys(content: Dict[str, Any]) -> List[str]:
 
 
 def host_of(inv: Dict[str, Any]) -> str:
-    """Who invites: "Ayesha & Rahim", or the person whose birthday it is."""
+    """Who invites: "Bride Name & Groom Name", or the person whose birthday it is."""
     c = inv["content"]
     if inv["kind"] in COUPLE_KINDS:
         names = c.get("names") or ["", ""]

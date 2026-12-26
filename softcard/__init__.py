@@ -63,15 +63,23 @@ FAQ = (
      "(3.5 x 2 in), with bleed and cut marks. Ask for one test card first and scan its codes."),
     ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and your "
      "profile is kept out of search engines unless you switch that on."),
+    ("Can I use Softcard for an event?", "Yes. Create an event under Events, share its private link or QR code, and guests join "
+     "without an account. Each guest gets an event card to show at the door, and you see the guest list. You can also download "
+     "a flyer to share or print. Basic includes a few events; Premium has no limit."),
+    ("What is a live invitation?", "An invitation page for a wedding, engagement, birthday, house party or business occasion. As "
+     "your guests scroll, the scenes move and change, and they reply with the Join button. After the date, the page only says "
+     "that the invitation has ended."),
+    ("Who can see my events and invitations?", "Only people who have the link or the QR code. They are never shown in search "
+     "engines. Your guests' replies are only visible to you."),
     ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/login", "/register", "/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
-PRIVACY_UPDATED = "20 December 2026"
-TERMS_UPDATED = "20 December 2026"
-REFUNDS_UPDATED = "20 December 2026"
+PRIVACY_UPDATED = "26 December 2026"
+TERMS_UPDATED = "26 December 2026"
+REFUNDS_UPDATED = "26 December 2026"
 
 
 def _env_int(name: str, default: int) -> int:

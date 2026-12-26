@@ -74,7 +74,7 @@
           <form id="address-form" class="field" novalidate>
             <label for="address">Address</label>
             <div class="address-row">
-              <div class="address-input"><span aria-hidden="true">{{ address.prefix }}</span><input class="input" id="address" name="address" value="{{ address.value }}" maxlength="60" placeholder="jane-doe" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="address-help e-address"></div>
+              <div class="address-input"><span aria-hidden="true">{{ address.prefix }}</span><input class="input" id="address" name="address" value="{{ address.value }}" maxlength="60" placeholder="your-name" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="address-help e-address"></div>
               <button class="btn btn-primary" type="submit" id="address-save" data-busy-text="Saving…">{{ icon("check") }} Save address</button>
             </div>
             <p class="field-error" id="e-address" role="alert" hidden></p>
@@ -89,7 +89,7 @@
           {% else %}
           <div class="note-box">{{ icon("lock") }}<span>
             {%- if address.value %}<strong>{{ address.prefix }}{{ address.value }}</strong> {% if address.until %}still opens your profile until {{ address.until|date }}, because you were Premium. After that it stays reserved for you, but works only with Premium.{% else %}is reserved for you. It opens your profile again as soon as you're Premium.{% endif %} <a href="/account#plan">Upgrade to Premium</a>
-            {%- else %}<strong>Available with Premium.</strong> Replace the random letters in your link with your name, such as {{ address.prefix }}jane-doe. <a href="/account#plan">Upgrade to Premium</a>{% endif -%}
+            {%- else %}<strong>Available with Premium.</strong> Replace the random letters in your link with your name, such as {{ address.prefix }}your-name. <a href="/account#plan">Upgrade to Premium</a>{% endif -%}
           </span></div>
           {% endif %}
           {% if address.value %}
