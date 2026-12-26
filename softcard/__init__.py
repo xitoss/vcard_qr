@@ -32,7 +32,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, invitations, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors
 from .db import Database
 from .mailer import Mailer
-from .plans import plan_info
+from .plans import FREE_CREDITS, plan_info
 from .professions import PROFESSIONS
 from .professions import art as profession_art
 from .profile_schema import ACCENTS, THEMES, DESIGNS, display_url
@@ -48,7 +48,9 @@ CSP_APP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'se
 # Questions on the home page.
 FAQ = (
     ("Is it really free?", "Yes. The Basic plan is free, without a time limit, and you don't need a payment card. It includes the "
-     "profile page, the QR code, a visiting card and an email signature. Premium adds more designs and sections."),
+     "profile page, the QR code, a visiting card and an email signature, plus free credits to spend on any feature, such as an "
+     "event or an invitation. When they run out, buy more, with no subscription. There is no Softcard branding on any plan. "
+     "Premium adds more designs and sections, and has no limits."),
     ("Do people need an app to see my profile?", "No. They scan the code with the phone's camera, and your profile opens in the "
      "browser. It works on iPhone and Android, and without an account."),
     ("What if my phone number or job changes?", "Edit your profile. The QR code stays the same, so scanning a card you have already "
@@ -65,7 +67,8 @@ FAQ = (
      "profile is kept out of search engines unless you switch that on."),
     ("Can I use Softcard for an event?", "Yes. Create an event under Events, share its private link or QR code, and guests join "
      "without an account. Each guest gets an event card to show at the door, and you see the guest list. You can also download "
-     "a flyer to share or print. Basic includes a few events; Premium has no limit."),
+     "a flyer to share or print. Basic includes free credits to spend on any feature, such as an event, and you can buy more "
+     "when you need them; Premium has no limit."),
     ("What is a live invitation?", "An invitation page for a wedding, engagement, birthday, house party or business occasion. As "
      "your guests scroll, the scenes move and change, and they reply with the Join button. After the date, the page only says "
      "that the invitation has ended."),
@@ -315,7 +318,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
         return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ, ad=ads.banner("home"),
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
-                               trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN)
+                               trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN,
+                               free_credits=FREE_CREDITS)
 
     @app.get("/privacy")
     def privacy():

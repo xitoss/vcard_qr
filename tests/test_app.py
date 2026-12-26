@@ -585,13 +585,13 @@ class PagesTests(HttpTestCase):
     def test_landing_page(self):
         html = self.client.get("/").data.decode()
         for part in ('id="everything"', 'id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="events"',
-                     'Basic includes 3 events', 'id="invitations"', 'Basic includes 1 invitation', 'id="features"', 'id="how"', 'id="paths"',
+                     '3 free credits</strong> for any feature', 'id="invitations"', 'No Softcard branding, on any plan', 'id="features"', 'id="how"', 'id="paths"',
                      'id="pricing"', 'id="faq"', "What is a live invitation?"):
             self.assertIn(part, html)
-        for step in ("Create your profile", "Share it by QR code", "Customize as you need", "Scan the QR, the profile opens",
-                     "Save the contact, get theirs", "Cards, signatures and more"):    # the cover animation tells the profile story
-            self.assertIn(f"<b>{step}</b>", html)                                    # shown in the animation
-            self.assertIn(f"<li>{step}. ", html)                                     # and listed for screen readers
+        for i, step in enumerate(("Create your profile", "Share it by QR code", "Customize as you need", "Scan the QR, the profile opens",
+                     "Save the contact, get theirs", "Cards, signatures and more"), 1):    # the cover tells the profile story
+            self.assertIn(f'">{step}</strong>', html)                                # the title shown in the animation
+            self.assertIn(f'aria-label="Step {i}: {step}"', html)                    # and its bar, which jumps to it
         for made_up in ("Sara Rahman", "Northwind", "Ismail Hossain"):                # placeholders, not made-up people
             self.assertNotIn(made_up, html)
         self.assertIn("choose from 10 more", html)
