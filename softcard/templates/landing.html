@@ -5,6 +5,8 @@
 {% block meta %}
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Softcard", "url": qr_url}|tojson }}</script>
 {% endblock %}
+{% block body_class %}lp{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ asset('css/landing.css') }}">{% endblock %}
 {% block content %}
 {% set user = current_user() %}
 <section class="hero">
@@ -28,42 +30,98 @@
       </ul>
     </div>
 
-    <div class="mock" aria-hidden="true">
-      <div class="mock-phone">
-        <div class="mock-screen">
-          <div class="mock-cover"></div>
-          <div class="mock-body">
-            <div class="mock-avatar"><img src="{{ asset('images/landing/person.webp') }}" alt="" width="76" height="76"></div>
-            <div class="mock-name">Your Name</div>
-            <div class="mock-role">Your Job Title · Your Company Name</div>
-            <div class="mock-btn">{{ icon("user-plus", "i-sm") }} Save contact</div>
-            <div class="mock-actions"><span>{{ icon("phone", "i-sm") }}</span><span>{{ icon("mail", "i-sm") }}</span><span>{{ icon("share", "i-sm") }}</span></div>
-            <div class="mock-section">
-              <b>Contact</b>
-              <div class="mock-line"><span class="dot">{{ icon("building") }}</span> Your Company Name</div>
-              <div class="mock-line"><span class="dot">{{ icon("globe") }}</span> example.com</div>
-              <div class="mock-line"><span class="dot">{{ icon("map-pin") }}</span> Dhaka, Bangladesh</div>
+    <div class="hs-wrap">
+      <div class="hs" aria-hidden="true">
+        <div class="hs-glow"></div>
+        <img class="hs-card" src="{{ asset('images/landing/card-corner.webp') }}" alt="" width="1050" height="600">
+        <div class="hs-phone">
+          <div class="hs-screen">
+            {# 1. the camera finds the QR code #}
+            <div class="scr scr-cam">
+              <p class="cam-hint">Point your camera at the code</p>
+              <div class="cam-view">
+                <div class="cam-qr" data-qr="{{ qr_url }}"></div>
+                <i class="cam-c c1"></i><i class="cam-c c2"></i><i class="cam-c c3"></i><i class="cam-c c4"></i>
+                <i class="cam-beam"></i>
+              </div>
+              <div class="cam-link">{{ icon("globe", "i-sm") }} {{ site_name }}/p/your-name</div>
             </div>
-            <div class="mock-section">
-              <b>Experience</b>
-              <div class="mock-bar"></div><div class="mock-bar"></div>
+            {# 2. the profile opens; Save contact #}
+            <div class="scr scr-profile">
+              <div class="pr-cover"></div>
+              <div class="pr-body">
+                <img class="pr-avatar pi" src="{{ asset('images/landing/person.webp') }}" alt="" width="76" height="76">
+                <b class="pi">Your Name</b>
+                <small class="pi">Your Job Title · Your Company Name</small>
+                <span class="pr-save pi">{{ icon("user-plus", "i-sm") }} Save contact<i class="pr-tap"></i></span>
+                <div class="pr-actions pi"><span>{{ icon("phone", "i-sm") }}</span><span>{{ icon("mail", "i-sm") }}</span><span>{{ icon("share", "i-sm") }}</span></div>
+                <div class="pr-box pi">
+                  <div>{{ icon("phone", "i-sm") }} +880 1700 000000</div>
+                  <div>{{ icon("mail", "i-sm") }} you@example.com</div>
+                  <div>{{ icon("map-pin", "i-sm") }} Your City</div>
+                </div>
+              </div>
+              <div class="pr-toast">{{ icon("check", "i-sm") }} Saved to contacts</div>
+            </div>
+            {# 3. they share their details back #}
+            <div class="scr scr-contacts">
+              <div class="ct-head"><b>Contacts</b><em>1 new</em></div>
+              <div class="ct-row ct-new"><span class="ct-av">MN</span><div><b>My Name <em>New</em></b><small>Nice to meet you! Please call me on Sunday.</small></div></div>
+              <div class="ct-row"><span class="ct-av">CN</span><div><b>Client Name</b><small>Can you send me your price list?</small></div></div>
+              <div class="ct-row"><span class="ct-av">CU</span><div><b>Customer Name</b><small>Great to meet you at the fair.</small></div></div>
+              <div class="ct-row"><span class="ct-av">GN</span><div><b>Guest Name</b><small>Let's stay in touch.</small></div></div>
+            </div>
+            {# 4. a live invitation #}
+            <div class="scr scr-invite">
+              <svg class="iv-arch" viewBox="0 0 200 220"><path d="M30 220 V95 a70 70 0 0 1 140 0 V220" fill="none" stroke="currentColor" stroke-width="3"/><path d="M44 220 V97 a56 56 0 0 1 112 0 V220" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>
+              <i class="petal p1"></i><i class="petal p2"></i><i class="petal p3"></i><i class="petal p4"></i><i class="petal p5"></i>
+              <div class="iv-text">
+                <small>You're invited</small>
+                <b>Bride Name<br><span>&amp;</span><br>Groom Name</b>
+                <em>24 · 01 · 2027</em>
+                <span class="iv-join">Join</span>
+              </div>
             </div>
           </div>
         </div>
+        <div class="hs-note hs-note-share">{{ icon("mail", "i-sm") }}<div><b>My Name</b><small>shared their details with you</small></div></div>
+        <div class="hs-note hs-note-guests">{{ icon("users", "i-sm") }}<div><b>24 guests</b><small>are coming</small></div></div>
       </div>
-      <img class="mock-card" src="{{ asset('images/landing/card-corner.webp') }}" alt="" width="700" height="400">
+      <ol class="hs-steps">
+        <li>Scan the card</li>
+        <li>Save the contact</li>
+        <li>Get their details</li>
+        <li>Invite your guests</li>
+      </ol>
     </div>
   </div>
 </section>
 
+<div class="lp-marquee" aria-label="Why people use Softcard">
+  <ul>
+    {% for ic, t in [("smartphone", "No app needed"), ("check", "iPhone and Android"), ("printer", "Print-ready PDF"), ("lock", "Private links"),
+                     ("shield", "Two-step sign-in"), ("qr", "QR codes with your logo"), ("calendar", "Events with a guest list"),
+                     ("heart", "Live invitations"), ("file-text", "Spreadsheet export"), ("zap", "Edit any time, no reprinting")] %}
+    <li>{{ icon(ic, "i-sm") }} {{ t }}</li>
+    {% endfor %}
+  </ul>
+  <ul aria-hidden="true">
+    {% for ic, t in [("smartphone", "No app needed"), ("check", "iPhone and Android"), ("printer", "Print-ready PDF"), ("lock", "Private links"),
+                     ("shield", "Two-step sign-in"), ("qr", "QR codes with your logo"), ("calendar", "Events with a guest list"),
+                     ("heart", "Live invitations"), ("file-text", "Spreadsheet export"), ("zap", "Edit any time, no reprinting")] %}
+    <li>{{ icon(ic, "i-sm") }} {{ t }}</li>
+    {% endfor %}
+  </ul>
+</div>
+
 <section class="section" id="everything">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">One account</span>
       <h2>Everything you share, in one place</h2>
       <p>Start with your business card. When you need it, the same account gives you event pages and invitations, each with its own private link and QR code.</p>
     </div>
-    <div class="all-in-one">
+    <div class="all-in-one" data-rv-group>
       <a class="aio" href="#designs"><span class="aio-icon">{{ icon("id-card") }}</span><b>Profiles</b><small>A page about you, with a one-tap "Save contact" button.</small></a>
       <a class="aio" href="#cards"><span class="aio-icon">{{ icon("printer") }}</span><b>Visiting cards</b><small>Ready for the print shop, with your QR code on it.</small></a>
       <a class="aio" href="#contacts"><span class="aio-icon">{{ icon("users") }}</span><b>Contacts</b><small>People you meet share their details with you.</small></a>
@@ -76,7 +134,7 @@
 
 <section class="section section-alt" id="contacts">
   <div class="container both-ways">
-    <div>
+    <div data-rv>
       <span class="kicker">It works both ways</span>
       <h2>Don't just hand out your card. Get theirs too.</h2>
       <p class="both-lead">You meet somebody at an event, they scan your code and leave. Will they ever call? With Softcard, they can tap <strong>Share your details</strong> on your profile, and you can call them.</p>
@@ -87,7 +145,7 @@
       </ul>
       <p class="both-note">Free for your newest {{ contacts_shown }} contacts. <a href="#pricing">Premium</a> shows all of them, also as a spreadsheet.</p>
     </div>
-    <div class="both-art" aria-hidden="true">
+    <div class="both-art" aria-hidden="true" data-rv>
       <div class="both-card both-form">
         <b>Share your details with Your Name</b>
         <small>Your name</small><span>My Name</span>
@@ -108,12 +166,12 @@
 
 <section class="section" id="designs">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Your page, your look</span>
       <h2>A profile page that looks like you</h2>
       <p>Start with the clean Basic design. With Premium, choose from {{ profile_designs }} more, a theme of two colours, and a small drawing for your profession. Change it whenever you like: the QR code stays the same.</p>
     </div>
-    <ul class="show-row show-profiles">
+    <ul class="show-row show-profiles" data-rv-group>
       {% for key, name in [("basic", "Basic"), ("split", "Split"), ("midnight", "Midnight"), ("elegant", "Elegant"), ("glass", "Glass"), ("pop", "Pop")] %}
       <li><img src="{{ asset('images/designs/' ~ key ~ '.webp') }}" alt="Example of a digital business card page in the {{ name }} design" width="260" height="420" loading="lazy"><span>{{ name }}</span></li>
       {% endfor %}
@@ -123,23 +181,23 @@
 
 <section class="section section-alt" id="cards">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Visiting cards</span>
       <h2>Visiting cards, ready for the print shop</h2>
       <p>Softcard fills in your details and adds your QR code. Download a PDF at the exact size, with bleed and cut marks, or an image to share online.</p>
     </div>
-    <ul class="show-row show-cards">
+    <ul class="show-row show-cards" data-rv-group>
       {% for key, name in [("bold", "Bold"), ("wave", "Wave"), ("corner", "Corner"), ("executive", "Executive"), ("glass", "Glass"), ("mono", "Mono")] %}
       <li><img src="{{ asset('images/landing/card-' ~ key ~ '.webp') }}" alt="Example of a printable visiting card with a QR code in the {{ name }} design" width="700" height="400" loading="lazy"><span>{{ name }}</span></li>
       {% endfor %}
     </ul>
-    <p class="show-note">One design is free. {{ card_designs }} more, including these, come with <a href="#pricing">Premium</a>.</p>
+    <p class="show-note" data-rv>One design is free. {{ card_designs }} more, including these, come with <a href="#pricing">Premium</a>.</p>
   </div>
 </section>
 
 <section class="section" id="events">
   <div class="container both-ways">
-    <div>
+    <div data-rv>
       <span class="kicker">Events</span>
       <h2>An event page your guests can join in seconds</h2>
       <p class="both-lead">A workshop, a product launch, a team dinner or a meetup. Create the page, share its link or QR code, and see who is coming.</p>
@@ -152,7 +210,7 @@
       </ul>
       <p class="both-note">Basic includes {{ plans.free.event_quota }} events. <a href="#pricing">Premium</a> has no limit.</p>
     </div>
-    <div class="ev-art" aria-hidden="true">
+    <div class="ev-art" aria-hidden="true" data-rv>
       <div class="ev-page">
         <div class="ev-cover">{{ icon("calendar", "i-lg") }}</div>
         <div class="ev-body">
@@ -176,14 +234,14 @@
   </div>
 </section>
 
-<section class="section section-alt" id="invitations">
+<section class="section lp-dark" id="invitations">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Invitations</span>
       <h2>Invitations that come to life as your guests scroll</h2>
       <p>Choose a type, add your names, photos and details, and share the link. As your guests scroll, the scenes move and change, and a Join button is always on screen.</p>
     </div>
-    <ul class="show-row show-invites">
+    <ul class="show-row show-invites" data-rv-group>
       {% for key, name, note in [("wedding", "Wedding", "Bride Name & Groom Name, your story in photos, the programme"),
                                  ("engagement", "Engagement", "Save the date, with your photo and the place"),
                                  ("birthday", "Birthday", "Balloons, photos like prints, and candles that light up"),
@@ -192,23 +250,23 @@
       <li><img src="{{ asset('images/invite/' ~ key ~ '-preview.jpg') }}" alt="{{ name }} invitation" width="1200" height="630" loading="lazy"><span>{{ name }}</span><small>{{ note }}</small></li>
       {% endfor %}
     </ul>
-    <div class="features features-4 mt-4">
+    <div class="features features-4 mt-4" data-rv-group>
       <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Made to be scrolled</h3><p>Flowers part, doors open, balloons rise and photos come forward. With "reduce motion" on, the scenes simply fade in.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("check") }}</div><h3>Replies in one tap</h3><p>Guests press Join, say whether they're coming and how many people come with them. No account needed.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("users") }}</div><h3>Know who is coming</h3><p>See every reply in your dashboard and get an email for each one. Premium downloads them as a spreadsheet.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("shield") }}</div><h3>Gone when it's over</h3><p>After the date, the link only says that the invitation has ended. Names, photos and details are no longer shown.</p></div>
     </div>
-    <p class="show-note">Basic includes {{ plans.free.invitation_quota }} invitation. <a href="#pricing">Premium</a> has no limit and no Softcard branding.</p>
+    <p class="show-note" data-rv>Basic includes {{ plans.free.invitation_quota }} invitation. <a href="#pricing">Premium</a> has no limit and no Softcard branding.</p>
   </div>
 </section>
 
 <section class="section" id="features">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Everything to stay in touch</span>
       <h2>More than a QR code</h2>
     </div>
-    <div class="bento">
+    <div class="bento" data-rv-group>
       <article class="tile tile-wide">
         <div class="tile-text"><h3>Saved in one tap</h3>
           <p>Visitors tap <strong>Save contact</strong> and get your photo, phone, email, address and links in their phone. No app needed, on iPhone and Android.</p>
@@ -240,17 +298,17 @@
 
 <section class="section section-alt" id="how">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">How it works</span>
       <h2>From sign-up to printed card in three steps</h2>
     </div>
-    <div class="steps">
+    <div class="steps" data-rv-group>
       <div class="step"><h3>Build your profile</h3><p>Add your photo, role, company and contact details. Premium adds your experience, education, skills and projects.</p></div>
       <div class="step"><h3>Print or share it</h3><p>Download a visiting card for the print shop or just the QR code, copy your link, or add the signature to your emails.</p></div>
       <div class="step"><h3>Get saved in one tap</h3><p>People scan the code and add you to their contacts, photo included, on iPhone and Android. They can share their details with you too.</p></div>
     </div>
 
-    <div class="features features-4 mt-4">
+    <div class="features features-4 mt-4" data-rv-group>
       <div class="feature"><div class="f-icon">{{ icon("zap") }}</div><h3>Always up to date</h3><p>New role or phone number? Edit your profile, and every printed card opens the new version.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("smartphone") }}</div><h3>Only about you</h3><p>No ads, banners or pop-ups on your profile page. Premium also removes the small Softcard footer.</p></div>
       <div class="feature"><div class="f-icon">{{ icon("id-card") }}</div><h3>One for every role</h3><p>Make separate profiles, for example for work, freelance and your community, each with its own QR code.</p></div>
@@ -261,12 +319,12 @@
 
 <section class="section" id="paths">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Two ways to share</span>
       <h2>Just need a QR code?</h2>
       <p>Need a QR code for your contact details, Wi-Fi or a link right now? Make one in seconds. Want a profile you can keep up to date? Create a free account.</p>
     </div>
-    <div class="paths">
+    <div class="paths" data-rv-group>
       <article class="path">
         <div class="path-icon">{{ icon("qr", "i-lg") }}</div>
         <h3>Static QR code</h3>
@@ -298,12 +356,12 @@
 
 <section class="section" id="pricing">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Plans</span>
       <h2>Start free. Upgrade when you need more.</h2>
       <p>Every account starts on Basic. Premium turns your profile into a complete professional portfolio, and removes the limits on events and invitations.</p>
     </div>
-    <div class="pricing">
+    <div class="pricing" data-rv-group>
       <div class="plan">
         <h3>Basic</h3>
         <p class="price">Free</p>
@@ -353,11 +411,11 @@
 
 <section class="section section-alt" id="faq">
   <div class="container container-sm">
-    <div class="section-head">
+    <div class="section-head" data-rv>
       <span class="kicker">Questions</span>
       <h2>Good to know</h2>
     </div>
-    <div class="faq">
+    <div class="faq" data-rv-group>
       {% for q, a in faq %}
       <details{{ " open" if loop.first }}><summary>{{ q }}</summary><p>{{ a }}</p></details>
       {% endfor %}
@@ -367,7 +425,7 @@
 
 <section class="section">
   <div class="container">
-    <div class="cta-band">
+    <div class="cta-band" data-rv>
       <h2>Make your next business card smarter</h2>
       <p>Create your profile in a few minutes and download a QR code that is ready for print. Your first event and invitation are free too.</p>
       <a class="btn btn-lg" href="{{ '/dashboard/profiles' if user else '/register' }}">{{ 'Go to my profiles' if user else 'Create free account' }} {{ icon("arrow-right") }}</a>
@@ -397,4 +455,5 @@
 <script{{ script_nonce() }} src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script{{ script_nonce() }} src="{{ asset('js/qr.js') }}"></script>
 <script{{ script_nonce() }} src="{{ asset('js/qr-style.js') }}"></script>
+<script{{ script_nonce() }} src="{{ asset('js/landing.js') }}"></script>
 {% endblock %}
