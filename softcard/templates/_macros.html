@@ -44,3 +44,28 @@
 </a>
 <div class="auth-divider"><span>or</span></div>
 {%- endmacro %}
+
+{#- One date-and-time field for every form (events, invitations): a calendar for the day, a list of times every
+    15 minutes, and the chosen moment written out in words. The form reads the hidden input `name` as before
+    ("YYYY-MM-DDTHH:MM", or empty); common.js keeps it up to date. -#}
+{% macro datetime_field(name, label, value="", required=False, help="", default_time="18:00", cls="") -%}
+<div class="field{{ ' ' + cls if cls }}">
+  <label for="f-{{ name }}">{{ label }}{% if not required %} <span class="muted">(optional)</span>{% endif %}</label>
+  <div class="dt" data-datetime data-default-time="{{ default_time }}">
+    <input type="hidden" name="{{ name }}" value="{{ value or '' }}">
+    <input class="input dt-date" id="f-{{ name }}" type="date" value="{{ (value or '')[:10] }}"{% if required %} required{% endif %} aria-describedby="s-{{ name }}{% if help %} h-{{ name }}{% endif %} e-{{ name }}">
+    <select class="select dt-time" id="f-{{ name }}-time" aria-label="{{ label }}: time">
+      <option value="">Time</option>
+      {%- if value and value|length >= 16 %}<option value="{{ value[11:16] }}" selected>{{ value[11:16] }}</option>{% endif %}
+    </select>
+    {%- if not required %}
+    <button type="button" class="dt-clear" data-dt-clear aria-label="Clear: {{ label }}" title="Clear"{% if not value %} hidden{% endif %}>{{ icon("x") }}</button>
+    {%- endif %}
+  </div>
+  <p class="dt-said" id="s-{{ name }}" aria-live="polite"></p>
+  {%- if help %}
+  <p class="help" id="h-{{ name }}">{{ help }}</p>
+  {%- endif %}
+  <p class="field-error" id="e-{{ name }}" hidden></p>
+</div>
+{%- endmacro %}
