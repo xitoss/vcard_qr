@@ -25,3 +25,9 @@ CREATE TABLE credit_entries (
 CREATE INDEX credit_entries_user_idx ON credit_entries (user_id, id DESC);
 -- One purchase adds its credits once, however often the payment is reported.
 CREATE UNIQUE INDEX credit_entries_purchase_idx ON credit_entries (ref) WHERE reason = 'purchase';
+
+-- How long a Basic event or invitation stays live (Settings > Usage): set when it is
+-- made, its date must fall before it. NULL: no end (Premium, or made before this
+-- release). Cleared when the account becomes Premium.
+ALTER TABLE events ADD COLUMN live_until timestamptz;
+ALTER TABLE invitations ADD COLUMN live_until timestamptz;

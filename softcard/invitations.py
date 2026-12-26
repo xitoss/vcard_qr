@@ -186,7 +186,7 @@ def _signer() -> URLSafeTimedSerializer:
 def state(inv: Dict[str, Any], now: Optional[datetime] = None) -> str:
     """open (guests can reply), closed (replies have closed or are switched off) or ended (the page shows nothing)."""
     now = now or datetime.now(timezone.utc)
-    if inv["ends_at"] <= now:
+    if inv["ends_at"] <= now or (inv.get("live_until") and inv["live_until"] <= now):
         return "ended"
     if not inv["replies_on"] or (inv["closes_at"] or inv["starts_at"]) <= now:
         return "closed"
@@ -259,6 +259,15 @@ def _day_text(value: Optional[datetime], offset: int) -> str:
     return "%d %s %d, %s" % (local.day, local.strftime("%B"), local.year, local.strftime("%H:%M")) if local else ""
 
 
+def _check_live(body: Dict[str, Any], d: Dict[str, Any], until: Optional[datetime]) -> None:
+    """A Basic invitation's date must fall while it is live (usage.check_live). Without an end
+    of its own, the end of the day is shortened to the time it stops being live."""
+    own_end = bool(normalize_text(body.get("ends")))
+    if until is not None and not own_end and d["starts_at"] <= until < d["ends_at"]:
+        d["ends_at"] = until
+    usage.check_live(d["starts_at"], d["ends_at"] if own_end else None, until, "invitation", d["utc_offset"])
+
+
 def photo_keys(content: Dict[str, Any]) -> List[str]:
     """Every photo an invitation's details use."""
     keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
@@ -299,6 +308,7 @@ def view(inv: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
     return dict(inv, **urls(inv), state=state(inv), parts=when_parts(inv), kind_name=KINDS[inv["kind"]]["name"],
                 kind_icon=KINDS[inv["kind"]].get("icon", "calendar"),
                 edits_left=max(0, edit_limit - inv["edits"]), palette=palette_of(inv), names=names, host=host_of(inv),
+                live_text=usage.until_text(inv.get("live_until"), inv["utc_offset"]),
                 initials=[(n or "?")[:1].upper() for n in names],
                 day=_local(inv["starts_at"], inv["utc_offset"]),
                 closes_text=_day_text(inv["closes_at"], inv["utc_offset"]), ends_text=_day_text(inv["ends_at"], inv["utc_offset"]),
@@ -745,6 +755,8 @@ def api_create():
         return api_error("Choose the type of invitation.", 400, "kind")
     try:
         d = VALIDATORS[kind](body, True)
+        d["live_until"] = usage.live_until(user, "invitation")
+        _check_live(body, d, d["live_until"])
         _check_photos(user, None, d["content"])
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
@@ -771,6 +783,7 @@ def api_update(slug: str):
         body["occasion"] = inv["content"].get("occasion")         # the occasion stays: the scenes depend on it
     try:
         d = VALIDATORS[inv["kind"]](body, False)
+        _check_live(body, d, inv["live_until"])
         _check_photos(user, inv["id"], d["content"])
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)

@@ -49,6 +49,7 @@
         <p class="event-facts">
           <span>{{ icon("users", "i-sm") }} {% if i.past_coming is not none and not i.replies %}{{ i.past_coming }} came{% else %}{{ "{:,}".format(i.coming) }} {{ "person" if i.coming == 1 else "people" }} coming{% endif %}</span>
           <span>{{ icon("edit", "i-sm") }} {{ i.edits_left }} change{{ '' if i.edits_left == 1 else 's' }} left</span>
+          {% if i.live_text %}<span>{{ icon("clock", "i-sm") }} Live until {{ i.live_text }}</span>{% endif %}
         </p>
       </div>
       <div class="event-do">

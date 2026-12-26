@@ -1,4 +1,4 @@
-"""Usage: the free credits of Basic accounts, and which optional emails are sent.
+"""Usage: the limits of the plans, the free credits of Basic accounts, and which optional emails are sent.
 
 Both are set in the admin panel (Settings > Usage); every save adds a row to
 usage_settings and the newest one is in use. Without a row, DEFAULTS apply.
@@ -7,7 +7,12 @@ Credits: a Basic account has the free credits of the settings, plus its rows in
 credit_entries (repo.credit_totals). Creating something that costs credits
 (see COSTS) takes them away; an admin's gift or, later, a purchase adds some.
 Deleting doesn't give credits back. Premium accounts use no credits and have no
-limit. Profiles don't use credits: they keep their own limit (plans.py).
+limit. Profiles don't use credits: they keep their own limit (LIMITS).
+
+Limits: profiles per account on each plan, changes to an event's or an
+invitation's details, and how long a Basic event or invitation stays live
+(days after it was made: its date must fall within them, so it can't be moved
+to be used again). plans.plan_info reads them.
 
 Emails: messages about the account itself (codes, password, email address,
 two-step sign-in) are always sent. The ones in OPTIONAL_EMAILS go out only while
@@ -17,7 +22,9 @@ of the mail provider.
 
 from typing import Any, Dict, Optional
 
-from flask import current_app, g
+from datetime import datetime, timedelta, timezone
+
+from flask import current_app, g, has_app_context
 
 from . import repo
 from .validation import ValidationError
@@ -33,7 +40,17 @@ OPTIONAL_EMAILS = {
     "event_joined": ("Event: the guest's confirmation", "The guest, after joining, with a link to their event card."),
     "invitation_reply": ("Invitation: a guest replied", "The host, when a guest replies (if the host left it on for the invitation)."),
 }
-DEFAULTS = {"free_credits": 3, "emails": {kind: True for kind in OPTIONAL_EMAILS}}
+# key -> (label, smallest, largest, default)
+LIMITS = {
+    "free_profiles": ("Profiles on Basic", 1, 1000, 3),
+    "premium_profiles": ("Profiles on Premium", 1, 1000, 25),
+    "event_edits": ("Changes to an event's details", 0, 100, 5),
+    "invitation_edits": ("Changes to an invitation's details", 0, 100, 5),
+    "event_days": ("Days a Basic event stays live", 1, 3650, 90),
+    "invitation_days": ("Days a Basic invitation stays live", 1, 3650, 90),
+}
+DEFAULTS = {"free_credits": 3, "emails": {kind: True for kind in OPTIONAL_EMAILS},
+            "limits": {key: spec[3] for key, spec in LIMITS.items()}}
 
 
 def _db():
@@ -46,8 +63,40 @@ def settings() -> Dict[str, Any]:
         row = repo.usage_settings(_db())
         data = row["data"] if row else {}
         g.usage_settings = {"free_credits": data.get("free_credits", DEFAULTS["free_credits"]),
-                            "emails": dict(DEFAULTS["emails"], **data.get("emails", {}))}
+                            "emails": dict(DEFAULTS["emails"], **data.get("emails", {})),
+                            "limits": dict(DEFAULTS["limits"], **data.get("limits", {}))}
     return g.usage_settings
+
+
+def limits() -> Dict[str, int]:
+    """LIMITS as saved; the defaults outside a request (no database to read)."""
+    if not has_app_context() or "softcard.db" not in current_app.extensions:
+        return dict(DEFAULTS["limits"])
+    return settings()["limits"]
+
+
+def live_until(user: Dict[str, Any], what: str) -> Optional[datetime]:
+    """Until when a new event or invitation of this account stays live; None on Premium (no end)."""
+    if user["plan_info"]["premium"]:
+        return None
+    return datetime.now(timezone.utc) + timedelta(days=limits()[what + "_days"])
+
+
+def until_text(until: Optional[datetime], offset: int) -> str:
+    """"25 March 2027, 18:30" in the owner's time ("" without an end)."""
+    if until is None:
+        return ""
+    local = until.astimezone(timezone(timedelta(minutes=offset)))
+    return "%d %s %d, %s" % (local.day, local.strftime("%B"), local.year, local.strftime("%H:%M"))
+
+
+def check_live(starts: datetime, ends: Optional[datetime], until: Optional[datetime], what: str, offset: int) -> None:
+    """The date must fall within the time a Basic event or invitation stays live."""
+    if until is not None and (ends or starts) > until:
+        day = until_text(until, offset)
+        raise ValidationError("On Basic, %s stays live for %d days after it was made: pick a date and time up to %s. "
+                              "Premium has no limit." % ("an event" if what == "event" else "an invitation",
+                                                         limits()[what + "_days"], day), "ends" if ends else "starts")
 
 
 def free_credits() -> int:
@@ -71,7 +120,7 @@ def credits(user: Dict[str, Any]) -> Dict[str, Any]:
 
 def for_new(user: Dict[str, Any], what: str) -> Dict[str, Any]:
     """credits(), plus what a new `what` costs ("cost", None on Premium) and whether there are enough ("enough")."""
-    c = dict(credits(user), cost=cost(user, what))
+    c = dict(credits(user), cost=cost(user, what), days=None if user["plan_info"]["premium"] else limits()[what + "_days"])
     c["enough"] = c["left"] is None or c["left"] >= c["cost"]
     return c
 
@@ -86,4 +135,12 @@ def validate(form: Dict[str, str]) -> Dict[str, Any]:
     raw = form.get("free_credits", "").strip()
     if not raw.isdecimal() or int(raw) > MAX_FREE_CREDITS:
         raise ValidationError("Free credits: a whole number from 0 to %d." % MAX_FREE_CREDITS, "free_credits")
-    return {"free_credits": int(raw), "emails": {kind: form.get("email_" + kind) == "1" for kind in OPTIONAL_EMAILS}}
+    out = {"free_credits": int(raw), "emails": {kind: form.get("email_" + kind) == "1" for kind in OPTIONAL_EMAILS}, "limits": {}}
+    for key, (label, low, high, _) in LIMITS.items():
+        raw = form.get(key, "").strip()
+        if not raw.isdecimal() or not low <= int(raw) <= high:
+            raise ValidationError("%s: a whole number from %d to %d." % (label, low, high), key)
+        out["limits"][key] = int(raw)
+    if out["limits"]["premium_profiles"] < out["limits"]["free_profiles"]:
+        raise ValidationError("Profiles on Premium can't be fewer than on Basic.", "premium_profiles")
+    return out

@@ -1716,13 +1716,16 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(self.client.get("/p/" + slug).status_code, 200)
 
     def test_plan_limit(self):
-        os.environ["FREE_MAX_PROFILES"] = "2"
-        try:
-            codes = [self.create_profile().status_code for _ in range(3)]
-        finally:
-            del os.environ["FREE_MAX_PROFILES"]
+        from softcard import repo, usage
+        db = self.app.extensions["softcard.db"]
+        limits = dict(usage.DEFAULTS["limits"], free_profiles=2)
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {}, "limits": limits}, None, 0))
+        codes = [self.create_profile().status_code for _ in range(3)]
         self.assertEqual(codes, [201, 201, 403])
-        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # default limit is 3 again
+        self.assertIn("2 of 2", self.client.get("/dashboard/profiles").data.decode())
+        last = repo.usage_settings(db)["id"]
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {}, "limits": dict(limits, free_profiles=3)}, None, last))
+        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # the limit is 3 again
 
     def test_validation_errors_and_escaping(self):
         r = self.create_profile(name="")
@@ -2534,6 +2537,38 @@ class EventTests(HttpTestCase):
         self.assertFalse(repo.add_credits(self.db, uid, 5, "purchase", "txn_1"))
         self.assertEqual(repo.credit_totals(self.db, uid), {"added": 6, "used": 5})
 
+    def test_basic_events_stay_live_for_the_set_days(self):
+        from datetime import datetime, timedelta, timezone
+        from softcard import repo, usage
+        limits = dict(usage.DEFAULTS["limits"], event_days=20, event_edits=2)
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {}, "limits": limits}, None, 0))
+        r = self.create(starts=self.later(days=25), ends="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "starts"))
+        self.assertIn("20 days", r.json["error"])
+        r = self.create(starts=self.later(days=10), ends=self.later(days=30))       # the end counts too
+        self.assertEqual((r.status_code, r.json["field"]), (400, "ends"))
+        slug = self.create().json["slug"]
+        e = repo.get_own_event(self.db, self.uid(), slug)
+        self.assertAlmostEqual((e["live_until"] - datetime.now(timezone.utc)).total_seconds(), 20 * 86400, delta=120)
+        self.assertIn("Live until", self.client.get("/dashboard/events").data.decode())
+        self.assertIn("2 more times", self.client.get("/dashboard/events/%s/edit" % slug).data.decode())
+        # It can't be moved past the days, however it is changed.
+        r = self.client.put("/api/events/" + slug, json=self.event_body(starts=self.later(days=40), ends=""))
+        self.assertEqual(r.status_code, 400)
+        # After the days, guests see that it has ended.
+        self.db.run("UPDATE events SET live_until = now() - interval '1 minute' WHERE slug = %s", (slug,))
+        self.assertNotEqual(self.join(slug, ip="10.0.0.9").status_code, 200)
+        self.assertIn("ended", self.app.test_client().get("/e/" + slug).data.decode().lower())
+        # Premium: no end, also for what was made on Basic.
+        self.set_plan("ada@example.com", "premium")
+        self.assertIsNone(repo.get_own_event(self.db, self.uid(), slug)["live_until"])
+        r = self.create(starts=self.later(days=200), ends="")
+        self.assertEqual(r.status_code, 201)
+        self.assertIsNone(repo.get_own_event(self.db, self.uid(), r.json["slug"])["live_until"])
+
+    def uid(self):
+        return self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+
     def test_optional_emails_can_be_switched_off(self):
         from softcard import repo
         slug = self.create().json["slug"]
@@ -2580,6 +2615,7 @@ class EventTests(HttpTestCase):
 
     def test_times_are_kept_in_the_owners_time_zone(self):
         from datetime import timezone
+        self.set_plan("ada@example.com", "premium")                       # far ahead: no end on Premium
         slug = self.create(starts="2030-01-15T18:30", ends="2030-01-15T21:00").json["slug"]
         row = self.db.one("SELECT starts_at, ends_at FROM events WHERE slug = %s", (slug,))
         self.assertEqual(row["starts_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"), "2030-01-15 12:30")
@@ -3140,6 +3176,26 @@ class InvitationTests(HttpTestCase):
         body.update(extra)
         return body
 
+    def test_basic_invitations_stay_live_for_the_set_days(self):
+        from datetime import datetime, timedelta, timezone
+        from softcard import repo, usage
+        db = self.app.extensions["softcard.db"]
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {},
+                                                      "limits": dict(usage.DEFAULTS["limits"], invitation_days=40)}, None, 0))
+        r = self.create(starts=self.later(days=45))
+        self.assertEqual((r.status_code, r.json["field"]), (400, "starts"))
+        self.assertIn("40 days", r.json["error"])
+        slug = self.create().json["slug"]                                 # 30 days ahead
+        self.assertIn("Live until", self.client.get("/dashboard/invitations/" + slug).data.decode())
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(starts=self.later(days=60))).status_code, 400)
+        # On the last day, the end of the day is cut to the time it stops being live.
+        until = db.one("SELECT live_until FROM invitations WHERE slug = %s", (slug,))["live_until"]
+        last = (until + timedelta(hours=6) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")   # an hour before, in UTC+6
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(starts=last)).status_code, 200)
+        self.assertEqual(db.one("SELECT ends_at FROM invitations WHERE slug = %s", (slug,))["ends_at"], until)
+        db.run("UPDATE invitations SET live_until = now() - interval '1 minute' WHERE slug = %s", (slug,))
+        self.assertIn("ended", self.app.test_client().get("/i/" + slug).data.decode().lower())
+
     def test_house_party(self):
         r = self.client.post("/api/invitations", json=self.party_body())
         self.assertEqual(r.status_code, 201, r.json)
@@ -3544,14 +3600,22 @@ class AdminTests(HttpTestCase):
         page = self.get("/usage").data.decode()
         self.assertIn("Free credits for every Basic account", page)
         self.assertIn("Nothing saved yet: 3 free credits", page)
+        self.assertIn("Days a Basic event stays live", page)
         base = re.search(r'name="base" value="(\d+)"', page).group(1)
-        self.assertEqual(self.post("/usage", {"base": base, "free_credits": "many"}).status_code, 400)
-        r = self.post("/usage", {"base": base, "free_credits": "7", "email_contact_received": "1", "email_event_joined": "1"})
+        limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
+                  "event_days": "60", "invitation_days": "120"}
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
+        r = self.post("/usage", dict(limits, base=base, free_credits="7", email_contact_received="1", email_event_joined="1"))
         self.assertEqual(r.status_code, 302)
         self.assertEqual(repo.usage_settings(db)["data"], {"free_credits": 7, "emails": {
-            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False}})
+            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False},
+            "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
+                       "event_days": 60, "invitation_days": 120}})
+        self.assertIn("Live 60 / 120 days", self.get("/usage").data.decode())
         self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
-        self.assertEqual(self.post("/usage", {"base": base, "free_credits": "8"}).status_code, 302)   # stale form
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
         self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
         # A user's page: credits, and a gift.
         self.register()

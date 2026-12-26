@@ -10,6 +10,7 @@
       <a class="back-link" href="/dashboard/invitations">{{ icon("chevron-left", "i-sm") }} Invitations</a>
       <h1>{{ inv.title }}</h1>
       <p>{{ icon(inv.kind_icon, "i-sm") }} {{ inv.kind_name }} · {{ inv.parts.text }} ({{ inv.parts.zone }})</p>
+      {% if inv.live_text %}<p class="help">{{ icon("clock", "i-sm") }} Live until {{ inv.live_text }}. Premium has no limit.</p>{% endif %}
     </div>
     <div class="btn-row">
       <a class="btn" href="{{ inv.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the invitation</a>

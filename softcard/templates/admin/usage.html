@@ -4,7 +4,7 @@
 <div class="container admin-main">
   <div class="page-head">
     <h1>Usage</h1>
-    <p>How much Basic accounts can create for free, and which emails Softcard sends besides the ones about the account itself.</p>
+    <p>The limits of each plan, how much Basic accounts can create for free, and which emails Softcard sends besides the ones about the account itself.</p>
   </div>
 
   <section class="card sp-add">
@@ -22,6 +22,19 @@
             <input class="input" id="free_credits" name="free_credits" type="number" min="0" max="{{ max_free }}" step="1" inputmode="numeric" required value="{{ form.free_credits }}" aria-describedby="h-free_credits"{% if field == 'free_credits' %} aria-invalid="true" autofocus{% endif %}>
             <p class="help" id="h-free_credits">A new event costs {{ costs.event }} credit{{ '' if costs.event == 1 else 's' }}, a new invitation {{ costs.invitation }}. Deleting one doesn't give its credit back. Profiles don't use credits, and Premium accounts have no limit. A change applies to every Basic account at once: raising it gives everyone more, lowering it leaves anyone who already used more with none left.</p>
           </div>
+        </fieldset>
+
+        <fieldset class="stack">
+          <legend><h3>Limits</h3></legend>
+          <div class="grid-2">
+            {% for key, (label, low, high, _) in limits.items() %}
+            <div class="field">
+              <label for="{{ key }}">{{ label }}</label>
+              <input class="input" id="{{ key }}" name="{{ key }}" type="number" min="{{ low }}" max="{{ high }}" step="1" inputmode="numeric" required value="{{ form[key] }}"{% if field == key %} aria-invalid="true" autofocus{% endif %}>
+            </div>
+            {% endfor %}
+          </div>
+          <p class="help">Changes count on every plan; a design change doesn't count. A Basic event or invitation stays live for the number of days after it was made, and its date must fall within them, so it can't be moved and used again. After that, guests see that it has ended. A new number of days applies to new events and invitations; Premium has no end, and what was made before stays as it is. Fewer profiles doesn't delete any: an account over the limit just can't add more.</p>
         </fieldset>
 
         <fieldset class="stack">
@@ -43,12 +56,14 @@
     {% if history %}
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Saved</th><th class="num">Free credits</th><th>Emails on</th></tr></thead>
+        <thead><tr><th>Saved</th><th class="num">Free credits</th><th>Limits</th><th>Emails on</th></tr></thead>
         <tbody>
         {% for h in history %}
           <tr>
             <td>{{ h.created_at|datetime }}<div class="small muted">By {{ h.admin_email or "a removed admin" }}</div></td>
             <td class="num">{{ h.data.free_credits }}</td>
+            {% set l = dict(defaults, **(h.data.limits or {})) %}
+            <td class="muted small">Profiles {{ l.free_profiles }} / {{ l.premium_profiles }}<br>Changes {{ l.event_edits }} / {{ l.invitation_edits }}<br>Live {{ l.event_days }} / {{ l.invitation_days }} days</td>
             <td class="muted">{{ email_names(h.data.emails) or "None" }}</td>
           </tr>
         {% endfor %}
@@ -56,7 +71,7 @@
       </table>
     </div>
     {% else %}
-      <div class="card-body muted">Nothing saved yet: {{ now.free_credits }} free credits, and all these emails are on.</div>
+      <div class="card-body muted">Nothing saved yet: {{ now.free_credits }} free credits, the limits shown above, and all these emails are on.</div>
     {% endif %}
   </section>
 </div>

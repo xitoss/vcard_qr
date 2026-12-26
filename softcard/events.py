@@ -158,7 +158,7 @@ def closes_at(e: Dict[str, Any]) -> datetime:
 def state(e: Dict[str, Any], now: Optional[datetime] = None) -> str:
     """open, full, closed (joining has closed) or ended."""
     now = now or datetime.now(timezone.utc)
-    if (e["ends_at"] or e["starts_at"]) < now:
+    if (e["ends_at"] or e["starts_at"]) < now or (e.get("live_until") and e["live_until"] <= now):
         return "ended"
     if closes_at(e) <= now:
         return "closed"
@@ -210,6 +210,7 @@ def view(e: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
     info = e["info"] or {}
     return dict(e, **urls(e), when=when_text(e), state=state(e), places_left=places_left(e), where=where_text(e),
                 edits_left=max(0, edit_limit - e["edits"]), day=_local(e["starts_at"], e["utc_offset"]),
+                live_text=usage.until_text(e.get("live_until"), e["utc_offset"]),
                 kind_label=KINDS.get(e["kind"], ""), in_person=e["kind"] != "online", online=e["kind"] != "in_person",
                 extras=[(label, info[key]) for key, label in INFO if info.get(key)],
                 map_url="https://www.google.com/maps/search/?api=1&query=" + quote(where_text(e))
@@ -485,6 +486,8 @@ def api_create():
         return api_error("Invalid request.", 400)
     try:
         d = validate_event(body, True)
+        d["live_until"] = usage.live_until(user, "event")
+        usage.check_live(d["starts_at"], d["ends_at"], d["live_until"], "event", d["utc_offset"])
         d["profile_id"] = _profile_id(user, body)
         cover = process_cover(body["cover"]) if body.get("cover") else None
     except ValidationError as exc:
@@ -506,10 +509,12 @@ def api_update(slug: str):
     body = _body()
     if body is None:
         return api_error("Invalid request.", 400)
-    if not SLUG_RE.match(slug) or not repo.get_own_event(db(), user["id"], slug):
+    old = repo.get_own_event(db(), user["id"], slug) if SLUG_RE.match(slug) else None
+    if not old:
         return api_error("This event does not exist.", 404)
     try:
         d = validate_event(body, False)
+        usage.check_live(d["starts_at"], d["ends_at"], old["live_until"], "event", d["utc_offset"])
         d["profile_id"] = _profile_id(user, body)
         cover = _cover(body)
     except ValidationError as exc:

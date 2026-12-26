@@ -211,6 +211,11 @@ def _sync_premium(conn, user_id: int) -> None:
                  "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
                  "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
                  "WHERE p.user_id = %s", (user_id, user_id))
+    # Premium has no end: what was made on Basic stays live from now on.
+    for table in ("events", "invitations"):
+        conn.execute("UPDATE " + table + " SET live_until = NULL WHERE user_id = %s AND live_until IS NOT NULL AND EXISTS ("
+                     "SELECT 1 FROM users u WHERE u.id = %s AND (u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
+                     "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ")))", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -1385,7 +1390,7 @@ def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
 # ------------------------------------------------------------------ events
 
 EVENT_COLUMNS = ("e.id, e.user_id, e.slug, e.title, e.host, e.starts_at, e.ends_at, e.utc_offset, e.place, e.online_url, "
-                 "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, "
+                 "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, e.live_until, "
                  "e.kind, e.venue, e.price, e.agenda, e.info, e.questions, e.phone_required, e.contact, e.profile_id, "
                  "e.design, e.logo IS NOT NULL AS has_logo, "
                  "e.cover IS NOT NULL AS has_cover, "
@@ -1445,8 +1450,8 @@ def create_event(db: Database, user_id: int, cost: Optional[int], free: int, d: 
             slug = new_slug()
             if conn.execute("SELECT 1 FROM events WHERE slug = %s", (slug,)).fetchone():
                 continue
-            conn.execute("INSERT INTO events (user_id, slug, cover, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, "
-                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover] + _event_values(d))
+            conn.execute("INSERT INTO events (user_id, slug, cover, live_until, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, %s, "
+                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover, d.get("live_until")] + _event_values(d))
             conn.execute("UPDATE users SET events_created = events_created + 1 WHERE id = %s", (user_id,))
             _spend_credits(conn, user_id, cost, "event", slug)
             return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
@@ -1559,7 +1564,7 @@ def forget_old_guests(db: Database, days: int) -> int:
 # ------------------------------------------------------------- invitations
 
 INVITE_COLUMNS = ("i.id, i.user_id, i.slug, i.kind, i.title, i.content, i.starts_at, i.ends_at, i.closes_at, i.utc_offset, "
-                  "i.palette, i.scenes, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, "
+                  "i.palette, i.scenes, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, i.live_until, "
                   "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id) AS replies, "
                   "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id AND NOT r.coming) AS declined, "
                   "(SELECT coalesce(sum(r.people), 0) FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) AS coming")
@@ -1621,9 +1626,9 @@ def create_invitation(db: Database, user_id: int, cost: Optional[int], free: int
             slug = new_slug()
             if conn.execute("SELECT 1 FROM invitations WHERE slug = %s", (slug,)).fetchone():
                 continue
-            row = conn.execute("INSERT INTO invitations (user_id, slug, palette, " + ", ".join(INVITE_FIELDS) + ") VALUES (%s, %s, %s, "
+            row = conn.execute("INSERT INTO invitations (user_id, slug, palette, live_until, " + ", ".join(INVITE_FIELDS) + ") VALUES (%s, %s, %s, %s, "
                                + ", ".join(["%s"] * len(INVITE_FIELDS)) + ") RETURNING id",
-                               [user_id, slug, d.get("palette", "")] + _invite_values(d)).fetchone()
+                               [user_id, slug, d.get("palette", ""), d.get("live_until")] + _invite_values(d)).fetchone()
             _attach_photos(conn, user_id, row["id"], d["content"])
             conn.execute("UPDATE users SET invitations_created = invitations_created + 1 WHERE id = %s", (user_id,))
             _spend_credits(conn, user_id, cost, "invitation", slug)

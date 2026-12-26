@@ -786,9 +786,11 @@ def create_admin_app(site_config, db: Database) -> Flask:
     def usage_settings():
         row = repo.usage_settings(db)
         now, error, field = usage.settings(), "", ""
-        form = {"free_credits": str(now["free_credits"]), **{"email_" + k: "1" if on else "" for k, on in now["emails"].items()}}
+        form = {"free_credits": str(now["free_credits"]), **{"email_" + k: "1" if on else "" for k, on in now["emails"].items()},
+                **{k: str(v) for k, v in now["limits"].items()}}
         if request.method == "POST":
-            form = {key: request.form.get(key, "")[:20] for key in ("free_credits", *("email_" + k for k in usage.OPTIONAL_EMAILS))}
+            form = {key: request.form.get(key, "")[:20]
+                    for key in ("free_credits", *("email_" + k for k in usage.OPTIONAL_EMAILS), *usage.LIMITS)}
             try:
                 new = usage.validate(form)
             except ValidationError as exc:
@@ -805,7 +807,8 @@ def create_admin_app(site_config, db: Database) -> Flask:
                     flash("Saved.", "ok")
                 return redirect(url_for("usage_settings"))
         return render_template("admin/usage.html", form=form, error=error, field=field, now=now, base=row["id"] if row else 0,
-                               emails=usage.OPTIONAL_EMAILS, costs=usage.COSTS, max_free=usage.MAX_FREE_CREDITS,
+                               emails=usage.OPTIONAL_EMAILS, costs=usage.COSTS, max_free=usage.MAX_FREE_CREDITS, limits=usage.LIMITS,
+                               defaults=usage.DEFAULTS["limits"],
                                history=repo.usage_settings_history(db), email_names=lambda e: ", ".join(
                                    usage.OPTIONAL_EMAILS[k][0] for k, on in e.items() if on and k in usage.OPTIONAL_EMAILS)), \
             400 if error else 200
