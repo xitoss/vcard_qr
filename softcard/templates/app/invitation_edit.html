@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, datetime_field %}
 {% extends "base.html" %}
 {% macro photo_pick(key, label, small=False, kind="") -%}
 <div class="photo-pick{{ ' photo-pick-sm' if small }}" data-photo{% if kind %} data-photo-kind="{{ kind }}"{% endif %}>
@@ -140,24 +140,11 @@
 
       <h2 class="editor-sub">When and where</h2>
       <div class="grid-2">
-        <div class="field">
-          <label for="f-starts">Date and time</label>
-          <input class="input" id="f-starts" name="starts" type="datetime-local" required value="{{ inv.starts if inv }}" aria-describedby="e-starts">
-          <p class="field-error" id="e-starts" hidden></p>
-        </div>
-        <div class="field">
-          <label for="f-closes">Reply by <span class="muted">(optional)</span></label>
-          <input class="input" id="f-closes" name="closes" type="datetime-local" value="{{ inv.closes if inv }}" aria-describedby="h-closes e-closes">
-          <p class="help" id="h-closes">Empty: guests can reply until it starts.</p>
-          <p class="field-error" id="e-closes" hidden></p>
-        </div>
+        {{ datetime_field("starts", "Date and time", inv.starts if inv, required=True) }}
+        {{ datetime_field("closes", "Reply by", inv.closes if inv, help="Empty: guests can reply until it starts.", default_time="23:45") }}
       </div>
-      <div class="field">
-        <label for="f-ends">The invitation ends <span class="muted">(optional)</span></label>
-        <input class="input" id="f-ends" name="ends" type="datetime-local" value="{{ inv.ends if inv }}" aria-describedby="h-ends e-ends">
-        <p class="help" id="h-ends">After this, the link only says that the invitation has ended: no names, photos or details. Empty: at the end of that day.</p>
-        <p class="field-error" id="e-ends" hidden></p>
-      </div>
+      {{ datetime_field("ends", "The invitation ends", inv.ends if inv, default_time="23:45",
+                        help="After this, the link only says that the invitation has ended: no names, photos or details. Empty: at the end of that day.") }}
       <p class="help" id="tz-note">Times are in your time zone.</p>
       <div class="grid-2">
         <div class="field">

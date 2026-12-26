@@ -237,6 +237,56 @@
     });
 
     renderQrs();
+    document.querySelectorAll('[data-datetime]').forEach(dateTime);
+  }
+
+  /** The shared date-and-time field (macro datetime_field): a date, a time every 15 minutes, and the moment in words.
+   *  The hidden input carries "YYYY-MM-DDTHH:MM" (or nothing) and fires "change" when it changes. */
+  function dateTime(box) {
+    var value = box.querySelector('input[type="hidden"]');
+    var date = box.querySelector('.dt-date');
+    var time = box.querySelector('.dt-time');
+    var clear = box.querySelector('[data-dt-clear]');
+    var said = document.getElementById('s-' + value.name);
+    var fallback = box.getAttribute('data-default-time') || '18:00';
+    var label = function (hhmm) {
+      var p = hhmm.split(':');
+      return new Date(2000, 0, 1, +p[0], +p[1]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    };
+    var current = time.value;
+    var times = [];
+    for (var m = 0; m < 1440; m += 15) times.push(('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2));
+    if (current && times.indexOf(current) < 0) { times.push(current); times.sort(); }
+    time.length = 1;
+    times.forEach(function (t) { time.add(new Option(label(t), t, false, t === current)); });
+
+    function show() {
+      var d = date.value, t = time.value;
+      if (clear) clear.hidden = !d && !t;
+      if (!said) return;
+      if (!d) { said.textContent = ''; return; }
+      var p = (d + 'T' + (t || fallback)).split(/[-T:]/);
+      said.textContent = new Date(+p[0], p[1] - 1, +p[2], +p[3], +p[4]).toLocaleString([],
+        { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+    function update() {
+      if (date.value && !time.value) time.value = fallback;
+      var next = date.value ? date.value + 'T' + time.value : '';
+      show();
+      if (next === value.value) return;
+      value.value = next;
+      value.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    date.addEventListener('change', update);
+    date.addEventListener('input', update);
+    time.addEventListener('change', function () {
+      if (!date.value) { date.focus(); show(); return; }
+      update();
+    });
+    // The whole box opens the calendar, not only the small icon (where the browser allows it).
+    date.addEventListener('click', function () { try { date.showPicker(); } catch (e) { /* not supported */ } });
+    if (clear) clear.addEventListener('click', function () { date.value = ''; time.value = ''; update(); date.focus(); });
+    show();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

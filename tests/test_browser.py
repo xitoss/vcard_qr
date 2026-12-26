@@ -394,7 +394,7 @@ class InvitationFormTests(BrowserTestCase):
         """Each type's form has different fields; the form must still send them all (Business has no first line)."""
         page = self.page
         self.log_in("premium")
-        starts = (datetime.date.today() + datetime.timedelta(days=20)).isoformat() + "T18:30"
+        day = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()
         cases = [("wedding", "", {"#f-name_0": "Sara", "#f-name_1": "Imran"}), ("birthday", "", {"#f-name": "Ayesha"}),
                  ("house_party", "", {"#f-host": "Sara"}),
                  ("business", "?occasion=opening", {"#f-company": "Nova Coffee", "#f-title": "Opening of our shop"}),
@@ -402,14 +402,36 @@ class InvitationFormTests(BrowserTestCase):
         for kind, query, fields in cases:
             with self.subTest(kind=kind + query):
                 page.goto("/dashboard/invitations/new/" + kind + query)
-                for selector, value in dict(fields, **{"#f-starts": starts}).items():
+                for selector, value in fields.items():
                     page.fill(selector, value)
+                page.fill("#f-starts", day)                  # the shared date-and-time field
+                page.select_option("#f-starts-time", "18:30")
+                expect(page.locator('[name="starts"]')).to_have_value(day + "T18:30")
+                expect(page.locator("#s-starts")).not_to_be_empty()     # the moment in words
                 page.click("#invite-save")
                 page.wait_for_url("**/dashboard/invitations/*?created=1")
         page.goto(page.url.split("?")[0] + "/edit")          # and a change to the last one
+        expect(page.locator("#f-starts-time")).to_have_value("18:30")
         page.fill("#f-message", "See you there")
+        page.fill("#f-closes", day)                          # a date alone gets the field's own time
+        expect(page.locator('[name="closes"]')).to_have_value(day + "T23:45")
+        page.click('[data-dt-clear][aria-label="Clear: Reply by"]')
+        expect(page.locator('[name="closes"]')).to_have_value("")
         page.click("#invite-save")
         page.wait_for_url("**?saved=1")
+
+    def test_event_form_uses_the_same_date_field(self):
+        page = self.page
+        self.log_in()
+        day = (datetime.date.today() + datetime.timedelta(days=9)).isoformat()
+        page.goto("/dashboard/events/new")
+        page.fill("#f-title", "Team dinner")
+        page.click("#event-save")                            # no date yet
+        expect(page.locator("#e-starts")).to_have_text("The start is required.")
+        page.fill("#f-starts", day)
+        page.select_option("#f-starts-time", "19:15")
+        page.click("#event-save")
+        page.wait_for_url("**/dashboard/events?created=*")
 
 
 if __name__ == "__main__":

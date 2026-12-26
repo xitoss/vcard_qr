@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, datetime_field %}
 {% extends "base.html" %}
 {% block title %}{{ "Change event" if event else "New event" }} · Softcard{% endblock %}
 {% block content %}
@@ -25,16 +25,8 @@
       </div>
 
       <div class="grid-2">
-        <div class="field">
-          <label for="f-starts">Starts</label>
-          <input class="input" id="f-starts" name="starts" type="datetime-local" required value="{{ event.starts if event }}" aria-describedby="e-starts">
-          <p class="field-error" id="e-starts" hidden></p>
-        </div>
-        <div class="field">
-          <label for="f-ends">Ends <span class="muted">(optional)</span></label>
-          <input class="input" id="f-ends" name="ends" type="datetime-local" value="{{ event.ends if event }}" aria-describedby="e-ends">
-          <p class="field-error" id="e-ends" hidden></p>
-        </div>
+        {{ datetime_field("starts", "Starts", event.starts if event, required=True) }}
+        {{ datetime_field("ends", "Ends", event.ends if event, default_time="21:00") }}
       </div>
       <p class="help" id="tz-note">Times are in your time zone.</p>
 
@@ -173,11 +165,7 @@
           <input class="input" id="f-max_people" name="max_people" type="number" min="1" max="100000" step="1" inputmode="numeric" value="{{ event.max_people if event and event.max_people }}" aria-describedby="e-max_people" placeholder="No limit">
           <p class="field-error" id="e-max_people" hidden></p>
         </div>
-        <div class="field">
-          <label for="f-closes">Joining closes <span class="muted">(optional)</span></label>
-          <input class="input" id="f-closes" name="closes" type="datetime-local" value="{{ event.closes if event }}" aria-describedby="e-closes">
-          <p class="field-error" id="e-closes" hidden></p>
-        </div>
+        {{ datetime_field("closes", "Joining closes", event.closes if event, default_time="23:45") }}
       </div>
       <p class="help">When the places are taken, the page shows “Full”. Without a closing time, joining closes when the event starts.</p>
       <label class="check"><input type="checkbox" id="f-phone_required"{% if event and event.phone_required %} checked{% endif %}> Guests must give a phone number</label>
