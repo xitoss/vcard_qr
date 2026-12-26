@@ -11,10 +11,10 @@
 {% set user = current_user() %}
 <section class="hero">
   <div class="container hero-grid">
-    <div>
-      <span class="eyebrow">{{ icon("qr", "i-sm") }} Business cards, events and invitations</span>
+    <div class="hero-text">
+      <span class="eyebrow">{{ icon("id-card", "i-sm") }} Digital business card</span>
       <h1>Your professional profile, <span class="accent">one scan away.</span></h1>
-      <p class="lead">Create a digital business card with your contact details and links. Print its QR code on a visiting card, and whoever scans it can save your contact with one tap, and share theirs with you. From the same account, plan events and send live invitations.</p>
+      <p class="lead">Create your digital business card, print its QR code, and let people save your contact in one tap, and share theirs with you.</p>
       <div class="btn-row">
         {% if user %}
           <a class="btn btn-primary btn-lg" href="/dashboard/profiles">Go to my profiles {{ icon("arrow-right") }}</a>
@@ -30,69 +30,90 @@
       </ul>
     </div>
 
+    {% set hs_steps = [("Create your profile", "Add your photo, job and contact details."),
+                       ("Share it by QR code", "One code for your card, your desk or your slides."),
+                       ("Customize as you need", "Pick your colours. The QR code stays the same."),
+                       ("Scan the QR, the profile opens", "Any phone camera, no app needed."),
+                       ("Save the contact, get theirs", "One tap to save. They can share their details too."),
+                       ("Cards, signatures and more", "All from the same profile.")] %}
     <div class="hs-wrap">
+      <ol class="visually-hidden">{% for t, s in hs_steps %}<li>{{ t }}. {{ s }}</li>{% endfor %}</ol>
       <div class="hs" aria-hidden="true">
-        <div class="hs-glow"></div>
-        <img class="hs-card" src="{{ asset('images/landing/card-corner.webp') }}" alt="" width="1050" height="600">
-        <div class="hs-phone">
-          <div class="hs-screen">
-            {# 1. the camera finds the QR code #}
-            <div class="scr scr-cam">
-              <p class="cam-hint">Point your camera at the code</p>
-              <div class="cam-view">
-                <div class="cam-qr" data-qr="{{ qr_url }}"></div>
-                <i class="cam-c c1"></i><i class="cam-c c2"></i><i class="cam-c c3"></i><i class="cam-c c4"></i>
-                <i class="cam-beam"></i>
+        <div class="hs-head">
+          <div class="hs-bars">{% for _ in hs_steps %}<i></i>{% endfor %}</div>
+          <div class="hs-caps">
+            {% for t, s in hs_steps %}<p class="hs-cap"><span>{{ loop.index }}</span><b>{{ t }}</b><small>{{ s }}</small></p>{% endfor %}
+          </div>
+        </div>
+        <div class="hs-stage">
+          <div class="hs-glow"></div>
+          <img class="hs-card" src="{{ asset('images/landing/card-corner.webp') }}" alt="" width="1050" height="600">
+          <div class="hs-x x-sig"><img src="{{ asset('images/landing/person.webp') }}" alt="" width="40" height="40"><div><b>Your Name</b><small>Your Job Title · Your Company Name</small><i>View my profile</i></div><em>{{ icon("mail", "i-sm") }} Email signature</em></div>
+          <div class="hs-x x-qr"><div data-qr="{{ qr_url }}"></div><em>{{ icon("download", "i-sm") }} QR code</em></div>
+          <div class="hs-x x-link">{{ icon("link", "i-sm") }} {{ site_name }}/p/your-name</div>
+          <div class="hs-phone">
+            <div class="hs-screen">
+              {# 1. create: the form fills itself in #}
+              <div class="scr scr-edit">
+                <p class="scr-title">New profile</p>
+                <div class="ed-photo"><span>{{ icon("image", "i-sm") }}</span><img src="{{ asset('images/landing/person.webp') }}" alt="" width="64" height="64"></div>
+                {% for label, value in [("Name", "Your Name"), ("Job title", "Your Job Title"), ("Company", "Your Company Name"), ("Mobile", "+880 1700 000000")] %}
+                <div class="ed-f"><small>{{ label }}</small><span><i>{{ value }}</i></span></div>
+                {% endfor %}
+                <span class="scr-btn ed-save">Save profile<i class="tap"></i></span>
               </div>
-              <div class="cam-link">{{ icon("globe", "i-sm") }} {{ site_name }}/p/your-name</div>
-            </div>
-            {# 2. the profile opens; Save contact #}
-            <div class="scr scr-profile">
-              <div class="pr-cover"></div>
-              <div class="pr-body">
-                <img class="pr-avatar pi" src="{{ asset('images/landing/person.webp') }}" alt="" width="76" height="76">
-                <b class="pi">Your Name</b>
-                <small class="pi">Your Job Title · Your Company Name</small>
-                <span class="pr-save pi">{{ icon("user-plus", "i-sm") }} Save contact<i class="pr-tap"></i></span>
-                <div class="pr-actions pi"><span>{{ icon("phone", "i-sm") }}</span><span>{{ icon("mail", "i-sm") }}</span><span>{{ icon("share", "i-sm") }}</span></div>
-                <div class="pr-box pi">
-                  <div>{{ icon("phone", "i-sm") }} +880 1700 000000</div>
-                  <div>{{ icon("mail", "i-sm") }} you@example.com</div>
-                  <div>{{ icon("map-pin", "i-sm") }} Your City</div>
+              {# 2. share: the QR code #}
+              <div class="scr scr-share">
+                <p class="scr-title">Share your profile</p>
+                <div class="sh-qr"><div data-qr="{{ qr_url }}"></div></div>
+                <div class="sh-link">{{ icon("link", "i-sm") }} {{ site_name }}/p/your-name</div>
+                <div class="sh-btns"><span>{{ icon("download", "i-sm") }} Download</span><span class="sh-copy"><b>{{ icon("copy", "i-sm") }} Copy link</b><b>{{ icon("check", "i-sm") }} Copied</b><i class="tap"></i></span></div>
+              </div>
+              {# 3. customize: the colour changes #}
+              <div class="scr scr-custom">
+                <div class="cu-cover"></div>
+                <div class="cu-body">
+                  <img src="{{ asset('images/landing/person.webp') }}" alt="" width="56" height="56">
+                  <b>Your Name</b><small>Your Job Title</small>
+                  <span class="cu-btn">{{ icon("user-plus", "i-sm") }} Save contact</span>
+                </div>
+                <div class="cu-panel">
+                  <small>Colour</small>
+                  <div class="cu-dots"><i></i><i></i><i></i><i></i><b class="cu-ring"></b></div>
+                  <div class="cu-qr"><div data-qr="{{ qr_url }}"></div><span>Your QR code stays the same</span></div>
                 </div>
               </div>
-              <div class="pr-toast">{{ icon("check", "i-sm") }} Saved to contacts</div>
-            </div>
-            {# 3. they share their details back #}
-            <div class="scr scr-contacts">
-              <div class="ct-head"><b>Contacts</b><em>1 new</em></div>
-              <div class="ct-row ct-new"><span class="ct-av">MN</span><div><b>My Name <em>New</em></b><small>Nice to meet you! Please call me on Sunday.</small></div></div>
-              <div class="ct-row"><span class="ct-av">CN</span><div><b>Client Name</b><small>Can you send me your price list?</small></div></div>
-              <div class="ct-row"><span class="ct-av">CU</span><div><b>Customer Name</b><small>Great to meet you at the fair.</small></div></div>
-              <div class="ct-row"><span class="ct-av">GN</span><div><b>Guest Name</b><small>Let's stay in touch.</small></div></div>
-            </div>
-            {# 4. a live invitation #}
-            <div class="scr scr-invite">
-              <svg class="iv-arch" viewBox="0 0 200 220"><path d="M30 220 V95 a70 70 0 0 1 140 0 V220" fill="none" stroke="currentColor" stroke-width="3"/><path d="M44 220 V97 a56 56 0 0 1 112 0 V220" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>
-              <i class="petal p1"></i><i class="petal p2"></i><i class="petal p3"></i><i class="petal p4"></i><i class="petal p5"></i>
-              <div class="iv-text">
-                <small>You're invited</small>
-                <b>Bride Name<br><span>&amp;</span><br>Groom Name</b>
-                <em>24 · 01 · 2027</em>
-                <span class="iv-join">Join</span>
+              {# 4. the camera finds the code #}
+              <div class="scr scr-cam">
+                <p class="cam-hint">Point your camera at the code</p>
+                <div class="cam-view">
+                  <div class="cam-qr" data-qr="{{ qr_url }}"></div>
+                  <i class="cam-c c1"></i><i class="cam-c c2"></i><i class="cam-c c3"></i><i class="cam-c c4"></i>
+                  <i class="cam-beam"></i>
+                </div>
+                <div class="cam-link">{{ icon("globe", "i-sm") }} {{ site_name }}/p/your-name</div>
+              </div>
+              {# 4-6. the profile; Save contact #}
+              <div class="scr scr-profile">
+                <div class="pr-cover"></div>
+                <div class="pr-body">
+                  <img class="pr-avatar pi" src="{{ asset('images/landing/person.webp') }}" alt="" width="64" height="64">
+                  <b class="pi">Your Name</b>
+                  <small class="pi">Your Job Title · Your Company Name</small>
+                  <span class="scr-btn pr-save pi">{{ icon("user-plus", "i-sm") }} Save contact<i class="tap"></i></span>
+                  <div class="pr-actions pi"><span>{{ icon("phone", "i-sm") }}</span><span>{{ icon("mail", "i-sm") }}</span><span>{{ icon("share", "i-sm") }}</span></div>
+                  <div class="pr-box pi">
+                    <div>{{ icon("phone", "i-sm") }} +880 1700 000000</div>
+                    <div>{{ icon("mail", "i-sm") }} you@example.com</div>
+                  </div>
+                </div>
+                <div class="pr-toast">{{ icon("check", "i-sm") }} Saved to contacts</div>
               </div>
             </div>
           </div>
+          <div class="hs-note">{{ icon("user-plus", "i-sm") }}<div><b>My Name</b><small>shared their details with you</small></div></div>
         </div>
-        <div class="hs-note hs-note-share">{{ icon("mail", "i-sm") }}<div><b>My Name</b><small>shared their details with you</small></div></div>
-        <div class="hs-note hs-note-guests">{{ icon("users", "i-sm") }}<div><b>24 guests</b><small>are coming</small></div></div>
       </div>
-      <ol class="hs-steps">
-        <li>Scan the card</li>
-        <li>Save the contact</li>
-        <li>Get their details</li>
-        <li>Invite your guests</li>
-      </ol>
     </div>
   </div>
 </section>

@@ -588,6 +588,10 @@ class PagesTests(HttpTestCase):
                      'Basic includes 3 events', 'id="invitations"', 'Basic includes 1 invitation', 'id="features"', 'id="how"', 'id="paths"',
                      'id="pricing"', 'id="faq"', "What is a live invitation?"):
             self.assertIn(part, html)
+        for step in ("Create your profile", "Share it by QR code", "Customize as you need", "Scan the QR, the profile opens",
+                     "Save the contact, get theirs", "Cards, signatures and more"):    # the cover animation tells the profile story
+            self.assertIn(f"<b>{step}</b>", html)                                    # shown in the animation
+            self.assertIn(f"<li>{step}. ", html)                                     # and listed for screen readers
         for made_up in ("Sara Rahman", "Northwind", "Ismail Hossain"):                # placeholders, not made-up people
             self.assertNotIn(made_up, html)
         self.assertIn("choose from 10 more", html)
