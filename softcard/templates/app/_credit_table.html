@@ -6,7 +6,7 @@
     {% for c in credit_history %}
       <tr>
         <td>{{ c.created_at|date }}</td>
-        <td>{% if c.reason == 'event' %}Event: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'invitation' %}Invitation: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'grant' %}Gift from Softcard{% else %}Bought credits{% endif %}</td>
+        <td>{% if c.reason == 'event' %}Event: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'invitation' %}Invitation: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'job' %}Job: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'grant' %}Gift from Softcard{% else %}Bought credits{% endif %}</td>
         <td>{{ "%+d"|format(c.delta) }}</td>
       </tr>
     {% endfor %}

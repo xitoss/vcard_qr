@@ -29,6 +29,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **A livelier landing page.** The cover (the designer's version) fits one laptop screen and tells the profile story in 6 steps of 4 seconds (create, share by QR code, customize, scan to open, save and get theirs, cards and signatures), with the step's title inside the animation, bars that jump to a step, and a pause button; it also pauses on hover and off screen. The landing page describes the planned free credits and no branding on any plan (T). Sections are compact (tighter spacing, FAQ in two columns). The design brief for a designer is `docs/LANDING_BRIEF.md`. Sections fade in as you scroll, a moving strip of key points, a dark Invitations section, a line that joins the three steps, and a moving closing band. Everything stands still with "reduce motion". Styles in `css/landing.css`, scroll reveal in `js/landing.js`. | `feature/landing-alive` | — |
 | **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
 | **Free credits for Basic, no branding (T).** Basic accounts get free credits, set by a manager under **Settings > Usage** (3 at first). A new event or invitation uses 1 credit, from the same credits; deleting one doesn't give it back, and what was made before uses none. Premium has no limit. The sidebar, the Events and Invitations pages and the create forms show the credits left. On a user's page in the admin panel, editors see the credits and can add some, with a note and a history. **Settings > Usage** also switches off the optional emails (shared contact details, event: somebody joined, event: the guest's confirmation, invitation: a guest replied); emails about the account itself are always sent. "Made with Softcard" is gone from profiles, events, invitations and the event card, on every plan. **Settings > Usage** also holds the limits: profiles on Basic and Premium, changes to an event's or invitation's details, and how many days a Basic event or invitation stays live (90 at first). Its date must fall within those days, so it can't be moved and used again; after them, guests see that it has ended. Premium has no end, and what was made before has none either | `feature/credits` | Database changes (migrations 031 and 032, run by themselves). The privacy policy, terms and refund policy changed: set their "Last updated" dates on release day. After deploying, set the credit packs under **Settings > Prices**. Check **Settings > Usage** after deploying. These lines can be removed from `infra/.env`, they are no longer read: `FREE_EVENT_QUOTA`, `FREE_INVITATION_QUOTA`, `FREE_MAX_PROFILES`, `PREMIUM_MAX_PROFILES`, `EVENT_EDIT_LIMIT`, `INVITATION_EDIT_LIMIT` |
+| **Jobs (U) and Find jobs (U2).** Owners post jobs (drafts are free; publishing uses 1 credit on Basic; 5 changes; live 90 days on Basic, both under **Settings > Usage**) with a public page, an application form they can set up (fields optional or required, up to 5 questions) and "Report this job". Applicants need no account: one email with a link confirms the application, which only then reaches the owner; the same link is the tracking page with the status, the interview (answer, add to calendar), withdraw and the application as a PDF. Without emails (switch **Job application confirmations**, or near the day's email limit) it goes straight through, marked "Email not confirmed". Owners see applicants with filters, sorting, search, a spreadsheet, bulk status, a 1–5 rating and private notes; invite to interviews (a time clash warning, change, cancel); and "Update applicant" writes a ready message for the email app, Gmail, Outlook or WhatsApp, with the tracking link. Sharing: a ready post, a square picture and an A4/A5 flyer, with the short link `/j/<number>`. **Find jobs** (`/jobs`, in the menu and footer): search, filters, pages, fixed pages for countries, cities, remote and job types; similar jobs on a job page. A listed job has JobPosting data and is in `/sitemap-jobs.xml`. The first public job of an account waits for a check under **Content > Jobs** in the admin panel (Approve, Hide, Block account); 3 reports hide a job until then. | `feature/jobs` | Database change (migration 033, runs by itself). The privacy policy (applying for a job) and terms (5c. Jobs) changed: set their "Last updated" dates on release day. After deploying, check **Content > Jobs** in the admin panel, and add `/sitemap-jobs.xml` in Google Search Console |
 
 ## Released in 2.0.14
 
@@ -128,6 +129,8 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
 | S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
 | T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
+| U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
+| U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
 
 ### A. Save contact opens directly on the phone
 
@@ -737,3 +740,331 @@ Basic users get a number of free credits to spend on any feature except profiles
 
 - **Account > Credits** shows what's left, the history (free credits, gifts, purchases, each event or invitation; gift notes stay admin-only) and the packs to buy.
 - **Buying credits:** up to 3 packs, set in the admin panel under **Prices > Credit packs**: one product in Paddle with a one-time price per pack, and the number of credits typed next to each price ID. Checkout is `/checkout?credits=pack1` (Basic only). The webhook (or the daily payments check) adds the credits of the price, times the quantity, with the Paddle transaction ID as the reference, so a payment counts once. The number of credits always comes from our saved prices, never from the browser, and a pack that was replaced still counts for payments already started. Bought credits don't expire and aren't refundable (Terms 4b, Refund Policy 4). A refund in Paddle doesn't remove credits by itself.
+
+### U. Jobs
+
+**Decisions (agreed before building)**
+
+- **Plans:** on Basic, publishing a job costs 1 credit (a draft is free), and the last date to apply must fall within the days a Basic job stays live (90 by default). Premium has no limit. Settings > Usage gets "Days a Basic job stays live" and "Changes to a job's details", like events.
+- **Applicants confirm their email.** An application reaches the employer only after the applicant clicks the link in the one email Softcard sends. That link confirms the application and is also the tracking link. The PDF is downloaded from the tracking page, never attached. Unconfirmed applications are deleted after 48 hours and don't count for "one application per email", so a stranger's email can't be used to block the real person. The page after submitting says "Check your email" and offers "Send the email again" (2 tries).
+- **Switch "Job application confirmations"** in Settings > Usage (emails). On (default): applicants confirm by email as above. Off, or when the day's emails are near the limit: no email is sent, the application goes straight to the employer marked "Email not confirmed", and the page shows the tracking link and document right away.
+- **No Softcard account needed** to apply. Later, signing in could fill in the form, but it will never be required.
+- **Bot check:** a hidden trap field and a minimum time to fill in the form, plus rate limits per visitor and per email. Cloudflare Turnstile later, if spam still gets through.
+- **The owner can delete a fake application**, which frees that email for the job.
+- **Legal pages:** the Privacy Policy and Terms get a Jobs section before release: the employer decides about the applications, Softcard stores them and deletes them 6 months after the job closes, and employers may not ask for money.
+- These decisions replace section 3's "the page shows the document and tracking link" and "the document attached": with confirmation on, both come through the email's tracking link.
+
+**Order of work** (each step merged into dev on its own)
+
+1. Job post, public job page, "Report this job", "Never pay money". One migration with all the jobs tables.
+2. Application form, confirm email, tracking page and document
+3. Applicant list and detail page, export
+4. Interviews and "Update applicant"
+5. Text, image and flyer
+6. Find jobs list, filters, fixed country, city, remote and job type pages (U2)
+7. SEO (JobPosting data, jobs sitemap), admin approval and reports (U2)
+
+**Plan**
+
+- Tables (migration 033): `job_posts` (the post; `jobs` was already taken by background tasks; contacts with "show on page" switches, form settings and up to 5 questions, status, Find jobs switch, approval, live until, posting and closing dates), `job_applications` (number, hashed tracking code, fields, answers, status, rating, notes; one confirmed application per email per job), `job_events` (status history, with what the applicant sees), `job_interviews`, `job_reports`.
+- Owner pages: `/dashboard/jobs`, `/dashboard/jobs/new`, `/dashboard/jobs/<number>`, `/dashboard/jobs/<number>/applicants`, `/dashboard/jobs/<number>/applicants/<seq>`, and Jobs in the dashboard sidebar.
+- Addresses: the job number identifies the job, so `/jobs/<any words>-1042` redirects to the current words; no table of old addresses is needed.
+- Tracking codes are made from `SECRET_KEY` and the application (only a hash is stored), so "Update applicant" can send the link again. Changing `SECRET_KEY` makes every tracking link stop working.
+- Public pages: `/jobs/<title-company-city-1042>` (job and form), `/track/<code>`, `/jobs`, `/jobs/<country>[/<city>]`, `/jobs/remote`, `/jobs/<job type>`, `/sitemap-jobs.xml`. Admin: `/admin/jobs`.
+
+---
+
+**Purpose**
+
+- Companies often post jobs on social media and get replies in Messenger, WhatsApp and phone calls, which are hard to organize. With Jobs, the owner posts a job vacancy on Softcard and shares it anywhere. Anyone can apply without an account. The owner sees, sorts and tracks all applicants in one place.
+- Names: "Jobs" in the app menu, "Job vacancy" on the public page, "Apply on Softcard" on images and flyers.
+- Professional look, the same for every job. No themes or customization, only the company logo.
+- No file uploads from applicants.
+- Softcard sends one email per application: the confirmation to the applicant. All later messages are sent by the owner from their own email or WhatsApp.
+
+---
+
+**1. Job post**
+
+| Field | Required | Type |
+|---|---|---|
+| Job title | Yes | Text |
+| Company name | Yes | Text, filled from the owner's profile |
+| Company logo, website, about the company | No | |
+| Job type | Yes | Full-time, part-time, contract, internship, temporary |
+| Workplace | Yes | On-site, hybrid, remote |
+| City and country | Yes, unless remote | Text and choice |
+| Number of vacancies | No | Number, default 1 |
+| Salary | Yes | Range, fixed amount or "Negotiable", with currency and period |
+| Minimum experience | No | Years, or "Freshers welcome" |
+| Education needed | No | Choice |
+| Duties | Yes | Text with simple lists |
+| Requirements and skills | Yes | Text with simple lists |
+| Benefits, working hours | No | Text |
+| Last date to apply | Yes | Date and time zone |
+
+Contact details:
+
+| Field | Required | Notes |
+|---|---|---|
+| Contact person | Yes | Name, and job title if wanted |
+| Email | Yes | Used in messages to applicants |
+| Tel | No | With country code |
+| WhatsApp | No | "Same as tel" checkbox |
+| Softcard | No | The owner picks one of their own profiles |
+
+- Each contact detail has a "Show on job page" switch. Contact person is on by default, the others are off.
+- All filled-in contact details appear in messages to applicants and on the tracking page.
+- Every job gets a job number and a permanent link and QR code.
+- Job status: Draft, Open, Paused, Closed. The job closes by itself after the last date. A paused or closed job page stays online and says that applications are paused or closed.
+
+**2. Application form**
+
+Always required: full name, email, phone with country code, current city, total experience in years.
+
+The owner sets each of these to Required, Optional or Hidden:
+
+- Highest education
+- Work history: up to 3 jobs (title, company, from, to)
+- Skills
+- Profile link: LinkedIn, Softcard, portfolio or an online CV
+- Expected salary (number, in the job's currency)
+- Can start from (now, 2 weeks, 1 month, 2 months or more)
+- Short message (up to 500 characters)
+
+Rules:
+
+- The owner can add up to 5 questions: yes/no, choice, number or short text.
+- Do not include fields for ID number, bank details, religion, marital status, age or photo.
+- Before submitting, show the email address and ask "Is this email correct?"
+- One application per email for each job. A second try says that this email has already been used, and shows no earlier details.
+- The form must be quick and easy on a phone.
+
+**3. After applying**
+
+- The page shows the application number, a large "Download application document" button and "Track your application".
+- Softcard sends one confirmation email with the job title, application number, tracking link and the document attached.
+- If the email is delayed or the address is wrong, the document download still works on the page.
+
+**4. Application document (PDF, A4, one page if possible)**
+
+- Title "Job application", application number, date and time applied.
+- Job: title, job number, company, location, job type, salary, date posted, last date, job page address as text.
+- Applicant: everything they submitted.
+- QR code that opens the tracking link, with the text "Scan the QR code to check your application status".
+- Notes at the bottom:
+  - "Keep this document private. Anyone who scans the code can see your application status."
+  - "This confirms that the application was submitted. It is not a job offer."
+
+**5. Tracking page**
+
+- Opens only with the applicant's private link or its QR code. There is no form anywhere to look up an application.
+- The link contains a long random code, not the application number. The page is `noindex`, never in the sitemap, and repeated wrong attempts are limited.
+- Shows: applicant name, job title, company, application number, date applied, current status, status history with dates, interview details and the employer's contact details.
+- Does not show the applicant's email, phone or answers, because other people may see the document.
+- The applicant can:
+  - answer an interview invitation: "I will come", "I can't come" or "Ask for another time"
+  - add the interview to their calendar
+  - withdraw the application
+- Each answer, and withdrawing, asks for confirmation.
+- The page works after the job closes, until the application is deleted.
+- If the owner scans the code while signed in, it opens that applicant's detail page in their account.
+- If an applicant loses the link, they contact the employer, who can send it again with "Update applicant". The job page never offers to find it.
+
+**6. Applicant list**
+
+- Columns: name, experience, expected salary, can start from, city, applied on, rating, status, interview.
+- Sort by any column. Filter by status, experience, education and answers to the owner's questions.
+- Search by name, email, phone or application number.
+- Count for each status at the top. New applicants show as a number in the app, not by email.
+- Selecting several applicants is only for changing their status. Their tracking pages update immediately, but no email is sent. Ask for confirmation first, and show how many applicants will be changed.
+- Export as a spreadsheet.
+- On a phone, the table becomes cards.
+
+**7. Applicant detail page**
+
+- All submitted details, interview, applicant's answer, private notes, a 1–5 rating and the history with dates.
+- "Previous" and "Next" move through the applicants in the current sort and filter order.
+- Status, rating, notes, "Invite to interview", "Update applicant", Call and WhatsApp are always easy to reach, also on a phone.
+- Notes and ratings are never shown to the applicant.
+
+**8. Applicant status**
+
+| Owner's status | What the applicant sees |
+|---|---|
+| New | Application received |
+| Shortlisted | Shortlisted |
+| Invited | Invited to an interview |
+| Interviewed | Interview completed |
+| Selected | Selected |
+| Hired | Hired |
+| Not selected | Not selected this time |
+| Withdrawn | Withdrawn |
+
+- When the owner changes the status, the tracking page shows it immediately.
+- Changing to "Not selected" asks first: "[Name] will see this on the tracking page. Continue?"
+- After changing one applicant's status, offer "Update applicant" so the owner can also send a message. This is optional.
+- The owner can move an applicant to any status, forwards or back.
+- If a status is corrected, the applicant's page shows only the correct one. The owner's history keeps both.
+
+**9. Inviting to an interview**
+
+1. The owner opens an applicant's detail page, reviews the details and clicks "Invite to interview".
+2. They enter date, time, time zone, type (in person, phone, video), place or link, and a note for the applicant.
+   - The form remembers the type, place, link and note from the last invitation for the same job.
+   - It warns if another applicant for this job already has that time.
+3. Softcard saves the interview, sets the status to Invited and opens "Update applicant" with the invitation ready.
+
+- The interview appears on the tracking page as soon as it is saved.
+- The applicant's answer shows on the detail page and in the applicant list.
+- Changing or cancelling an interview updates the tracking page and opens "Update applicant" with the right message ready.
+
+**10. "Update applicant" button**
+
+- Only on the applicant's detail page. Applicants are contacted one at a time. There are no group emails.
+- It creates a message from the latest status, with the applicant's name, job, interview, contact details and tracking link filled in. The owner can choose another message type and edit the text.
+- The tracking page is already up to date, so the message is only to tell the applicant.
+- Send from: email app, Gmail, Outlook or WhatsApp. The address, subject and text are already filled in. "Copy message" is always available.
+- Keep messages short, because email links have a length limit.
+- Softcard can't know if the email was sent, so the history says "Email opened", not "Email sent", with the message type and date.
+
+Every message ends with:
+
+Track your application: [tracking link]
+[Contact person], [Company name]
+[Email] [Tel] [WhatsApp] [Softcard link]
+
+Leave out contact details that are empty.
+
+Message types:
+
+| Type | Subject | Text |
+|---|---|---|
+| Under review | Your application for [Job title] | Dear [Name], we are reviewing your application for [Job title], which we received through Softcard on [date]. We will contact you when there is news. |
+| Shortlisted | You are shortlisted: [Job title] | Dear [Name], good news. You are shortlisted for [Job title]. We will contact you soon about the next step. |
+| Interview invitation | Interview invitation: [Job title] | Dear [Name], thank you for applying for [Job title] through Softcard (job no. [number], posted on [date]). We would like to invite you to an interview on [date] at [time], [place or link]. Please open your tracking link and tell us if you can come. |
+| Interview changed | New interview time: [Job title] | Dear [Name], your interview for [Job title] has changed. It is now on [date] at [time], [place or link]. We are sorry for the change. Please confirm on your tracking link. |
+| Interview reminder | Reminder: your interview for [Job title] | Dear [Name], this is a reminder of your interview on [date] at [time], [place or link]. |
+| Interview cancelled | Interview cancelled: [Job title] | Dear [Name], we are sorry, but your interview on [date] at [time] is cancelled. We will contact you if there is a new date. |
+| Selected | You are selected: [Job title] | Dear [Name], congratulations. You are selected for [Job title]. We will contact you about the next steps. |
+| Not selected | Your application for [Job title] | Dear [Name], thank you for your interest in [Job title] and for the time you gave us. We are sorry to tell you that you are not selected this time. We wish you success in your search. |
+| Own message | [Empty] | The owner writes it. |
+
+**11. Sharing the job**
+
+- **Text:** a ready post with title, company, location, salary, last date and link, with a Copy button.
+- **Image:** job highlights, QR code, short link and "Apply on Softcard". Square, for social media. Next to the download, remind the owner to add the link in the post text too.
+- **Flyer:** A4 and A5 PDF with more details, a large QR code and the link in print, to hand out or put on a notice board. It must also be clear in black and white.
+- The QR code on the image and flyer opens the job page.
+- Links shared on social media show a preview with title, company and location.
+- Job pages are `noindex` by default. The owner can switch on "Show in search engines".
+
+**12. Safety and privacy**
+
+- Only the owner can see the applicants of a job, after signing in.
+- The form says who receives the details and when they are deleted, and asks for agreement.
+- Applications are deleted 6 months after the job closes. The owner sees a notice in the app 14 days before.
+- Rate limit and bot check on the application form.
+- "Report this job" on every job page.
+- Every job page shows: "Never pay money to apply for a job."
+- The owner's email must be verified before publishing a job.
+- Escape all text from applicants. Allow only http and https links. In spreadsheets, block cells that start with = + - @.
+
+**13. Not at first**
+
+- Team members managing the same job
+- A public list of all jobs
+- Interview times that applicants choose themselves
+- Automatic scoring of applicants
+
+**14. How to build it**
+
+- Follow the app's existing design, code style and security rules.
+- Before writing code, show me your plan: database tables, pages, routes and the order of work.
+- Suggested order:
+  1. Job post and public job page
+  2. Application form, confirmation email, document and tracking page
+  3. Applicant list and detail page
+  4. Interviews and "Update applicant"
+  5. Text, image and flyer
+- Test each part on a phone and a computer before starting the next.
+
+### U2. Find jobs (public job list) and SEO
+
+This part is added to "U. Jobs". Where the two are different, follow this part. It replaces:
+- Section 11: "Job pages are noindex by default. The owner can switch on Show in search engines."
+- Section 13: "A public list of all jobs" is now included.
+
+**E1. Employer's choice**
+
+- One switch when publishing a job: "Show in Find jobs and on Google". On by default, and easy to see before publishing.
+- On: the job is in the Find jobs list, in the sitemap and open to search engines.
+- Off: only people with the link or QR code can find the job. It is `noindex`, and not in the list or the sitemap.
+- The owner can change it at any time.
+
+**E2. Find jobs page**
+
+- Add "Find jobs" to the main menu of the home page, on computer and phone, and to the footer. No account needed.
+- Search box: job title, skill or company. Second box: city or country.
+- Filters: job type, workplace, country, city, minimum experience, education, salary range, date posted. Remote jobs are easy to select.
+- Salary filter works only within one currency. Jobs with "Negotiable" salary can be included or left out.
+- Sort by newest (default) or last date to apply.
+- Each job in the list shows: logo, title, company, location, job type, salary, date posted, last date.
+- Show the number of results, the active filters and a "Clear all" button. If nothing is found, suggest removing a filter.
+- On a phone, filters open in a panel.
+- Only open jobs with the switch on are listed. Paused, closed and reported jobs that are hidden are not shown.
+- Clicking a job opens its normal job page, where the visitor applies as in section 2.
+- "Post a job" button for employers.
+
+**E3. Job page additions**
+
+- Links back to Find jobs and to the city page, up to 5 similar open jobs, and a Share button.
+- If the switch is off, do not show similar jobs or links to the list.
+- When a job is remote, ask the owner one more required field: "Applicants can be from" (one or more countries).
+
+**E4. SEO for each job page (switch on)**
+
+- Readable, permanent address: `/jobs/job-title-company-city-1042`. If the title changes, old addresses redirect to the new one.
+- Page title: "[Job title] at [Company], [City] | Softcard". Unique description with job type, salary and last date.
+- One H1 with the job title, clear headings, and all job text in the HTML from the server, not loaded later by JavaScript.
+- Canonical address, breadcrumbs, and a preview image for social media.
+- Add `JobPosting` structured data (JSON-LD), only on single job pages:
+  - title, description (the full text), datePosted, validThrough, employmentType
+  - hiringOrganization with name, logo and website
+  - jobLocation, or for remote jobs jobLocationType and applicantLocationRequirements
+  - baseSalary only when a real salary is given, never for "Negotiable"
+  - identifier (job number), directApply
+- Structured data must always match what visitors see on the page.
+- Never change the posting date unless the job is really posted again.
+- When a job is paused, closed or past its last date: remove the structured data at once, set `noindex` and remove it from the list and sitemap. The page itself stays online and says it is closed.
+
+**E5. SEO for the list pages**
+
+- `/jobs` is indexable, with its own title, description and short introduction.
+- Create fixed pages for useful searches, for example `/jobs/malaysia`, `/jobs/bangladesh/dhaka`, `/jobs/remote` and `/jobs/internship`. Each has its own title, heading, short introduction and links to related pages.
+- A fixed page is indexable only when it has at least 5 open jobs. Below that it is `noindex`.
+- Pages with filters or search words in the address are `noindex`, so search engines don't find thousands of similar pages.
+- Page numbers are normal links that search engines can follow.
+- Do not put `JobPosting` structured data on list pages.
+
+**E6. Technical SEO**
+
+- A separate jobs sitemap that updates when a job is published, changed or closed, with real change dates.
+- Fast pages: small images, little JavaScript, good Core Web Vitals on a phone.
+- Never index application forms, tracking pages, application documents or the owner's pages.
+- Test with Google's Rich Results Test, and check Search Console after launch.
+
+**E7. Quality and safety of the public list**
+
+- The first public job from each new account is checked by an admin before it appears in Find jobs and on Google. The job link works immediately, so the owner can already share it.
+- After one approved job, later jobs appear immediately.
+- Admin page: jobs to check, reported jobs, with Approve, Hide and Block account.
+- After 3 reports from different visitors, a job is hidden from the list until an admin checks it.
+- Not allowed: jobs that ask for money, jobs without a real company or duties, copies of the same job, and adverts that are not jobs.
+- "Report this job" and "Never pay money to apply for a job" stay on every job page.
+
+**E8. Not at first**
+
+- Job alerts by email
+- Saved jobs
+- Public company pages with all their jobs

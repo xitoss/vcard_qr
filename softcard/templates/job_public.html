@@ -1,0 +1,148 @@
+{% from "_macros.html" import icon, favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {% if not ld %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  <meta name="theme-color" content="#0b3d3a">
+  <title>{{ j.title }} at {{ j.company }}{% if j.city %}, {{ j.city }}{% endif %} | Softcard</title>
+  <meta name="description" content="{{ j.type_label }} · {{ j.location }} · {{ j.salary }} · Apply by {{ j.until_day }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ j.title }} at {{ j.company }}">
+  <meta property="og:description" content="{{ j.location }} · {{ j.type_label }} · {{ j.salary }}">
+  <meta property="og:url" content="{{ j.link }}">
+  {% if ld %}<link rel="canonical" href="{{ j.link }}">
+  {% for block in ld %}<script type="application/ld+json">{{ block|tojson }}</script>
+  {% endfor %}{% endif %}
+  <meta property="og:site_name" content="Softcard">
+  <meta name="twitter:card" content="summary">
+  {% if j.logo %}<meta property="og:image" content="{{ base_url }}{{ j.logo }}">{% endif %}
+  {{ favicon_links() }}
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="event-body job-body">
+<main class="event-page job-page" id="main">
+  {% if listed %}
+  <nav class="job-crumbs" aria-label="Breadcrumb">
+    <a href="/jobs">Find jobs</a>{% if place_link %} <span aria-hidden="true">›</span> <a href="{{ place_link.href }}">{{ place_link.label }}</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% if owner and j.state == "draft" %}
+  <div class="alert alert-warn" role="status">{{ icon("eye") }}<span>Preview of your draft. Only you can see it. <a href="{{ j.page }}">Back to the job</a></span></div>
+  {% endif %}
+
+  <article class="card event-card job-card">
+    <div class="event-card-body">
+      <header class="job-head">
+        <div class="job-logo-box job-logo-lg" aria-hidden="true">{% if j.logo and j.state != "draft" %}<img src="{{ j.logo }}" alt="">{% elif j.own_logo and owner %}<img src="{{ j.own_logo }}" alt="">{% else %}{{ icon("briefcase") }}{% endif %}</div>
+        <div>
+          <p class="job-kicker">Job vacancy · No. {{ j.number }}</p>
+          <h1>{{ j.title }}</h1>
+          <p class="job-company">{{ j.company }}</p>
+        </div>
+      </header>
+      <ul class="event-info job-info">
+        <li>{{ icon("map-pin") }}<span>{{ j.location }}</span></li>
+        <li>{{ icon("briefcase") }}<span>{{ j.type_label }}{% if j.vacancies > 1 %} · {{ j.vacancies }} vacancies{% endif %}</span></li>
+        <li>{{ icon("tag") }}<span>{{ j.salary }}</span></li>
+        {% if j.experience_label %}<li>{{ icon("award") }}<span>{{ j.experience_label }}</span></li>{% endif %}
+        {% if j.education_label %}<li>{{ icon("graduation") }}<span>{{ j.education_label }}</span></li>{% endif %}
+        {% if j.hours %}<li>{{ icon("clock") }}<span>{{ j.hours }}</span></li>{% endif %}
+        <li>{{ icon("calendar") }}<span>Apply by <strong>{{ j.until_text }}</strong>{% if j.posted_day %} · Posted {{ j.posted_day }}{% endif %}</span></li>
+      </ul>
+      {% if j.state in ("open", "draft") %}<div class="btn-row"><a class="btn btn-primary" href="#apply">{{ icon("arrow-right", "i-sm") }} Apply now</a></div>{% endif %}
+
+      {% for title, blocks in (("Duties", j.duties_blocks), ("Requirements and skills", j.requirements_blocks), ("Benefits", j.benefits_blocks)) if blocks %}
+      <section class="event-sec">
+        <h2>{{ title }}</h2>
+        {% for b in blocks %}{% if b.list %}<ul class="job-list">{% for item in b.list %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p class="job-text">{{ b.text }}</p>{% endif %}{% endfor %}
+      </section>
+      {% endfor %}
+
+      {% if j.company_about or j.company_site %}
+      <section class="event-sec">
+        <h2>About {{ j.company }}</h2>
+        {% if j.company_about %}<p class="job-text">{{ j.company_about }}</p>{% endif %}
+        {% if j.company_site %}<p><a href="{{ j.company_site }}" target="_blank" rel="noopener noreferrer nofollow">{{ icon("globe", "i-sm") }} {{ j.company_site|replace("https://", "")|replace("http://", "") }}</a></p>{% endif %}
+      </section>
+      {% endif %}
+
+      {% if contact.any %}
+      <section class="event-sec">
+        <h2>Contact</h2>
+        {% if contact.name %}<p class="event-contact-name">{{ contact.name }}{% if contact.title %}, {{ contact.title }}{% endif %}</p>{% endif %}
+        {% if contact.email or contact.phone or contact.wa %}
+        <div class="btn-row">
+          {% if contact.email %}<a class="btn btn-sm" href="mailto:{{ contact.email }}">{{ icon("mail", "i-sm") }} Email</a>{% endif %}
+          {% if contact.phone %}<a class="btn btn-sm" href="tel:{{ contact.tel }}">{{ icon("phone", "i-sm") }} Call</a>{% endif %}
+          {% if contact.wa %}<a class="btn btn-sm" href="{{ contact.wa }}" target="_blank" rel="noopener noreferrer">{{ icon("whatsapp", "i-sm") }} WhatsApp</a>{% endif %}
+        </div>
+        {% endif %}
+        {% if contact.profile %}<a class="event-softcard" href="{{ contact.profile.link }}" target="_blank" rel="noopener"><img src="/assets/images/brand/icon-light.svg" alt="Softcard" width="20" height="20"> @{{ contact.profile.handle }}</a>{% endif %}
+      </section>
+      {% endif %}
+    </div>
+  </article>
+
+  <section class="card event-join job-apply" id="apply" aria-labelledby="apply-title">
+    {% if j.state == "open" or j.state == "draft" %}
+      {% include "_job_apply.html" %}
+    {% else %}
+    <div class="card-body event-done">
+      <h2 id="apply-title">{{ "Applications are paused" if j.state == "paused" else "Applications are closed" }}</h2>
+      <p class="muted">{{ "The employer has paused this job for now. Please check again later." if j.state == "paused" else "This job no longer accepts applications." }}</p>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if listed %}
+  <div class="job-share-row">
+    <button type="button" class="btn btn-sm" id="share-job" data-url="{{ j.link }}" data-title="{{ j.title }} at {{ j.company }}">{{ icon("share", "i-sm") }} Share this job</button>
+    <a class="btn btn-sm btn-ghost" href="/jobs">{{ icon("briefcase", "i-sm") }} More jobs</a>
+  </div>
+  {% if similar %}
+  <section class="card job-similar" aria-labelledby="similar-title">
+    <div class="card-body">
+      <h2 id="similar-title">Similar jobs</h2>
+      <ul class="job-results job-results-sm">
+        {% for s in similar %}{% include "_job_result.html" %}{% endfor %}
+      </ul>
+      {% if place_link %}<p><a href="{{ place_link.href }}">{{ place_link.label }}</a> · <a href="/jobs">All jobs</a></p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+  {% endif %}
+
+  <div class="job-safety">
+    <p>{{ icon("shield", "i-sm") }} <strong>Never pay money to apply for a job.</strong> Softcard doesn't check employers. If anyone asks you for money, report the job.</p>
+    <p class="job-foot-row">
+      <button type="button" class="link-btn" id="report-open">{{ icon("alert", "i-sm") }} Report this job</button>
+      <a href="/">Made with Softcard</a>
+    </p>
+  </div>
+</main>
+
+<dialog class="modal" id="report-dialog" aria-labelledby="report-title">
+  <form id="report-form" data-url="/api/jobs/{{ j.number }}/report" novalidate>
+    <div class="modal-head"><h2 id="report-title">Report this job</h2></div>
+    <div class="modal-body stack">
+      <div class="alert alert-error" id="report-error" role="alert" hidden></div>
+      <fieldset class="field">
+        <legend class="label">What is wrong?</legend>
+        {% for key, label in reasons.items() %}<label class="check"><input type="radio" name="reason" value="{{ key }}"> {{ label }}</label>{% endfor %}
+      </fieldset>
+      <div class="field">
+        <label for="r-details">Details <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="r-details" name="details" rows="3" autocomplete="off" maxlength="1000"></textarea>
+      </div>
+      <p class="help">Softcard checks reported jobs. The employer doesn't see who reported it.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-danger" id="report-send" data-busy-text="Sending…">Send report</button>
+    </div>
+  </form>
+</dialog>
+<script src="{{ asset('js/job-public.js') }}"></script>
+</body>
+</html>

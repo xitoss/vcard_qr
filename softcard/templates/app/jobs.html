@@ -1,0 +1,78 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Jobs · Softcard{% endblock %}
+{% block content %}
+{% set plan = user.plan_info %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Jobs</h1>
+      <p>Post a job vacancy and share it anywhere. People apply without an account, and you see, sort and track every applicant in one place.</p>
+    </div>
+    <a class="btn btn-primary" href="/dashboard/jobs/new">{{ icon("plus") }} New job</a>
+  </div>
+
+  <div class="card plan-strip">
+    <div class="copy">
+      {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+      {% if quota.total is none %}
+        <span><strong>No limit</strong> on jobs. A published job's details can be changed {{ edit_limit }} times.</span>
+      {% else %}
+        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. Publishing a job uses {{ quota.cost }}; drafts are free.</span>
+        <span class="meter{{ ' full' if not quota.enough }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int if quota.total else 100 }}"></span></span>
+      {% endif %}
+    </div>
+    {% if not plan.premium %}
+      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} No limits with Premium</a>
+    {% endif %}
+  </div>
+
+  {% if not quota.enough %}
+  <div class="alert alert-warn mt-1" role="status">
+    {{ icon("info") }}<span>You have no credits left to publish a job. You can still save drafts. <a href="/account/credits">See your credits</a>, or <a href="/account#plan">upgrade to Premium</a> to post as many jobs as you like.</span>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="event-list mt-2" id="jobs">
+    {% for j in items %}
+    <li class="card event-row job-row" data-number="{{ j.number }}" data-title="{{ j.title }}" data-link="{{ j.link }}">
+      <div class="job-logo-box" aria-hidden="true">{% if j.own_logo %}<img src="{{ j.own_logo }}" alt="">{% else %}{{ icon("briefcase") }}{% endif %}</div>
+      <div class="event-main">
+        <h2><a href="{{ j.page }}">{{ j.title }}</a> <span class="badge {{ j.state_class }}">{{ j.state_label }}</span>{% if j.number|string == created %} <span class="badge badge-brand">New</span>{% endif %}</h2>
+        <p class="event-when">{{ icon("briefcase", "i-sm") }} {{ j.company }} · {{ j.type_label }}</p>
+        <p class="event-when">{{ icon("map-pin", "i-sm") }} {{ j.location }}</p>
+        <p class="event-facts">
+          <span>{{ icon("users", "i-sm") }} {{ "{:,}".format(j.applicants) }} applicant{{ '' if j.applicants == 1 else 's' }}{% if j.unseen %} <span class="badge badge-brand">{{ j.unseen }} new</span>{% endif %}</span>
+          <span>{{ icon("calendar", "i-sm") }} Apply by {{ j.until_day }}</span>
+          {% if j.edits_left is not none %}<span>{{ icon("edit", "i-sm") }} {{ j.edits_left }} change{{ '' if j.edits_left == 1 else 's' }} left</span>{% endif %}
+          <span class="muted">No. {{ j.number }}</span>
+        </p>
+      </div>
+      <div class="event-do">
+        <a class="btn btn-sm" href="{{ j.page }}">{{ icon("users", "i-sm") }} Applicants and link</a>
+        {% if j.state != "draft" %}<button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link of {{ j.title }}">{{ icon("copy", "i-sm") }}</button>{% endif %}
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ j.path }}" target="_blank" rel="noopener" title="{{ 'Preview' if j.state == 'draft' else 'Open the job page' }}" aria-label="Open the page of {{ j.title }}">{{ icon("external", "i-sm") }}</a>
+        {% if j.edits_left is none or j.edits_left %}<a class="btn btn-sm btn-ghost btn-icon" href="{{ j.edit }}" title="Change" aria-label="Change {{ j.title }}">{{ icon("edit", "i-sm") }}</a>{% endif %}
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete {{ j.title }}">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="card empty mt-2">
+    <div class="empty-icon">{{ icon("briefcase") }}</div>
+    <h2>Post your first job</h2>
+    <p>Instead of replies in messages and calls, every applicant fills in the same short form. You get a link, a QR code and a picture to share on social media.</p>
+    <a class="btn btn-primary btn-lg" href="/dashboard/jobs/new">{{ icon("plus") }} Post a job</a>
+  </div>
+  {% endif %}
+</div>
+
+{% include "app/_job_delete.html" %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/jobs.js') }}"></script>
+{% endblock %}

@@ -594,6 +594,43 @@ def create_admin_app(site_config, db: Database) -> Flask:
         flash("%s can no longer be used to register." % email, "ok")
         return redirect(url_for("blocked"))
 
+    # ---------------------------------------------------------------- jobs
+
+    @app.get("/jobs")
+    @login_required
+    def admin_jobs():
+        from . import jobs as job_texts
+
+        def show(rows):
+            for r in rows:
+                r["path"] = "%s/jobs/%s-%d" % (site_url(), job_texts.words(r), r["number"])
+                r["location"] = job_texts.location_text(r)
+                r["salary"] = job_texts.salary_text(r)
+            return rows
+        return render_template("admin/jobs.html", to_check=show(repo.admin_jobs_to_check(db)),
+                               reported=show(repo.admin_reported_jobs(db)), hide_after=repo.JOB_HIDE_REPORTS,
+                               reasons=job_texts.REPORT_REASONS)
+
+    @app.post("/jobs/<int:number>/<action>")
+    @editor_required
+    def admin_job_action(number: int, action: str):
+        if action not in ("approve", "hide", "block"):
+            abort(404)
+        if action == "block":
+            row = db.one("SELECT user_id FROM job_posts WHERE number = %s", (number,))
+            if not row:
+                abort(404)
+            repo.set_disabled(db, row["user_id"], True)
+            repo.admin_job_action(db, number, "hide")
+            log.info("admin %s suspended user %s because of job %s", current_admin()["id"], row["user_id"], number)
+            flash("The account is suspended: its jobs, profiles and pages are offline. Undo it on the user's page.", "ok")
+            return redirect(url_for("admin_jobs"))
+        if not repo.admin_job_action(db, number, action):
+            abort(404)
+        log.info("admin %s %s job %s", current_admin()["id"], "approved" if action == "approve" else "hid", number)
+        flash("Job %d %s." % (number, "is shown in Find jobs" if action == "approve" else "is hidden from Find jobs"), "ok")
+        return redirect(url_for("admin_jobs"))
+
     @app.post("/blocked/remove")
     @editor_required
     def blocked_remove():

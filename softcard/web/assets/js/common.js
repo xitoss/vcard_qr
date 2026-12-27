@@ -9,11 +9,12 @@
 
   // ------------------------------------------------------------------ API
 
-  function ApiError(message, field, status) {
+  function ApiError(message, field, status, data) {
     this.name = 'ApiError';
     this.message = message;
     this.field = field || '';
     this.status = status || 0;
+    this.data = data || null;
   }
   ApiError.prototype = Object.create(Error.prototype);
   ApiError.prototype.constructor = ApiError;
@@ -41,7 +42,7 @@
         (res.status === 413 ? 'This is too large to save. Try a smaller photo.' :
          res.status === 429 ? 'Too many requests. Please try again later.' :
          'Something went wrong (error ' + res.status + '). Please try again.');
-      throw new ApiError(message, data && data.field, res.status);
+      throw new ApiError(message, data && data.field, res.status, data);
     }
     return data || {};
   }

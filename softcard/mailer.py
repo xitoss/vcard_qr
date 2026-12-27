@@ -58,6 +58,8 @@ EMAILS: Dict[str, EmailType] = {
                               "To a guest who joined an event: the details, their event card, a calendar file and a 'Can't come' link."),
     "event_guest": EmailType("{name} is coming to {title}",
                              "To the owner of an event when somebody joins (the owner can switch it off)."),
+    "job_apply": EmailType("Confirm your application: {title}",
+                           "To a job applicant: the link that confirms the application and opens its tracking page."),
     "invitation_reply": EmailType("{name} replied to your invitation",
                                   "To the owner of an invitation when a guest replies (the owner can switch it off)."),
     # Admin panel accounts (separate from user accounts).

@@ -13,6 +13,7 @@ Without TEST_DATABASE_URL they are skipped.
 import base64
 import io
 import json
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import shutil
@@ -3603,17 +3604,18 @@ class AdminTests(HttpTestCase):
         self.assertIn("Days a Basic event stays live", page)
         base = re.search(r'name="base" value="(\d+)"', page).group(1)
         limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
-                  "event_days": "60", "invitation_days": "120"}
+                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30"}
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
         r = self.post("/usage", dict(limits, base=base, free_credits="7", email_contact_received="1", email_event_joined="1"))
         self.assertEqual(r.status_code, 302)
         self.assertEqual(repo.usage_settings(db)["data"], {"free_credits": 7, "emails": {
-            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False},
+            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False,
+            "job_application": False},
             "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
-                       "event_days": 60, "invitation_days": 120}})
-        self.assertIn("Live 60 / 120 days", self.get("/usage").data.decode())
+                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30}})
+        self.assertIn("Live 60 / 120 / 30 days", self.get("/usage").data.decode())
         self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
         self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
@@ -3893,13 +3895,14 @@ class AdminTests(HttpTestCase):
         groups, current, links = menu(self.get("/prices").data.decode())
         self.assertEqual(groups, ["People", "Content", "Settings"])
         self.assertEqual(current, ["Settings"])
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/usage", "/admins", "/account"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/emails", "/prices", "/ads", "/usage",
+                                 "/admins", "/account"])
         self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
         self.assertEqual(menu(self.get("/").data.decode())[1], [])
 
         groups, current, links = menu(self.get("/articles", viewer).data.decode())
-        self.assertEqual(groups, ["People"])                       # Content holds only Articles: a plain link
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/account"])
+        self.assertEqual(groups, ["People", "Content"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/account"])
         self.assertIn('href="/articles" class="active" aria-current="page"', self.get("/articles", viewer).data.decode())
 
     def test_add_sponsor(self):
@@ -5884,6 +5887,677 @@ class PricesTests(HttpTestCase):
         for amount, currency, text in ((200, "USD", "$2"), (1050, "USD", "$10.50"), (5, "USD", "$0.05"),
                                        (123456, "EUR", "\u20ac1,234.56"), (1200, "JPY", "JPY 1,200"), (900, "AUD", "AUD 9")):
             self.assertEqual(price_label(amount, currency), text)
+
+
+class JobTests(HttpTestCase):
+    """Jobs: drafts, publishing with credits, changes, status, the public page and reports."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+
+    @staticmethod
+    def later(days=20, hour=23):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=45).strftime("%Y-%m-%dT%H:%M")
+
+    def body(self, **extra):
+        body = {"title": "Office assistant", "company": "Your Company Name", "job_type": "full_time", "workplace": "on_site",
+                "city": "Dhaka", "country": "BD", "vacancies": 2, "salary_kind": "range", "salary_min": 25000,
+                "salary_max": 35000, "currency": "BDT", "salary_period": "month", "experience": 1, "education": "bachelor",
+                "duties": "Answer calls.\n- Keep files\n- Book meetings", "requirements": "- Good English", "benefits": "",
+                "hours": "9:00 to 18:00", "apply_until": self.later(), "utc_offset": 360,
+                "contact": {"name": "Your Name", "email": "hr@example.com", "phone": "+880 1711-000000", "whatsapp_same": True,
+                            "show": {"name": True, "phone": True}}}
+        body.update(extra)
+        return body
+
+    def create(self, publish=True, **extra):
+        return self.client.post("/api/jobs", json=dict(self.body(**extra), publish=publish))
+
+    def test_draft_publish_and_credits(self):
+        r = self.create(publish=False)
+        self.assertEqual(r.status_code, 201, r.json)
+        n = r.json["number"]
+        self.assertFalse(r.json["published"])
+        self.assertIn("3 of 3", self.client.get("/dashboard/jobs").data.decode())         # a draft is free
+        page = "/jobs/office-assistant-your-company-name-dhaka-%d" % n
+        self.assertEqual(self.app.test_client().get(page).status_code, 404)             # drafts are private
+        self.assertIn("Preview of your draft", self.client.get(page).data.decode())
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % n, json={}).status_code, 200)
+        self.assertIn("2 of 3", self.client.get("/dashboard/jobs").data.decode())
+        html = self.app.test_client().get(page).data.decode()
+        self.assertIn("Office assistant", html)
+        self.assertIn("BDT 25,000 – 35,000 a month", html)
+        self.assertIn("Never pay money to apply for a job", html)
+        self.assertIn("<li>Keep files</li>", html)
+        self.assertIn('tel:+8801711000000', html)            # shown
+        self.assertNotIn("hr@example.com", html)              # not chosen for the page
+        # Other words in the address redirect to the current one.
+        r = self.app.test_client().get("/jobs/old-words-%d" % n)
+        self.assertEqual((r.status_code, r.headers["Location"]), (301, page))
+        self.assertEqual(self.app.test_client().get(page).headers["X-Robots-Tag"], "noindex, nofollow")
+        # Credits: published twice uses one; the credit history names the job.
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "closed"}).status_code, 200)
+        self.assertIn("Applications are closed", self.app.test_client().get(page).data.decode())
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % n, json={}).status_code, 200)
+        self.assertIn("2 of 3", self.client.get("/dashboard/jobs").data.decode())
+        self.assertIn("Job: Office assistant", self.client.get("/account/credits").data.decode())
+        for _ in range(2):
+            self.assertTrue(self.create().json["published"])
+        r = self.create()
+        self.assertEqual(r.status_code, 201)
+        self.assertFalse(r.json["published"])                 # saved as a draft, with the reason
+        self.assertIn("no credits left", r.json["error"])
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % r.json["number"], json={}).status_code, 200)
+
+    def test_validation_and_basic_days(self):
+        cases = [({"title": ""}, "title"), ({"job_type": "x"}, "job_type"), ({"country": ""}, "country"),
+                 ({"country": "ZZ"}, "country"), ({"salary_max": 100}, "salary_max"), ({"currency": "XYZ"}, "currency"),
+                 ({"duties": ""}, "duties"), ({"apply_until": "2020-01-01T10:00"}, "apply_until"),
+                 ({"contact": {"name": "Your Name"}}, "contact_email"), ({"apply_until": self.later(days=120)}, "apply_until")]
+        for extra, field in cases:
+            r = self.create(**extra)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), extra)
+        # Remote: no city or country needed; where applicants can be from.
+        r = self.create(workplace="remote", city="", country="", remote_from=["IN", "BD", "BD"], salary_kind="negotiable")
+        self.assertEqual(r.status_code, 201, r.json)
+        html = self.app.test_client().get("/jobs/x-%d" % r.json["number"], follow_redirects=True).data.decode()
+        self.assertIn("Remote: from Bangladesh, India", html)
+        self.assertIn("Negotiable", html)
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.create(apply_until=self.later(days=120)).status_code, 201)
+
+    def test_changes_status_and_reports(self):
+        n = self.create().json["number"]
+        for i in range(5):
+            r = self.client.put("/api/jobs/%d" % n, json=self.body(title="Assistant %d" % i))
+            self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["edits_left"], 0)
+        self.assertEqual(self.client.put("/api/jobs/%d" % n, json=self.body()).status_code, 403)
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "paused"}).status_code, 200)
+        page = self.app.test_client().get("/jobs/x-%d" % n, follow_redirects=True).data.decode()
+        self.assertIn("Applications are paused", page)
+        # Reports: one per visitor.
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "nope"}).status_code, 400)
+        self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "money", "details": "Asked for a fee"}).json,
+                         {"reported": True})
+        self.assertTrue(anon.post("/api/jobs/%d/report" % n, json={"reason": "fake"}).json["again"])
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_reports")["n"], 1)
+        # Somebody else can't see or change it.
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/jobs/%d" % n).status_code, 404)
+        self.assertEqual(other.delete("/api/jobs/%d" % n, json={}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/jobs/%d" % n, json={}).status_code, 200)
+        self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
+
+    def test_pages(self):
+        self.assertIn("Post your first job", self.client.get("/dashboard/jobs").data.decode())
+        new = self.client.get("/dashboard/jobs/new").data.decode()
+        self.assertIn("Save draft", new)
+        self.assertIn("Bangladesh", new)
+        n = self.create().json["number"]
+        page = self.client.get("/dashboard/jobs/%d" % n).data.decode()
+        self.assertIn("Open for applications", page)
+        self.assertIn("/jobs/office-assistant-your-company-name-dhaka-%d" % n, page)
+        self.assertIn('href="/dashboard/jobs"', self.client.get("/dashboard").data.decode())     # the sidebar
+
+
+class JobApplicationTests(HttpTestCase):
+    """Applying for a job: the form settings, the confirm email, the tracking page, withdrawing, clean-up."""
+
+    def setUp(self):
+        HttpTestCase.setUp(self)              # also used by JobApplicantTests
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.job_applications.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+        form = {"fields": {"work_history": "optional", "message": "required"},
+                "questions": [{"text": "Do you have a driving licence?", "kind": "yesno", "required": True},
+                              {"text": "Which shift?", "kind": "choice", "choices": ["Day", "Night", "day"]}]}
+        r = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), form=form, publish=True))
+        self.assertTrue(r.json["published"], r.json)
+        self.number = r.json["number"]
+
+    def token(self, client=None):
+        page = (client or self.app.test_client()).get("/jobs/x-%d" % self.number, follow_redirects=True).data.decode()
+        return re.search(r'data-token="([^"]+)"', page).group(1)
+
+    def apply(self, ip="10.0.0.5", **extra):
+        body = {"name": "Your Name", "email": "applicant@example.com", "phone": "+880 1812-345678", "city": "Dhaka",
+                "experience": "2.5", "education": "bachelor", "message": "I would like this job.",
+                "work_history": [{"title": "Clerk", "company": "Your Company Name", "from": "2021-03", "to": ""}],
+                "answers": ["Yes", "Night"], "agree": True}
+        body.update(extra)
+        if "token" not in body:
+            body["token"] = self.token()
+        return self.app.test_client().post("/api/jobs/%d/apply" % self.number, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def track_code(self, email="applicant@example.com"):
+        body = self.last_email(email).get_body(("plain",)).get_content()
+        return re.search(r"/track/([A-Za-z0-9_-]+)", body).group(1)
+
+    def test_form_settings_and_validation(self):
+        page = self.app.test_client().get("/jobs/x-%d" % self.number, follow_redirects=True).data.decode()
+        self.assertIn("Do you have a driving licence?", page)
+        self.assertIn("Work history", page)
+        self.assertIn("Skills", page)
+        self.assertEqual(self.db.one("SELECT form FROM job_posts")["form"]["questions"][1]["choices"], ["Day", "Night"])
+        cases = [({"name": ""}, "name"), ({"phone": "12"}, "phone"), ({"experience": "many"}, "experience"),
+                 ({"experience": "70"}, "experience"), ({"message": ""}, "message"), ({"answers": ["", "Day"]}, "answer_0"),
+                 ({"answers": ["Yes", "Evening"]}, "answer_1"), ({"agree": False}, "agree"),
+                 ({"work_history": [{"title": "Clerk", "company": ""}]}, "work_0_company"),
+                 ({"education": "pilot"}, "education"), ({"token": "bad"}, None)]
+        for extra, field in cases:
+            r = self.apply(**extra)
+            self.assertEqual(r.status_code, 400, extra)
+            self.assertEqual(r.json.get("field"), field, extra)
+        bad = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), form={"questions": [
+            {"text": "Pick", "kind": "choice", "choices": ["Only one"]}]}))
+        self.assertEqual((bad.status_code, bad.json["field"]), (400, "question_0"))
+
+    def test_confirm_track_and_withdraw(self):
+        r = self.apply()
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertTrue(r.json["confirm"])
+        mail = self.last_email("applicant@example.com")
+        self.assertEqual(mail["Subject"], "Confirm your application: Office assistant")
+        code = self.track_code()
+        # Not confirmed yet: the owner doesn't see it, and the same email can apply again (it replaces it).
+        self.assertIn("0 applicants", self.client.get("/dashboard/jobs/%d" % self.number).data.decode())
+        self.assertEqual(self.apply().status_code, 200)
+        self.assertEqual(self.app.test_client().get("/track/" + code).status_code, 404)     # replaced
+        code = self.track_code()
+        anon = self.app.test_client()
+        page = anon.get("/track/" + code).data.decode()
+        self.assertIn("Confirm my application", page)
+        self.assertEqual(anon.post("/api/track/%s/confirm" % code, json={}).status_code, 200)
+        page = anon.get("/track/" + code)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
+        page = page.data.decode()
+        self.assertIn("Application received", page)
+        self.assertIn("%d-0001" % self.number, page)          # the replaced one never got a number of its own
+        self.assertIn("Download application document", page)
+        self.assertNotIn("+880 1812-345678", page.split('id="doc-data"')[0])     # contact details only in the document data
+        self.assertIn("1 applicant", self.client.get("/dashboard/jobs/%d" % self.number).data.decode())
+        # One application per email; another email is fine.
+        self.assertEqual(self.apply().status_code, 409)
+        self.assertEqual(self.apply(email="second@example.com").status_code, 200)
+        # The owner who opens the link is taken to the applicant.
+        self.assertEqual(self.client.get("/track/" + code).headers["Location"], "/dashboard/jobs/%d/applicants/1" % self.number)
+        # Withdraw.
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % code, json={}).status_code, 200)
+        self.assertIn("Withdrawn", anon.get("/track/" + code).data.decode())
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % code, json={}).status_code, 409)
+        self.assertEqual(anon.get("/track/nonsense-code-that-is-long-enough").status_code, 404)
+
+    def test_resend_and_without_emails(self):
+        r = self.apply()
+        for left in (1, 0):
+            again = self.app.test_client().post("/api/jobs/apply/resend", json={"ticket": r.json["ticket"]})
+            self.assertEqual(again.json, {"sent": True, "left": left})
+        self.assertEqual(self.app.test_client().post("/api/jobs/apply/resend", json={"ticket": r.json["ticket"]}).status_code, 409)
+        # Confirmation emails off: no email, straight to the employer, marked as not checked.
+        from softcard import repo, usage
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {"job_application": False}}, None, 0))
+        before = len(self.outbox)
+        r = self.apply(email="direct@example.com")
+        self.assertFalse(r.json["confirm"])
+        self.assertIn("/track/", r.json["track_url"])
+        self.assertEqual(len(self.outbox), before)
+        row = self.db.one("SELECT confirmed_at, email_checked FROM job_applications WHERE email = 'direct@example.com'")
+        self.assertIsNotNone(row["confirmed_at"])
+        self.assertFalse(row["email_checked"])
+        # Near the day's email limit: the same.
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {}}, None, repo.usage_settings(self.db)["id"]))
+        repo.set_mailing_limit(self.db, 3)
+        self.assertFalse(self.apply(email="limit@example.com").json["confirm"])
+
+    def test_closed_jobs_and_clean_up(self):
+        self.apply()
+        self.db.run("UPDATE job_applications SET created_at = now() - interval '49 hours'")
+        from softcard import job_applications
+        with self.app.app_context():
+            job_applications.forget_old()
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+        token = self.token()
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % self.number, json={"status": "paused"}).status_code, 200)
+        self.assertEqual(self.apply(token=token).status_code, 409)
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % self.number, json={}).status_code, 200)
+        self.assertEqual(self.apply(email="b@example.com").status_code, 200)
+        self.app.test_client().post("/api/track/%s/confirm" % self.track_code("b@example.com"), json={})
+        self.db.run("UPDATE job_posts SET status = 'closed', closed_at = now() - interval '200 days'")
+        with self.app.app_context():
+            job_applications.forget_old()
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+
+
+class JobApplicantTests(HttpTestCase):
+    """The owner's applicants: the list with filters and sorting, one applicant, bulk changes, delete, the spreadsheet."""
+
+    setUp = JobApplicationTests.setUp
+    token = JobApplicationTests.token
+    apply = JobApplicationTests.apply
+    track_code = JobApplicationTests.track_code
+
+    def add(self, email, **extra):
+        self.assertTrue(self.apply(email=email, **extra).json["confirm"])
+        r = self.app.test_client().post("/api/track/%s/confirm" % self.track_code(email), json={})
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def base(self):
+        return "/dashboard/jobs/%d/applicants" % self.number
+
+    def test_list_filters_and_sorting(self):
+        self.assertIn("No applicants yet", self.client.get(self.base()).data.decode())
+        self.add("a@example.com", name="Applicant Alpha", experience="1", answers=["No", "Day"])
+        self.add("b@example.com", name="Applicant Beta", experience="6", education="master")
+        self.add("c@example.com", name="Applicant Gamma", experience="3")
+        self.assertTrue(self.apply(email="unconfirmed@example.com", name="Not Confirmed").json["confirm"])
+        page = self.client.get(self.base()).data.decode()
+        self.assertIn("3 applicants", page)
+        self.assertNotIn("Not Confirmed", page)
+        self.assertEqual(page.count('class="is-unseen"'), 3)
+        names = lambda html: re.findall(r'class="applicant-name"[^>]*>([^<]+)<', html)
+        self.assertEqual(names(page), ["Applicant Gamma", "Applicant Beta", "Applicant Alpha"])     # newest first
+        self.assertEqual(names(self.client.get(self.base() + "?sort=experience&dir=desc").data.decode()),
+                         ["Applicant Beta", "Applicant Gamma", "Applicant Alpha"])
+        self.assertEqual(names(self.client.get(self.base() + "?sort=name&dir=asc").data.decode()),
+                         ["Applicant Alpha", "Applicant Beta", "Applicant Gamma"])
+        self.assertEqual(names(self.client.get(self.base() + "?exp=3").data.decode()), ["Applicant Gamma", "Applicant Beta"])
+        self.assertEqual(names(self.client.get(self.base() + "?edu=master").data.decode()), ["Applicant Beta"])
+        self.assertEqual(names(self.client.get(self.base() + "?qa0=No").data.decode()), ["Applicant Alpha"])
+        self.assertEqual(names(self.client.get(self.base() + "?q=b%40example").data.decode()), ["Applicant Beta"])
+        self.assertIn("No applicants match", self.client.get(self.base() + "?q=nobody").data.decode())
+        # Other people can't see them.
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.get(self.base()).status_code, 404)
+        self.assertEqual(other.get(self.base() + "/1").status_code, 404)
+        self.assertEqual(other.put("/api/jobs/%d/applicants/1" % self.number, json={"rating": 3}).status_code, 404)
+        self.assertEqual(other.get(self.base() + ".xlsx").status_code, 404)
+
+    def test_one_applicant_and_changes(self):
+        self.add("a@example.com", name="Applicant Alpha", experience="1")
+        self.add("b@example.com", name="Applicant Beta", experience="6")
+        page = self.client.get(self.base() + "/1?sort=name&dir=asc").data.decode()
+        self.assertIn("Applicant Alpha", page)
+        self.assertIn("/applicants/2?sort=name&amp;dir=asc", page)                  # next keeps the order
+        self.assertIn("1 of 2", page)
+        self.assertNotIn('class="is-unseen"', self.client.get(self.base() + "?q=alpha").data.decode())  # seen now
+        self.assertEqual(self.client.get(self.base() + "/9").status_code, 404)
+        api = "/api/jobs/%d/applicants/1" % self.number
+        r = self.client.put(api, json={"status": "shortlisted", "rating": 4, "notes": "Good answers.\nCall back."})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.json["status_label"], "Shortlisted")
+        for bad in ({"status": "withdrawn"}, {"status": "nope"}, {"rating": 6}, {"rating": True}, {"notes": "x" * 2001}):
+            self.assertEqual(self.client.put(api, json=bad).status_code, 400, bad)
+        self.assertIsNone(self.client.put(api, json={"rating": None}).json["rating"])
+        row = self.db.one("SELECT status, rating, notes FROM job_applications WHERE email = 'a@example.com'")
+        self.assertEqual((row["status"], row["rating"], row["notes"]), ("shortlisted", None, "Good answers.\nCall back."))
+        page = self.client.get(self.base() + "/1").data.decode()
+        self.assertIn("Shortlisted", page)
+        self.assertIn("Good answers.", page)
+        track = self.app.test_client().get("/track/" + self.track_code("a@example.com")).data.decode()
+        self.assertNotIn("Good answers", track)                                    # notes stay private
+        self.assertIn("Shortlisted", track)
+
+    def test_bulk_change_delete_and_spreadsheet(self):
+        for e in ("a", "b", "c"):
+            self.add("%s@example.com" % e, name="Applicant " + e.upper())
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % self.track_code("c@example.com"), json={}).status_code, 200)
+        api = "/api/jobs/%d/applicants" % self.number
+        self.assertEqual(self.client.put(api, json={"seqs": [], "status": "shortlisted"}).status_code, 400)
+        self.assertEqual(self.client.put(api, json={"seqs": [1], "status": "withdrawn"}).status_code, 400)
+        r = self.client.put(api, json={"seqs": [1, 2, 3], "status": "not_selected"})
+        self.assertEqual(r.json["changed"], 2)                                       # the withdrawn one stays
+        self.assertEqual(self.client.put(api + "/3", json={"status": "hired"}).status_code, 200)
+        statuses = [r["status"] for r in self.db.all("SELECT status FROM job_applications ORDER BY seq")]
+        self.assertEqual(statuses, ["not_selected", "not_selected", "withdrawn"])
+        page = self.client.get(self.base() + "?status=not_selected").data.decode()
+        self.assertIn("Applicant A", page)
+        self.assertNotIn("Applicant C<", page)
+        # The spreadsheet.
+        r = self.client.get(self.base() + ".xlsx?status=not_selected")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("softcard-applicants-%d.xlsx" % self.number, r.headers["Content-Disposition"])
+        import io, zipfile
+        sheet = zipfile.ZipFile(io.BytesIO(r.data)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("Applicant A", sheet)
+        self.assertIn("Do you have a driving licence?", sheet)
+        self.assertNotIn("Applicant C", sheet)
+        # Delete: the email can apply again.
+        self.assertEqual(self.client.delete(api + "/1", json={}).status_code, 200)
+        self.assertEqual(self.client.delete(api + "/1", json={}).status_code, 404)
+        self.add("a@example.com", name="Applicant A again")
+        self.assertIn("Applicant A again", self.client.get(self.base()).data.decode())
+        # The job page shows the count and the link.
+        page = self.client.get("/dashboard/jobs/%d" % self.number).data.decode()
+        self.assertIn("3 applicants so far", page)
+        self.assertIn("See all applicants", page)
+
+
+class JobInterviewTests(HttpTestCase):
+    """Interviews: invite, clash warning, change, the applicant's answer and calendar file, cancel; "Update applicant"."""
+
+    setUp = JobApplicationTests.setUp
+    token = JobApplicationTests.token
+    apply = JobApplicationTests.apply
+    track_code = JobApplicationTests.track_code
+    add = JobApplicantTests.add
+
+    def when(self, days=3, hour=10):
+        d = datetime.now(timezone.utc) + timedelta(days=days)
+        return "%s-%02d-%02dT%02d:00" % (d.year, d.month, d.day, hour)
+
+    def test_invite_answer_change_cancel(self):
+        self.add("a@example.com", name="Applicant Alpha")
+        self.add("b@example.com", name="Applicant Beta")
+        code = self.track_code("a@example.com")
+        api = "/api/jobs/%d/applicants/1/interview" % self.number
+        good = {"starts_at": self.when(), "utc_offset": 360, "kind": "in_person", "place": "Your Company Name, 3rd floor",
+                "link": "", "note": "Bring your certificates."}
+        for bad, field in (({"starts_at": "2020-01-01T10:00"}, "starts_at"), ({"utc_offset": 7}, "utc_offset"),
+                           ({"kind": "chat"}, "kind"), ({"place": ""}, "place"), ({"kind": "video", "link": ""}, "link"),
+                           ({"kind": "video", "link": "javascript:alert(1)"}, "link")):
+            r = self.client.put(api, json=dict(good, **bad))
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        r = self.client.put(api, json=good)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.json["message"], "invitation")
+        self.assertEqual(self.db.one("SELECT status FROM job_applications WHERE seq = 1")["status"], "invited")
+        # The page opens "Update applicant" with the invitation, and remembers the place for the next applicant.
+        page = self.client.get("/dashboard/jobs/%d/applicants/1?update=invitation" % self.number).data.decode()
+        data = json.loads(re.search(r'id="messages-data">(.*?)</script>', page).group(1))
+        self.assertEqual(data["open"], "invitation")
+        invite = next(t for t in data["types"] if t["key"] == "invitation")
+        self.assertIn("Interview invitation: Office assistant", invite["subject"])
+        self.assertIn("Your Company Name, 3rd floor", invite["body"])
+        self.assertIn("/track/" + code, invite["body"])                               # the owner can send the link again
+        self.assertNotIn("cancelled", [t["key"] for t in data["types"]])
+        self.assertIn("Your Company Name, 3rd floor", self.client.get("/dashboard/jobs/%d/applicants/2" % self.number).data.decode())
+        # Another applicant at the same time: a warning first, then saved anyway.
+        api2 = "/api/jobs/%d/applicants/2/interview" % self.number
+        r = self.client.put(api2, json=good)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json["clash"], ["Applicant Alpha"])
+        self.assertEqual(self.client.put(api2, json=dict(good, clash_ok=True)).status_code, 200)
+        # The applicant sees it, answers, adds it to a calendar.
+        anon = self.app.test_client()
+        page = anon.get("/track/" + code).data.decode()
+        self.assertIn("Your interview", page)
+        self.assertIn("Bring your certificates.", page)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "maybe"}).status_code, 400)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "coming"}).status_code, 200)
+        self.assertIn("Your answer: <strong>I will come</strong>", anon.get("/track/" + code).data.decode())
+        ics = anon.get("/track/%s/interview.ics" % code)
+        self.assertEqual(ics.status_code, 200)
+        self.assertIn("SUMMARY:Interview: Office assistant\\, Your Company Name", ics.data.decode())
+        self.assertIn("Will come", self.client.get("/dashboard/jobs/%d/applicants" % self.number).data.decode())
+        # Changing the time clears the answer; the message type is "changed".
+        r = self.client.put(api, json=dict(good, starts_at=self.when(4, 15), kind="video", link="https://meet.example.com/abc"))
+        self.assertEqual(r.json["message"], "changed")
+        iv = self.db.one("SELECT kind, place, response, count(*) OVER () AS n FROM job_interviews i JOIN job_applications a "
+                         "ON a.id = i.application_id WHERE a.seq = 1")
+        self.assertEqual((iv["kind"], iv["place"], iv["response"], iv["n"]), ("video", "", None, 1))
+        # Message log.
+        mapi = "/api/jobs/%d/applicants/1/message" % self.number
+        self.assertEqual(self.client.post(mapi, json={"type": "changed", "via": "gmail"}).status_code, 200)
+        self.assertEqual(self.client.post(mapi, json={"type": "spam", "via": "gmail"}).status_code, 400)
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        self.assertIn("Message opened: Interview changed (Gmail)", page)
+        self.assertIn("Interview changed:", page)
+        # Cancel.
+        self.assertEqual(self.client.delete(api, json={}).json["message"], "cancelled")
+        self.assertEqual(self.client.delete(api, json={}).status_code, 404)
+        self.assertIn("is cancelled", anon.get("/track/" + code).data.decode())
+        self.assertEqual(anon.get("/track/%s/interview.ics" % code).status_code, 404)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "coming"}).status_code, 409)
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        data = json.loads(re.search(r'id="messages-data">(.*?)</script>', page).group(1))
+        self.assertEqual([t["key"] for t in data["types"] if "interview" in t["label"].lower()], ["cancelled"])
+        # Others can't.
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.put(api, json=good).status_code, 404)
+        self.assertEqual(other.post(mapi, json={"type": "own", "via": "copy"}).status_code, 404)
+
+    def test_withdrawn_and_tracking_code(self):
+        self.add("a@example.com")
+        code = self.track_code("a@example.com")
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        self.assertIn("/track/" + code, page)                                         # the same code as in the email
+        self.app.test_client().post("/api/track/%s/withdraw" % code, json={})
+        r = self.client.put("/api/jobs/%d/applicants/1/interview" % self.number,
+                            json={"starts_at": self.when(), "utc_offset": 0, "kind": "phone", "place": "", "link": "", "note": ""})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.client.put("/api/jobs/%d/applicants/1" % self.number, json={"status": "hired"}).status_code, 200)
+        self.assertEqual(self.db.one("SELECT status FROM job_applications")["status"], "withdrawn")
+
+
+class JobShareTests(HttpTestCase):
+    """Sharing a job: the ready post, the data for the picture and flyer, the short link, the preview tags."""
+
+    def test_share(self):
+        self.register()
+        r = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), publish=True))
+        n = r.json["number"]
+        page = self.client.get("/dashboard/jobs/%d" % n).data.decode()
+        data = json.loads(re.search(r'id="share-data">(.*?)</script>', page).group(1))
+        self.assertIn("We're hiring: Office assistant", data["post"])
+        self.assertIn("Apply here: https://softcard.online/jobs/", data["post"])
+        self.assertEqual(data["short_text"], "softcard.online/j/%d" % n)
+        self.assertEqual([f[0] for f in data["facts"]], ["Location", "Job type", "Salary"])
+        self.assertIn("job-share.js", page)
+        anon = self.app.test_client()
+        r = anon.get("/j/%d" % n)
+        self.assertEqual(r.status_code, 301)
+        self.assertIn("-%d" % n, r.headers["Location"])
+        self.assertEqual(anon.get("/j/999999").status_code, 404)
+        public = anon.get(r.headers["Location"]).data.decode()
+        self.assertIn('property="og:title" content="Office assistant at Your Company Name"', public)
+        # A draft has no sharing yet and no short link.
+        d = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), publish=False)).json["number"]
+        self.assertNotIn("share-data", self.client.get("/dashboard/jobs/%d" % d).data.decode())
+        self.assertEqual(anon.get("/j/%d" % d).status_code, 404)
+
+
+class FindJobsTests(HttpTestCase):
+    """Find jobs: only listed, approved, open jobs; search, filters, sorting, pages; fixed pages and indexing."""
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        self.db.run("UPDATE users SET plan = 'premium'")                                 # no credits needed
+
+    def post(self, **extra):
+        body = dict(JobTests.body(JobTests), publish=True)
+        body.update(extra)
+        r = self.client.post("/api/jobs", json=body)
+        self.assertTrue(r.json.get("published"), r.json)
+        return r.json["number"]
+
+    def names(self, html):
+        return re.findall(r'<h3><a href="[^"]+">([^<]+)</a></h3>', html)
+
+    def test_list_filters_and_pages(self):
+        a = self.post(title="Sales executive", city="Dhaka", country="BD", salary_kind="range", salary_min=30000, salary_max=50000,
+                      currency="BDT", experience=2, requirements="- Driving licence\n- Excel")
+        b = self.post(title="Remote designer", workplace="remote", city="", country="", remote_from=["BD", "IN"], job_type="contract",
+                      salary_kind="negotiable", salary_min=None, salary_max=None, experience=0, education="")
+        c = self.post(title="Nurse", city="Chittagong", country="BD", job_type="part_time", salary_kind="fixed", salary_min=20000,
+                      salary_max=None, currency="BDT", experience=5, education="diploma")
+        hidden = self.post(title="Hidden job")
+        unlisted = self.post(title="Unlisted job", listed=False)
+        self.db.run("UPDATE job_posts SET approved_at = now()")
+        self.db.run("UPDATE job_posts SET hidden_at = now() WHERE number = %s", (hidden,))
+        self.post(title="Not approved yet")                                 # approved by the account's earlier jobs ...
+        self.db.run("UPDATE job_posts SET approved_at = NULL WHERE title = 'Not approved yet'")   # ... unless an admin hasn't
+        anon = self.app.test_client()
+        page = anon.get("/jobs").data.decode()
+        self.assertEqual(self.names(page), ["Nurse", "Remote designer", "Sales executive"])
+        self.assertIn("3 jobs", page)
+        self.assertIn('rel="canonical" href="https://softcard.online/jobs"', page)
+        self.assertNotIn('name="robots"', page)
+        get = lambda q: self.names(anon.get("/jobs?" + q).data.decode())
+        self.assertEqual(get("q=excel"), ["Sales executive"])                      # in the requirements
+        self.assertEqual(get("where=dhaka"), ["Sales executive"])
+        self.assertEqual(get("where=remote"), ["Remote designer"])
+        self.assertEqual(get("type=part_time"), ["Nurse"])
+        self.assertEqual(get("workplace=remote"), ["Remote designer"])
+        self.assertEqual(get("country=IN"), ["Remote designer"])                   # open to applicants from India
+        self.assertEqual(get("exp=2"), ["Remote designer", "Sales executive"])
+        self.assertEqual(get("edu=secondary"), ["Remote designer"])
+        self.assertEqual(get("edu=master"), ["Nurse", "Remote designer", "Sales executive"])
+        self.assertEqual(get("cur=BDT&min=40000"), ["Remote designer", "Sales executive"])
+        self.assertEqual(get("cur=BDT&min=40000&neg=0"), ["Sales executive"])
+        self.assertEqual(get("min=40000"), ["Nurse", "Remote designer", "Sales executive"])   # no currency: ignored
+        self.assertEqual(get("sort=deadline"), ["Nurse", "Remote designer", "Sales executive"])
+        filtered = anon.get("/jobs?q=excel").data.decode()
+        self.assertIn('name="robots" content="noindex"', filtered)
+        self.assertIn("Remove filter: “excel”", filtered)
+        self.assertIn("No jobs match", anon.get("/jobs?q=astronaut").data.decode())
+        with mock.patch("softcard.find_jobs.PER_PAGE", 2):
+            p2 = anon.get("/jobs?page=2").data.decode()
+            self.assertEqual(self.names(p2), ["Sales executive"])
+            self.assertIn('rel="canonical" href="https://softcard.online/jobs?page=2"', p2)
+            self.assertIn('<a href="/jobs">1</a>', p2)
+
+    def test_fixed_pages_and_job_page(self):
+        numbers = [self.post(title="Clerk %d" % i, city="Dhaka", country="BD") for i in range(5)]
+        other = self.post(title="Teacher", city="Kuala Lumpur", country="MY", job_type="internship")
+        self.db.run("UPDATE job_posts SET approved_at = now()")
+        anon = self.app.test_client()
+        bd = anon.get("/jobs/bangladesh").data.decode()
+        self.assertIn("Jobs in Bangladesh", bd)
+        self.assertEqual(len(self.names(bd)), 5)
+        self.assertNotIn('name="robots"', bd)                                      # 5 jobs: indexable
+        my = anon.get("/jobs/malaysia").data.decode()
+        self.assertIn('name="robots" content="noindex"', my)                       # fewer than 5
+        self.assertEqual(self.names(anon.get("/jobs/malaysia/kuala-lumpur").data.decode()), ["Teacher"])
+        self.assertIn("Jobs in Kuala Lumpur", anon.get("/jobs/malaysia/kuala-lumpur").data.decode())
+        self.assertEqual(self.names(anon.get("/jobs/internship").data.decode()), ["Teacher"])
+        self.assertIn("Remote jobs", anon.get("/jobs/remote").data.decode())
+        self.assertEqual(anon.get("/jobs/atlantis").status_code, 404)
+        self.assertEqual(anon.get("/jobs/bangladesh/Dhaka").status_code, 404)
+        self.assertIn('href="/jobs/bangladesh/dhaka"', anon.get("/jobs").data.decode())
+        # The job page links back, shows similar jobs and a Share button.
+        page = anon.get("/jobs/x-%d" % numbers[0], follow_redirects=True).data.decode()
+        self.assertIn('href="/jobs/bangladesh/dhaka">Jobs in Dhaka</a>', page)
+        self.assertIn("Similar jobs", page)
+        self.assertIn("Clerk 1", page)
+        self.assertNotIn(">Teacher<", page)
+        self.assertIn('id="share-job"', page)
+        # Switched off: no links to the list, not in it.
+        self.assertEqual(self.client.put("/api/jobs/%d/listed" % numbers[0], json={"listed": False}).status_code, 200)
+        page = anon.get("/jobs/x-%d" % numbers[0], follow_redirects=True).data.decode()
+        self.assertNotIn("Similar jobs", page)
+        self.assertNotIn('id="share-job"', page)
+        self.assertNotIn("Clerk 0", anon.get("/jobs").data.decode())
+        self.assertEqual(self.client.get("/dashboard/jobs/%d" % numbers[0]).status_code, 200)
+        self.assertEqual(self.client.put("/api/jobs/%d/listed" % numbers[0], json={"listed": "yes"}).status_code, 400)
+        other_user = self.app.test_client()
+        self.register(other_user, email="other@example.com")
+        self.assertEqual(other_user.put("/api/jobs/%d/listed" % other, json={"listed": False}).status_code, 404)
+        # Closed jobs leave the list.
+        self.client.put("/api/jobs/%d/status" % other, json={"status": "closed"})
+        self.assertNotIn("Teacher", anon.get("/jobs").data.decode())
+        self.assertIn("Find jobs", anon.get("/").data.decode())
+
+
+class JobSeoAndAdminTests(HttpTestCase):
+    """Job pages in Find jobs: JobPosting data, indexing, sitemap; the admin check of first jobs and reports."""
+
+    ADMIN = AdminTests.ADMIN
+    get, post, login = AdminTests.get, AdminTests.post, AdminTests.login
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com",
+                          generate_password_hash("first admin password"), "manager")
+        self.admin = self.app.test_client()
+
+    def test_structured_data_sitemap_and_admin(self):
+        db = self.app.extensions["softcard.db"]
+        self.register()
+        db.run("UPDATE users SET plan = 'premium'")
+        body = dict(JobTests.body(JobTests), publish=True, company_site="https://example.com")
+        n = self.client.post("/api/jobs", json=body).json["number"]
+        anon = self.app.test_client()
+        page = anon.get("/jobs/x-%d" % n, follow_redirects=True)
+        self.assertIn("noindex", page.headers.get("X-Robots-Tag", ""))               # waits for the admin
+        self.assertNotIn("application/ld+json", page.data.decode())
+        self.assertNotIn("x-%d" % n, anon.get("/sitemap-jobs.xml").data.decode())
+        # The admin approves it.
+        self.login()
+        admin_page = self.get("/jobs").data.decode()
+        self.assertIn("Office assistant", admin_page)
+        self.assertEqual(self.post("/jobs/%d/approve" % n, csrf_from="/jobs").status_code, 302)
+        page = anon.get("/jobs/x-%d" % n, follow_redirects=True)
+        html = page.data.decode()
+        self.assertNotIn("X-Robots-Tag", page.headers)
+        self.assertNotIn('name="robots"', html)
+        self.assertIn('<link rel="canonical"', html)
+        blocks = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)]
+        posting = blocks[0]
+        self.assertEqual(posting["@type"], "JobPosting")
+        self.assertEqual(posting["title"], "Office assistant")
+        self.assertEqual(posting["employmentType"], "FULL_TIME")
+        self.assertEqual(posting["identifier"]["value"], str(n))
+        self.assertEqual(posting["hiringOrganization"]["sameAs"], "https://example.com")
+        self.assertEqual(posting["jobLocation"]["address"]["addressCountry"], "BD")
+        self.assertEqual(posting["baseSalary"]["currency"], "BDT")
+        self.assertTrue(posting["directApply"])
+        self.assertEqual(blocks[1]["@type"], "BreadcrumbList")
+        sitemap = anon.get("/sitemap-jobs.xml").data.decode()
+        self.assertIn("-%d</loc>" % n, sitemap)
+        self.assertIn("/jobs</loc>", sitemap)
+        self.assertIn("sitemap-jobs.xml", anon.get("/robots.txt").data.decode())
+        self.assertIn("Disallow: /track/", anon.get("/robots.txt").data.decode())
+        # Negotiable: no salary in the data. Remote: the countries.
+        n2 = self.client.post("/api/jobs", json=dict(body, title="Remote writer", workplace="remote", city="", country="",
+                                                     remote_from=["BD", "IN"], salary_kind="negotiable", salary_min=None,
+                                                     salary_max=None)).json["number"]
+        html = anon.get("/jobs/x-%d" % n2, follow_redirects=True).data.decode()           # approved: the account is trusted
+        posting = json.loads(re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)[0])
+        self.assertNotIn("baseSalary", posting)
+        self.assertEqual(posting["jobLocationType"], "TELECOMMUTE")
+        self.assertEqual([c["name"] for c in posting["applicantLocationRequirements"]], ["Bangladesh", "India"])
+        # Closed: no data, noindex, out of the sitemap.
+        self.client.put("/api/jobs/%d/status" % n2, json={"status": "closed"})
+        page = anon.get("/jobs/x-%d" % n2, follow_redirects=True)
+        self.assertIn("noindex", page.headers["X-Robots-Tag"])
+        self.assertNotIn("application/ld+json", page.data.decode())
+        self.assertNotIn("-%d</loc>" % n2, anon.get("/sitemap-jobs.xml").data.decode())
+        # Three reports from different visitors hide it until the admin checks.
+        for i in range(3):
+            visitor = self.app.test_client()
+            r = visitor.post("/api/jobs/%d/report" % n, json={"reason": "money", "details": ""},
+                             environ_base={"REMOTE_ADDR": "10.1.0.%d" % (i + 1)})
+            self.assertEqual(r.status_code, 200, r.data)
+        self.assertIsNotNone(db.one("SELECT hidden_at FROM job_posts WHERE number = %s", (n,))["hidden_at"])
+        self.assertNotIn("Office assistant", anon.get("/jobs").data.decode())
+        admin_page = self.get("/jobs").data.decode()
+        self.assertIn("3 new", admin_page)
+        self.assertIn("It asks for money", admin_page)
+        self.assertEqual(self.post("/jobs/%d/approve" % n, csrf_from="/jobs").status_code, 302)
+        self.assertIn("Office assistant", anon.get("/jobs").data.decode())
+        self.assertEqual(self.post("/jobs/%d/hide" % n, csrf_from="/jobs").status_code, 302)
+        self.assertNotIn("Office assistant", anon.get("/jobs").data.decode())
+        # Block the account.
+        self.assertEqual(self.post("/jobs/%d/block" % n, csrf_from="/jobs").status_code, 302)
+        self.assertIsNotNone(db.one("SELECT disabled_at FROM users WHERE email = 'ada@example.com'")["disabled_at"])
+        self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
+        self.assertEqual(self.post("/jobs/%d/nonsense" % n, csrf_from="/jobs").status_code, 404)
 
 
 if __name__ == "__main__":
