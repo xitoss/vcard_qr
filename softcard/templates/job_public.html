@@ -11,6 +11,9 @@
   <meta property="og:title" content="{{ j.title }} at {{ j.company }}">
   <meta property="og:description" content="{{ j.location }} · {{ j.type_label }} · {{ j.salary }}">
   <meta property="og:url" content="{{ j.link }}">
+  <meta property="og:site_name" content="Softcard">
+  <meta name="twitter:card" content="summary">
+  {% if j.logo %}<meta property="og:image" content="{{ base_url }}{{ j.logo }}">{% endif %}
   {{ favicon_links() }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>

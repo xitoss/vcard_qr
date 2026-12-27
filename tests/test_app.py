@@ -6340,5 +6340,32 @@ class JobInterviewTests(HttpTestCase):
         self.assertEqual(self.db.one("SELECT status FROM job_applications")["status"], "withdrawn")
 
 
+class JobShareTests(HttpTestCase):
+    """Sharing a job: the ready post, the data for the picture and flyer, the short link, the preview tags."""
+
+    def test_share(self):
+        self.register()
+        r = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), publish=True))
+        n = r.json["number"]
+        page = self.client.get("/dashboard/jobs/%d" % n).data.decode()
+        data = json.loads(re.search(r'id="share-data">(.*?)</script>', page).group(1))
+        self.assertIn("We're hiring: Office assistant", data["post"])
+        self.assertIn("Apply here: https://softcard.online/jobs/", data["post"])
+        self.assertEqual(data["short_text"], "softcard.online/j/%d" % n)
+        self.assertEqual([f[0] for f in data["facts"]], ["Location", "Job type", "Salary"])
+        self.assertIn("job-share.js", page)
+        anon = self.app.test_client()
+        r = anon.get("/j/%d" % n)
+        self.assertEqual(r.status_code, 301)
+        self.assertIn("-%d" % n, r.headers["Location"])
+        self.assertEqual(anon.get("/j/999999").status_code, 404)
+        public = anon.get(r.headers["Location"]).data.decode()
+        self.assertIn('property="og:title" content="Office assistant at Your Company Name"', public)
+        # A draft has no sharing yet and no short link.
+        d = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), publish=False)).json["number"]
+        self.assertNotIn("share-data", self.client.get("/dashboard/jobs/%d" % d).data.decode())
+        self.assertEqual(anon.get("/j/%d" % d).status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

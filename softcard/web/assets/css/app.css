@@ -1521,3 +1521,11 @@ a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-m
 }
 .applicant-delete { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .applicant-delete .help { margin: 0; }
+/* Jobs: post, picture and flyer */
+.share-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; align-items: start; }
+.share-block { display: flex; flex-direction: column; gap: 10px; }
+.share-block h3 { font-size: 15px; margin: 0; }
+.share-block .help { margin: 0; }
+.share-post { font-size: 13.5px; resize: vertical; }
+.share-preview { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); }
+.share-preview-flyer { max-width: 260px; }

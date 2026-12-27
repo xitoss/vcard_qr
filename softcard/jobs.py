@@ -485,7 +485,44 @@ def job_page(number: int):
     v = view(j, user["plan_info"]["job_edits"])
     profile = repo.event_profile(db(), user["id"], j["profile_id"])
     return render_template("app/job.html", user=user, j=v, quota=quota(user), contact=contact_view(j, profile, False),
-                           saved=request.args.get("saved") == "1")
+                           saved=request.args.get("saved") == "1", share=share_data(v, contact_view(j, profile, True)))
+
+
+def _lines(blocks: List[Dict[str, Any]], most: int) -> List[str]:
+    out: List[str] = []
+    for b in blocks:
+        out += b["list"] if "list" in b else b["text"].split("\n")
+    return out[:most]
+
+
+def share_data(v: Dict[str, Any], contact: Dict[str, Any]) -> Dict[str, Any]:
+    """The ready post, and what job-share.js draws on the square picture and the flyer."""
+    short = "%s/j/%d" % (base_url(), v["number"])
+    facts = [("Location", v["location"]), ("Job type", "%s · %s" % (v["type_label"], v["workplace_label"])), ("Salary", v["salary"])]
+    lines = ["We're hiring: %s" % v["title"], "%s · %s" % (v["company"], v["location"]),
+             "%s · %s" % (v["type_label"], v["workplace_label"]), "Salary: %s" % v["salary"]]
+    if v.get("vacancies") and v["vacancies"] > 1:
+        lines.append("Vacancies: %d" % v["vacancies"])
+    lines += ["Apply by %s" % v["until_day"], "", "Apply here: %s" % v["link"]]
+    post = "\n".join(lines)
+    reach = [x for x in (contact["email"], contact["phone"], ("WhatsApp " + contact["whatsapp"]) if contact["whatsapp"] else "") if x]
+    return {"title": v["title"], "company": v["company"], "logo": v["own_logo"], "link": v["link"], "short": short,
+            "short_text": short.split("://", 1)[-1], "number": v["number"], "post": post,
+            "facts": facts, "until": v["until_day"],
+            "more": [x for x in (("Experience", v["experience_label"]), ("Education", v["education_label"]),
+                                 ("Vacancies", str(v["vacancies"]) if v.get("vacancies") else "")) if x[1]],
+            "duties": _lines(v["duties_blocks"], 6), "requirements": _lines(v["requirements_blocks"], 6),
+            "contact": ", ".join(x for x in (contact["name"], contact["title"]) if x), "reach": "  ·  ".join(reach),
+            "file": "job-%d" % v["number"]}
+
+
+@bp.get("/j/<int:number>")
+def short_link(number: int):
+    """The short link printed on pictures and flyers."""
+    j = repo.get_public_job(db(), number) if 0 < number < NUMBER_MAX else None
+    if not j or j["status"] == "draft":
+        abort(404)
+    return redirect(urls(j)["path"], 301)
 
 
 @bp.get("/dashboard/jobs/<int:number>/logo.png")
@@ -654,7 +691,7 @@ def public_job(name: str):
     resp = Response(render_template("job_public.html", j=v, owner=owner, contact=contact_view(j, profile, True),
                                     reasons=REPORT_REASONS, form=form_of(j), education=EDUCATION, starts=START_CHOICES,
                                     periods=PERIODS, token=form_token(number) if v["state"] == "open" else "",
-                                    confirm_email=_emails_on()))
+                                    confirm_email=_emails_on(), base_url=base_url()))
     return _page_headers(resp)
 
 

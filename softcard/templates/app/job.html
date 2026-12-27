@@ -58,6 +58,37 @@
         </div>
       </section>
 
+      {% if j.state != "draft" %}
+      <section class="card" aria-labelledby="promote-title" id="job-share">
+        <div class="card-head"><h2 id="promote-title">Post, picture and flyer</h2></div>
+        <div class="card-body share-blocks">
+          <div class="share-block">
+            <h3>Ready post</h3>
+            <p class="muted small">For Facebook, LinkedIn, WhatsApp groups and others.</p>
+            <label class="visually-hidden" for="share-post">Ready post</label>
+            <textarea class="textarea share-post" id="share-post" rows="8" readonly>{{ share.post }}</textarea>
+            <div class="btn-row"><button type="button" class="btn btn-sm" id="copy-post">{{ icon("copy", "i-sm") }} Copy the post</button></div>
+          </div>
+          <div class="share-block">
+            <h3>Square picture</h3>
+            <canvas class="share-preview" id="share-picture" width="540" height="540" role="img" aria-label="Picture of the job with a QR code"></canvas>
+            <div class="btn-row"><button type="button" class="btn btn-sm btn-primary" id="save-picture" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Download picture</button></div>
+            <p class="help">Add the job's link in the post text too: on most social media, people can't tap a link inside a picture.</p>
+          </div>
+          <div class="share-block">
+            <h3>Flyer to print</h3>
+            <canvas class="share-preview share-preview-flyer" id="share-flyer" width="372" height="526" role="img" aria-label="Flyer of the job with a large QR code"></canvas>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm btn-primary" data-flyer="a4" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} A4 PDF</button>
+              <button type="button" class="btn btn-sm" data-flyer="a5" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} A5 PDF</button>
+            </div>
+            <p class="help">For a notice board or to hand out. It also prints well in black and white.</p>
+          </div>
+        </div>
+      </section>
+      <script type="application/json" id="share-data">{{ share|tojson }}</script>
+      {% endif %}
+
       <section class="card" aria-labelledby="details-title">
         <div class="card-head"><h2 id="details-title">Details</h2></div>
         <div class="card-body">
@@ -106,4 +137,5 @@
 <script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
 <script src="{{ asset('js/qr.js') }}"></script>
 <script src="{{ asset('js/jobs.js') }}"></script>
+<script src="{{ asset('js/job-share.js') }}"></script>
 {% endblock %}
