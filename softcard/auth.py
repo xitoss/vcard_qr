@@ -352,6 +352,10 @@ def restore_email_page():
                            days=EMAIL_UNDO_DAYS)
 
 
+ACCOUNT_CREDIT_ROWS = 3          # the newest credit entries on the account page
+CREDIT_PAGE_ROWS = 500           # on its Transactions page
+
+
 @bp.get("/account")
 @login_required
 def account_page():
@@ -364,8 +368,18 @@ def account_page():
                            upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled(),
                            recovery_left=repo.two_factor_recovery_left(db(), "users", user["id"])
                            if user["totp_on_at"] else 0,
-                           credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"]),
+                           credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"], ACCOUNT_CREDIT_ROWS),
                            packs=pricing.credit_packs() if current_app.config.get("PADDLE_CLIENT_TOKEN") else [])
+
+
+@bp.get("/account/credits")
+@login_required
+def credits_page():
+    """Every credit entry of the account: the Transactions button of Account > Credits."""
+    user = current_user()
+    return render_template("app/credits.html", user=user, credits=usage.credits(user),
+                           credit_history=repo.own_credit_history(db(), user["id"], CREDIT_PAGE_ROWS),
+                           limit=CREDIT_PAGE_ROWS)
 
 
 # ----------------------------------------------------------- Google pages

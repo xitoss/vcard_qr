@@ -3636,9 +3636,22 @@ class AdminTests(HttpTestCase):
         self.assertIn("8 of 9", page)
         self.assertIn("Gift from Softcard", page)
         self.assertIn("Event: deleted", page)
-        self.assertIn("Free credits on Basic", page)
+        self.assertNotIn("Free credits on Basic", page)                # only on the Transactions page
+        self.assertIn('href="/account/credits"', page)
         self.assertNotIn("Sorry for the trouble", page)
         self.assertNotIn("boss@example.com", page)
+        for i in range(3):
+            repo.add_credits(db, uid, 1, "grant", "note %d" % i)
+        page = self.client.get("/account").data.decode()
+        self.assertEqual(page.count("Gift from Softcard"), 3)            # the newest 3
+        self.assertNotIn("Event: deleted", page)
+        page = self.client.get("/account/credits").data.decode()
+        self.assertEqual(page.count("Gift from Softcard"), 4)            # all of them
+        self.assertIn("Event: deleted", page)
+        self.assertIn("Free credits on Basic", page)
+        self.assertIn("11 of 12", page)
+        self.assertNotIn("note 1", page)
+        self.assertIn('aria-current="page"', page)                       # the sidebar, on Account
 
     def test_forgot_and_reset_admin_password(self):
         self.login()                                                   # a session that must end

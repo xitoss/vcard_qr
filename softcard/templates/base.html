@@ -81,7 +81,7 @@
   {% endblock %}
 
   {% if side %}
-  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path == '/account' else 'profiles' %}
+  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path.startswith('/account') else 'profiles' %}
   {% set cr = side.credits %}
   <div class="app-shell">
     <aside class="app-side" id="site-nav" aria-label="Your account">

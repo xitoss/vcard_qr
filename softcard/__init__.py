@@ -78,7 +78,7 @@ FAQ = (
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/login", "/register", "/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
+NO_STORE_PAGES = ("/login", "/register", "/account", "/account/credits", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
 PRIVACY_UPDATED = "26 December 2026"
 TERMS_UPDATED = "26 December 2026"
@@ -238,7 +238,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     def app_nav():
         """The sidebar of the signed-in pages (/dashboard..., /account): what the account uses. None elsewhere."""
         user = auth.current_user()
-        if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account")):
+        if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account", "/account/credits")):
             return None
         return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
                 "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]),

@@ -111,7 +111,7 @@
     </section>
 
     <section class="card" id="credits">
-      <div class="card-head"><h2>Credits</h2></div>
+      <div class="card-head"><h2>Credits</h2><a class="btn btn-sm card-head-end" href="/account/credits">{{ icon("file-text", "i-sm") }} Transactions</a></div>
       <div class="card-body stack">
         {% if credits.premium %}
           <p>Premium has no limit: new events and invitations don't use credits.</p>
@@ -135,24 +135,12 @@
           <div class="note-box">{{ icon("info") }}<span><strong>Credit packs are coming soon.</strong> You'll be able to buy more credits once, with no subscription. Until then, <a href="#plan">Premium</a> has no limit.</span></div>
           {% endif %}
         {% endif %}
-        <div class="credit-table">
-          <table>
-            <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Credits</th></tr></thead>
-            <tbody>
-            {% for c in credit_history %}
-              <tr>
-                <td>{{ c.created_at|date }}</td>
-                <td>{% if c.reason == 'event' %}Event: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'invitation' %}Invitation: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'grant' %}Gift from Softcard{% else %}Bought credits{% endif %}</td>
-                <td>{{ "%+d"|format(c.delta) }}</td>
-              </tr>
-            {% endfor %}
-            {% if not credits.premium %}
-              <tr><td>&ndash;</td><td>Free credits on Basic</td><td>+{{ credits.free }}</td></tr>
-            {% endif %}
-            </tbody>
-          </table>
-          {% if credits.premium and not credit_history %}<p class="muted small">No credits used yet.</p>{% endif %}
+        {% if credit_history %}
+        <div>
+          <h3 class="credit-buy-title">Latest transactions</h3>
+          {% include "app/_credit_table.html" %}
         </div>
+        {% endif %}
       </div>
     </section>
 

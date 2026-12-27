@@ -1,0 +1,24 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Credit transactions · Softcard{% endblock %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head">
+    <a class="back-link" href="/account#credits">{{ icon("chevron-left", "i-sm") }} Account</a>
+    <h1>Credit transactions</h1>
+    <p>{% if credits.premium %}Premium has no limit: new events and invitations don't use credits.{% else %}<strong>{{ credits.left }} of {{ credits.total }}</strong> credits left. A new event or invitation uses 1 credit.{% endif %}</p>
+  </div>
+  <section class="card">
+    <div class="card-body stack">
+      {% if credit_history or not credits.premium %}
+        {% set show_free = True %}
+        {% include "app/_credit_table.html" %}
+        {% if credit_history|length >= limit %}<p class="help">The newest {{ limit }} are shown.</p>{% endif %}
+      {% else %}
+        <p class="muted">No credits used or added yet.</p>
+      {% endif %}
+      {% if not credits.premium %}<div class="btn-row"><a class="btn btn-primary" href="/account#credits">{{ icon("plus") }} Buy credits</a></div>{% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
