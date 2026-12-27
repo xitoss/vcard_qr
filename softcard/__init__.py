@@ -80,9 +80,9 @@ FAQ = (
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/login", "/register", "/account", "/account/credits", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
-PRIVACY_UPDATED = "26 December 2026"
-TERMS_UPDATED = "26 December 2026"
-REFUNDS_UPDATED = "26 December 2026"
+PRIVACY_UPDATED = "27 December 2026"
+TERMS_UPDATED = "27 December 2026"
+REFUNDS_UPDATED = "27 December 2026"
 
 
 def _env_int(name: str, default: int) -> int:
