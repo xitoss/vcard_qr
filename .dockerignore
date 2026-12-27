@@ -8,3 +8,4 @@ data
 *.md
 .gitignore
 .dockerignore
+release-check
