@@ -441,7 +441,7 @@
         if (!profile) {
           var created = await QC.api('POST', '/api/profiles', body);
           state.dirty = false;
-          window.location.assign('/dashboard?created=' + encodeURIComponent(created.slug));
+          window.location.assign('/dashboard/profiles?created=' + encodeURIComponent(created.slug));
           await new Promise(function () {});
         }
         var res = await QC.api('PUT', '/api/profiles/' + encodeURIComponent(profile.slug), body);

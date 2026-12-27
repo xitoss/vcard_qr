@@ -1,0 +1,91 @@
+# Softcard release check - a separate, throw-away copy of the app (see README.md).
+#
+# Started and removed by run.cmd / run.sh. Nothing here touches your local
+# copy (qrcontact-local) or the live site: own database, own test inbox, no
+# real emails, no real payments. Everything is deleted at the end of a run.
+
+name: softcard-check
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: softcard
+      POSTGRES_USER: softcard
+      POSTGRES_PASSWORD: check-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softcard -d softcard"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The test inbox: the app's emails end up here instead of on the internet.
+  mail:
+    image: axllent/mailpit:v1.27.0
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+
+  # The app, built from the code in this folder exactly as it is released.
+  app:
+    build:
+      context: ..
+      args:
+        APP_VERSION: release-check
+    image: softcard-check-app
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://softcard:check-only@db:5432/softcard
+      SECRET_KEY: release-check-only
+      TRUST_PROXY: "0"
+      PUBLIC_BASE_URL: http://softcard.test:8000
+      ADMIN_HOST: admin.softcard.test
+      SUPPORT_EMAIL: support@softcard.test
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      MAIL_FROM: Softcard <hello@softcard.test>
+      # Paddle stand-ins: the check sends signed payment messages itself.
+      PADDLE_ENV: sandbox
+      PADDLE_CLIENT_TOKEN: test_0123456789abcdef0123456789a
+      PADDLE_PRICE_MONTHLY: pri_month
+      PADDLE_PRICE_YEARLY: pri_year
+      PADDLE_SPONSOR: pri_sponsor
+      SPONSOR_PRICE: "$40"
+      SPONSOR_DURATION: 5 Months
+      PADDLE_WEBHOOK_SECRET: whsec_release_check
+      LOGIN_RATE_PER_15MIN: "200"
+      REGISTER_RATE_PER_HOUR: "100"
+    networks:
+      default:
+        aliases: [softcard.test, admin.softcard.test]
+
+  # The browser that uses the app like a person and writes the report.
+  check:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    image: softcard-check-runner
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      SITE: http://softcard.test:8000
+      ADMIN: http://admin.softcard.test:8000
+      MAILPIT: http://mail:8025
+      DATABASE_URL: postgresql://softcard:check-only@db:5432/softcard
+      WEBHOOK_SECRET: whsec_release_check
+      REPORT_DIR: /reports
+      REPORT_NAME: ${REPORT_NAME:-}
+      ONLY: ${ONLY:-}
+    volumes:
+      - ..:/src:ro
+      - ./reports:/reports
+    working_dir: /src
+    command: ["python", "-u", "release-check/check.py"]

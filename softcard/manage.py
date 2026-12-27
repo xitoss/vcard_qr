@@ -17,7 +17,8 @@ appear on the command line, in shell history or in any file. Use
 admin-password if you are locked out of the admin panel. verify-email confirms
 a user's email by hand (for someone who can't receive the code).
 forget-visitor deletes the details that somebody shared on profiles ("Share your
-details"), by their email address or phone number, when they ask for it.
+details") or gave when joining an event, by their email address or phone number,
+when they ask for it.
 deploy.sh runs create-admin by itself when no admin exists yet
 ("has-admin" exits with 0 if there is at least one admin, 1 if there is none).
 """
@@ -78,7 +79,7 @@ def main(argv) -> int:
             print("%s is verified." % user["email"])
             return 0
         if command == "forget-visitor" and args:
-            print("Deleted %d shared contact(s)." % repo.forget_visitor(db, " ".join(args)))
+            print("Deleted %d shared contact(s) and event guest(s)." % repo.forget_visitor(db, " ".join(args)))
             return 0
         if command == "admins":
             for a in repo.list_admins(db):

@@ -1,4 +1,4 @@
-"""What Softcard sells: the Premium and sponsorship prices.
+"""What Softcard sells: the Premium, sponsorship and credit pack prices.
 
 Managers set them in the admin panel (Prices): they paste the ID of a price in
 Paddle (pri_...), and the amount, billing period and trial are read from Paddle,
@@ -13,6 +13,7 @@ The settings are a dict:
   month, year, month_no_trial, year_no_trial, sponsor
                          {"id": "pri_..." ("" = not for sale), "label": "$2",
                           "amount": 200 or None, "currency": "USD", "trial_days": 7}
+  pack1, pack2, pack3    the same, plus "credits": 5, what one pack gives (0 when not for sale)
   sponsor_duration       "5 months"
   sponsor_max            12 (0 = no limit)
 
@@ -29,10 +30,14 @@ from flask import current_app, g
 from . import paddle, repo
 from .validation import ValidationError
 
-KINDS = ("month", "year", "month_no_trial", "year_no_trial", "sponsor")
+PACKS = ("pack1", "pack2", "pack3")              # credit packs, one-time (usage.py spends the credits)
+KINDS = ("month", "year", "month_no_trial", "year_no_trial", "sponsor") + PACKS
 NAMES = {"month": "Premium monthly", "year": "Premium yearly", "month_no_trial": "Premium monthly, no trial",
-         "year_no_trial": "Premium yearly, no trial", "sponsor": "Sponsorship"}
-INTERVALS = {"month": "month", "year": "year", "month_no_trial": "month", "year_no_trial": "year", "sponsor": None}
+         "year_no_trial": "Premium yearly, no trial", "sponsor": "Sponsorship",
+         "pack1": "Credit pack 1", "pack2": "Credit pack 2", "pack3": "Credit pack 3"}
+INTERVALS = {"month": "month", "year": "year", "month_no_trial": "month", "year_no_trial": "year", "sponsor": None,
+             "pack1": None, "pack2": None, "pack3": None}
+MAX_PACK_CREDITS = 1000
 NO_PRICE = {"id": "", "label": "", "amount": None, "currency": "", "trial_days": 0}
 CONFIG_KEYS = ("PADDLE_PRICE_MONTHLY", "PADDLE_PRICE_YEARLY", "PADDLE_SPONSOR", "PREMIUM_PRICE_MONTHLY",
                "PREMIUM_PRICE_YEARLY", "PREMIUM_TRIAL_DAYS", "SPONSOR_PRICE", "SPONSOR_DURATION", "SPONSOR_MAX")
@@ -70,6 +75,7 @@ def from_env(config: Any) -> Dict[str, Any]:
         "year": price("PADDLE_PRICE_YEARLY", "PREMIUM_PRICE_YEARLY", trial),
         "month_no_trial": dict(NO_PRICE), "year_no_trial": dict(NO_PRICE),      # only in the admin panel
         "sponsor": price("PADDLE_SPONSOR", "SPONSOR_PRICE", 0),
+        **{pack: dict(NO_PRICE, credits=0) for pack in PACKS},                 # only in the admin panel
         "sponsor_duration": config.get("SPONSOR_DURATION") or "",
         "sponsor_max": int(limit) if limit.isdigit() else DEFAULT_SPONSOR_MAX,
     }
@@ -81,7 +87,7 @@ def environment() -> str:
 
 def complete(data: Dict[str, Any]) -> Dict[str, Any]:
     """Saved settings with every kind of price: a save can be older than a kind."""
-    return dict({kind: dict(NO_PRICE) for kind in KINDS}, **data)
+    return dict({kind: dict(NO_PRICE, credits=0) if kind in PACKS else dict(NO_PRICE) for kind in KINDS}, **data)
 
 
 def current_row() -> Optional[Dict[str, Any]]:
@@ -156,6 +162,25 @@ def sponsor_price_ids() -> Set[str]:
     return (known | {price_id("sponsor"), current_app.config.get("PADDLE_SPONSOR") or ""}) - {""}
 
 
+def credit_packs() -> List[Dict[str, Any]]:
+    """The credit packs for sale, smallest first: [{"kind": "pack1", "credits": 5, "label": "$3", ...}]."""
+    s = settings()
+    packs = [dict(s[kind], kind=kind) for kind in PACKS if s[kind]["id"] and s[kind].get("credits")]
+    return sorted(packs, key=lambda p: p["credits"])
+
+
+def pack_credits(price_id: str) -> int:
+    """How many credits one pack of this price gives; 0 if it was never a credit pack here.
+    Looks at every save, newest first: somebody can be paying the old price at the moment it changes."""
+    if not price_id:
+        return 0
+    s = settings()
+    for kind in PACKS:
+        if s[kind]["id"] == price_id and s[kind].get("credits"):
+            return int(s[kind]["credits"])
+    return repo.saved_pack_credits(current_app.extensions["softcard.db"], environment(), PACKS).get(price_id, 0)
+
+
 # ----------------------------------------------------- checking new prices
 
 def _cycle_text(cycle: Dict[str, Any]) -> str:
@@ -195,7 +220,8 @@ def _read(kind: str, value: str, fetch: Callable[[str], Dict[str, Any]], env: st
     cycle, trial = price.get("billing_cycle") or {}, price.get("trial_period") or {}
     if not interval:
         if cycle:
-            refuse("this price is %s. A sponsorship needs a one-time price." % _cycle_text(cycle))
+            refuse("this price is %s. %s needs a one-time price." % (_cycle_text(cycle), "A credit pack" if kind in PACKS
+                                                                      else "A sponsorship"))
     elif (cycle.get("interval"), cycle.get("frequency")) != (interval, 1):
         refuse("this price is %s. It must be billed every %s." % (_cycle_text(cycle), interval))
     days = 0
@@ -216,7 +242,7 @@ def _read(kind: str, value: str, fetch: Callable[[str], Dict[str, Any]], env: st
     quantity = price.get("quantity") or {}
     if int(quantity.get("minimum") or 1) > 1:
         refuse("the minimum quantity in Paddle must be 1.")
-    if int(quantity.get("maximum") or 1) > 1:
+    if int(quantity.get("maximum") or 1) > 1 and kind not in PACKS:   # packs: each one bought gives its credits
         several.append(name)
     if price.get("unit_price_overrides"):
         warnings.append("%s has other amounts for some countries in Paddle. The website shows everyone %s; Paddle's "
@@ -244,11 +270,32 @@ def check(form: Dict[str, str], now: Dict[str, Any], fetch: Callable[[str], Dict
         raise ValidationError("Enter how many sponsors can be live at once, from 0 (no limit) to %d." % SPONSOR_MAX_LIMIT,
                               "sponsor_max")
 
+    credits: Dict[str, int] = {}
+    for pack in PACKS:
+        raw = form.get(pack + "_credits", "").strip()
+        if not ids[pack]:
+            continue
+        if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= MAX_PACK_CREDITS:
+            raise ValidationError("%s: enter how many credits it gives, from 1 to %d." % (NAMES[pack], MAX_PACK_CREDITS),
+                                  pack + "_credits")
+        credits[pack] = int(raw)
+        if ids[pack] in [ids[other] for other in KINDS if other != pack]:
+            raise ValidationError("%s: this price ID is used twice. Each credit pack needs its own price in Paddle."
+                                  % NAMES[pack], pack)
+
     warnings: List[str] = []
     several: List[str] = []
     new: Dict[str, Any] = {kind: _read(kind, ids[kind], fetch, env, warnings, several) if ids[kind]
-                           else dict(NO_PRICE) if kind.endswith("_no_trial") else dict(now[kind], id="")
+                           else dict(NO_PRICE) if kind.endswith("_no_trial")
+                           else dict(NO_PRICE, credits=0) if kind in PACKS else dict(now[kind], id="")
                            for kind in KINDS}
+    for pack, n in credits.items():
+        new[pack]["credits"] = n
+    packs = [new[p] for p in PACKS if new[p]["id"]]
+    if len({p["currency"] for p in packs}) > 1:
+        raise ValidationError("The credit packs must all have the same currency.", PACKS[-1])
+    if len({p["credits"] for p in packs}) < len(packs):
+        warnings.append("Two credit packs give the same number of credits.")
     if ids["month"]:
         month, year = new["month"], new["year"]
         if month["currency"] != year["currency"]:

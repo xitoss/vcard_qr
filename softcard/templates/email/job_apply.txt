@@ -1,0 +1,16 @@
+{% extends "email/_base.txt" %}
+{% block reason %}You're receiving this email because someone applied for a job on Softcard with {{ to }}.{% endblock %}
+{% block content %}Confirm your application
+
+Hello {{ name }}, thank you for applying for {{ title }} at {{ company }}.
+
+Your application reaches the employer only after you confirm it. Open the link and press "Confirm my application":
+{{ track_url }}
+
+Application no.: {{ number }}
+Job: {{ title }} (job no. {{ job_number }})
+Company: {{ company }}
+
+Keep this email: the same link shows the status of your application later, and lets you download your application document.
+
+If you didn't apply for this job, ignore this email. Without your confirmation the application is deleted in 48 hours. Never pay money to apply for a job.{% endblock %}

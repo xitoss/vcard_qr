@@ -1,0 +1,307 @@
+{% from "_macros.html" import icon, datetime_field %}
+{% extends "base.html" %}
+{% block title %}{{ "Change job" if job else "New job" }} · Softcard{% endblock %}
+{% macro show_switch(key, on, label) -%}
+<label class="job-chip-check"><input type="checkbox" name="show_{{ key }}"{% if on %} checked{% endif %}> <span>{{ label }}</span></label>
+{%- endmacro %}
+{% block content %}
+{% set published = job and job.published_at %}
+<div class="container container-sm app-main">
+  <div class="page-head">
+    <a class="back-link" href="{{ job.page if job else '/dashboard/jobs' }}">{{ icon("chevron-left", "i-sm") }} {{ "Back to the job" if job else "Jobs" }}</a>
+    <h1>{{ "Change the job" if job else "New job" }}</h1>
+    {% if published %}
+    <p>{% if job.edits_left %}You can change this job <strong>{{ job.edits_left }} more time{{ '' if job.edits_left == 1 else 's' }}</strong>. Each save counts once, so make all your changes before you save. Changing the status doesn't count.{% else %}This job has been changed {{ edit_limit }} times, which is the most.{% endif %}{% if job.live_text %} On Basic it stays live until {{ job.live_text }}, so the last date to apply must be before then.{% endif %}</p>
+    {% else %}
+    <p>Fill in what applicants should know. Save a draft to finish later; drafts are free and only you can see them. After publishing, you can change the details {{ edit_limit }} times.{% if quota.total is not none %} Publishing uses <strong>{{ quota.cost }} of your {{ quota.left }}</strong> credit{{ '' if quota.left == 1 else 's' }}.{% endif %}{% if quota.days %} On Basic a job stays live for {{ quota.days }} days after it is published, so the last date to apply must be within them.{% endif %}</p>
+    {% endif %}
+  </div>
+
+  {% if not published or job.edits_left %}
+  {% set c = (job.contact if job else {}) or {} %}
+  {% set show = c.show or {"name": True} %}
+  <form class="card" id="job-form" novalidate data-number="{{ job.number if job else '' }}" data-published="{{ 1 if published else 0 }}"{% if job %} data-offset="{{ job.utc_offset }}"{% endif %}{% if job and job.own_logo %} data-logo="{{ job.own_logo }}"{% endif %}>
+    <div class="card-body stack">
+      <div class="alert alert-error" id="form-error" role="alert" hidden></div>
+
+      <h2 class="editor-sub">The job</h2>
+      <div class="field">
+        <label for="f-title">Job title</label>
+        <input class="input" id="f-title" name="title" type="text" autocomplete="off" maxlength="{{ limits.title }}" required value="{{ job.title if job }}" aria-describedby="e-title" placeholder="For example: Office assistant, Sales executive">
+        <p class="field-error" id="e-title" hidden></p>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-job_type">Job type</label>
+          <select class="select" id="f-job_type" name="job_type" aria-describedby="e-job_type">
+            {% for key, label in job_types.items() %}<option value="{{ key }}"{% if job and job.job_type == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-job_type" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-vacancies">Number of vacancies <span class="muted">(optional)</span></label>
+          <input class="input" id="f-vacancies" name="vacancies" type="number" min="1" max="{{ limits.vacancies }}" step="1" inputmode="numeric" value="{{ job.vacancies if job else 1 }}" aria-describedby="e-vacancies">
+          <p class="field-error" id="e-vacancies" hidden></p>
+        </div>
+      </div>
+
+      {% set workplace = job.workplace if job else "on_site" %}
+      <fieldset class="field">
+        <legend class="label">Workplace</legend>
+        <div class="kind-row" id="f-workplace">
+          {% for key, label in workplaces.items() %}
+          <label class="kind-pick"><input type="radio" name="workplace" value="{{ key }}"{% if key == workplace %} checked{% endif %}> <span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-workplace" hidden></p>
+      </fieldset>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-city">City <span class="muted" data-remote-optional{% if workplace != 'remote' %} hidden{% endif %}>(optional)</span></label>
+          <input class="input" id="f-city" name="city" type="text" autocomplete="off" maxlength="{{ limits.city }}" value="{{ job.city if job }}" aria-describedby="e-city" placeholder="For example: Dhaka">
+          <p class="field-error" id="e-city" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-country">Country <span class="muted" data-remote-optional{% if workplace != 'remote' %} hidden{% endif %}>(optional)</span></label>
+          <select class="select" id="f-country" name="country" aria-describedby="e-country">
+            <option value="">Choose…</option>
+            {% for code, name in countries.items() %}<option value="{{ code }}"{% if job and job.country == code %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-country" hidden></p>
+        </div>
+      </div>
+      <div class="field" data-remote-only{% if workplace != 'remote' %} hidden{% endif %}>
+        <span class="label" id="l-remote_from">Applicants can be from</span>
+        <div class="job-chips" id="remote-chips" aria-live="polite"></div>
+        <div class="job-add-row">
+          <select class="select" id="f-remote_from" aria-labelledby="l-remote_from" aria-describedby="h-remote_from e-remote_from">
+            <option value="">Add a country…</option>
+            {% for code, name in countries.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+          </select>
+        </div>
+        <p class="help" id="h-remote_from">Leave it empty if people can work from anywhere. Up to {{ limits.remote_from }} countries.</p>
+        <p class="field-error" id="e-remote_from" hidden></p>
+      </div>
+
+      <h2 class="editor-sub">Salary</h2>
+      {% set kind = job.salary_kind if job else "range" %}
+      <fieldset class="field">
+        <legend class="visually-hidden">Salary type</legend>
+        <div class="kind-row" id="f-salary_kind">
+          {% for key, label in salary_kinds.items() %}
+          <label class="kind-pick"><input type="radio" name="salary_kind" value="{{ key }}"{% if key == kind %} checked{% endif %}> <span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-salary_kind" hidden></p>
+      </fieldset>
+      <div class="grid-2" data-salary-show="range fixed"{% if kind == 'negotiable' %} hidden{% endif %}>
+        <div class="field">
+          <label for="f-salary_min"><span data-salary-label="range"{% if kind != 'range' %} hidden{% endif %}>From</span><span data-salary-label="fixed"{% if kind != 'fixed' %} hidden{% endif %}>Amount</span></label>
+          <input class="input" id="f-salary_min" name="salary_min" type="number" min="1" step="1" inputmode="numeric" value="{{ job.salary_min if job and job.salary_min }}" aria-describedby="e-salary_min">
+          <p class="field-error" id="e-salary_min" hidden></p>
+        </div>
+        <div class="field" data-salary-show="range"{% if kind != 'range' %} hidden{% endif %}>
+          <label for="f-salary_max">To</label>
+          <input class="input" id="f-salary_max" name="salary_max" type="number" min="1" step="1" inputmode="numeric" value="{{ job.salary_max if job and job.salary_max }}" aria-describedby="e-salary_max">
+          <p class="field-error" id="e-salary_max" hidden></p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-currency">Currency</label>
+          <select class="select" id="f-currency" name="currency" aria-describedby="e-currency">
+            {% for code, name in currencies.items() %}<option value="{{ code }}"{% if (job.currency if job else 'USD') == code %} selected{% endif %}>{{ code }} · {{ name }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-currency" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-salary_period">Paid</label>
+          <select class="select" id="f-salary_period" name="salary_period" aria-describedby="e-salary_period">
+            {% for key, label in periods.items() %}<option value="{{ key }}"{% if job and job.salary_period == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-salary_period" hidden></p>
+        </div>
+      </div>
+      <p class="help">“Negotiable” still keeps the currency, so the job shows up when people look for jobs paid in it.</p>
+
+      <h2 class="editor-sub">Who you are looking for</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-experience">Minimum experience <span class="muted">(optional)</span></label>
+          <select class="select" id="f-experience" name="experience" aria-describedby="e-experience">
+            <option value="">Not given</option>
+            {% for n in experience %}<option value="{{ n }}"{% if job and job.experience == n %} selected{% endif %}>{{ "Freshers welcome" if n == 0 else n ~ (" year" if n == 1 else " years") }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-experience" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-education">Education needed <span class="muted">(optional)</span></label>
+          <select class="select" id="f-education" name="education" aria-describedby="e-education">
+            {% for key, label in education.items() %}<option value="{{ key }}"{% if job and job.education == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-education" hidden></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-duties">Duties</label>
+        <textarea class="textarea" id="f-duties" name="duties" rows="6" maxlength="{{ limits.duties }}" required aria-describedby="h-lists e-duties" placeholder="- Answer customer calls&#10;- Keep the office files in order">{{ job.duties if job }}</textarea>
+        <p class="help" id="h-lists">Start a line with “-” to make a list.</p>
+        <p class="field-error" id="e-duties" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-requirements">Requirements and skills</label>
+        <textarea class="textarea" id="f-requirements" name="requirements" rows="6" maxlength="{{ limits.duties }}" required aria-describedby="h-lists e-requirements" placeholder="- Good spoken English&#10;- Can use a computer">{{ job.requirements if job }}</textarea>
+        <p class="field-error" id="e-requirements" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-benefits">Benefits <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-benefits" name="benefits" rows="3" maxlength="{{ limits.benefits }}" aria-describedby="h-lists e-benefits" placeholder="- Lunch&#10;- Two festival bonuses">{{ job.benefits if job }}</textarea>
+        <p class="field-error" id="e-benefits" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-hours">Working hours <span class="muted">(optional)</span></label>
+        <input class="input" id="f-hours" name="hours" type="text" maxlength="{{ limits.hours }}" value="{{ job.hours if job }}" aria-describedby="e-hours" placeholder="For example: Sunday to Thursday, 9:00 to 18:00">
+        <p class="field-error" id="e-hours" hidden></p>
+      </div>
+
+      <h2 class="editor-sub">Last date to apply</h2>
+      {{ datetime_field("apply_until", "Applications close", job.apply_value if job, required=True, default_time="23:45") }}
+      <p class="help" id="tz-note">Times are in your time zone.</p>
+
+      <h2 class="editor-sub">Company</h2>
+      <div class="field">
+        <label for="f-company">Company name</label>
+        <input class="input" id="f-company" name="company" type="text" autocomplete="organization" maxlength="{{ limits.company }}" required value="{{ job.company if job else company }}" aria-describedby="e-company" placeholder="Your Company Name">
+        <p class="field-error" id="e-company" hidden></p>
+      </div>
+      <div class="field">
+        <span class="label">Company logo <span class="muted">(optional)</span></span>
+        <div class="logo-pick">
+          <div class="logo-thumb" id="logo-thumb">{% if job and job.own_logo %}<img src="{{ job.own_logo }}" alt="Your logo">{% else %}{{ icon("image") }}{% endif %}</div>
+          <p class="logo-status" id="logo-status" aria-live="polite">{% if job and job.own_logo %}Logo saved.{% else %}No logo yet.{% endif %}</p>
+        </div>
+        <div class="btn-row">
+          <label class="btn btn-sm" for="f-logo">{{ icon("image", "i-sm") }} <span id="logo-pick-text">{% if job and job.own_logo %}Change logo{% else %}Choose a logo{% endif %}</span></label>
+          <input class="visually-hidden" id="f-logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="e-logo">
+          <button type="button" class="btn btn-sm btn-danger-ghost" id="logo-remove"{% if not (job and job.own_logo) %} hidden{% endif %}>{{ icon("trash", "i-sm") }} Remove</button>
+        </div>
+        <p class="field-error" id="e-logo" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-company_site">Website <span class="muted">(optional)</span></label>
+        <input class="input" id="f-company_site" name="company_site" type="url" autocomplete="url" inputmode="url" value="{{ job.company_site if job }}" aria-describedby="e-company_site" placeholder="yourcompany.com">
+        <p class="field-error" id="e-company_site" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-company_about">About the company <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-company_about" name="company_about" rows="3" autocomplete="off" maxlength="{{ limits.about }}" aria-describedby="e-company_about">{{ job.company_about if job }}</textarea>
+        <p class="field-error" id="e-company_about" hidden></p>
+      </div>
+
+      <h2 class="editor-sub">Contact</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f-contact_name">Contact person</label>
+          <input class="input" id="f-contact_name" name="contact_name" type="text" autocomplete="name" maxlength="{{ limits.name }}" required value="{{ c.name }}" aria-describedby="e-contact_name" placeholder="Your Name">
+          <p class="field-error" id="e-contact_name" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_title">Their job title <span class="muted">(optional)</span></label>
+          <input class="input" id="f-contact_title" name="contact_title" type="text" autocomplete="organization-title" maxlength="{{ limits.name }}" value="{{ c.title }}" aria-describedby="e-contact_title" placeholder="For example: HR manager">
+          <p class="field-error" id="e-contact_title" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_email">Email</label>
+          <input class="input" id="f-contact_email" name="contact_email" type="email" autocomplete="email" maxlength="254" required value="{{ c.email if job else user.email }}" aria-describedby="e-contact_email">
+          <p class="field-error" id="e-contact_email" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_phone">Tel <span class="muted">(optional)</span></label>
+          <input class="input" id="f-contact_phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" value="{{ c.phone }}" aria-describedby="e-contact_phone" placeholder="With the country code, for example +880…">
+          <p class="field-error" id="e-contact_phone" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-contact_whatsapp">WhatsApp <span class="muted">(optional)</span></label>
+          <input class="input" id="f-contact_whatsapp" name="contact_whatsapp" type="tel" autocomplete="off" maxlength="30" value="{{ c.whatsapp if not c.whatsapp_same }}" aria-describedby="e-contact_whatsapp"{% if c.whatsapp_same %} disabled{% endif %}>
+          <label class="check check-sm"><input type="checkbox" id="f-whatsapp_same"{% if c.whatsapp_same %} checked{% endif %}> Same as tel</label>
+          <p class="field-error" id="e-contact_whatsapp" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-profile">Softcard profile <span class="muted">(optional)</span></label>
+          <select class="select" id="f-profile" name="profile" aria-describedby="e-profile">
+            <option value="">None</option>
+            {% for p in profiles %}<option value="{{ p.slug }}"{% if job and job.profile_id == p.id %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-profile" hidden></p>
+        </div>
+      </div>
+      <fieldset class="job-show-set">
+        <legend class="label">Show on the job page</legend>
+        <div class="job-chip-row">
+          {{ show_switch("name", show.name, "Contact person") }}{{ show_switch("email", show.email, "Email") }}{{ show_switch("phone", show.phone, "Tel") }}{{ show_switch("whatsapp", show.whatsapp, "WhatsApp") }}{{ show_switch("profile", show.profile, "Softcard profile") }}
+        </div>
+        <p class="help">Everyone can see what you tick here. Applicants get all your contact details on their tracking page and in your messages.</p>
+      </fieldset>
+      <h2 class="editor-sub">Application form</h2>
+      <p class="help">Applicants always give their full name, email, phone, current city and total experience. Choose what else to ask. Never ask for money, ID numbers or bank details.</p>
+      <div class="job-form-fields">
+        {% for key, label in form_fields.items() %}
+        <div class="job-form-field">
+          <label for="f-field_{{ key }}">{{ label }}</label>
+          <select class="select select-sm" id="f-field_{{ key }}" name="field_{{ key }}" aria-describedby="e-field_{{ key }}">
+            {% for mode, name in field_modes.items() %}<option value="{{ mode }}"{% if app_form.fields[key] == mode %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-field_{{ key }}" hidden></p>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="field">
+        <span class="label">Your questions <span class="muted">(optional, up to {{ questions_max }})</span></span>
+        <p class="help">For example “Do you have a driving licence?” or “Which shift do you prefer?”. For a choice, write one choice per line.</p>
+        <div class="rows-edit" id="questions" data-max="{{ questions_max }}">
+          {% for q in app_form.questions %}
+          <div class="job-question" data-row>
+            <input class="input" name="question_text" type="text" maxlength="{{ limits.question }}" value="{{ q.text }}" aria-label="Question">
+            <select class="select" name="question_kind" aria-label="Type of answer">{% for k, name in question_kinds.items() %}<option value="{{ k }}"{% if q.kind == k %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+            <textarea class="textarea" name="question_choices" rows="3" aria-label="Choices, one per line" placeholder="One choice per line"{% if q.kind != 'choice' %} hidden{% endif %}>{{ q.choices|join("\n") }}</textarea>
+            <label class="check check-sm"><input type="checkbox" name="question_required"{% if q.required %} checked{% endif %}> Required</label>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this question">{{ icon("x", "i-sm") }}</button>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-questions" hidden></p>
+        <button type="button" class="btn btn-sm btn-add" id="questions-add">{{ icon("plus", "i-sm") }} Add a question</button>
+        <template id="questions-template">
+          <div class="job-question" data-row>
+            <input class="input" name="question_text" type="text" maxlength="{{ limits.question }}" aria-label="Question">
+            <select class="select" name="question_kind" aria-label="Type of answer">{% for k, name in question_kinds.items() %}<option value="{{ k }}">{{ name }}</option>{% endfor %}</select>
+            <textarea class="textarea" name="question_choices" rows="3" aria-label="Choices, one per line" placeholder="One choice per line" hidden></textarea>
+            <label class="check check-sm"><input type="checkbox" name="question_required"> Required</label>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this question">{{ icon("x", "i-sm") }}</button>
+          </div>
+        </template>
+      </div>
+    </div>
+    {% if not published %}
+    <div class="card-body job-listed-row">
+      <label class="check job-listed"><input type="checkbox" name="listed"{% if not job or job.listed %} checked{% endif %}>
+        <span><strong>Show in Find jobs and on Google</strong><span class="help">People looking for work can find the job in <a href="/jobs" target="_blank" rel="noopener">Find jobs</a> and in search engines. Off: only people with the link or QR code can find it. Your first job is checked by Softcard before it appears there. You can change this later.</span></span></label>
+    </div>
+    {% endif %}
+    <div class="card-foot btn-row">
+      {% if published %}
+      <button class="btn btn-primary" type="submit" data-publish="0" data-busy-text="Saving…">{{ icon("check") }} Save changes</button>
+      {% else %}
+      <button class="btn btn-primary" type="submit" data-publish="1" data-busy-text="Publishing…"{% if not quota.enough %} disabled title="You have no credits left"{% endif %}>{{ icon("arrow-right") }} {{ "Save and publish" if job else "Publish" }}</button>
+      <button class="btn" type="submit" data-publish="0" data-busy-text="Saving…">{{ icon("check") }} Save draft</button>
+      {% endif %}
+      <a class="btn btn-ghost" href="{{ job.page if job else '/dashboard/jobs' }}">Cancel</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script type="application/json" id="job-data">{{ {"countries": countries, "currency_of": currency_of, "remote_from": job.remote_from if job else [], "max_remote": limits.remote_from}|tojson }}</script>
+<script src="{{ asset('js/job-edit.js') }}"></script>
+{% endblock %}

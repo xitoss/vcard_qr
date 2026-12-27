@@ -1,0 +1,29 @@
+{% from "_macros.html" import icon %}
+<section class="event-sec interview-box{{ ' is-cancelled' if interview.cancelled_at }}" aria-labelledby="interview-title">
+  <h2 id="interview-title">{{ "Interview cancelled" if interview.cancelled_at else "Your interview" }}</h2>
+  {% if interview.cancelled_at %}
+  <p>The interview on {{ interview.when }} is cancelled. The employer will contact you if there is a new date.</p>
+  {% else %}
+  <dl class="job-facts">
+    <dt>When</dt><dd><strong>{{ interview.when }}</strong></dd>
+    <dt>Type</dt><dd>{{ interview.kind_label }}</dd>
+    {% if interview.kind == "in_person" %}<dt>Place</dt><dd class="pre-line">{{ interview.place }}</dd>
+    {% elif interview.kind == "video" %}<dt>Link</dt><dd><a href="{{ interview.link }}" target="_blank" rel="noopener noreferrer nofollow">{{ interview.link }}</a></dd>
+    {% elif interview.place %}<dt>Phone</dt><dd>{{ interview.place }}</dd>{% endif %}
+    {% if interview.note %}<dt>Note</dt><dd class="pre-line">{{ interview.note }}</dd>{% endif %}
+  </dl>
+  {% if interview.past %}
+  <p class="muted">The interview time has passed.{% if interview.answer %} Your answer was: {{ interview.answer[1] }}.{% endif %}</p>
+  {% else %}
+  {% if interview.answer %}<p class="interview-answer">{{ icon("check", "i-sm") }} Your answer: <strong>{{ interview.answer[1] }}</strong></p>{% endif %}
+  <p class="small muted">{{ "Change your answer:" if interview.answer else "Can you come?" }}</p>
+  <div class="btn-row interview-answers">
+    {% for key, (_, label) in responses.items() %}<button type="button" class="btn btn-sm{{ ' btn-primary' if key == 'coming' and interview.response != 'coming' }}" data-answer="{{ key }}"{% if interview.response == key %} aria-pressed="true" disabled{% endif %}>{{ label }}</button>{% endfor %}
+  </div>
+  <div class="btn-row">
+    <a class="btn btn-sm btn-ghost" href="{{ interview.ics }}" download>{{ icon("calendar", "i-sm") }} Add to calendar</a>
+    <a class="btn btn-sm btn-ghost" href="{{ interview.google }}" target="_blank" rel="noopener noreferrer">Google Calendar</a>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>

@@ -59,7 +59,7 @@
     <div class="card-head"><h2 id="share-back-title">“Share your details” button</h2></div>
     <div class="card-body stack">
       {% if profiles %}
-      <p class="muted small">Choose the profiles that show this button. We email you when somebody uses it.</p>
+      <p class="muted small">Choose the profiles that show this button.{% if email_on("contact_received") %} We email you when somebody uses it.{% endif %}</p>
       {% for p in profiles %}
       <label class="check"><input type="checkbox" data-share-back="{{ p.slug }}"{{ " checked" if p.on }}><span>{{ p.name }}</span></label>
       {% endfor %}

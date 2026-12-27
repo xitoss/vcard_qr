@@ -41,9 +41,9 @@ def validate_address(value: Any) -> str:
 
     text = re.sub(r"[\s_]+", "-", value.strip().lower()) if isinstance(value, str) else ""
     if not text:
-        raise error("Enter an address, for example jane-doe.")
+        raise error("Enter an address, for example your-name.")
     if not re.match(r"^[a-z0-9-]+$", text):
-        raise error("Use only the letters a to z, numbers and hyphens, for example jane-doe.")
+        raise error("Use only the letters a to z, numbers and hyphens, for example your-name.")
     if not ADDRESS_RE.match(text):
         raise error("Use hyphens only between letters or numbers, one at a time.")
     if not MIN_LENGTH <= len(text) <= MAX_LENGTH:

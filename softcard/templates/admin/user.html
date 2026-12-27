@@ -30,6 +30,8 @@
             <dt>Last login</dt><dd>{{ user.last_login_at|datetime }} <span class="muted small">({{ user.last_login_at|ago }})</span></dd>
             <dt>Last profile edit</dt><dd>{{ user.last_edit|datetime }}</dd>
             <dt>Profiles</dt><dd>{{ user.profiles }} of {{ plan.max_profiles }} allowed</dd>
+            <dt>Events</dt><dd>{{ user.events }}, {{ user.events_created }} created in total</dd>
+            <dt>Credits</dt><dd>{% if credits.total is none %}No limit (Premium){% else %}{{ credits.left }} left of {{ credits.total }}{% endif %} <a class="small" href="#credits">Details</a></dd>
             <dt>Profile views</dt><dd>{{ user.views|num }}</dd>
           </dl>
         </div>
@@ -98,6 +100,51 @@
             </button>
           </form>
           <p class="help">When an account stops being Premium, its premium content is kept but hidden until it is Premium again.</p>
+        </div>
+      </section>
+
+      <section class="card" id="credits">
+        <div class="card-head"><h2>Credits</h2></div>
+        <div class="card-body stack">
+          {% if credits.total is none %}
+          <p>Premium: no limit, no credits used. If the account goes back to Basic, it has {{ credits.free if credits.free is not none else "the free" }} free credits plus what is listed here.</p>
+          {% else %}
+          <dl class="kv">
+            <dt>Left</dt><dd><strong>{{ credits.left }}</strong></dd>
+            <dt>Free</dt><dd>{{ credits.free }} <span class="muted small">(Settings &gt; Usage)</span></dd>
+            <dt>Added</dt><dd>{{ credits.added }}</dd>
+            <dt>Used</dt><dd>{{ credits.used }}</dd>
+          </dl>
+          {% endif %}
+          <form method="post" action="/users/{{ user.id }}/credits" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <div class="stack">
+              <div class="field">
+                <label for="credits-n">Add credits</label>
+                <input class="input" id="credits-n" name="credits" type="number" min="1" max="{{ max_grant }}" step="1" inputmode="numeric" required>
+              </div>
+              <div class="field">
+                <label for="credits-note">Note <span class="muted">(optional, only admins see it)</span></label>
+                <input class="input" id="credits-note" name="note" type="text" maxlength="200" placeholder="e.g. Sorry for the trouble">
+              </div>
+            </div>
+            <div class="btn-row"><button class="btn" type="submit">{{ icon("plus") }} Add credits</button></div>
+          </form>
+          {% if credit_history %}
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>What</th><th class="num">Credits</th></tr></thead>
+              <tbody>
+              {% for c in credit_history %}
+                <tr>
+                  <td class="credit-what">{{ {"event": "New event", "invitation": "New invitation", "grant": "Added by " ~ (c.admin_email or "a removed admin"), "purchase": "Bought"}[c.reason] }}{% if c.ref %}<div class="small">{{ c.ref }}</div>{% endif %}<div class="muted small">{{ c.created_at|datetime }}</div></td>
+                  <td class="num">{{ "%+d"|format(c.delta) }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% endif %}
         </div>
       </section>
 

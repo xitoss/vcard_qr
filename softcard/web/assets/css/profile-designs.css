@@ -25,7 +25,6 @@ body > * { color: var(--ink-3); }
 :is(.design-midnight, .design-terminal, .design-glass) .p-pill-blood .i { color: #fda4af; fill: none; }
 :is(.design-midnight, .design-terminal, .design-glass) .p-social-ico { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
 :is(.design-midnight, .design-terminal, .design-glass) .p-toast { background: #fff; color: var(--dark); }
-:is(.design-midnight, .design-terminal, .design-glass) .p-made img { filter: brightness(0) invert(1); }
 
 /* ------------------------------------------------------------------ split */
 /* A coloured side with the person, the details beside it. On phones the side is the top. */
@@ -50,7 +49,7 @@ body > * { color: var(--ink-3); }
   .design-split .p-hero { position: fixed; left: 0; top: 0; bottom: 0; width: 420px; overflow-y: auto; padding: 24px 0; border-radius: 0; display: flex; flex-direction: column; }
   .design-split .p-hero > :first-child, .design-split .p-cover + * { margin-top: auto; }
   .design-split .p-actions { margin-bottom: auto; }
-  .design-split .p-card:not(.p-hero), .design-split .p-foot { width: 100%; max-width: 760px; }
+  .design-split .p-card:not(.p-hero) { width: 100%; max-width: 760px; }
 }
 
 /* --------------------------------------------------------------- midnight */

@@ -226,11 +226,6 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .p-langs span { font-size: 13px; color: var(--muted); }
 
 /* footer */
-.p-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 16px 4px; }
-.p-made { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
-.p-made:hover { text-decoration: none; color: var(--ink-3); }
-.p-made img { display: block; height: 20px; width: auto; }
-.p-own { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 
 /* docked "Save contact" once the main button is scrolled away */
 .p-dock {
@@ -277,6 +272,6 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 
 @media print {
   body { background: #fff; }
-  .p-actions, .p-dock, .p-foot { display: none; }
+  .p-actions, .p-dock { display: none; }
   .p-card { box-shadow: none; border: 1px solid var(--line); break-inside: avoid; animation: none; }
 }

@@ -25,7 +25,7 @@ from urllib.parse import quote
 from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import repo
+from . import repo, usage
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .mailer import send_email
 from .spreadsheet import MIME, xlsx
@@ -113,7 +113,7 @@ def api_share_back(slug: str):
         return api_error("This profile can't receive more details at the moment.", 409)
     if result == "added":
         current_app.logger.info("profile %s received a contact", slug)
-        if not limited("share_email", str(row["user_id"])):
+        if usage.email_on("contact_received") and not limited("share_email", str(row["user_id"])):
             owner = repo.get_user(db(), row["user_id"])
             send_email(owner["email"], "contact_received", name=details["name"], profile=_profile_name(row["data"], row["label"]))
     return jsonify(sent=True)

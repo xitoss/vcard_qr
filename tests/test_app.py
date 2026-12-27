@@ -13,6 +13,7 @@ Without TEST_DATABASE_URL they are skipped.
 import base64
 import io
 import json
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import shutil
@@ -383,7 +384,9 @@ class Infrastructure(unittest.TestCase):
             self.assertNotRegex(r, r"^(0\.|10\.|127\.|192\.168\.|::/|fc|fd)", r)
             self.assertRegex(r, r"/\d+$")
         deploy = (Path(__file__).parent.parent / "infra/deploy.sh").read_text(encoding="utf-8")
-        self.assertIn("caddy reload --config /etc/caddy/Caddyfile", deploy)      # a changed Caddyfile is used
+        self.assertIn("cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile", deploy)   # a changed Caddyfile...
+        self.assertIn("caddy validate --config /etc/caddy/Caddyfile", deploy)                 # ...is checked first...
+        self.assertIn("up -d --no-deps --force-recreate caddy", deploy)                        # ...then really loaded
 
 
 class ProfileSchema(unittest.TestCase):
@@ -582,8 +585,16 @@ class PagesTests(HttpTestCase):
 
     def test_landing_page(self):
         html = self.client.get("/").data.decode()
-        for part in ('id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="features"', 'id="how"', 'id="paths"', 'id="pricing"', 'id="faq"'):
+        for part in ('id="everything"', 'id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="events"',
+                     '3 free credits</strong> for any feature', 'id="invitations"', 'No Softcard branding, on any plan', 'id="features"', 'id="how"', 'id="paths"',
+                     'id="pricing"', 'id="faq"', "What is a live invitation?"):
             self.assertIn(part, html)
+        for i, step in enumerate(("Create your profile", "Share it by QR code", "Customize as you need", "Scan the QR, the profile opens",
+                     "Save the contact, get theirs", "Cards, signatures and more"), 1):    # the cover tells the profile story
+            self.assertIn(f'">{step}</strong>', html)                                # the title shown in the animation
+            self.assertIn(f'aria-label="Step {i}: {step}"', html)                    # and its bar, which jumps to it
+        for made_up in ("Sara Rahman", "Northwind", "Ismail Hossain"):                # placeholders, not made-up people
+            self.assertNotIn(made_up, html)
         self.assertIn("choose from 10 more", html)
         self.assertIn("10 more, including these", html)
         self.assertIn('data-qr="https://softcard.online/"', html)          # the examples lead to a page that exists
@@ -1208,7 +1219,11 @@ class EmailAuthTests(HttpTestCase):
         values = dict(code="123456", minutes=15, url="https://softcard.online/reset-password?token=t", when="now",
                       has_google=True, was_set=False, password_removed=False, base_url="https://softcard.online",
                       name="Sara Khan", profile="Ada Lovelace", support_email="support@softcard.online",
-                      subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t")
+                      subject="News", html="<p>Text</p>", text="Text", unsubscribe_url="https://softcard.online/unsubscribe?token=t",
+                      title="Product launch", people=2, total=3, place="Dhaka", online_url="", host="Ada & Co",
+                      event_url="https://softcard.online/e/abcd1234", calendar_url="https://softcard.online/e/abcd1234/event.ics",
+                      cancel_url="https://softcard.online/e/cancel?t=t", pass_url="https://softcard.online/e/pass?t=t", page_url="https://softcard.online/dashboard/events/abcd1234",
+                      coming=True)
         with self.app.test_request_context():
             for kind in EMAILS:
                 msg = mailer.build("ada@example.com", kind, values)
@@ -1524,10 +1539,10 @@ class ProfileTests(HttpTestCase):
         self.assertIn("immutable", photo.headers["Cache-Control"])
         self.assertEqual(anon.get(r.json["photo"], headers={"If-None-Match": photo.headers["ETag"]}).status_code, 304)
 
-        dash = self.client.get("/dashboard").data.decode()
+        dash = self.client.get("/dashboard/profiles").data.decode()
         self.assertIn("1 view", dash)                       # the owner's own visits are not counted
         self.client.get("/p/" + slug)
-        self.assertIn("1 view", self.client.get("/dashboard").data.decode())
+        self.assertIn("1 view", self.client.get("/dashboard/profiles").data.decode())
 
     def test_qr_design(self):
         slug = self.create_profile().json["slug"]
@@ -1547,7 +1562,7 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(r.json["design"]["body"], "dots")
         self.assertTrue(r.json["design"]["logo"].startswith("data:image/png;base64,"))
         self.assertNotIn("qrd-locked", self.client.get("/dashboard/p/%s/share" % slug).data.decode())
-        for path in ("/dashboard", "/dashboard/p/" + slug, "/dashboard/p/%s/share" % slug):
+        for path in ("/dashboard/profiles", "/dashboard/p/" + slug, "/dashboard/p/%s/share" % slug):
             self.assertIn("#1e40af", self.client.get(path).data.decode(), path)
         # Other users can't change it; unknown profiles are 404.
         other = self.app.test_client()
@@ -1557,10 +1572,10 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(other.get("/dashboard/p/%s/share" % slug).status_code, 404)
         # Back to Basic: the plain code is shown; the design is kept for later.
         self.set_plan("ada@example.com", "free")
-        self.assertNotIn("#1e40af", self.client.get("/dashboard").data.decode())
+        self.assertNotIn("#1e40af", self.client.get("/dashboard/profiles").data.decode())
         self.assertIn("Your saved design is kept", self.client.get("/dashboard/p/%s/share" % slug).data.decode())
         self.set_plan("ada@example.com", "premium")
-        self.assertIn("#1e40af", self.client.get("/dashboard").data.decode())
+        self.assertIn("#1e40af", self.client.get("/dashboard/profiles").data.decode())
         # Resetting to the default stores an empty design.
         self.assertEqual(self.client.put(url, json={}).json["design"], {})
 
@@ -1652,7 +1667,7 @@ class ProfileTests(HttpTestCase):
         self.assertIn('"url": "https://softcard.online/p/%s"' % slug, html)
         self.assertIn('"file": "Ada-Lovelace"', html)
         self.assertNotIn("Analyst", html)                   # only what the public profile shows
-        self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard").data.decode())
+        self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard/profiles").data.decode())
         mallory = self.app.test_client()
         self.register(mallory, email="mallory@example.com")
         self.assertEqual(mallory.get("/dashboard/p/%s/share" % slug).status_code, 404)
@@ -1702,13 +1717,16 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(self.client.get("/p/" + slug).status_code, 200)
 
     def test_plan_limit(self):
-        os.environ["FREE_MAX_PROFILES"] = "2"
-        try:
-            codes = [self.create_profile().status_code for _ in range(3)]
-        finally:
-            del os.environ["FREE_MAX_PROFILES"]
+        from softcard import repo, usage
+        db = self.app.extensions["softcard.db"]
+        limits = dict(usage.DEFAULTS["limits"], free_profiles=2)
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {}, "limits": limits}, None, 0))
+        codes = [self.create_profile().status_code for _ in range(3)]
         self.assertEqual(codes, [201, 201, 403])
-        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # default limit is 3 again
+        self.assertIn("2 of 2", self.client.get("/dashboard/profiles").data.decode())
+        last = repo.usage_settings(db)["id"]
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {}, "limits": dict(limits, free_profiles=3)}, None, last))
+        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # the limit is 3 again
 
     def test_validation_errors_and_escaping(self):
         r = self.create_profile(name="")
@@ -1860,7 +1878,7 @@ class AddressTests(HttpTestCase):
         self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)            # printed codes keep working
         self.assertEqual(self.db.one("SELECT view_count FROM profiles")["view_count"], 2)
         # Links to copy use the address; QR codes keep the permanent link.
-        dashboard = self.client.get("/dashboard").data.decode()
+        dashboard = self.client.get("/dashboard/profiles").data.decode()
         self.assertIn('data-link="https://softcard.online/p/ada-lovelace"', dashboard)
         self.assertIn('data-qr="https://softcard.online/p/%s"' % self.slug, dashboard)
         share = self.client.get("/dashboard/p/%s/share" % self.slug).data.decode()
@@ -1954,7 +1972,7 @@ class AddressTests(HttpTestCase):
         self.assertEqual(self.anon.get("/p/jane-d").status_code, 404)
         self.assertEqual(self.anon.get("/p/" + self.slug).status_code, 200)
         self.assertEqual(self.put("ada").status_code, 403)
-        self.assertIn('data-link="https://softcard.online/p/%s"' % self.slug, self.client.get("/dashboard").data.decode())
+        self.assertIn('data-link="https://softcard.online/p/%s"' % self.slug, self.client.get("/dashboard/profiles").data.decode())
         share = self.client.get("/dashboard/p/%s/share" % self.slug).data.decode()
         self.assertIn("is reserved for you", share)
         self.assertNotIn('id="address-form"', share)
@@ -2019,7 +2037,7 @@ class StatisticsTests(HttpTestCase):
     def test_totals_for_everyone_and_days_for_premium(self):
         self.visit()
         self.visit("/contact.vcf")
-        dashboard = self.client.get("/dashboard").data.decode()
+        dashboard = self.client.get("/dashboard/profiles").data.decode()
         self.assertIn("1 view<", dashboard)
         self.assertIn("1 contact save<", dashboard)
         self.assertIn(self.page, dashboard)
@@ -2439,6 +2457,1064 @@ class SharedDetailsTests(HttpTestCase):
         self.assertEqual(self.send(token=token).status_code, 404)
 
 
+class EventTests(HttpTestCase):
+    """Events: quota, changes, the private page, joining, "Can't come" and old guests."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.events.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def later(days=10, hour=18):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=30).strftime("%Y-%m-%dT%H:%M")
+
+    def event_body(self, **extra):
+        body = {"title": "Product launch", "host": "Ada & Co", "starts": self.later(), "ends": self.later(hour=21),
+                "utc_offset": 360, "place": "Gulshan 2, Dhaka", "online_url": "", "description": "Snacks.\nBring a friend.",
+                "max_people": None, "closes": ""}
+        body.update(extra)
+        return body
+
+    def create(self, client=None, **extra):
+        return (client or self.client).post("/api/events", json=self.event_body(**extra))
+
+    def token(self, slug):
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        found = re.search(r'data-token="([^"]+)"', page)
+        return found and found.group(1)
+
+    def join(self, slug, ip="10.0.0.1", **data):
+        body = {"name": "Sara Khan", "email": "sara@example.com", "phone": "+880 1812-345678", "people": 2, "note": "",
+                "token": self.token(slug)}
+        body.update(data)
+        return self.app.test_client().post("/api/e/%s/join" % slug, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def test_basic_events_use_credits(self):
+        self.assertIn("3 of 3", self.client.get("/dashboard/events").data.decode())     # credits left
+        for n in range(3):
+            r = self.create(title="Event %d" % n)
+            self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        self.assertEqual(self.create().status_code, 403)
+        self.assertEqual(self.client.get("/dashboard/events/new").headers["Location"], "/dashboard/events?quota=1")
+        page = self.client.get("/dashboard/events").data.decode()
+        self.assertIn("0 of 3", page)
+        self.assertIn("no credits left", page)
+        # Deleting doesn't give one back.
+        self.assertEqual(self.client.delete("/api/events/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        # Premium: no limit.
+        self.set_plan("ada@example.com", "premium")
+        for n in range(3):
+            self.assertEqual(self.create().status_code, 201)
+        self.assertIn("No limit", self.client.get("/dashboard/events").data.decode())
+
+    def test_credits_are_shared_and_follow_the_settings(self):
+        from softcard import repo
+        uid = self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        invitation = InvitationTests.body(InvitationTests)
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.client.post("/api/invitations", json=invitation).status_code, 201)
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.client.post("/api/invitations", json=invitation).status_code, 403)   # 3 credits for both
+        self.assertIn("0 of 3", self.client.get("/dashboard/invitations").data.decode())
+        self.assertIn("Credits left", self.client.get("/dashboard").data.decode())
+        # The admin raises the free credits: every Basic account has more at once.
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 4, "emails": {}}, None, 0))
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.create().status_code, 403)
+        # A gift from an admin.
+        repo.add_credits(self.db, uid, 1, "grant", "Sorry")
+        self.assertIn("1 of 5", self.client.get("/dashboard/events").data.decode())
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.create().status_code, 403)
+        # A purchase counts once, however often it is reported.
+        self.assertTrue(repo.add_credits(self.db, uid, 5, "purchase", "txn_1"))
+        self.assertFalse(repo.add_credits(self.db, uid, 5, "purchase", "txn_1"))
+        self.assertEqual(repo.credit_totals(self.db, uid), {"added": 6, "used": 5})
+
+    def test_basic_events_stay_live_for_the_set_days(self):
+        from datetime import datetime, timedelta, timezone
+        from softcard import repo, usage
+        limits = dict(usage.DEFAULTS["limits"], event_days=20, event_edits=2)
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {}, "limits": limits}, None, 0))
+        r = self.create(starts=self.later(days=25), ends="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "starts"))
+        self.assertIn("20 days", r.json["error"])
+        r = self.create(starts=self.later(days=10), ends=self.later(days=30))       # the end counts too
+        self.assertEqual((r.status_code, r.json["field"]), (400, "ends"))
+        slug = self.create().json["slug"]
+        e = repo.get_own_event(self.db, self.uid(), slug)
+        self.assertAlmostEqual((e["live_until"] - datetime.now(timezone.utc)).total_seconds(), 20 * 86400, delta=120)
+        self.assertIn("Live until", self.client.get("/dashboard/events").data.decode())
+        self.assertIn("2 more times", self.client.get("/dashboard/events/%s/edit" % slug).data.decode())
+        # It can't be moved past the days, however it is changed.
+        r = self.client.put("/api/events/" + slug, json=self.event_body(starts=self.later(days=40), ends=""))
+        self.assertEqual(r.status_code, 400)
+        # After the days, guests see that it has ended.
+        self.db.run("UPDATE events SET live_until = now() - interval '1 minute' WHERE slug = %s", (slug,))
+        self.assertNotEqual(self.join(slug, ip="10.0.0.9").status_code, 200)
+        self.assertIn("ended", self.app.test_client().get("/e/" + slug).data.decode().lower())
+        # Premium: no end, also for what was made on Basic.
+        self.set_plan("ada@example.com", "premium")
+        self.assertIsNone(repo.get_own_event(self.db, self.uid(), slug)["live_until"])
+        r = self.create(starts=self.later(days=200), ends="")
+        self.assertEqual(r.status_code, 201)
+        self.assertIsNone(repo.get_own_event(self.db, self.uid(), r.json["slug"])["live_until"])
+
+    def uid(self):
+        return self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+
+    def test_optional_emails_can_be_switched_off(self):
+        from softcard import repo
+        slug = self.create().json["slug"]
+        before = len(self.outbox)
+        self.assertEqual(self.join(slug).status_code, 200)
+        self.assertEqual(len(self.outbox), before + 2)                              # the guest and the host
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {
+            "contact_received": True, "event_guest": False, "event_joined": False, "invitation_reply": True}}, None, 0))
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("keep your event card", page)
+        self.assertNotIn("We email you the details", page)
+        r = self.join(slug, ip="10.0.0.2", email="omar@example.com", name="Omar")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json["emailed"])
+        self.assertTrue(r.json["pass_url"])                                          # the card is still there
+        self.assertEqual(len(self.outbox), before + 2)                              # no new email
+        self.assertIn('hidden><input type="checkbox" id="notify"', self.client.get("/dashboard/events/" + slug).data.decode())
+
+    def test_details_can_be_changed_five_times(self):
+        slug = self.create().json["slug"]
+        for n in range(5):
+            r = self.client.put("/api/events/" + slug, json=self.event_body(title="Launch %d" % n))
+            self.assertEqual(r.status_code, 200, r.json)
+            self.assertEqual(r.json["edits_left"], 4 - n)
+        r = self.client.put("/api/events/" + slug, json=self.event_body(title="Once more"))
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("can't be changed again", r.json["error"])
+        self.assertIn(b"Launch 4", self.app.test_client().get("/e/" + slug).data)
+        # Premium has the same limit; switching emails off isn't a change.
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put("/api/events/" + slug, json=self.event_body()).status_code, 403)
+        self.assertEqual(self.client.put("/api/events/%s/notify" % slug, json={"on": False}).json, {"on": False})
+        self.assertNotIn(b'href="/dashboard/events/%s/edit"' % slug.encode(), self.client.get("/dashboard/events").data)
+
+    def test_validation(self):
+        bad = [{"title": ""}, {"starts": ""}, {"starts": "2026-13-40T10:00"}, {"utc_offset": "360"}, {"utc_offset": 2000},
+               {"ends": self.later(days=5)}, {"closes": self.later(days=20)}, {"max_people": 0}, {"max_people": "ten"},
+               {"online_url": "not a link at all"}, {"starts": self.later(days=-1)}, {"title": "x" * 121}]
+        for change in bad:
+            r = self.create(**change)
+            self.assertEqual(r.status_code, 400, change)
+        self.assertEqual(self.db.all("SELECT * FROM events"), [])
+        self.assertEqual(self.client.post("/api/events", json=[]).status_code, 400)
+
+    def test_times_are_kept_in_the_owners_time_zone(self):
+        from datetime import timezone
+        self.set_plan("ada@example.com", "premium")                       # far ahead: no end on Premium
+        slug = self.create(starts="2030-01-15T18:30", ends="2030-01-15T21:00").json["slug"]
+        row = self.db.one("SELECT starts_at, ends_at FROM events WHERE slug = %s", (slug,))
+        self.assertEqual(row["starts_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"), "2030-01-15 12:30")
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("Tue 15 Jan 2030, 18:30 - 21:00 (GMT+6)", page)
+        form = self.client.get("/dashboard/events/%s/edit" % slug).data.decode()
+        self.assertIn('value="2030-01-15T18:30"', form)
+        ics = self.app.test_client().get("/e/%s/event.ics" % slug)
+        self.assertEqual(ics.mimetype, "text/calendar")
+        self.assertIn(b"DTSTART:20300115T123000Z", ics.data)
+        self.assertIn(b"SUMMARY:Product launch", ics.data)
+
+    def test_the_page_is_private(self):
+        slug = self.create().json["slug"]
+        r = self.app.test_client().get("/e/" + slug)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("noindex", r.headers["X-Robots-Tag"])
+        self.assertIn(b'content="noindex, nofollow"', r.data)
+        self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
+        self.assertNotIn("public", r.headers["Cache-Control"])
+        self.assertNotIn(b"Made with", r.data)                                       # no branding on any plan
+        self.assertNotIn(b"/e/" + slug.encode(), self.app.test_client().get("/sitemap.xml").data)
+        self.assertEqual(self.app.test_client().get("/e/abcdefg1").status_code, 404)
+        self.assertEqual(self.app.test_client().get("/e/../x").status_code, 404)
+        self.set_plan("ada@example.com", "premium")
+        # Only the owner sees the guests.
+        other = self.app.test_client()
+        self.register(other, "bob@example.com")
+        self.assertEqual(other.get("/dashboard/events/" + slug).status_code, 404)
+        self.assertEqual(other.put("/api/events/" + slug, json=self.event_body()).status_code, 404)
+        self.assertEqual(other.delete("/api/events/" + slug, json={}).status_code, 404)
+
+    def test_join_emails_and_the_owner_sees_the_guest(self):
+        slug = self.create().json["slug"]
+        r = self.join(slug, note="See you there")
+        self.assertEqual(r.status_code, 200, r.json)
+        guest = self.db.one("SELECT * FROM event_guests")
+        self.assertEqual((guest["name"], guest["people"], guest["note"]), ("Sara Khan", 2, "See you there"))
+        self.assertEqual(len(guest["cancel_hash"]), 64)
+        mail = self.last_email("sara@example.com").get_body(("plain",)).get_content()
+        self.assertIn("Product launch", mail)
+        self.assertIn("with 2 people", mail)
+        self.assertIn("/e/%s/event.ics" % slug, mail)
+        self.assertIn("/e/cancel?t=", mail)
+        owner = self.last_email("ada@example.com")
+        self.assertEqual(owner["Subject"], "Sara Khan is coming to Product launch")
+        page = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("sara@example.com", page)
+        self.assertIn("See you there", page)
+        # The same email can't join twice; programs that fill the hidden field get no place.
+        self.assertEqual(self.join(slug).status_code, 409)
+        self.assertEqual(self.join(slug, email="bot@example.com", company_site="x").status_code, 200)
+        # Bad input and links.
+        for change in ({"email": ""}, {"name": ""}, {"people": 11}, {"people": 0}, {"people": "2"}, {"note": "www.spam.example"},
+                       {"token": "forged"}):
+            self.assertEqual(self.join(slug, **dict({"email": "new@example.com"}, **change)).status_code, 400, change)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM event_guests")["n"], 1)
+        # Emails to the owner can be switched off.
+        self.client.put("/api/events/%s/notify" % slug, json={"on": False})
+        before = len(self.outbox)
+        self.assertEqual(self.join(slug, email="tom@example.com", name="Tom").status_code, 200)
+        self.assertEqual([m["To"] for m in self.outbox[before:]], ["tom@example.com"])
+        # Premium owners can download the list.
+        self.assertEqual(self.client.get("/dashboard/events/%s/guests.xlsx" % slug).headers["Location"], "/account#plan")
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.get("/dashboard/events/%s/guests.xlsx" % slug).mimetype,
+                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    def test_places_and_closing(self):
+        slug = self.create(max_people=3).json["slug"]
+        self.assertEqual(self.join(slug, people=2).status_code, 200)
+        r = self.join(slug, email="tom@example.com", people=2)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Only 1 place left", r.json["error"])
+        self.assertEqual(self.join(slug, email="tom@example.com", people=1).status_code, 200)
+        page = self.app.test_client().get("/e/" + slug).data
+        self.assertIn(b"This event is full", page)
+        self.assertNotIn(b"join-form", page)
+        self.assertEqual(self.join(slug, email="kim@example.com", people=1, token="x").status_code, 409)
+        # Joining closes at the closing time, or when the event starts.
+        other = self.create(closes=self.later(days=1)).json["slug"]
+        self.db.run("UPDATE events SET closes_at = now() - interval '1 minute' WHERE slug = %s", (other,))
+        self.assertEqual(self.join(other, token="x").status_code, 409)
+        self.assertIn(b"Joining has closed", self.app.test_client().get("/e/" + other).data)
+        self.db.run("UPDATE events SET closes_at = NULL, starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' "
+                    "WHERE slug = %s", (other,))
+        self.assertIn(b"This event has ended", self.app.test_client().get("/e/" + other).data)
+
+    def test_cant_come_link(self):
+        slug = self.create().json["slug"]
+        self.join(slug)
+        mail = self.last_email("sara@example.com").get_body(("plain",)).get_content()
+        token = re.search(r"/e/cancel\?t=([A-Za-z0-9_%-]+)", mail).group(1)
+        from urllib.parse import unquote
+        token = unquote(token)
+        page = self.app.test_client().get("/e/cancel?t=" + token)
+        self.assertIn(b"Can't come to Product launch?", page.data)
+        self.assertIn("noindex", page.headers["X-Robots-Tag"])
+        self.assertEqual(self.app.test_client().post("/api/e/cancel", json={"token": token}).status_code, 200)
+        self.assertEqual(self.db.all("SELECT * FROM event_guests"), [])
+        self.assertEqual(self.app.test_client().post("/api/e/cancel", json={"token": token}).status_code, 404)
+        self.assertIn(b"doesn't work any more", self.app.test_client().get("/e/cancel?t=" + token).data)
+        # Joining again works.
+        self.assertEqual(self.join(slug).status_code, 200)
+
+    def test_owner_removes_a_guest_and_deleting_the_event_removes_all(self):
+        slug = self.create().json["slug"]
+        self.join(slug)
+        gid = self.db.one("SELECT id FROM event_guests")["id"]
+        other = self.app.test_client()
+        self.register(other, "bob@example.com")
+        self.assertEqual(other.delete("/api/events/%s/guests/%d" % (slug, gid), json={}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/events/%s/guests/%d" % (slug, gid), json={}).status_code, 200)
+        self.join(slug, email="tom@example.com")
+        self.assertEqual(self.client.delete("/api/events/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.db.all("SELECT * FROM event_guests"), [])
+        self.assertEqual(self.app.test_client().get("/e/" + slug).status_code, 404)
+
+    def test_old_guests_are_deleted_after_90_days(self):
+        from softcard import events
+        old, recent = self.create().json["slug"], self.create(title="Next").json["slug"]
+        self.join(old)
+        self.join(old, email="tom@example.com", people=1)
+        self.join(recent)
+        self.db.run("UPDATE events SET starts_at = now() - interval '91 days', ends_at = now() - interval '91 days' WHERE slug = %s", (old,))
+        with self.app.app_context():
+            self.assertEqual(events.forget_old_guests(), 2)
+            self.assertEqual(events.forget_old_guests(), 0)
+        self.assertEqual(self.db.one("SELECT past_people FROM events WHERE slug = %s", (old,))["past_people"], 3)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM event_guests")["n"], 1)
+        self.assertIn("deleted 90 days after the event", self.client.get("/dashboard/events/" + old).data.decode())
+
+    def test_cover_picture(self):
+        import base64, io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (2000, 1000), (20, 120, 110)).save(buf, "PNG")
+        cover = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        slug = self.create(cover=cover).json["slug"]
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        src = re.search(r'class="event-cover" src="([^"]+)"', page).group(1)
+        r = self.app.test_client().get(src)
+        self.assertEqual(r.mimetype, "image/jpeg")
+        self.assertEqual(Image.open(io.BytesIO(r.data)).size, (1600, 800))
+        self.assertEqual(self.create(cover="data:image/png;base64,AAAA").status_code, 400)
+        self.assertEqual(self.client.put("/api/events/" + slug, json=self.event_body(remove_cover=True)).status_code, 200)
+        self.assertEqual(self.app.test_client().get("/e/%s/cover.jpg" % slug).status_code, 404)
+
+    def full_details(self, **extra):
+        profile = self.client.post("/api/profiles", json={"label": "Work", "data": dict(PROFILE)}).json["slug"]
+        return self.event_body(**dict({
+            "kind": "both", "venue": "Hotel Lakeview, Hall B", "place": "Gulshan 2, Dhaka", "online_url": "https://meet.example.com/abc",
+            "price": "Free entry", "agenda": [{"time": "18:30", "title": "Doors open"}, {"time": "", "title": ""},
+                                              {"time": "19:00", "title": "Keynote"}],
+            "info": {"dress_code": "Smart casual", "bring": "", "parking": "Free in the basement"},
+            "questions": [{"text": "Food allergies?", "required": True}, {"text": "Company name", "required": False}],
+            "phone_required": True, "profile": profile,
+            "contact": {"name": "Rafi", "email": "rafi@example.com", "phone": "+880 1711-000000", "whatsapp": "+880 1711-222333"}},
+            **extra))
+
+    def test_more_details_on_the_page(self):
+        r = self.create(**self.full_details())
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        for text in ("Hotel Lakeview, Hall B", "Gulshan 2, Dhaka", "Free entry", "Doors open", "Keynote", "Smart casual",
+                     "Free in the basement", "Contact Rafi", 'href="mailto:rafi@example.com"', 'href="tel:+8801711000000"',
+                     'href="https://wa.me/8801711222333"', "Food allergies?", "Company name",
+                     "the link is sent to guests when they join", "maps/search"):
+            self.assertIn(text, page)
+        self.assertNotIn("What to bring", page)                     # empty lines aren't shown
+        self.assertNotIn("meet.example.com", page)                  # the online link is only for guests
+        self.assertRegex(page, r'class="event-softcard" href="[^"]+/p/[a-z0-9]{8}"[^>]*>.*@[a-z0-9]{8}')
+        self.assertNotIn("meet.example.com", self.app.test_client().get("/e/%s/event.ics" % slug).data.decode())
+        # The form shows what was saved.
+        form = self.client.get("/dashboard/events/%s/edit" % slug).data.decode()
+        for text in ('value="Doors open"', 'value="Food allergies?"', 'value="+880 1711-222333"', 'value="both" checked'):
+            self.assertIn(text, form)
+        # Online only: no venue, address or map; in person only: no online link kept.
+        self.client.put("/api/events/" + slug, json=self.full_details(kind="online"))
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertNotIn("Hotel Lakeview", page)
+        self.assertNotIn("maps/search", page)
+        self.client.put("/api/events/" + slug, json=self.full_details(kind="in_person"))
+        row = self.db.one("SELECT online_url, venue FROM events WHERE slug = %s", (slug,))
+        self.assertEqual((row["online_url"], row["venue"]), ("", "Hotel Lakeview, Hall B"))
+
+    def test_questions_phone_required_and_online_link_after_joining(self):
+        slug = self.create(**self.full_details()).json["slug"]
+        r = self.join(slug, phone="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "phone"))
+        r = self.join(slug, answers=["", "Acme"])
+        self.assertEqual((r.status_code, r.json["field"]), (400, "answer_0"))
+        r = self.join(slug, answers=["None"])
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["online_url"], "https://meet.example.com/abc")
+        self.assertIn("meet.example.com/abc", self.last_email("sara@example.com").get_body(("plain",)).get_content())
+        page = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("<dt>Food allergies?</dt><dd>None</dd>", page)
+        self.assertIn("<dt>Company name</dt><dd>—</dd>", page)
+        self.assertIn("meet.example.com/abc", page)
+        # The spreadsheet has a column for each question (Premium).
+        import zipfile
+        self.set_plan("ada@example.com", "premium")
+        x = self.client.get("/dashboard/events/%s/guests.xlsx" % slug)
+        with zipfile.ZipFile(io.BytesIO(x.data)) as z:
+            sheet = " ".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
+        for text in ("Food allergies?", "Company name", "None"):
+            self.assertIn(text, sheet)
+
+    def test_guest_card(self):
+        import json
+        slug = self.create(**self.full_details()).json["slug"]
+        r = self.join(slug, answers=["None"])
+        url = r.json["pass_url"]
+        self.assertRegex(url, r"/e/pass\?t=[\w-]{20,}$")
+        self.assertIn(url, self.last_email("sara@example.com").get_body(("plain",)).get_content())
+        path = url[url.index("/e/pass"):]
+        page = self.app.test_client().get(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
+        html = page.data.decode()
+        card = json.loads(re.search(r'id="card-data">(.*?)</script>', html, re.S).group(1))
+        self.assertEqual((card["title"], card["guest"]["name"], card["guest"]["people"], card["qr"]),
+                         ("Product launch", "Sara Khan", 2, url))
+        self.assertEqual((card["layout"], card["accent"]), ("banner", "teal"))                         # Basic: the standard card
+        self.assertNotIn("brand", card)                                                                  # no branding on any plan
+        self.assertNotIn("meet.example.com", json.dumps(card))       # the card never has the online link
+        self.assertIn("meet.example.com/abc", html)                  # but the guest sees it on the page
+        self.assertEqual(self.app.test_client().get("/e/pass?t=wrongwrongwrongwrong").status_code, 404)
+        # Leaving the list ends the card.
+        cancel = re.search(r"/e/cancel\?t=([\w%-]+)", self.last_email("sara@example.com").get_body(("plain",)).get_content()).group(1)
+        from urllib.parse import unquote
+        self.app.test_client().post("/api/e/cancel", json={"token": unquote(cancel)})
+        self.assertEqual(self.app.test_client().get(path).status_code, 404)
+
+    def test_premium_design_and_logo(self):
+        import base64, json
+        from PIL import Image
+        slug = self.create().json["slug"]
+        body = {"accent": "rose", "layout": "split"}
+        r = self.client.put("/api/events/%s/design" % slug, json=body)
+        self.assertEqual(r.status_code, 403)                          # Basic: the standard design
+        owner = self.client.get("/dashboard/events/" + slug).data.decode()
+        self.assertIn("Upgrade to Premium", owner)
+        self.assertIn('"layout": "banner"', owner)
+        self.set_plan("ada@example.com", "premium")
+        for bad, field in (({"accent": "neon"}, "accent"), ({"layout": "poster"}, "layout"),
+                           ({"logo": "data:image/png;base64,AAAA"}, "logo")):
+            r = self.client.put("/api/events/%s/design" % slug, json=dict(body, **bad))
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        buf = io.BytesIO()
+        Image.new("RGBA", (900, 300), (190, 18, 60, 255)).save(buf, "PNG")
+        r = self.client.put("/api/events/%s/design" % slug,
+                            json=dict(body, logo="data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["design"], body)
+        self.assertEqual(self.db.one("SELECT edits FROM events WHERE slug = %s", (slug,))["edits"], 0)   # not a change
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("ev-accent-rose ev-layout-split", page)
+        self.assertNotIn("Made with <strong>Softcard</strong>", page)
+        logo = re.search(r'class="event-logo" src="([^"]+)"', page).group(1)
+        self.assertEqual(self.app.test_client().get(logo).mimetype, "image/png")
+        card = json.loads(re.search(r'id="card-data">(.*?)</script>', self.client.get("/dashboard/events/" + slug).data.decode(), re.S).group(1))
+        self.assertEqual((card["accent"], card["layout"], card["logo"]), ("rose", "split", logo))
+        # When Premium ends, the standard design is back (the choice is kept for later).
+        self.set_plan("ada@example.com", "free")
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("ev-accent-teal ev-layout-banner", page)
+        self.assertNotIn("event-logo", page)
+        self.assertEqual(self.client.put("/api/events/%s/design" % slug, json={"accent": "teal", "layout": "banner", "remove_logo": True}).status_code, 403)
+
+    def test_validation_of_the_new_details(self):
+        other = self.app.test_client()
+        self.register(other, email="grace@example.com")
+        theirs = other.post("/api/profiles", json={"label": "Work", "data": dict(PROFILE)}).json["slug"]
+        cases = (({"kind": "party"}, "kind"), ({"profile": theirs}, "profile"),
+                 ({"questions": [{"text": "Q%d" % n} for n in range(4)]}, "questions"),
+                 ({"questions": [{"text": "Same"}, {"text": "same"}]}, "questions"),
+                 ({"agenda": [{"time": "", "title": ""}, {"time": "19:00", "title": ""}]}, "agenda_1_title"),
+                 ({"contact": {"email": "not an email"}}, "contact_email"),
+                 ({"contact": {"whatsapp": "12"}}, "contact_whatsapp"),
+                 ({"info": {"parking": "x" * 201}}, "info_parking"), ({"price": "x" * 81}, "price"))
+        for extra, field in cases:
+            r = self.create(**extra)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), extra)
+
+    def test_forget_visitor_also_deletes_guests(self):
+        from softcard import repo
+        slug = self.create().json["slug"]
+        self.join(slug)
+        self.assertEqual(repo.forget_visitor(self.db, "SARA@example.com"), 1)
+        self.assertEqual(self.db.all("SELECT * FROM event_guests"), [])
+
+    def test_sidebar_on_the_signed_in_pages(self):
+        self.create()
+        for path in ("/dashboard", "/dashboard/events", "/dashboard/contacts", "/account"):
+            page = self.client.get(path).data.decode()
+            self.assertIn('class="app-side"', page, path)
+            self.assertIn('href="/dashboard/events"', page)
+            self.assertIn("Credits left", page)
+            self.assertIn("2 of 3", page)
+        self.assertIn('href="/dashboard/events" class="active"', self.client.get("/dashboard/events").data.decode())
+        # Not on public pages, and not before the email is confirmed.
+        self.assertNotIn('class="app-side"', self.client.get("/").data.decode())
+        self.assertNotIn('class="app-side"', self.client.get("/qr").data.decode())
+        fresh = self.app.test_client()
+        self.register(fresh, "new@example.com", verify=False)
+        self.assertNotIn('class="app-side"', fresh.get("/verify-email").data.decode())
+        self.set_plan("ada@example.com", "premium")
+        self.assertIn("No limit", self.client.get("/dashboard").data.decode())
+
+
+class InvitationTests(HttpTestCase):
+    """Invitations: quota, changes, photos, the private page, replies, the design and the end."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.invitations.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def later(days=30, hour=16):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=0).strftime("%Y-%m-%dT%H:%M")
+
+    def body(self, **extra):
+        body = {"kind": "wedding", "names": ["Ayesha", "Rahim"], "intro": "Together with their families",
+                "message": "Please come.\nWe would love to see you.", "photo": "", "starts": self.later(), "ends": "", "closes": "",
+                "utc_offset": 360, "venue": "Garden Pavilion", "address": "Gulshan 2, Dhaka", "closing": "Thank you.",
+                "story": [{"date": "2019", "text": "We met at university", "photo": ""}],
+                "programme": [{"time": "16:00", "title": "Ceremony"}, {"time": "18:00", "title": "Dinner"}], "palette": "sage"}
+        body.update(extra)
+        return body
+
+    def create(self, client=None, **extra):
+        return (client or self.client).post("/api/invitations", json=self.body(**extra))
+
+    def upload(self, client=None):
+        r = (client or self.client).post("/api/invitations/photos", json={"photo": png_data_url((900, 1200))})
+        self.assertEqual(r.status_code, 201, r.json)
+        return r.json["key"]
+
+    def token(self, slug):
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        found = re.search(r'data-token="([^"]+)"', page)
+        return found and found.group(1)
+
+    def reply(self, slug, ip="10.0.0.1", **data):
+        body = {"name": "Sara Khan", "coming": True, "people": 2, "message": "", "token": self.token(slug)}
+        body.update(data)
+        return self.app.test_client().post("/api/i/%s/reply" % slug, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def reply_email(self):
+        return next((m for m in reversed(self.outbox) if m["To"] == "ada@example.com"
+                     and m["Subject"].endswith("replied to your invitation")), None)
+
+    def test_basic_invitations_use_credits_premium_no_limit(self):
+        self.assertIn("3 of 3", self.client.get("/dashboard/invitations").data.decode())     # credits left
+        for _ in range(3):
+            r = self.create()
+            self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        self.assertEqual(self.create().status_code, 403)
+        self.assertEqual(self.client.get("/dashboard/invitations/new").headers["Location"], "/dashboard/invitations?quota=1")
+        # Deleting doesn't give it back.
+        self.assertEqual(self.client.delete("/api/invitations/" + slug, json={}).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        self.set_plan("ada@example.com", "premium")
+        for _ in range(2):
+            self.assertEqual(self.create().status_code, 201)
+        page = self.client.get("/dashboard/invitations").data.decode()
+        self.assertIn("No limit", page)
+        self.assertIn("Ayesha &amp; Rahim", page)
+
+    def test_choose_type_and_form(self):
+        page = self.client.get("/dashboard/invitations/new").data.decode()
+        self.assertIn('href="/dashboard/invitations/new/wedding"', page)
+        self.assertEqual(self.client.get("/dashboard/invitations/new/wedding").status_code, 200)
+        self.assertEqual(self.client.get("/dashboard/invitations/new/party").status_code, 404)
+        self.assertEqual(self.client.post("/api/invitations", json=self.body(kind="party")).json["field"], "kind")
+
+    def test_details_can_be_changed_five_times_design_doesnt_count(self):
+        slug = self.create().json["slug"]
+        for n in range(5):
+            r = self.client.put("/api/invitations/" + slug, json=self.body(names=["Ayesha", "Rahim %d" % n]))
+            self.assertEqual(r.status_code, 200, r.json)
+            self.assertEqual(r.json["edits_left"], 4 - n)
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body()).status_code, 403)
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "midnight", "scenes": ["date", "place"]})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["scenes"], ["date", "place"])
+        self.assertIn("Rahim 4", self.client.get("/dashboard/invitations/" + slug).data.decode())
+
+    def test_validation(self):
+        for change, field in (({"names": ["Ayesha", ""]}, "name_1"), ({"starts": ""}, "starts"),
+                              ({"starts": "2001-01-01T10:00"}, "starts"), ({"utc_offset": None}, "starts"),
+                              ({"ends": self.later(days=10)}, "ends"), ({"closes": self.later(days=40)}, "closes"),
+                              ({"story": [{"date": "", "text": "", "photo": "0123456789abcdef"}]}, "story_0_text"),
+                              ({"story": [{"date": "x", "text": "y", "photo": ""}] * 7}, "story"),
+                              ({"programme": [{"time": "16:00", "title": ""}]}, "programme_0_title"),
+                              ({"photo": "0123456789abcdef"}, "photo"), ({"photo": "../etc"}, "photo"),
+                              ({"message": "x" * 501}, "message")):
+            r = self.create(**change)
+            self.assertEqual(r.status_code, 400, change)
+            self.assertEqual(r.json["field"], field, change)
+
+    def test_photos_are_attached_kept_and_removed(self):
+        couple, story = self.upload(), self.upload()
+        slug = self.create(photo=couple, story=[{"date": "2019", "text": "Met", "photo": story}]).json["slug"]
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn("/i/%s/p/%s.jpg" % (slug, couple), page)
+        r = self.app.test_client().get("/i/%s/p/%s.jpg" % (slug, story))
+        self.assertEqual((r.status_code, r.mimetype), (200, "image/jpeg"))
+        self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
+        # Only the owner sees photos through the dashboard address.
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/invitations/photos/%s.jpg" % couple).status_code, 404)
+        self.assertEqual(self.client.get("/dashboard/invitations/photos/%s.jpg" % couple).status_code, 200)
+        # Somebody else can't use the photo in their own invitation.
+        self.assertEqual(self.create(client=other, photo=couple).json["field"], "photo")
+        # Removing the story photo on save deletes it.
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(photo=couple)).status_code, 200)
+        self.assertEqual(self.app.test_client().get("/i/%s/p/%s.jpg" % (slug, story)).status_code, 404)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos")["n"], 1)
+        # Bad uploads.
+        self.assertEqual(self.client.post("/api/invitations/photos", json={"photo": "data:image/png;base64,AAAA"}).status_code, 400)
+        self.assertEqual(self.client.post("/api/invitations/photos", json={"photo": png_data_url((20, 20))}).status_code, 400)
+
+    def test_public_page_is_private_and_shows_the_scenes(self):
+        slug = self.create().json["slug"]
+        r = self.app.test_client().get("/i/" + slug)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
+        self.assertIn("frame-ancestors 'self'", r.headers["Content-Security-Policy"])
+        page = r.data.decode()
+        for text in ("Ayesha", "Rahim", "Garden Pavilion", "We met at university", "Ceremony", "iv-palette-sage",
+                     'data-scene="story"', 'data-scene="programme"', 'id="join-button"'):
+            self.assertIn(text, page)
+        self.assertNotIn("Made with Softcard", page)                                 # no branding on any plan
+        self.assertNotIn("/sitemap", page)
+        self.assertNotIn("/i/" + slug, self.app.test_client().get("/sitemap.xml").data.decode())
+        # Scenes without content are skipped; hidden scenes aren't shown.
+        self.client.put("/api/invitations/" + slug, json=self.body(story=[], programme=[]))
+        self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["photo", "date"]})
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertNotIn('data-scene="story"', page)
+        self.assertNotIn('data-scene="place"', page)
+        self.assertIn('data-scene="date"', page)
+        self.assertIn("iv-palette-blush", page)
+        self.assertEqual(self.app.test_client().get("/i/zzzzzzz1").status_code, 404)
+
+    def test_design_and_no_branding(self):
+        slug = self.create().json["slug"]
+        design = {"palette": "sage", "scenes": ["photo", "story", "date", "programme", "place"]}
+        for bad in ({"palette": "pink"}, {"palette": "confetti"}, {"scenes": ["cover"]}, {"scenes": ["date", "date"]}):
+            self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=dict(design, **bad)).status_code, 400, bad)
+        self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=design).status_code, 200)
+        for plan in ("free", "premium"):                                             # never "Made with Softcard"
+            self.set_plan("ada@example.com", plan)
+            self.assertNotIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+            self.assertNotIn("Premium invitations don", self.client.get("/dashboard/invitations/" + slug).data.decode())
+
+    def test_engagement(self):
+        self.set_plan("ada@example.com", "premium")
+        photo = self.upload()
+        body = {k: v for k, v in self.body(kind="engagement", palette="emerald", photo=photo).items() if k not in ("story", "programme")}
+        r = self.client.post("/api/invitations", json=dict(body, story=[{"date": "x", "text": "y", "photo": ""}]))
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT kind, title, content, palette FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual((inv["kind"], inv["title"], inv["palette"]), ("engagement", "Ayesha & Rahim", "emerald"))
+        self.assertNotIn("story", inv["content"])                   # an engagement has no story or programme
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("cover", "names", "photo", "date", "place", "closing"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        for scene in ("story", "programme", "reply"):
+            self.assertNotIn('data-scene="%s"' % scene, page)
+        self.assertIn("The engagement of", page)
+        self.assertIn("are engaged", page)
+        self.assertIn("iv-palette-emerald", page)
+        self.assertIn('class="cv-rings"', page)
+        self.assertIn("/i/%s/p/%s.jpg" % (slug, photo), page)
+        self.assertIn("A message for Ayesha &amp; Rahim", page)
+        # Its own palettes and scenes.
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["date"]})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "rosegold", "scenes": ["date", "photo"]})
+        self.assertEqual(r.json["scenes"], ["date", "photo"])
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertNotIn('data-scene="place"', page)
+        self.assertLess(page.index('data-scene="date"'), page.index('data-scene="photo"'))
+        # The form shows only what an engagement has.
+        form = self.client.get("/dashboard/invitations/%s/edit" % slug).data.decode()
+        self.assertIn('id="f-name_1"', form)
+        self.assertNotIn('id="story"', form)
+        self.assertNotIn('id="programme"', form)
+        self.assertEqual(self.reply(slug).status_code, 200)
+
+    def test_birthday(self):
+        self.set_plan("ada@example.com", "premium")
+        keys = [self.upload() for _ in range(3)]
+        body = {"kind": "birthday", "name": "Ayesha", "age": 30, "intro": "", "message": "", "starts": self.later(), "ends": "",
+                "closes": "", "utc_offset": 360, "venue": "Our home", "address": "Gulshan 2, Dhaka", "closing": "",
+                "photos": [{"photo": keys[0], "text": "Age 5"}, {"photo": keys[1], "text": ""}, {"photo": "", "text": "no photo"},
+                           {"photo": keys[2], "text": "Last summer"}], "palette": "party"}
+        r = self.client.post("/api/invitations", json=body)
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT id, title, content FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual(inv["title"], "Ayesha's birthday")
+        self.assertEqual(inv["content"]["age"], 30)
+        self.assertEqual([p["photo"] for p in inv["content"]["photos"]], [keys[0], keys[1], keys[2]])   # a caption alone is dropped
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos WHERE invitation_id = %s", (inv["id"],))["n"], 3)
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("cover", "age", "photos", "date", "place", "closing"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertIn("Ayesha's</span> Birthday", page)
+        self.assertIn("Ayesha is turning 30", page)
+        self.assertIn("You&#39;re invited to", page)                 # the default first line
+        self.assertIn("Age 5", page)
+        self.assertIn("iv-palette-party", page)
+        self.assertIn('class="ck-candle c-4"', page)
+        self.assertEqual(page.count("/i/%s/p/%s.jpg" % (slug, keys[0])), 3)   # link preview, big number, print
+        self.assertIn("A message for Ayesha <span>", page)
+        # Without age and photos: the first letter, and no photo scene.
+        r = self.client.put("/api/invitations/" + slug, json=dict(body, age=None, photos=[], name="Bilal"))
+        self.assertEqual(r.status_code, 200, r.json)
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn(">B</text>", page)
+        self.assertNotIn('data-scene="photos"', page)
+        self.assertNotIn("is turning", page)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos WHERE invitation_id = %s", (inv["id"],))["n"], 0)
+        # Checks.
+        for bad, field in ((dict(body, name=""), "name"), (dict(body, age=0), "age"), (dict(body, age=131), "age"),
+                           (dict(body, age="ten"), "age"), (dict(body, photos=[{"photo": "0123456789abcdef", "text": ""}]), "photos_0_text"),
+                           (dict(body, photos=[{"photo": keys[0]}] * 7), "photos")):
+            r = self.client.post("/api/invitations", json=bad)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        form = self.client.get("/dashboard/invitations/%s/edit" % slug).data.decode()
+        self.assertIn('id="f-age"', form)
+        self.assertIn('id="photos"', form)
+        self.assertNotIn('id="f-name_1"', form)
+        self.assertEqual(self.reply(slug).status_code, 200)
+        self.assertIn("Bilal&#39;s birthday", self.client.get("/dashboard/invitations").data.decode())
+
+    def party_body(self, **extra):
+        body = {"kind": "house_party", "host": "Sara & Imran", "wording": "home", "title": "", "intro": "", "message": "",
+                "starts": self.later(hour=19), "ends": "", "closes": "", "utc_offset": 360, "venue": "Our flat, Banani",
+                "address": "House 12, Road 5, Banani, Dhaka", "closing": "", "hide_address": True, "kids": True, "pets": False,
+                "bring": "Something to drink", "dress": "", "parking": "",
+                "whatson": [{"icon": "food", "text": "Biryani"}, {"icon": "bogus", "text": "Board games"}, {"icon": "music", "text": ""}],
+                "palette": "cosy"}
+        body.update(extra)
+        return body
+
+    def test_basic_invitations_stay_live_for_the_set_days(self):
+        from datetime import datetime, timedelta, timezone
+        from softcard import repo, usage
+        db = self.app.extensions["softcard.db"]
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {},
+                                                      "limits": dict(usage.DEFAULTS["limits"], invitation_days=40)}, None, 0))
+        r = self.create(starts=self.later(days=45))
+        self.assertEqual((r.status_code, r.json["field"]), (400, "starts"))
+        self.assertIn("40 days", r.json["error"])
+        slug = self.create().json["slug"]                                 # 30 days ahead
+        self.assertIn("Live until", self.client.get("/dashboard/invitations/" + slug).data.decode())
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(starts=self.later(days=60))).status_code, 400)
+        # On the last day, the end of the day is cut to the time it stops being live.
+        until = db.one("SELECT live_until FROM invitations WHERE slug = %s", (slug,))["live_until"]
+        last = (until + timedelta(hours=6) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")   # an hour before, in UTC+6
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(starts=last)).status_code, 200)
+        self.assertEqual(db.one("SELECT ends_at FROM invitations WHERE slug = %s", (slug,))["ends_at"], until)
+        db.run("UPDATE invitations SET live_until = now() - interval '1 minute' WHERE slug = %s", (slug,))
+        self.assertIn("ended", self.app.test_client().get("/i/" + slug).data.decode().lower())
+
+    def test_house_party(self):
+        r = self.client.post("/api/invitations", json=self.party_body())
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT title, content FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual(inv["title"], "Our new home \u00b7 Sara & Imran")
+        self.assertEqual([w["icon"] for w in inv["content"]["whatson"]], ["food", "other"])     # unknown picture -> other; empty line dropped
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("cover", "door", "room", "whatson", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertIn("Our new home", page)
+        self.assertIn("Our flat, Banani", page)
+        self.assertNotIn("Road 5", page)                                   # the address is only for guests who come
+        self.assertNotIn("google.com/maps", page)
+        self.assertIn("shown here after you reply", page)
+        self.assertIn("Kids welcome", page)
+        self.assertNotIn("Pets welcome", page)
+        self.assertIn('data-vars="{&#34;--ha&#34;: &#34;', page)
+        r = self.reply(slug, coming=False, people=0)
+        self.assertNotIn("address", r.json)
+        r = self.reply(slug, ip="10.0.0.2")
+        self.assertEqual(r.json["address"], "Our flat, Banani, House 12, Road 5, Banani, Dhaka")
+        self.assertTrue(r.json["map_url"].startswith("https://www.google.com/maps/"))
+        # Without hiding, the address is on the page.
+        self.client.put("/api/invitations/" + slug, json=self.party_body(hide_address=False, wording="party"))
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn("Road 5", page)
+        self.assertIn("A house party", page)
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/invitations", json=self.party_body(host=""))
+        self.assertEqual((r.status_code, r.json["field"]), (400, "host"))
+
+    def business_body(self, **extra):
+        body = {"kind": "business", "occasion": "opening", "wording": "formal", "company": "Nova Coffee", "title": "Opening of our new shop",
+                "logo": "", "host": "Rahim Chowdhury", "host_title": "Managing Director", "intro": "", "message": "Please join us.",
+                "starts": self.later(hour=10), "ends": "", "closes": "", "utc_offset": 360, "venue": "Nova Coffee Gulshan",
+                "address": "Road 11, Gulshan 2, Dhaka", "closing": "", "photos": [], "parking": "Behind the building", "entrance": "",
+                "bring": "", "contact_name": "Nadia", "contact_phone": "+880 1700 000000", "ask_diet": True, "ask_vehicle": False,
+                "facts": [{"value": "1,250", "suffix": "+", "label": "cups a day"}, {"value": "", "suffix": "", "label": ""}],
+                "programme": [{"time": "10:00", "title": "Ribbon cutting", "who": "Rahim Chowdhury"}], "whatson": [],
+                "palette": "#0E7C66"}
+        body.update(extra)
+        return body
+
+    def test_business_opening(self):
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/invitations/photos", json={"photo": png_data_url((300, 300)), "kind": "logo"})
+        self.assertEqual(r.status_code, 201, r.json)
+        logo = r.json["key"]
+        self.assertEqual(self.client.get(r.json["url"]).mimetype, "image/png")
+        photo = self.upload()
+        r = self.client.post("/api/invitations", json=self.business_body(logo=logo, photos=[{"photo": photo, "text": "Our roastery"}]))
+        self.assertEqual(r.status_code, 201, r.json)
+        slug = r.json["slug"]
+        inv = self.db.one("SELECT title, palette, content FROM invitations WHERE slug = %s", (slug,))
+        self.assertEqual((inv["title"], inv["palette"]), ("Opening of our new shop \u00b7 Nova Coffee", "#0e7c66"))
+        self.assertEqual(inv["content"]["facts"], [{"value": 1250, "suffix": "+", "label": "cups a day"}])
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        for scene in ("logo", "invite", "building", "about", "programme", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        for scene in ("tour", "whatson"):
+            self.assertNotIn('data-scene="%s"' % scene, page)
+        self.assertIn("You are cordially invited", page)
+        self.assertIn('href="/i/%s/theme.css?c=0e7c66"' % slug, page)
+        self.assertIn("iv-palette-brand", page)
+        self.assertIn('data-count="1250"', page)
+        self.assertIn("Managing Director", page)
+        self.assertIn('class="pg-who">Rahim Chowdhury', page)
+        self.assertIn('href="tel:+8801700000000"', page)
+        self.assertIn('id="r-diet"', page)
+        self.assertNotIn('id="r-vehicle"', page)
+        self.assertIn("rb-scissors", page)
+        logo_url = "/i/%s/p/%s.jpg" % (slug, logo)
+        self.assertIn(logo_url, page)
+        self.assertEqual(self.app.test_client().get(logo_url).mimetype, "image/png")
+        css = self.app.test_client().get("/i/%s/theme.css" % slug)
+        self.assertEqual(css.mimetype, "text/css")
+        self.assertIn("--btn: #0e7c66;", css.data.decode())
+        # Replies carry the company and job title.
+        r = self.reply(slug, company="Acme Ltd", job_title="Buyer", diet="Vegetarian", vehicle="DHA-1234")
+        self.assertEqual(r.status_code, 200, r.json)
+        row = self.db.one("SELECT company, job_title, diet, vehicle FROM invitation_replies")
+        self.assertEqual(tuple(row.values()), ("Acme Ltd", "Buyer", "Vegetarian", ""))      # no vehicle asked
+        owner = self.client.get("/dashboard/invitations/" + slug).data.decode()
+        self.assertIn("Buyer \u00b7 Acme Ltd", owner)
+        self.assertIn('type="color"', owner)
+        sheet = self.client.get("/dashboard/invitations/%s/replies.xlsx" % slug)
+        self.assertEqual(sheet.status_code, 200)
+        # The company colour, and the occasion stays.
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "blush", "scenes": ["invite"]})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.put("/api/invitations/%s/design" % slug, json={"palette": "#FFD400", "scenes": ["invite", "when"]})
+        self.assertEqual(r.json["palette"], "#ffd400")
+        r = self.client.put("/api/invitations/" + slug, json=self.business_body(occasion="visit", logo=logo))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(self.db.one("SELECT content FROM invitations WHERE slug = %s", (slug,))["content"]["occasion"], "opening")
+        for bad, field in ((self.business_body(company=""), "company"), (self.business_body(title=""), "title"),
+                           (self.business_body(occasion="party"), "occasion"),
+                           (self.business_body(facts=[{"value": "lots", "suffix": "", "label": "x"}]), "facts_0_value"),
+                           (self.business_body(facts=[{"value": "5", "suffix": "", "label": ""}]), "facts_0_label"),
+                           (self.business_body(programme=[{"time": "10:00", "title": "", "who": ""}]), "programme_0_title")):
+            r = self.client.post("/api/invitations", json=bad)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+
+    def test_business_visit_and_get_together(self):
+        self.set_plan("ada@example.com", "premium")
+        keys = [self.upload(), self.upload()]
+        r = self.client.post("/api/invitations", json=self.business_body(
+            occasion="visit", wording="friendly", facts=[], photos=[{"photo": k, "text": "Step %d" % i} for i, k in enumerate(keys)]))
+        self.assertEqual(r.status_code, 201, r.json)
+        page = self.app.test_client().get("/i/" + r.json["slug"]).data.decode()
+        for scene in ("logo", "invite", "tour", "programme", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertNotIn('data-scene="building"', page)
+        self.assertIn('class="gd gd-l"', page)
+        self.assertIn("Can you make it?", page)
+        self.assertIn("Getting there", page)
+        self.assertIn("Step 1", page)
+        r = self.client.post("/api/invitations", json=self.business_body(
+            occasion="together", facts=[], programme=[], whatson=[{"icon": "food", "text": "Dinner"}, {"icon": "talk", "text": "A short talk"}]))
+        page = self.app.test_client().get("/i/" + r.json["slug"]).data.decode()
+        for scene in ("logo", "invite", "whatson", "when", "reply"):
+            self.assertIn('data-scene="%s"' % scene, page)
+        self.assertNotIn('data-scene="programme"', page)                  # empty: skipped
+        self.assertIn("#ic-talk", page)
+        form = self.client.get("/dashboard/invitations/new/business?occasion=visit").data.decode()
+        self.assertIn('value="visit" checked', form)
+
+    def test_company_colours_stay_readable(self):
+        from softcard.invitations import brand_colours, contrast, _rgb
+        for brand in ("#ffd400", "#ffffff", "#000000", "#0e7c66", "#e11d48", "#7dd3fc", "#808080"):
+            c = brand_colours(brand)
+            self.assertGreaterEqual(contrast(_rgb(c["--accent"]), _rgb(c["--bg"])), 4.5, brand)
+            self.assertGreaterEqual(contrast(_rgb(c["--btn-ink"]), _rgb(c["--btn"])), 4.5, brand)
+            self.assertGreaterEqual(contrast(_rgb(c["--ink"]), _rgb(c["--bg"])), 7, brand)
+
+    def test_choosing_the_type(self):
+        page = self.client.get("/dashboard/invitations/new").data.decode()
+        for kind in ("wedding", "engagement", "birthday", "house_party", "business"):
+            self.assertIn('href="/dashboard/invitations/new/%s"' % kind, page)
+            self.assertEqual(self.client.get("/dashboard/invitations/new/" + kind).status_code, 200)
+        self.assertIn('href="/dashboard/invitations/new/business"', page)
+        self.assertNotIn("Coming soon", page)
+        self.assertIn("Confetti", self.client.get("/dashboard/invitations/new/birthday").data.decode())
+
+    def test_replies_counts_email_and_spreadsheet(self):
+        slug = self.create().json["slug"]
+        r = self.reply(slug)
+        self.assertEqual(r.status_code, 200, r.json)
+        email = self.reply_email()
+        self.assertIsNotNone(email)
+        self.assertIn("Sara Khan is coming", email.get_body(("plain",)).get_content())
+        self.assertEqual(self.reply(slug, name="Bob", coming=False, people=5).status_code, 200)
+        inv = self.db.one("SELECT (SELECT coalesce(sum(people), 0) FROM invitation_replies WHERE coming) AS coming, "
+                          "(SELECT people FROM invitation_replies WHERE name = 'Bob') AS bob")
+        self.assertEqual((inv["coming"], inv["bob"]), (2, 0))
+        page = self.client.get("/dashboard/invitations/" + slug).data.decode()
+        self.assertIn("Sara Khan", page)
+        self.assertIn("1 can't come", page)
+        # Bad replies.
+        for change, field in (({"name": ""}, "name"), ({"coming": "yes"}, "coming"), ({"people": 11}, "people"),
+                              ({"message": "see https://spam.example"}, "message")):
+            self.assertEqual(self.reply(slug, **change).json.get("field"), field, change)
+        self.assertEqual(self.reply(slug, token="bad").status_code, 400)
+        self.assertEqual(self.reply(slug, company_site="x").status_code, 200)        # a program filled the hidden field
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_replies")["n"], 2)
+        # Emails off.
+        self.client.put("/api/invitations/%s/notify" % slug, json={"on": False})
+        self.outbox.clear()
+        self.reply(slug, name="Cara")
+        self.assertIsNone(self.reply_email())
+        # The spreadsheet is Premium; removing a reply.
+        self.assertEqual(self.client.get("/dashboard/invitations/%s/replies.xlsx" % slug).headers["Location"], "/account#plan")
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.get("/dashboard/invitations/%s/replies.xlsx" % slug).status_code, 200)
+        reply_id = self.db.one("SELECT id FROM invitation_replies WHERE name = 'Cara'")["id"]
+        self.assertEqual(self.client.delete("/api/invitations/%s/replies/%d" % (slug, reply_id), json={}).status_code, 200)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_replies")["n"], 2)
+
+    def test_replies_close_and_the_invitation_ends(self):
+        slug = self.create().json["slug"]
+        self.client.put("/api/invitations/%s/replies" % slug, json={"on": False})
+        self.assertEqual(self.reply(slug).status_code, 409)
+        page = self.app.test_client().get("/i/" + slug).data.decode()
+        self.assertIn("Replies closed", page)
+        self.assertNotIn('id="reply-form"', page)
+        self.client.put("/api/invitations/%s/replies" % slug, json={"on": True})
+        token = self.token(slug)
+        self.db.run("UPDATE invitations SET closes_at = now() - interval '1 minute'")
+        self.assertEqual(self.reply(slug, token=token).status_code, 409)
+        # After the end, the page shows nothing of the invitation, and its photos are gone.
+        self.db.run("UPDATE invitations SET starts_at = now() - interval '2 days', ends_at = now() - interval '1 day', closes_at = NULL")
+        r = self.app.test_client().get("/i/" + slug)
+        page = r.data.decode()
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("This invitation has ended", page)
+        for text in ("Ayesha", "Rahim", "Garden Pavilion", "Ceremony"):
+            self.assertNotIn(text, page)
+
+    def test_old_replies_and_photos_are_deleted(self):
+        from softcard import invitations
+        couple = self.upload()
+        slug = self.create(photo=couple).json["slug"]
+        self.reply(slug)
+        self.reply(slug, name="Bob", coming=False)
+        self.upload()                                                   # never saved with an invitation
+        self.db.run("UPDATE invitation_photos SET created_at = now() - interval '2 days' WHERE invitation_id IS NULL")
+        self.db.run("UPDATE invitations SET starts_at = now() - interval '92 days', ends_at = now() - interval '91 days'")
+        with self.app.app_context():
+            self.assertEqual(invitations.forget_old(), 2)
+            self.assertEqual(invitations.forget_old(), 0)
+        self.assertEqual(self.db.one("SELECT past_coming FROM invitations")["past_coming"], 2)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM invitation_photos")["n"], 0)
+        self.assertIn("deleted 90 days after the invitation ended", self.client.get("/dashboard/invitations/" + slug).data.decode())
+
+    def test_other_accounts_cant_touch_it(self):
+        slug = self.create().json["slug"]
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/invitations/" + slug).status_code, 404)
+        self.assertEqual(other.put("/api/invitations/" + slug, json=self.body()).status_code, 404)
+        self.assertEqual(other.delete("/api/invitations/" + slug, json={}).status_code, 404)
+        self.assertEqual(other.put("/api/invitations/%s/design" % slug, json={"palette": "sage", "scenes": []}).status_code, 404)
+
+    def test_sidebar_shows_invitations(self):
+        page = self.client.get("/dashboard/invitations").data.decode()
+        self.assertIn('href="/dashboard/invitations" class="active"', page)
+        self.assertIn("Credits left", page)
+
+
+class OverviewTests(HttpTestCase):
+    """The dashboard's first page, the account menu in the header and the sidebar."""
+
+    def setUp(self):
+        super().setUp()
+        self.register(email="ada.lovelace@example.com")
+        self.db = self.app.extensions["softcard.db"]
+
+    def test_overview_totals_and_lists(self):
+        page = self.client.get("/dashboard").data.decode()
+        self.assertIn("Welcome back, ada.lovelace", page)
+        self.assertIn("Create your first profile", page)
+        slug = self.create_profile().json["slug"]
+        self.app.test_client().get("/p/" + slug, headers={"User-Agent": "Mozilla/5.0"})
+        self.db.run("UPDATE received_contacts SET seen = true")
+        page = self.client.get("/dashboard").data.decode()
+        self.assertRegex(page, r"Profile views</span>\s*<strong>1</strong>")
+        self.assertIn("/dashboard/p/%s/stats" % slug, page)
+        self.assertIn("Upgrade to Premium", page)               # per day is Premium
+        self.assertNotIn('data-chart="views"', page)
+        self.set_plan("ada.lovelace@example.com", "premium")
+        page = self.client.get("/dashboard").data.decode()
+        self.assertIn('data-chart="views"', page)
+        self.assertIn('id="stats-data"', page)
+        # The profile list moved to /dashboard/profiles.
+        self.assertIn('data-slug="%s"' % slug, self.client.get("/dashboard/profiles").data.decode())
+        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)
+
+    def test_account_menu_and_header(self):
+        page = self.client.get("/").data.decode()
+        self.assertIn("data-user-menu", page)
+        self.assertIn(">AL<", page)                              # initials from the email
+        self.assertIn("<strong>ada.lovelace</strong>", page)
+        self.assertIn("ada.lovelace@example.com", page)
+        self.assertIn('<a href="/dashboard">', page)
+        self.assertIn("data-logout", page)
+        self.assertIn('href="/qr"', page)
+        self.assertNotIn('href="/articles"', page)              # no published article yet
+        # A profile photo is never used: a profile can be for someone else.
+        slug = self.create_profile().json["slug"]
+        self.assertNotIn('/p/%s/photo.jpg' % slug, self.client.get("/").data.decode())
+        # Logged out: no menu, the usual links.
+        anon = self.app.test_client().get("/").data.decode()
+        self.assertNotIn("data-user-menu", anon)
+        self.assertIn('href="/login"', anon)
+
+    def test_account_picture(self):
+        out = io.BytesIO()
+        Image.new("RGBA", (600, 300), (15, 118, 110, 255)).save(out, "PNG")
+        png = "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+        self.assertIn("Upload a picture", self.client.get("/account").data.decode())
+        self.assertEqual(self.client.get("/account/picture.jpg").status_code, 404)
+        for bad in ("", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64,bm90IGFuIGltYWdl", 5):
+            r = self.client.put("/api/account/picture", json={"picture": bad})
+            self.assertEqual((r.status_code, r.json["field"]), (400, "picture"), bad)
+        self.assertEqual(self.client.put("/api/account/picture", json={"picture": png}).status_code, 200)
+        page = self.client.get("/").data.decode()
+        self.assertIn('src="/account/picture.jpg?v=', page)
+        self.assertNotIn(">AL<", page)
+        pic = self.client.get("/account/picture.jpg")
+        self.assertEqual((pic.status_code, pic.mimetype), (200, "image/jpeg"))
+        self.assertTrue(pic.headers["Cache-Control"].startswith("private"))
+        with Image.open(io.BytesIO(pic.data)) as img:
+            self.assertEqual((img.format, img.size), ("JPEG", (256, 256)))       # the middle square, made small
+        self.assertIn("Change picture", self.client.get("/account").data.decode())
+        # Only the account itself can see it.
+        self.assertEqual(self.app.test_client().get("/account/picture.jpg").status_code, 302)
+        other = self.app.test_client()
+        self.register(other, email="grace@example.com")
+        self.assertEqual(other.get("/account/picture.jpg").status_code, 404)
+        self.assertEqual(self.app.test_client().put("/api/account/picture", json={"picture": png}).status_code, 401)
+        # Removing it brings the initials back.
+        self.assertEqual(self.client.delete("/api/account/picture", json={}).status_code, 200)
+        self.assertIn(">AL<", self.client.get("/").data.decode())
+        self.assertEqual(self.client.get("/account/picture.jpg").status_code, 404)
+
+    def test_sidebar_items(self):
+        page = self.client.get("/dashboard").data.decode()
+        side = page[page.index('class="app-side"'):page.index("</aside>")]
+        for href in ("/dashboard", "/dashboard/profiles", "/dashboard/events", "/dashboard/contacts", "/account"):
+            self.assertIn('href="%s"' % href, side)
+        self.assertIn('href="/dashboard" class="active"', side)
+        self.assertIn("Basic · Free", side)
+        self.assertIn("Your limits", side)
+        self.assertIn('href="/dashboard/profiles" class="active"', self.client.get("/dashboard/profiles").data.decode())
+        self.assertIn('href="/dashboard/profiles" class="active"', self.client.get("/dashboard/new").data.decode())
+
+
 class LegacyCardTests(HttpTestCase):
     """Cards from QR Contact 1.x keep working at /c/<id>."""
 
@@ -2517,6 +3593,67 @@ class AdminTests(HttpTestCase):
 
     def login(self, client=None, email="boss@example.com", password="first admin password"):
         return self.post("/login", {"email": email, "password": password, "next": "/"}, client)
+
+    def test_usage_settings_and_credit_gifts(self):
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        self.login()
+        page = self.get("/usage").data.decode()
+        self.assertIn("Free credits for every Basic account", page)
+        self.assertIn("Nothing saved yet: 3 free credits", page)
+        self.assertIn("Days a Basic event stays live", page)
+        base = re.search(r'name="base" value="(\d+)"', page).group(1)
+        limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
+                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30"}
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
+        r = self.post("/usage", dict(limits, base=base, free_credits="7", email_contact_received="1", email_event_joined="1"))
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(repo.usage_settings(db)["data"], {"free_credits": 7, "emails": {
+            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False,
+            "job_application": False},
+            "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
+                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30}})
+        self.assertIn("Live 60 / 120 / 30 days", self.get("/usage").data.decode())
+        self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
+        self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
+        # A user's page: credits, and a gift.
+        self.register()
+        uid = db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        self.assertIn("7 left of 7", self.get("/users/%d" % uid).data.decode())
+        self.assertEqual(self.post("/users/%d/credits" % uid, {"credits": "0"}).status_code, 302)
+        self.assertEqual(repo.credit_totals(db, uid)["added"], 0)
+        self.post("/users/%d/credits" % uid, {"credits": "2", "note": "Sorry for the trouble"})
+        page = self.get("/users/%d" % uid).data.decode()
+        self.assertIn("9 left of 9", page)
+        self.assertIn("Added by boss@example.com", page)
+        self.assertIn("Sorry for the trouble", page)
+        self.assertIn("9 of 9", self.client.get("/dashboard/events").data.decode())
+        # The user's own Account page: balance and history, without the admin's note or email.
+        repo.add_credits(db, uid, -1, "event", "gone-event")              # an event deleted since
+        page = self.client.get("/account").data.decode()
+        self.assertIn('id="credits"', page)
+        self.assertIn("8 of 9", page)
+        self.assertIn("Gift from Softcard", page)
+        self.assertIn("Event: deleted", page)
+        self.assertNotIn("Free credits on Basic", page)                # only on the Transactions page
+        self.assertIn('href="/account/credits"', page)
+        self.assertNotIn("Sorry for the trouble", page)
+        self.assertNotIn("boss@example.com", page)
+        for i in range(3):
+            repo.add_credits(db, uid, 1, "grant", "note %d" % i)
+        page = self.client.get("/account").data.decode()
+        self.assertEqual(page.count("Gift from Softcard"), 3)            # the newest 3
+        self.assertNotIn("Event: deleted", page)
+        page = self.client.get("/account/credits").data.decode()
+        self.assertEqual(page.count("Gift from Softcard"), 4)            # all of them
+        self.assertIn("Event: deleted", page)
+        self.assertIn("Free credits on Basic", page)
+        self.assertIn("11 of 12", page)
+        self.assertNotIn("note 1", page)
+        self.assertIn('aria-current="page"', page)                       # the sidebar, on Account
 
     def test_forgot_and_reset_admin_password(self):
         self.login()                                                   # a session that must end
@@ -2758,13 +3895,14 @@ class AdminTests(HttpTestCase):
         groups, current, links = menu(self.get("/prices").data.decode())
         self.assertEqual(groups, ["People", "Content", "Settings"])
         self.assertEqual(current, ["Settings"])
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/admins", "/account"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/emails", "/prices", "/ads", "/usage",
+                                 "/admins", "/account"])
         self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
         self.assertEqual(menu(self.get("/").data.decode())[1], [])
 
         groups, current, links = menu(self.get("/articles", viewer).data.decode())
-        self.assertEqual(groups, ["People"])                       # Content holds only Articles: a plain link
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/account"])
+        self.assertEqual(groups, ["People", "Content"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/account"])
         self.assertIn('href="/articles" class="active" aria-current="page"', self.get("/articles", viewer).data.decode())
 
     def test_add_sponsor(self):
@@ -3866,7 +5004,7 @@ class BillingTests(HttpTestCase):
         self.event("active", "subscription.created")
         data = dict(PROFILE, phone_work="+44 20 7946 0001")
         self.client.post("/api/profiles", json={"label": "", "data": data})
-        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
 
         def contact_text():
             html = self.client.get("/dashboard/p/%s/share" % slug).data.decode()
@@ -3879,24 +5017,21 @@ class BillingTests(HttpTestCase):
         page = self.app.test_client().get("/p/" + slug).data.decode()
         self.assertNotIn("+44 20 7946 0001", page)
 
-    def test_branding_only_on_basic_profiles(self):
+    def test_no_branding_on_any_profile(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE})
-        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
 
         def page():
             return self.app.test_client().get("/p/" + slug).data.decode()
-        for text in ("Made with", 'href="/register"'):
-            self.assertIn(text, page())
-        self.event("active", "subscription.created")
         for text in ("Made with", 'href="/register"', "Create your own digital card"):
             self.assertNotIn(text, page())
+        self.event("active", "subscription.created")
+        self.assertNotIn("Made with", page())
         self.assertIn("Save contact", page())
-        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
-        self.assertIn("Made with", page())
 
     def test_subscription_lifecycle(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE, "photo": jpeg_b64()})
-        slug = self.client.get("/dashboard").data.decode().split('data-slug="')[1][:8]
+        slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
         self.assertFalse(self.premium_visible(slug))
 
         r = self.event("trialing", "subscription.created")
@@ -4476,6 +5611,77 @@ class PricesTests(HttpTestCase):
         live = self.make_app(**dict(self.PADDLE, PADDLE_ENV="production", PREMIUM_PRICE_MONTHLY="$9"))
         self.assertIn("$9<", live.test_client().get("/").data.decode())
 
+    def credit_webhook(self, user_id, price, txn, quantity=1, event_id=None):
+        import hashlib
+        import hmac
+        import time
+        body = json.dumps({"event_id": event_id or "evt_" + txn, "event_type": "transaction.completed",
+                           "occurred_at": "2030-01-01T10:00:00Z",
+                           "data": {"id": txn, "status": "completed", "created_at": "2030-01-01T10:00:00Z",
+                                    "items": [{"price": {"id": price}, "quantity": quantity}],
+                                    "custom_data": {"user_id": str(user_id), "purpose": "credits"}}}).encode()
+        ts = str(int(time.time()))
+        sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
+        return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
+                                           headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def test_credit_packs(self):
+        self.login()
+        self.register()
+        uid = self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        self.assertIn("Credit packs are coming soon", self.client.get("/account").data.decode())
+        self.assertIn("Online payment isn&#39;t available", self.client.get("/checkout?credits=pack1").data.decode())
+        self.add("pack5", "300", None, trial=None)
+        self.add("pack10", "500", None, trial=None, quantity={"minimum": 1, "maximum": 5})
+        self.add("packeur", "500", None, trial=None, currency="EUR")
+        # Refused: a subscription price, no credits, the same price twice, two currencies.
+        self.add("packmonth", "300", "month", trial=None)
+        r = self.check(pack1=price_key("packmonth"), pack1_credits="5")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("A credit pack needs a one-time price", r.data.decode())
+        self.assertIn("enter how many credits it gives", self.check(pack1=price_key("pack5")).data.decode())
+        self.assertIn("used twice", self.check(pack1=price_key("pack5"), pack1_credits="5", pack2=price_key("pack5"),
+                                               pack2_credits="6").data.decode())
+        self.assertIn("same currency", self.check(pack1=price_key("pack5"), pack1_credits="5", pack2=price_key("packeur"),
+                                                  pack2_credits="10").data.decode())
+        # Saved: shown smallest first; a quantity above 1 is fine for packs.
+        page = self.check(pack1=price_key("pack10"), pack1_credits="10", pack2=price_key("pack5"), pack2_credits="5")
+        html = page.data.decode()
+        self.assertIn("10 credits for $5, one time", html)
+        self.assertNotIn("change the quantity", html)
+        self.assertEqual(self.confirm(page).status_code, 302)
+        self.assertIn("5 credits for $3, one time", self.get("/prices").data.decode())
+        account = self.client.get("/account").data.decode()
+        self.assertNotIn("Credit packs are coming soon", account)
+        self.assertLess(account.index('href="/checkout?credits=pack2"'), account.index('href="/checkout?credits=pack1"'))
+        html = self.client.get("/checkout?credits=pack2").data.decode()
+        self.assertIn(price_key("pack5"), html)
+        self.assertIn('"purpose": "credits"', html)
+        self.assertIn("Pay $3", html)
+        self.assertIn("8 after this payment", html)
+        self.assertIn("10 credits for $5", html)                        # the other pack
+        self.assertEqual(self.app.test_client().get("/checkout?credits=pack2").status_code, 302)   # needs a login
+
+        # Paid: the credits come from our prices, once per transaction, times the quantity.
+        self.assertFalse(self.client.get("/api/account/credits?txn=txn_c1abcdefghij").json["added"])
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c1abcdefghij").json["result"], "ok")
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c1abcdefghij", event_id="evt_again").json["result"], "duplicate")
+        self.assertTrue(self.client.get("/api/account/credits?txn=txn_c1abcdefghij").json["added"])
+        self.assertEqual(self.credit_webhook(uid, price_key("pack10"), "txn_c2abcdefghij", quantity=2).json["result"], "ok")
+        self.assertEqual(self.credit_webhook(uid, price_key("month2"), "txn_c3abcdefghij").json["result"], "wrong-price")
+        self.assertEqual(self.credit_webhook(999, price_key("pack5"), "txn_c4abcdefghij").json["result"], "unknown-user")
+        account = self.client.get("/account").data.decode()
+        self.assertIn("28 of 28", account)                              # 3 free + 5 + 2 x 10
+        self.assertEqual(account.count("Bought credits"), 2)
+        # A pack that was replaced still counts: somebody may have been paying it.
+        self.add("pack6", "350", None, trial=None)
+        self.save(pack1=price_key("pack10"), pack1_credits="10", pack2=price_key("pack6"), pack2_credits="6")
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c5abcdefghij").json["result"], "ok")
+        self.assertIn("33 of 33", self.client.get("/account").data.decode())
+        # Premium needs no credits.
+        self.db.run("UPDATE users SET plan = 'premium' WHERE id = %s", (uid,))
+        self.assertIn("need credits</h2>", self.client.get("/checkout?credits=pack2").data.decode())
+
     def test_wrong_prices_are_refused(self):
         self.login()
         weekly = {"trial_period": {"interval": "week", "frequency": 2, "requires_payment_method": True}}
@@ -4681,6 +5887,677 @@ class PricesTests(HttpTestCase):
         for amount, currency, text in ((200, "USD", "$2"), (1050, "USD", "$10.50"), (5, "USD", "$0.05"),
                                        (123456, "EUR", "\u20ac1,234.56"), (1200, "JPY", "JPY 1,200"), (900, "AUD", "AUD 9")):
             self.assertEqual(price_label(amount, currency), text)
+
+
+class JobTests(HttpTestCase):
+    """Jobs: drafts, publishing with credits, changes, status, the public page and reports."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+
+    @staticmethod
+    def later(days=20, hour=23):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=45).strftime("%Y-%m-%dT%H:%M")
+
+    def body(self, **extra):
+        body = {"title": "Office assistant", "company": "Your Company Name", "job_type": "full_time", "workplace": "on_site",
+                "city": "Dhaka", "country": "BD", "vacancies": 2, "salary_kind": "range", "salary_min": 25000,
+                "salary_max": 35000, "currency": "BDT", "salary_period": "month", "experience": 1, "education": "bachelor",
+                "duties": "Answer calls.\n- Keep files\n- Book meetings", "requirements": "- Good English", "benefits": "",
+                "hours": "9:00 to 18:00", "apply_until": self.later(), "utc_offset": 360,
+                "contact": {"name": "Your Name", "email": "hr@example.com", "phone": "+880 1711-000000", "whatsapp_same": True,
+                            "show": {"name": True, "phone": True}}}
+        body.update(extra)
+        return body
+
+    def create(self, publish=True, **extra):
+        return self.client.post("/api/jobs", json=dict(self.body(**extra), publish=publish))
+
+    def test_draft_publish_and_credits(self):
+        r = self.create(publish=False)
+        self.assertEqual(r.status_code, 201, r.json)
+        n = r.json["number"]
+        self.assertFalse(r.json["published"])
+        self.assertIn("3 of 3", self.client.get("/dashboard/jobs").data.decode())         # a draft is free
+        page = "/jobs/office-assistant-your-company-name-dhaka-%d" % n
+        self.assertEqual(self.app.test_client().get(page).status_code, 404)             # drafts are private
+        self.assertIn("Preview of your draft", self.client.get(page).data.decode())
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % n, json={}).status_code, 200)
+        self.assertIn("2 of 3", self.client.get("/dashboard/jobs").data.decode())
+        html = self.app.test_client().get(page).data.decode()
+        self.assertIn("Office assistant", html)
+        self.assertIn("BDT 25,000 – 35,000 a month", html)
+        self.assertIn("Never pay money to apply for a job", html)
+        self.assertIn("<li>Keep files</li>", html)
+        self.assertIn('tel:+8801711000000', html)            # shown
+        self.assertNotIn("hr@example.com", html)              # not chosen for the page
+        # Other words in the address redirect to the current one.
+        r = self.app.test_client().get("/jobs/old-words-%d" % n)
+        self.assertEqual((r.status_code, r.headers["Location"]), (301, page))
+        self.assertEqual(self.app.test_client().get(page).headers["X-Robots-Tag"], "noindex, nofollow")
+        # Credits: published twice uses one; the credit history names the job.
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "closed"}).status_code, 200)
+        self.assertIn("Applications are closed", self.app.test_client().get(page).data.decode())
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % n, json={}).status_code, 200)
+        self.assertIn("2 of 3", self.client.get("/dashboard/jobs").data.decode())
+        self.assertIn("Job: Office assistant", self.client.get("/account/credits").data.decode())
+        for _ in range(2):
+            self.assertTrue(self.create().json["published"])
+        r = self.create()
+        self.assertEqual(r.status_code, 201)
+        self.assertFalse(r.json["published"])                 # saved as a draft, with the reason
+        self.assertIn("no credits left", r.json["error"])
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % r.json["number"], json={}).status_code, 200)
+
+    def test_validation_and_basic_days(self):
+        cases = [({"title": ""}, "title"), ({"job_type": "x"}, "job_type"), ({"country": ""}, "country"),
+                 ({"country": "ZZ"}, "country"), ({"salary_max": 100}, "salary_max"), ({"currency": "XYZ"}, "currency"),
+                 ({"duties": ""}, "duties"), ({"apply_until": "2020-01-01T10:00"}, "apply_until"),
+                 ({"contact": {"name": "Your Name"}}, "contact_email"), ({"apply_until": self.later(days=120)}, "apply_until")]
+        for extra, field in cases:
+            r = self.create(**extra)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), extra)
+        # Remote: no city or country needed; where applicants can be from.
+        r = self.create(workplace="remote", city="", country="", remote_from=["IN", "BD", "BD"], salary_kind="negotiable")
+        self.assertEqual(r.status_code, 201, r.json)
+        html = self.app.test_client().get("/jobs/x-%d" % r.json["number"], follow_redirects=True).data.decode()
+        self.assertIn("Remote: from Bangladesh, India", html)
+        self.assertIn("Negotiable", html)
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.create(apply_until=self.later(days=120)).status_code, 201)
+
+    def test_changes_status_and_reports(self):
+        n = self.create().json["number"]
+        for i in range(5):
+            r = self.client.put("/api/jobs/%d" % n, json=self.body(title="Assistant %d" % i))
+            self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["edits_left"], 0)
+        self.assertEqual(self.client.put("/api/jobs/%d" % n, json=self.body()).status_code, 403)
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "paused"}).status_code, 200)
+        page = self.app.test_client().get("/jobs/x-%d" % n, follow_redirects=True).data.decode()
+        self.assertIn("Applications are paused", page)
+        # Reports: one per visitor.
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "nope"}).status_code, 400)
+        self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "money", "details": "Asked for a fee"}).json,
+                         {"reported": True})
+        self.assertTrue(anon.post("/api/jobs/%d/report" % n, json={"reason": "fake"}).json["again"])
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_reports")["n"], 1)
+        # Somebody else can't see or change it.
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/jobs/%d" % n).status_code, 404)
+        self.assertEqual(other.delete("/api/jobs/%d" % n, json={}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/jobs/%d" % n, json={}).status_code, 200)
+        self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
+
+    def test_pages(self):
+        self.assertIn("Post your first job", self.client.get("/dashboard/jobs").data.decode())
+        new = self.client.get("/dashboard/jobs/new").data.decode()
+        self.assertIn("Save draft", new)
+        self.assertIn("Bangladesh", new)
+        n = self.create().json["number"]
+        page = self.client.get("/dashboard/jobs/%d" % n).data.decode()
+        self.assertIn("Open for applications", page)
+        self.assertIn("/jobs/office-assistant-your-company-name-dhaka-%d" % n, page)
+        self.assertIn('href="/dashboard/jobs"', self.client.get("/dashboard").data.decode())     # the sidebar
+
+
+class JobApplicationTests(HttpTestCase):
+    """Applying for a job: the form settings, the confirm email, the tracking page, withdrawing, clean-up."""
+
+    def setUp(self):
+        HttpTestCase.setUp(self)              # also used by JobApplicantTests
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.job_applications.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+        form = {"fields": {"work_history": "optional", "message": "required"},
+                "questions": [{"text": "Do you have a driving licence?", "kind": "yesno", "required": True},
+                              {"text": "Which shift?", "kind": "choice", "choices": ["Day", "Night", "day"]}]}
+        r = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), form=form, publish=True))
+        self.assertTrue(r.json["published"], r.json)
+        self.number = r.json["number"]
+
+    def token(self, client=None):
+        page = (client or self.app.test_client()).get("/jobs/x-%d" % self.number, follow_redirects=True).data.decode()
+        return re.search(r'data-token="([^"]+)"', page).group(1)
+
+    def apply(self, ip="10.0.0.5", **extra):
+        body = {"name": "Your Name", "email": "applicant@example.com", "phone": "+880 1812-345678", "city": "Dhaka",
+                "experience": "2.5", "education": "bachelor", "message": "I would like this job.",
+                "work_history": [{"title": "Clerk", "company": "Your Company Name", "from": "2021-03", "to": ""}],
+                "answers": ["Yes", "Night"], "agree": True}
+        body.update(extra)
+        if "token" not in body:
+            body["token"] = self.token()
+        return self.app.test_client().post("/api/jobs/%d/apply" % self.number, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def track_code(self, email="applicant@example.com"):
+        body = self.last_email(email).get_body(("plain",)).get_content()
+        return re.search(r"/track/([A-Za-z0-9_-]+)", body).group(1)
+
+    def test_form_settings_and_validation(self):
+        page = self.app.test_client().get("/jobs/x-%d" % self.number, follow_redirects=True).data.decode()
+        self.assertIn("Do you have a driving licence?", page)
+        self.assertIn("Work history", page)
+        self.assertIn("Skills", page)
+        self.assertEqual(self.db.one("SELECT form FROM job_posts")["form"]["questions"][1]["choices"], ["Day", "Night"])
+        cases = [({"name": ""}, "name"), ({"phone": "12"}, "phone"), ({"experience": "many"}, "experience"),
+                 ({"experience": "70"}, "experience"), ({"message": ""}, "message"), ({"answers": ["", "Day"]}, "answer_0"),
+                 ({"answers": ["Yes", "Evening"]}, "answer_1"), ({"agree": False}, "agree"),
+                 ({"work_history": [{"title": "Clerk", "company": ""}]}, "work_0_company"),
+                 ({"education": "pilot"}, "education"), ({"token": "bad"}, None)]
+        for extra, field in cases:
+            r = self.apply(**extra)
+            self.assertEqual(r.status_code, 400, extra)
+            self.assertEqual(r.json.get("field"), field, extra)
+        bad = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), form={"questions": [
+            {"text": "Pick", "kind": "choice", "choices": ["Only one"]}]}))
+        self.assertEqual((bad.status_code, bad.json["field"]), (400, "question_0"))
+
+    def test_confirm_track_and_withdraw(self):
+        r = self.apply()
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertTrue(r.json["confirm"])
+        mail = self.last_email("applicant@example.com")
+        self.assertEqual(mail["Subject"], "Confirm your application: Office assistant")
+        code = self.track_code()
+        # Not confirmed yet: the owner doesn't see it, and the same email can apply again (it replaces it).
+        self.assertIn("0 applicants", self.client.get("/dashboard/jobs/%d" % self.number).data.decode())
+        self.assertEqual(self.apply().status_code, 200)
+        self.assertEqual(self.app.test_client().get("/track/" + code).status_code, 404)     # replaced
+        code = self.track_code()
+        anon = self.app.test_client()
+        page = anon.get("/track/" + code).data.decode()
+        self.assertIn("Confirm my application", page)
+        self.assertEqual(anon.post("/api/track/%s/confirm" % code, json={}).status_code, 200)
+        page = anon.get("/track/" + code)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
+        page = page.data.decode()
+        self.assertIn("Application received", page)
+        self.assertIn("%d-0001" % self.number, page)          # the replaced one never got a number of its own
+        self.assertIn("Download application document", page)
+        self.assertNotIn("+880 1812-345678", page.split('id="doc-data"')[0])     # contact details only in the document data
+        self.assertIn("1 applicant", self.client.get("/dashboard/jobs/%d" % self.number).data.decode())
+        # One application per email; another email is fine.
+        self.assertEqual(self.apply().status_code, 409)
+        self.assertEqual(self.apply(email="second@example.com").status_code, 200)
+        # The owner who opens the link is taken to the applicant.
+        self.assertEqual(self.client.get("/track/" + code).headers["Location"], "/dashboard/jobs/%d/applicants/1" % self.number)
+        # Withdraw.
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % code, json={}).status_code, 200)
+        self.assertIn("Withdrawn", anon.get("/track/" + code).data.decode())
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % code, json={}).status_code, 409)
+        self.assertEqual(anon.get("/track/nonsense-code-that-is-long-enough").status_code, 404)
+
+    def test_resend_and_without_emails(self):
+        r = self.apply()
+        for left in (1, 0):
+            again = self.app.test_client().post("/api/jobs/apply/resend", json={"ticket": r.json["ticket"]})
+            self.assertEqual(again.json, {"sent": True, "left": left})
+        self.assertEqual(self.app.test_client().post("/api/jobs/apply/resend", json={"ticket": r.json["ticket"]}).status_code, 409)
+        # Confirmation emails off: no email, straight to the employer, marked as not checked.
+        from softcard import repo, usage
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {"job_application": False}}, None, 0))
+        before = len(self.outbox)
+        r = self.apply(email="direct@example.com")
+        self.assertFalse(r.json["confirm"])
+        self.assertIn("/track/", r.json["track_url"])
+        self.assertEqual(len(self.outbox), before)
+        row = self.db.one("SELECT confirmed_at, email_checked FROM job_applications WHERE email = 'direct@example.com'")
+        self.assertIsNotNone(row["confirmed_at"])
+        self.assertFalse(row["email_checked"])
+        # Near the day's email limit: the same.
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {}}, None, repo.usage_settings(self.db)["id"]))
+        repo.set_mailing_limit(self.db, 3)
+        self.assertFalse(self.apply(email="limit@example.com").json["confirm"])
+
+    def test_closed_jobs_and_clean_up(self):
+        self.apply()
+        self.db.run("UPDATE job_applications SET created_at = now() - interval '49 hours'")
+        from softcard import job_applications
+        with self.app.app_context():
+            job_applications.forget_old()
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+        token = self.token()
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % self.number, json={"status": "paused"}).status_code, 200)
+        self.assertEqual(self.apply(token=token).status_code, 409)
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % self.number, json={}).status_code, 200)
+        self.assertEqual(self.apply(email="b@example.com").status_code, 200)
+        self.app.test_client().post("/api/track/%s/confirm" % self.track_code("b@example.com"), json={})
+        self.db.run("UPDATE job_posts SET status = 'closed', closed_at = now() - interval '200 days'")
+        with self.app.app_context():
+            job_applications.forget_old()
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+
+
+class JobApplicantTests(HttpTestCase):
+    """The owner's applicants: the list with filters and sorting, one applicant, bulk changes, delete, the spreadsheet."""
+
+    setUp = JobApplicationTests.setUp
+    token = JobApplicationTests.token
+    apply = JobApplicationTests.apply
+    track_code = JobApplicationTests.track_code
+
+    def add(self, email, **extra):
+        self.assertTrue(self.apply(email=email, **extra).json["confirm"])
+        r = self.app.test_client().post("/api/track/%s/confirm" % self.track_code(email), json={})
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def base(self):
+        return "/dashboard/jobs/%d/applicants" % self.number
+
+    def test_list_filters_and_sorting(self):
+        self.assertIn("No applicants yet", self.client.get(self.base()).data.decode())
+        self.add("a@example.com", name="Applicant Alpha", experience="1", answers=["No", "Day"])
+        self.add("b@example.com", name="Applicant Beta", experience="6", education="master")
+        self.add("c@example.com", name="Applicant Gamma", experience="3")
+        self.assertTrue(self.apply(email="unconfirmed@example.com", name="Not Confirmed").json["confirm"])
+        page = self.client.get(self.base()).data.decode()
+        self.assertIn("3 applicants", page)
+        self.assertNotIn("Not Confirmed", page)
+        self.assertEqual(page.count('class="is-unseen"'), 3)
+        names = lambda html: re.findall(r'class="applicant-name"[^>]*>([^<]+)<', html)
+        self.assertEqual(names(page), ["Applicant Gamma", "Applicant Beta", "Applicant Alpha"])     # newest first
+        self.assertEqual(names(self.client.get(self.base() + "?sort=experience&dir=desc").data.decode()),
+                         ["Applicant Beta", "Applicant Gamma", "Applicant Alpha"])
+        self.assertEqual(names(self.client.get(self.base() + "?sort=name&dir=asc").data.decode()),
+                         ["Applicant Alpha", "Applicant Beta", "Applicant Gamma"])
+        self.assertEqual(names(self.client.get(self.base() + "?exp=3").data.decode()), ["Applicant Gamma", "Applicant Beta"])
+        self.assertEqual(names(self.client.get(self.base() + "?edu=master").data.decode()), ["Applicant Beta"])
+        self.assertEqual(names(self.client.get(self.base() + "?qa0=No").data.decode()), ["Applicant Alpha"])
+        self.assertEqual(names(self.client.get(self.base() + "?q=b%40example").data.decode()), ["Applicant Beta"])
+        self.assertIn("No applicants match", self.client.get(self.base() + "?q=nobody").data.decode())
+        # Other people can't see them.
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.get(self.base()).status_code, 404)
+        self.assertEqual(other.get(self.base() + "/1").status_code, 404)
+        self.assertEqual(other.put("/api/jobs/%d/applicants/1" % self.number, json={"rating": 3}).status_code, 404)
+        self.assertEqual(other.get(self.base() + ".xlsx").status_code, 404)
+
+    def test_one_applicant_and_changes(self):
+        self.add("a@example.com", name="Applicant Alpha", experience="1")
+        self.add("b@example.com", name="Applicant Beta", experience="6")
+        page = self.client.get(self.base() + "/1?sort=name&dir=asc").data.decode()
+        self.assertIn("Applicant Alpha", page)
+        self.assertIn("/applicants/2?sort=name&amp;dir=asc", page)                  # next keeps the order
+        self.assertIn("1 of 2", page)
+        self.assertNotIn('class="is-unseen"', self.client.get(self.base() + "?q=alpha").data.decode())  # seen now
+        self.assertEqual(self.client.get(self.base() + "/9").status_code, 404)
+        api = "/api/jobs/%d/applicants/1" % self.number
+        r = self.client.put(api, json={"status": "shortlisted", "rating": 4, "notes": "Good answers.\nCall back."})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.json["status_label"], "Shortlisted")
+        for bad in ({"status": "withdrawn"}, {"status": "nope"}, {"rating": 6}, {"rating": True}, {"notes": "x" * 2001}):
+            self.assertEqual(self.client.put(api, json=bad).status_code, 400, bad)
+        self.assertIsNone(self.client.put(api, json={"rating": None}).json["rating"])
+        row = self.db.one("SELECT status, rating, notes FROM job_applications WHERE email = 'a@example.com'")
+        self.assertEqual((row["status"], row["rating"], row["notes"]), ("shortlisted", None, "Good answers.\nCall back."))
+        page = self.client.get(self.base() + "/1").data.decode()
+        self.assertIn("Shortlisted", page)
+        self.assertIn("Good answers.", page)
+        track = self.app.test_client().get("/track/" + self.track_code("a@example.com")).data.decode()
+        self.assertNotIn("Good answers", track)                                    # notes stay private
+        self.assertIn("Shortlisted", track)
+
+    def test_bulk_change_delete_and_spreadsheet(self):
+        for e in ("a", "b", "c"):
+            self.add("%s@example.com" % e, name="Applicant " + e.upper())
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % self.track_code("c@example.com"), json={}).status_code, 200)
+        api = "/api/jobs/%d/applicants" % self.number
+        self.assertEqual(self.client.put(api, json={"seqs": [], "status": "shortlisted"}).status_code, 400)
+        self.assertEqual(self.client.put(api, json={"seqs": [1], "status": "withdrawn"}).status_code, 400)
+        r = self.client.put(api, json={"seqs": [1, 2, 3], "status": "not_selected"})
+        self.assertEqual(r.json["changed"], 2)                                       # the withdrawn one stays
+        self.assertEqual(self.client.put(api + "/3", json={"status": "hired"}).status_code, 200)
+        statuses = [r["status"] for r in self.db.all("SELECT status FROM job_applications ORDER BY seq")]
+        self.assertEqual(statuses, ["not_selected", "not_selected", "withdrawn"])
+        page = self.client.get(self.base() + "?status=not_selected").data.decode()
+        self.assertIn("Applicant A", page)
+        self.assertNotIn("Applicant C<", page)
+        # The spreadsheet.
+        r = self.client.get(self.base() + ".xlsx?status=not_selected")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("softcard-applicants-%d.xlsx" % self.number, r.headers["Content-Disposition"])
+        import io, zipfile
+        sheet = zipfile.ZipFile(io.BytesIO(r.data)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("Applicant A", sheet)
+        self.assertIn("Do you have a driving licence?", sheet)
+        self.assertNotIn("Applicant C", sheet)
+        # Delete: the email can apply again.
+        self.assertEqual(self.client.delete(api + "/1", json={}).status_code, 200)
+        self.assertEqual(self.client.delete(api + "/1", json={}).status_code, 404)
+        self.add("a@example.com", name="Applicant A again")
+        self.assertIn("Applicant A again", self.client.get(self.base()).data.decode())
+        # The job page shows the count and the link.
+        page = self.client.get("/dashboard/jobs/%d" % self.number).data.decode()
+        self.assertIn("3 applicants so far", page)
+        self.assertIn("See all applicants", page)
+
+
+class JobInterviewTests(HttpTestCase):
+    """Interviews: invite, clash warning, change, the applicant's answer and calendar file, cancel; "Update applicant"."""
+
+    setUp = JobApplicationTests.setUp
+    token = JobApplicationTests.token
+    apply = JobApplicationTests.apply
+    track_code = JobApplicationTests.track_code
+    add = JobApplicantTests.add
+
+    def when(self, days=3, hour=10):
+        d = datetime.now(timezone.utc) + timedelta(days=days)
+        return "%s-%02d-%02dT%02d:00" % (d.year, d.month, d.day, hour)
+
+    def test_invite_answer_change_cancel(self):
+        self.add("a@example.com", name="Applicant Alpha")
+        self.add("b@example.com", name="Applicant Beta")
+        code = self.track_code("a@example.com")
+        api = "/api/jobs/%d/applicants/1/interview" % self.number
+        good = {"starts_at": self.when(), "utc_offset": 360, "kind": "in_person", "place": "Your Company Name, 3rd floor",
+                "link": "", "note": "Bring your certificates."}
+        for bad, field in (({"starts_at": "2020-01-01T10:00"}, "starts_at"), ({"utc_offset": 7}, "utc_offset"),
+                           ({"kind": "chat"}, "kind"), ({"place": ""}, "place"), ({"kind": "video", "link": ""}, "link"),
+                           ({"kind": "video", "link": "javascript:alert(1)"}, "link")):
+            r = self.client.put(api, json=dict(good, **bad))
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        r = self.client.put(api, json=good)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.json["message"], "invitation")
+        self.assertEqual(self.db.one("SELECT status FROM job_applications WHERE seq = 1")["status"], "invited")
+        # The page opens "Update applicant" with the invitation, and remembers the place for the next applicant.
+        page = self.client.get("/dashboard/jobs/%d/applicants/1?update=invitation" % self.number).data.decode()
+        data = json.loads(re.search(r'id="messages-data">(.*?)</script>', page).group(1))
+        self.assertEqual(data["open"], "invitation")
+        invite = next(t for t in data["types"] if t["key"] == "invitation")
+        self.assertIn("Interview invitation: Office assistant", invite["subject"])
+        self.assertIn("Your Company Name, 3rd floor", invite["body"])
+        self.assertIn("/track/" + code, invite["body"])                               # the owner can send the link again
+        self.assertNotIn("cancelled", [t["key"] for t in data["types"]])
+        self.assertIn("Your Company Name, 3rd floor", self.client.get("/dashboard/jobs/%d/applicants/2" % self.number).data.decode())
+        # Another applicant at the same time: a warning first, then saved anyway.
+        api2 = "/api/jobs/%d/applicants/2/interview" % self.number
+        r = self.client.put(api2, json=good)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json["clash"], ["Applicant Alpha"])
+        self.assertEqual(self.client.put(api2, json=dict(good, clash_ok=True)).status_code, 200)
+        # The applicant sees it, answers, adds it to a calendar.
+        anon = self.app.test_client()
+        page = anon.get("/track/" + code).data.decode()
+        self.assertIn("Your interview", page)
+        self.assertIn("Bring your certificates.", page)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "maybe"}).status_code, 400)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "coming"}).status_code, 200)
+        self.assertIn("Your answer: <strong>I will come</strong>", anon.get("/track/" + code).data.decode())
+        ics = anon.get("/track/%s/interview.ics" % code)
+        self.assertEqual(ics.status_code, 200)
+        self.assertIn("SUMMARY:Interview: Office assistant\\, Your Company Name", ics.data.decode())
+        self.assertIn("Will come", self.client.get("/dashboard/jobs/%d/applicants" % self.number).data.decode())
+        # Changing the time clears the answer; the message type is "changed".
+        r = self.client.put(api, json=dict(good, starts_at=self.when(4, 15), kind="video", link="https://meet.example.com/abc"))
+        self.assertEqual(r.json["message"], "changed")
+        iv = self.db.one("SELECT kind, place, response, count(*) OVER () AS n FROM job_interviews i JOIN job_applications a "
+                         "ON a.id = i.application_id WHERE a.seq = 1")
+        self.assertEqual((iv["kind"], iv["place"], iv["response"], iv["n"]), ("video", "", None, 1))
+        # Message log.
+        mapi = "/api/jobs/%d/applicants/1/message" % self.number
+        self.assertEqual(self.client.post(mapi, json={"type": "changed", "via": "gmail"}).status_code, 200)
+        self.assertEqual(self.client.post(mapi, json={"type": "spam", "via": "gmail"}).status_code, 400)
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        self.assertIn("Message opened: Interview changed (Gmail)", page)
+        self.assertIn("Interview changed:", page)
+        # Cancel.
+        self.assertEqual(self.client.delete(api, json={}).json["message"], "cancelled")
+        self.assertEqual(self.client.delete(api, json={}).status_code, 404)
+        self.assertIn("is cancelled", anon.get("/track/" + code).data.decode())
+        self.assertEqual(anon.get("/track/%s/interview.ics" % code).status_code, 404)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "coming"}).status_code, 409)
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        data = json.loads(re.search(r'id="messages-data">(.*?)</script>', page).group(1))
+        self.assertEqual([t["key"] for t in data["types"] if "interview" in t["label"].lower()], ["cancelled"])
+        # Others can't.
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.put(api, json=good).status_code, 404)
+        self.assertEqual(other.post(mapi, json={"type": "own", "via": "copy"}).status_code, 404)
+
+    def test_withdrawn_and_tracking_code(self):
+        self.add("a@example.com")
+        code = self.track_code("a@example.com")
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        self.assertIn("/track/" + code, page)                                         # the same code as in the email
+        self.app.test_client().post("/api/track/%s/withdraw" % code, json={})
+        r = self.client.put("/api/jobs/%d/applicants/1/interview" % self.number,
+                            json={"starts_at": self.when(), "utc_offset": 0, "kind": "phone", "place": "", "link": "", "note": ""})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.client.put("/api/jobs/%d/applicants/1" % self.number, json={"status": "hired"}).status_code, 200)
+        self.assertEqual(self.db.one("SELECT status FROM job_applications")["status"], "withdrawn")
+
+
+class JobShareTests(HttpTestCase):
+    """Sharing a job: the ready post, the data for the picture and flyer, the short link, the preview tags."""
+
+    def test_share(self):
+        self.register()
+        r = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), publish=True))
+        n = r.json["number"]
+        page = self.client.get("/dashboard/jobs/%d" % n).data.decode()
+        data = json.loads(re.search(r'id="share-data">(.*?)</script>', page).group(1))
+        self.assertIn("We're hiring: Office assistant", data["post"])
+        self.assertIn("Apply here: https://softcard.online/jobs/", data["post"])
+        self.assertEqual(data["short_text"], "softcard.online/j/%d" % n)
+        self.assertEqual([f[0] for f in data["facts"]], ["Location", "Job type", "Salary"])
+        self.assertIn("job-share.js", page)
+        anon = self.app.test_client()
+        r = anon.get("/j/%d" % n)
+        self.assertEqual(r.status_code, 301)
+        self.assertIn("-%d" % n, r.headers["Location"])
+        self.assertEqual(anon.get("/j/999999").status_code, 404)
+        public = anon.get(r.headers["Location"]).data.decode()
+        self.assertIn('property="og:title" content="Office assistant at Your Company Name"', public)
+        # A draft has no sharing yet and no short link.
+        d = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), publish=False)).json["number"]
+        self.assertNotIn("share-data", self.client.get("/dashboard/jobs/%d" % d).data.decode())
+        self.assertEqual(anon.get("/j/%d" % d).status_code, 404)
+
+
+class FindJobsTests(HttpTestCase):
+    """Find jobs: only listed, approved, open jobs; search, filters, sorting, pages; fixed pages and indexing."""
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        self.db.run("UPDATE users SET plan = 'premium'")                                 # no credits needed
+
+    def post(self, **extra):
+        body = dict(JobTests.body(JobTests), publish=True)
+        body.update(extra)
+        r = self.client.post("/api/jobs", json=body)
+        self.assertTrue(r.json.get("published"), r.json)
+        return r.json["number"]
+
+    def names(self, html):
+        return re.findall(r'<h3><a href="[^"]+">([^<]+)</a></h3>', html)
+
+    def test_list_filters_and_pages(self):
+        a = self.post(title="Sales executive", city="Dhaka", country="BD", salary_kind="range", salary_min=30000, salary_max=50000,
+                      currency="BDT", experience=2, requirements="- Driving licence\n- Excel")
+        b = self.post(title="Remote designer", workplace="remote", city="", country="", remote_from=["BD", "IN"], job_type="contract",
+                      salary_kind="negotiable", salary_min=None, salary_max=None, experience=0, education="")
+        c = self.post(title="Nurse", city="Chittagong", country="BD", job_type="part_time", salary_kind="fixed", salary_min=20000,
+                      salary_max=None, currency="BDT", experience=5, education="diploma")
+        hidden = self.post(title="Hidden job")
+        unlisted = self.post(title="Unlisted job", listed=False)
+        self.db.run("UPDATE job_posts SET approved_at = now()")
+        self.db.run("UPDATE job_posts SET hidden_at = now() WHERE number = %s", (hidden,))
+        self.post(title="Not approved yet")                                 # approved by the account's earlier jobs ...
+        self.db.run("UPDATE job_posts SET approved_at = NULL WHERE title = 'Not approved yet'")   # ... unless an admin hasn't
+        anon = self.app.test_client()
+        page = anon.get("/jobs").data.decode()
+        self.assertEqual(self.names(page), ["Nurse", "Remote designer", "Sales executive"])
+        self.assertIn("3 jobs", page)
+        self.assertIn('rel="canonical" href="https://softcard.online/jobs"', page)
+        self.assertNotIn('name="robots"', page)
+        get = lambda q: self.names(anon.get("/jobs?" + q).data.decode())
+        self.assertEqual(get("q=excel"), ["Sales executive"])                      # in the requirements
+        self.assertEqual(get("where=dhaka"), ["Sales executive"])
+        self.assertEqual(get("where=remote"), ["Remote designer"])
+        self.assertEqual(get("type=part_time"), ["Nurse"])
+        self.assertEqual(get("workplace=remote"), ["Remote designer"])
+        self.assertEqual(get("country=IN"), ["Remote designer"])                   # open to applicants from India
+        self.assertEqual(get("exp=2"), ["Remote designer", "Sales executive"])
+        self.assertEqual(get("edu=secondary"), ["Remote designer"])
+        self.assertEqual(get("edu=master"), ["Nurse", "Remote designer", "Sales executive"])
+        self.assertEqual(get("cur=BDT&min=40000"), ["Remote designer", "Sales executive"])
+        self.assertEqual(get("cur=BDT&min=40000&neg=0"), ["Sales executive"])
+        self.assertEqual(get("min=40000"), ["Nurse", "Remote designer", "Sales executive"])   # no currency: ignored
+        self.assertEqual(get("sort=deadline"), ["Nurse", "Remote designer", "Sales executive"])
+        filtered = anon.get("/jobs?q=excel").data.decode()
+        self.assertIn('name="robots" content="noindex"', filtered)
+        self.assertIn("Remove filter: “excel”", filtered)
+        self.assertIn("No jobs match", anon.get("/jobs?q=astronaut").data.decode())
+        with mock.patch("softcard.find_jobs.PER_PAGE", 2):
+            p2 = anon.get("/jobs?page=2").data.decode()
+            self.assertEqual(self.names(p2), ["Sales executive"])
+            self.assertIn('rel="canonical" href="https://softcard.online/jobs?page=2"', p2)
+            self.assertIn('<a href="/jobs">1</a>', p2)
+
+    def test_fixed_pages_and_job_page(self):
+        numbers = [self.post(title="Clerk %d" % i, city="Dhaka", country="BD") for i in range(5)]
+        other = self.post(title="Teacher", city="Kuala Lumpur", country="MY", job_type="internship")
+        self.db.run("UPDATE job_posts SET approved_at = now()")
+        anon = self.app.test_client()
+        bd = anon.get("/jobs/bangladesh").data.decode()
+        self.assertIn("Jobs in Bangladesh", bd)
+        self.assertEqual(len(self.names(bd)), 5)
+        self.assertNotIn('name="robots"', bd)                                      # 5 jobs: indexable
+        my = anon.get("/jobs/malaysia").data.decode()
+        self.assertIn('name="robots" content="noindex"', my)                       # fewer than 5
+        self.assertEqual(self.names(anon.get("/jobs/malaysia/kuala-lumpur").data.decode()), ["Teacher"])
+        self.assertIn("Jobs in Kuala Lumpur", anon.get("/jobs/malaysia/kuala-lumpur").data.decode())
+        self.assertEqual(self.names(anon.get("/jobs/internship").data.decode()), ["Teacher"])
+        self.assertIn("Remote jobs", anon.get("/jobs/remote").data.decode())
+        self.assertEqual(anon.get("/jobs/atlantis").status_code, 404)
+        self.assertEqual(anon.get("/jobs/bangladesh/Dhaka").status_code, 404)
+        self.assertIn('href="/jobs/bangladesh/dhaka"', anon.get("/jobs").data.decode())
+        # The job page links back, shows similar jobs and a Share button.
+        page = anon.get("/jobs/x-%d" % numbers[0], follow_redirects=True).data.decode()
+        self.assertIn('href="/jobs/bangladesh/dhaka">Jobs in Dhaka</a>', page)
+        self.assertIn("Similar jobs", page)
+        self.assertIn("Clerk 1", page)
+        self.assertNotIn(">Teacher<", page)
+        self.assertIn('id="share-job"', page)
+        # Switched off: no links to the list, not in it.
+        self.assertEqual(self.client.put("/api/jobs/%d/listed" % numbers[0], json={"listed": False}).status_code, 200)
+        page = anon.get("/jobs/x-%d" % numbers[0], follow_redirects=True).data.decode()
+        self.assertNotIn("Similar jobs", page)
+        self.assertNotIn('id="share-job"', page)
+        self.assertNotIn("Clerk 0", anon.get("/jobs").data.decode())
+        self.assertEqual(self.client.get("/dashboard/jobs/%d" % numbers[0]).status_code, 200)
+        self.assertEqual(self.client.put("/api/jobs/%d/listed" % numbers[0], json={"listed": "yes"}).status_code, 400)
+        other_user = self.app.test_client()
+        self.register(other_user, email="other@example.com")
+        self.assertEqual(other_user.put("/api/jobs/%d/listed" % other, json={"listed": False}).status_code, 404)
+        # Closed jobs leave the list.
+        self.client.put("/api/jobs/%d/status" % other, json={"status": "closed"})
+        self.assertNotIn("Teacher", anon.get("/jobs").data.decode())
+        self.assertIn("Find jobs", anon.get("/").data.decode())
+
+
+class JobSeoAndAdminTests(HttpTestCase):
+    """Job pages in Find jobs: JobPosting data, indexing, sitemap; the admin check of first jobs and reports."""
+
+    ADMIN = AdminTests.ADMIN
+    get, post, login = AdminTests.get, AdminTests.post, AdminTests.login
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com",
+                          generate_password_hash("first admin password"), "manager")
+        self.admin = self.app.test_client()
+
+    def test_structured_data_sitemap_and_admin(self):
+        db = self.app.extensions["softcard.db"]
+        self.register()
+        db.run("UPDATE users SET plan = 'premium'")
+        body = dict(JobTests.body(JobTests), publish=True, company_site="https://example.com")
+        n = self.client.post("/api/jobs", json=body).json["number"]
+        anon = self.app.test_client()
+        page = anon.get("/jobs/x-%d" % n, follow_redirects=True)
+        self.assertIn("noindex", page.headers.get("X-Robots-Tag", ""))               # waits for the admin
+        self.assertNotIn("application/ld+json", page.data.decode())
+        self.assertNotIn("x-%d" % n, anon.get("/sitemap-jobs.xml").data.decode())
+        # The admin approves it.
+        self.login()
+        admin_page = self.get("/jobs").data.decode()
+        self.assertIn("Office assistant", admin_page)
+        self.assertEqual(self.post("/jobs/%d/approve" % n, csrf_from="/jobs").status_code, 302)
+        page = anon.get("/jobs/x-%d" % n, follow_redirects=True)
+        html = page.data.decode()
+        self.assertNotIn("X-Robots-Tag", page.headers)
+        self.assertNotIn('name="robots"', html)
+        self.assertIn('<link rel="canonical"', html)
+        blocks = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)]
+        posting = blocks[0]
+        self.assertEqual(posting["@type"], "JobPosting")
+        self.assertEqual(posting["title"], "Office assistant")
+        self.assertEqual(posting["employmentType"], "FULL_TIME")
+        self.assertEqual(posting["identifier"]["value"], str(n))
+        self.assertEqual(posting["hiringOrganization"]["sameAs"], "https://example.com")
+        self.assertEqual(posting["jobLocation"]["address"]["addressCountry"], "BD")
+        self.assertEqual(posting["baseSalary"]["currency"], "BDT")
+        self.assertTrue(posting["directApply"])
+        self.assertEqual(blocks[1]["@type"], "BreadcrumbList")
+        sitemap = anon.get("/sitemap-jobs.xml").data.decode()
+        self.assertIn("-%d</loc>" % n, sitemap)
+        self.assertIn("/jobs</loc>", sitemap)
+        self.assertIn("sitemap-jobs.xml", anon.get("/robots.txt").data.decode())
+        self.assertIn("Disallow: /track/", anon.get("/robots.txt").data.decode())
+        # Negotiable: no salary in the data. Remote: the countries.
+        n2 = self.client.post("/api/jobs", json=dict(body, title="Remote writer", workplace="remote", city="", country="",
+                                                     remote_from=["BD", "IN"], salary_kind="negotiable", salary_min=None,
+                                                     salary_max=None)).json["number"]
+        html = anon.get("/jobs/x-%d" % n2, follow_redirects=True).data.decode()           # approved: the account is trusted
+        posting = json.loads(re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)[0])
+        self.assertNotIn("baseSalary", posting)
+        self.assertEqual(posting["jobLocationType"], "TELECOMMUTE")
+        self.assertEqual([c["name"] for c in posting["applicantLocationRequirements"]], ["Bangladesh", "India"])
+        # Closed: no data, noindex, out of the sitemap.
+        self.client.put("/api/jobs/%d/status" % n2, json={"status": "closed"})
+        page = anon.get("/jobs/x-%d" % n2, follow_redirects=True)
+        self.assertIn("noindex", page.headers["X-Robots-Tag"])
+        self.assertNotIn("application/ld+json", page.data.decode())
+        self.assertNotIn("-%d</loc>" % n2, anon.get("/sitemap-jobs.xml").data.decode())
+        # Three reports from different visitors hide it until the admin checks.
+        for i in range(3):
+            visitor = self.app.test_client()
+            r = visitor.post("/api/jobs/%d/report" % n, json={"reason": "money", "details": ""},
+                             environ_base={"REMOTE_ADDR": "10.1.0.%d" % (i + 1)})
+            self.assertEqual(r.status_code, 200, r.data)
+        self.assertIsNotNone(db.one("SELECT hidden_at FROM job_posts WHERE number = %s", (n,))["hidden_at"])
+        self.assertNotIn("Office assistant", anon.get("/jobs").data.decode())
+        admin_page = self.get("/jobs").data.decode()
+        self.assertIn("3 new", admin_page)
+        self.assertIn("It asks for money", admin_page)
+        self.assertEqual(self.post("/jobs/%d/approve" % n, csrf_from="/jobs").status_code, 302)
+        self.assertIn("Office assistant", anon.get("/jobs").data.decode())
+        self.assertEqual(self.post("/jobs/%d/hide" % n, csrf_from="/jobs").status_code, 302)
+        self.assertNotIn("Office assistant", anon.get("/jobs").data.decode())
+        # Block the account.
+        self.assertEqual(self.post("/jobs/%d/block" % n, csrf_from="/jobs").status_code, 302)
+        self.assertIsNotNone(db.one("SELECT disabled_at FROM users WHERE email = 'ada@example.com'")["disabled_at"])
+        self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
+        self.assertEqual(self.post("/jobs/%d/nonsense" % n, csrf_from="/jobs").status_code, 404)
 
 
 if __name__ == "__main__":

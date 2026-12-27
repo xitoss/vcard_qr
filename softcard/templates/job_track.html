@@ -1,0 +1,105 @@
+{% from "_macros.html" import icon, favicon_links %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b3d3a">
+  <title>{% if a %}Your application: {{ j.title }}{% else %}Application not found{% endif %} | Softcard</title>
+  {{ favicon_links() }}
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="event-body job-body">
+<main class="event-page job-page" id="main" {% if a %}data-code="{{ code }}"{% endif %}>
+  {% if not a %}
+  <section class="card"><div class="card-body event-done">
+    <h1 class="h2">This link doesn't work</h1>
+    <p class="muted">The application doesn't exist any more: it was never confirmed, the employer deleted the job, or it was deleted 6 months after the job closed. If you lost your link, contact the employer.</p>
+  </div></section>
+  {% elif not a.confirmed_at %}
+  <section class="card"><div class="card-body event-done stack" id="confirm-box">
+    <div class="event-done-icon">{{ icon("mail") }}</div>
+    <h1 class="h2">Confirm your application</h1>
+    <p>{{ a.name }}, you applied for <strong>{{ j.title }}</strong> at {{ j.company }}. Press the button to send your application to the employer.</p>
+    <div class="alert alert-error" id="track-error" role="alert" hidden></div>
+    <div class="btn-row btn-row-center"><button type="button" class="btn btn-primary btn-lg" id="confirm-btn" data-busy-text="Confirming…">{{ icon("check") }} Confirm my application</button></div>
+    <p class="muted small">Didn't apply? Close this page. The application is deleted in 48 hours without your confirmation.</p>
+  </div></section>
+  {% else %}
+  <section class="card event-card">
+    <div class="event-card-body">
+      <header class="job-head">
+        <div class="job-logo-box job-logo-lg" aria-hidden="true">{% if j.logo %}<img src="{{ j.logo }}" alt="">{% else %}{{ icon("briefcase") }}{% endif %}</div>
+        <div>
+          <p class="job-kicker">Your application · No. {{ number }}</p>
+          <h1>{{ j.title }}</h1>
+          <p class="job-company">{{ j.company }}</p>
+        </div>
+      </header>
+      <p class="track-status track-{{ a.status }}">{{ status_label }}</p>
+      <dl class="job-facts">
+        <dt>Applicant</dt><dd>{{ a.name }}</dd>
+        <dt>Applied</dt><dd>{{ applied }}</dd>
+        <dt>Job no.</dt><dd>{{ j.number }} · <a href="{{ j.path }}">See the job</a></dd>
+      </dl>
+      {% if interview and a.status != "withdrawn" %}{% include "_job_interview_applicant.html" %}{% endif %}
+      <section class="event-sec" aria-labelledby="history-title">
+        <h2 id="history-title">Status</h2>
+        <ol class="track-steps">
+          {% for s in timeline %}<li class="{{ 'is-current' if s.current }}"><strong>{{ s.label }}</strong>{% if s.at %}<span>{{ s.at|date }}</span>{% endif %}</li>{% endfor %}
+        </ol>
+      </section>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="doc-pdf" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Download application document</button>
+      </div>
+      {% if contact.any %}
+      <section class="event-sec" aria-labelledby="contact-title">
+        <h2 id="contact-title">Employer contact</h2>
+        {% if contact.name %}<p class="event-contact-name">{{ contact.name }}{% if contact.title %}, {{ contact.title }}{% endif %}</p>{% endif %}
+        <div class="btn-row">
+          {% if contact.email %}<a class="btn btn-sm" href="mailto:{{ contact.email }}?subject={{ ('Application ' ~ number ~ ': ' ~ j.title)|urlencode }}">{{ icon("mail", "i-sm") }} {{ contact.email }}</a>{% endif %}
+          {% if contact.phone %}<a class="btn btn-sm" href="tel:{{ contact.tel }}">{{ icon("phone", "i-sm") }} Call</a>{% endif %}
+          {% if contact.wa %}<a class="btn btn-sm" href="{{ contact.wa }}" target="_blank" rel="noopener noreferrer">{{ icon("whatsapp", "i-sm") }} WhatsApp</a>{% endif %}
+        </div>
+        {% if contact.profile %}<a class="event-softcard" href="{{ contact.profile.link }}" target="_blank" rel="noopener"><img src="/assets/images/brand/icon-light.svg" alt="Softcard" width="20" height="20"> @{{ contact.profile.handle }}</a>{% endif %}
+      </section>
+      {% endif %}
+      {% if a.status not in ("withdrawn", "hired") %}
+      <section class="event-sec">
+        <div class="alert alert-error" id="track-error" role="alert" hidden></div>
+        <button type="button" class="link-btn" id="withdraw-btn">Withdraw my application</button>
+      </section>
+      {% endif %}
+    </div>
+  </section>
+  <p class="job-safety">Keep this link private: anyone who has it can see the status of your application. Never pay money to apply for a job.</p>
+
+  <dialog class="modal" id="withdraw-dialog" aria-labelledby="withdraw-title">
+    <div class="modal-head"><h2 id="withdraw-title">Withdraw your application?</h2></div>
+    <div class="modal-body"><p>{{ j.company }} will see that you withdrew it. You can't apply for this job again with the same email.</p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn btn-danger" id="withdraw-confirm" data-busy-text="Withdrawing…">Withdraw</button>
+    </div>
+  </dialog>
+  {% if interview and not interview.cancelled_at and not interview.past %}
+  <dialog class="modal" id="answer-dialog" aria-labelledby="answer-title">
+    <div class="modal-head"><h2 id="answer-title">Send this answer?</h2></div>
+    <div class="modal-body"><p>Your answer: <strong id="answer-text"></strong></p><p class="muted small">{{ j.company }} sees it at once. You can change it later.</p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn btn-primary" id="answer-confirm" data-busy-text="Sending…">Send</button>
+    </div>
+  </dialog>
+  {% endif %}
+  <script type="application/json" id="doc-data">{{ document|tojson }}</script>
+  {% endif %}
+</main>
+{% if a %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/job-track.js') }}"></script>
+{% endif %}
+</body>
+</html>

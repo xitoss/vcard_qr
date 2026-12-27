@@ -2,6 +2,7 @@
 {% block title %}Prices{% endblock %}
 {% macro price_text(kind, p) -%}
 {%- if not p.id -%}{{ "Not set" if "no_trial" in kind else "Not for sale" }}
+{%- elif kind in packs -%}{{ p.credits }} credits for {{ p.label or "no label" }}, one time
 {%- elif kind == "sponsor" -%}{{ p.label or "No label" }}, one time
 {%- else -%}{{ p.label }} per {{ intervals[kind] }}{% if p.trial_days %}, {{ p.trial_days }}-day free trial{% else %}, no trial{% endif %}
 {%- endif -%}
@@ -95,11 +96,25 @@
             <p class="help">0 means no limit.</p>
           </div>
         </div>
+        <fieldset class="stack">
+          <legend><h3>Credit packs</h3></legend>
+          <p class="help">For Basic accounts: one-time prices in Paddle. Type how many credits each one gives; the website shows them smallest first. Leave a pack empty to not sell it.</p>
+          {% for p in packs %}
+          <div class="grid-2">
+            {{ price_field(p, "A one-time price.") }}
+            <div class="field">
+              <label for="pr-{{ p }}-credits">Credits in pack {{ loop.index }}</label>
+              <input class="input" id="pr-{{ p }}-credits" name="{{ p }}_credits" type="number" min="1" max="{{ max_pack_credits }}" step="1" inputmode="numeric" value="{{ form[p ~ '_credits'] }}"{% if field == p ~ '_credits' %} aria-invalid="true" autofocus{% endif %}>
+              <p class="help">For example 5.</p>
+            </div>
+          </div>
+          {% endfor %}
+        </fieldset>
         <div class="btn-row">
           <button class="btn btn-primary" type="submit" name="step" value="check">Check with Paddle</button>
           <span class="muted small">Nothing changes yet: you see the result first.</span>
         </div>
-        <p class="help">To stop selling Premium, empty the first two fields. To stop selling sponsorships, empty that field. Current subscribers and sponsors aren't affected. If you change the amount of a price in Paddle itself, check it here again, so that the website shows the new amount.</p>
+        <p class="help">To stop selling Premium, empty the first two fields. To stop selling sponsorships or a credit pack, empty that field. Current subscribers and sponsors aren't affected. If you change the amount of a price in Paddle itself, check it here again, so that the website shows the new amount.</p>
       </form>
     </div>
   </section>
@@ -131,7 +146,7 @@
     {% if history %}
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Saved</th><th>Premium monthly</th><th>Premium yearly</th><th>Without a trial</th><th>Sponsorship</th><th>Sponsor logos</th></tr></thead>
+        <thead><tr><th>Saved</th><th>Premium monthly</th><th>Premium yearly</th><th>Without a trial</th><th>Sponsorship</th><th>Sponsor logos</th><th>Credit packs</th></tr></thead>
         <tbody>
         {% for h in history %}
           <tr>
@@ -143,6 +158,7 @@
             {%- endif %}</td>
             {% endfor %}
             <td class="muted">{{ sponsors_text(h.data) }}</td>
+            <td>{% for p in packs if h.data[p].id %}<div>{{ price_text(p, h.data[p]) }}</div><div class="small mono muted">{{ h.data[p].id }}</div>{% else %}<span class="muted">Not for sale</span>{% endfor %}</td>
           </tr>
         {% endfor %}
         </tbody>

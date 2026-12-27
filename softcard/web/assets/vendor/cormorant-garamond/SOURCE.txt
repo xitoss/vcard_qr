@@ -1,0 +1,8 @@
+Cormorant Garamond by the Cormorant Project Authors (SIL Open Font License 1.1, see OFL.txt)
+Source: Google Fonts, https://fonts.google.com/specimen/Cormorant+Garamond (v21), latin and latin-ext subsets
+Files: upright (variable weight, used at 500 and 600) and italic (500)
+SHA-256 cormorant-italic-latin-ext.woff2: e4078de1cff9d0f515515d83cc4ecb8a1ddbaaa86b580bfbcee403d17980b1ed
+SHA-256 cormorant-italic-latin.woff2: 4fb55a7a6d564d428061fe12c82c896264bcc8b7f0b52840bf88e0db5b91256f
+SHA-256 cormorant-latin-ext.woff2: cfa9a397d86f66c5c51775a2500a712d5f632a04f0c5eca6930dfaf612d4566d
+SHA-256 cormorant-latin.woff2: d80df8ff5aecd299a61549f9e29ab1ed0b9b05f4ea71d50fe978e07d5240b235
+Unmodified.

@@ -1,0 +1,29 @@
+{% from "_macros.html" import icon %}
+<dialog class="modal modal-wide" id="update-dialog" aria-labelledby="update-title">
+  <div class="modal-head"><h2 id="update-title">Update {{ a.name }}</h2></div>
+  <div class="modal-body stack">
+    <p class="muted small">The tracking page is already up to date. This message tells the applicant. Edit it as you like, then choose how to send it.</p>
+    <div class="field">
+      <label for="u-type">Message</label>
+      <select class="select" id="u-type">{% for t in messages.types %}<option value="{{ t.key }}">{{ t.label }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label for="u-subject">Subject</label>
+      <input class="input" id="u-subject" maxlength="200" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="u-body">Text</label>
+      <textarea class="textarea" id="u-body" rows="10" autocomplete="off" maxlength="1500"></textarea>
+      <p class="help" id="u-long" hidden>This is long: some email apps cut long messages. Use "Copy message" if the text is incomplete.</p>
+    </div>
+    <div class="send-grid">
+      <a class="btn" data-via="mail" href="#">{{ icon("mail", "i-sm") }} Email app</a>
+      <a class="btn" data-via="gmail" href="#" target="_blank" rel="noopener noreferrer">Gmail</a>
+      <a class="btn" data-via="outlook" href="#" target="_blank" rel="noopener noreferrer">Outlook</a>
+      {% if messages.whatsapp %}<a class="btn" data-via="whatsapp" href="#" target="_blank" rel="noopener noreferrer">{{ icon("whatsapp", "i-sm") }} WhatsApp</a>{% endif %}
+      <button type="button" class="btn" data-via="copy">{{ icon("copy", "i-sm") }} Copy message</button>
+    </div>
+    <p class="muted small">Sent to {{ messages.email }}. Softcard can't see whether you sent it, so the history says "Message opened".</p>
+  </div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Close</button></div>
+</dialog>

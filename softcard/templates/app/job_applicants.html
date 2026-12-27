@@ -1,0 +1,87 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Applicants · {{ j.title }} · Softcard{% endblock %}
+{% macro th(key, label, cls="") -%}
+<th scope="col" class="{{ cls }}"{% if f.sort == key %} aria-sort="{{ 'ascending' if f.dir == 'asc' else 'descending' }}"{% endif %}><a href="?{{ sort_link(key) }}">{{ label }}{% if f.sort == key %} <span aria-hidden="true">{{ "▲" if f.dir == "asc" else "▼" }}</span>{% endif %}</a></th>
+{%- endmacro %}
+{% block content %}
+<div class="container app-main" id="applicants-page" data-number="{{ j.number }}">
+  <div class="page-head page-head-row">
+    <div>
+      <a class="back-link" href="{{ j.page }}">{{ icon("chevron-left", "i-sm") }} {{ j.title }}</a>
+      <h1>Applicants</h1>
+      <p>{{ "{:,}".format(total) }} applicant{{ '' if total == 1 else 's' }} for {{ j.title }} (job no. {{ j.number }}).</p>
+    </div>
+    {% if total %}<a class="btn" href="/dashboard/jobs/{{ j.number }}/applicants.xlsx{{ '?' ~ query if query }}" download>{{ icon("download", "i-sm") }} Spreadsheet</a>{% endif %}
+  </div>
+
+  <nav class="status-tabs" aria-label="Status">
+    <a href="?{{ status_query('') }}"{% if not f.status %} class="active" aria-current="true"{% endif %}>All <span>{{ total }}</span></a>
+    {% for key, (label, _) in statuses.items() %}
+    <a href="?{{ status_query(key) }}"{% if f.status == key %} class="active" aria-current="true"{% endif %}>{{ label }} <span>{{ counts[key] }}</span></a>
+    {% endfor %}
+  </nav>
+
+  <form class="card applicant-filters" method="get" action="">
+    {% if f.status %}<input type="hidden" name="status" value="{{ f.status }}">{% endif %}
+    <input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="dir" value="{{ f.dir }}">
+    <div class="field"><label for="q">Search</label><input class="input" id="q" name="q" type="search" value="{{ f.q }}" placeholder="Name, email, phone or number"></div>
+    <div class="field"><label for="exp">Experience</label>
+      <select class="select" id="exp" name="exp"><option value="">Any</option>{% for n in (1, 2, 3, 5, 8, 10) %}<option value="{{ n }}"{% if f.exp == n|string %} selected{% endif %}>{{ n }}+ year{{ '' if n == 1 else 's' }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="edu">Education</label>
+      <select class="select" id="edu" name="edu"><option value="">Any</option>{% for key, label in education.items() if key %}<option value="{{ key }}"{% if f.edu == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    {% for i, q in questions %}
+    <div class="field"><label for="qa{{ i }}">{{ q.text }}</label>
+      <select class="select" id="qa{{ i }}" name="qa{{ i }}"><option value="">Any</option>{% for c in (("Yes", "No") if q.kind == "yesno" else q.choices) %}<option{% if f.answers.get(q.text) == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    {% endfor %}
+    <div class="btn-row"><button class="btn btn-primary" type="submit">{{ icon("check", "i-sm") }} Show</button>{% if query %}<a class="btn btn-ghost" href="?">Clear all</a>{% endif %}</div>
+  </form>
+
+  {% if rows %}
+  <div class="bulk-bar" id="bulk-bar" hidden>
+    <span id="bulk-count"></span>
+    <label class="visually-hidden" for="bulk-status">New status</label>
+    <select class="select select-sm" id="bulk-status">{% for key, (label, _) in statuses.items() if key != 'withdrawn' %}<option value="{{ key }}"{% if key == 'shortlisted' %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button type="button" class="btn btn-sm btn-primary" id="bulk-apply">Change status</button>
+  </div>
+  <div class="card applicant-table-wrap">
+    <table class="applicant-table">
+      <thead><tr>
+        <th scope="col" class="col-pick"><input type="checkbox" id="pick-all" aria-label="Select all applicants shown"></th>
+        {{ th("name", "Name") }}{{ th("experience", "Experience", "num") }}{{ th("salary", "Expected salary", "num") }}{{ th("start", "Can start") }}
+        {{ th("city", "City") }}{{ th("applied", "Applied on") }}{{ th("rating", "Rating") }}{{ th("status", "Status") }}<th scope="col">Interview</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'is-unseen' if not r.seen_at }}">
+          <td class="col-pick"><input type="checkbox" data-pick="{{ r.seq }}" aria-label="Select {{ r.name }}"></td>
+          <td data-label="Name"><a class="applicant-name" href="/dashboard/jobs/{{ j.number }}/applicants/{{ r.seq }}{{ '?' ~ query if query }}">{{ r.name }}</a>{% if not r.seen_at %} <span class="badge badge-brand">Unread</span>{% endif %}{% if not r.email_checked %} <span class="badge badge-warn" title="Email not confirmed">Email not confirmed</span>{% endif %}<div class="small muted">No. {{ r.number }}</div></td>
+          <td data-label="Experience" class="num">{{ r.years }} yr</td>
+          <td data-label="Expected salary" class="num">{{ "{:,}".format(r.salary) if r.salary is not none else "–" }}</td>
+          <td data-label="Can start">{{ r.start_label or "–" }}</td>
+          <td data-label="City">{{ r.city }}</td>
+          <td data-label="Applied on">{{ r.applied_day }}</td>
+          <td data-label="Rating">{% if r.rating %}<span class="stars" aria-label="{{ r.rating }} of 5">{{ "★" * r.rating }}<span class="muted">{{ "★" * (5 - r.rating) }}</span></span>{% else %}–{% endif %}</td>
+          <td data-label="Status"><span class="badge status-{{ r.status }}">{{ r.status_label }}</span></td>
+          <td data-label="Interview">{{ r.interview or "–" }}{% if r.interview_response %}<div class="small muted">{{ {"coming": "Will come", "cannot": "Can't come", "other_time": "Asks for another time"}[r.interview_response] }}</div>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif total %}
+  <div class="card empty mt-2"><h2>No applicants match</h2><p>Try removing a filter. <a href="?">Clear all</a></p></div>
+  {% else %}
+  <div class="card empty mt-2"><div class="empty-icon">{{ icon("users") }}</div><h2>No applicants yet</h2><p>Share the job's link, QR code or picture. Applications appear here once the applicant confirms their email.</p><a class="btn" href="{{ j.page }}">Share the job</a></div>
+  {% endif %}
+</div>
+
+<dialog class="modal" id="bulk-dialog" aria-labelledby="bulk-title">
+  <div class="modal-head"><h2 id="bulk-title">Change the status?</h2></div>
+  <div class="modal-body"><p id="bulk-text"></p><p class="muted small">Their tracking pages show the new status at once. No email is sent.</p></div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn btn-primary" id="bulk-confirm">Change status</button></div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/job-applicants.js') }}"></script>
+{% endblock %}

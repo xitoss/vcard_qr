@@ -29,11 +29,13 @@
             ["/sponsors", "heart", "Sponsors", path == "/sponsors"],
             ["/blocked", "x", "Blocked", path == "/blocked"]]],
           ["Content", "file-text", [
+            ["/jobs", "briefcase", "Jobs", path.startswith("/jobs")],
             ["/articles", "file-text", "Articles", path.startswith("/articles")]]
             + ([["/emails", "mail", "Emails", path.startswith("/emails")]] if manager else [])],
           ["Settings", "tag", [
             ["/prices", "tag", "Prices", path == "/prices"],
             ["/ads", "globe", "Ads", path == "/ads"],
+            ["/usage", "zap", "Usage", path == "/usage"],
             ["/admins", "shield", "Admins", path == "/admins"]] if manager else []],
         ] %}
         <a href="/" class="{{ 'active' if path == '/' }}"{% if path == '/' %} aria-current="page"{% endif %}>{{ icon("chart", "i-sm") }} Overview</a>

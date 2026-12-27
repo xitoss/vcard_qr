@@ -1,11 +1,62 @@
 /*
- * Softcard - account page: change email address and password, email a password link, two-step sign-in,
+ * Softcard - account page: account picture, change email address and password, email a password link, two-step sign-in,
  * delete account.
  */
 (function () {
   'use strict';
   var QC = window.Softcard;
   var $ = function (id) { return document.getElementById(id); };
+
+  // Account picture: made square and small in the browser, checked again on the server.
+  function squarePicture(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var side = Math.min(img.naturalWidth, img.naturalHeight), size = Math.min(512, side);
+        if (side < 32) { reject(new Error('This picture is too small.')); return; }
+        var canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.9));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This picture could not be read. Use a PNG, JPG or WebP file.')); };
+      img.src = url;
+    });
+  }
+
+  var pictureFile = $('picture-file');
+  if (pictureFile) {
+    pictureFile.addEventListener('change', async function () {
+      var file = pictureFile.files && pictureFile.files[0];
+      pictureFile.value = '';
+      QC.showAlert('picture-error', '');
+      if (!file) return;
+      if (file.size > 15 * 1024 * 1024) { QC.showAlert('picture-error', 'This picture is too large (more than 15 MB).'); return; }
+      try {
+        await QC.api('PUT', '/api/account/picture', { picture: await squarePicture(file) });
+        window.location.reload();
+      } catch (err) {
+        QC.showAlert('picture-error', err.message);
+      }
+    });
+  }
+  var pictureRemove = $('picture-remove');
+  if (pictureRemove) {
+    pictureRemove.addEventListener('click', function () {
+      QC.busy(pictureRemove, async function () {
+        try {
+          await QC.api('DELETE', '/api/account/picture');
+          window.location.reload();
+        } catch (err) {
+          QC.showAlert('picture-error', err.message);
+        }
+      });
+    });
+  }
 
   var pwForm = $('password-form');
   if (pwForm) {

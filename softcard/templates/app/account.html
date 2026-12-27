@@ -24,6 +24,23 @@
       </div>
     </section>
 
+    {% set me = account_menu() %}
+    <section class="card" id="picture">
+      <div class="card-head"><h2>Account picture</h2></div>
+      <div class="card-body stack">
+        <div class="alert alert-error" id="picture-error" role="alert" hidden></div>
+        <div class="picture-row">
+          <span class="user-avatar user-avatar-xl" id="picture-preview">{% if me.photo %}<img src="{{ me.photo }}" alt="">{% else %}{{ me.initials }}{% endif %}</span>
+          <p class="muted small">Shown only to you, on the account button at the top of the page. It never appears on your profiles or events. Until you add one, you see your initials.</p>
+        </div>
+        <div class="btn-row">
+          <label class="btn btn-sm" for="picture-file">{{ icon("image", "i-sm") }} {{ "Change picture" if me.photo else "Upload a picture" }}</label>
+          <input class="visually-hidden" id="picture-file" type="file" accept="image/png,image/jpeg,image/webp">
+          {% if me.photo %}<button type="button" class="btn btn-sm btn-danger-ghost" id="picture-remove">{{ icon("trash", "i-sm") }} Remove</button>{% endif %}
+        </div>
+      </div>
+    </section>
+
     <section class="card" id="plan">
       <div class="card-head">
         <h2>Plan</h2>
@@ -61,14 +78,14 @@
             <li>{{ icon("check") }} About section, experience, education and skills</li>
             <li>{{ icon("check") }} Projects, certifications, languages and custom links</li>
             <li>{{ icon("check") }} Telegram, all social networks, work phone, second email and full address</li>
-            <li>{{ icon("check") }} Your own profile address, such as /p/jane-doe</li>
+            <li>{{ icon("check") }} Your own profile address, such as /p/your-name</li>
             <li>{{ icon("check") }} Custom QR designs with your colours and logo</li>
             <li>{{ icon("check") }} Views and contact saves per day</li>
             <li>{{ icon("check") }} All contacts that visitors share with you, and a spreadsheet of them</li>
             <li>{{ icon("check") }} Ten more visiting card designs</li>
-            <li>{{ icon("check") }} No Softcard branding on your profile page</li>
             <li>{{ icon("check") }} Ten more profile designs, {{ accents|length }} themes and a drawing for your profession</li>
             <li>{{ icon("check") }} Up to {{ plans.premium.max_profiles }} profiles</li>
+            <li>{{ icon("check") }} As many events as you like, and the guest lists as spreadsheets</li>
           </ul>
           {% if billing.enabled %}
             <div class="price-options">
@@ -89,6 +106,41 @@
           {% else %}
             <div class="note-box">{{ icon("info") }}<span>Online payment isn't available yet. To get Premium now, write to <a href="mailto:{{ support_email }}">{{ support_email }}</a> from <strong>{{ user.email }}</strong>.</span></div>
           {% endif %}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" id="credits">
+      <div class="card-head"><h2>Credits</h2><a class="btn btn-sm card-head-end" href="/account/credits">{{ icon("file-text", "i-sm") }} Transactions</a></div>
+      <div class="card-body stack">
+        {% if credits.premium %}
+          <p>Premium has no limit: no feature uses credits.</p>
+        {% else %}
+          <dl class="kv">
+            <dt>Left</dt><dd><strong>{{ credits.left }} of {{ credits.total }}</strong></dd>
+            <dt>Used</dt><dd>{{ credits.used }}</dd>
+          </dl>
+          <p class="help">Credits pay for every feature except profiles, such as events and invitations. Changing something you made is free, and deleting it doesn't give its credits back.</p>
+          {% if packs %}
+          <div>
+            <h3 class="credit-buy-title">Buy credits</h3>
+            <div class="credit-packs">
+              {% for p in packs %}
+              <a class="credit-pack" href="/checkout?credits={{ p.kind }}"><strong>{{ p.credits }} credits</strong><span>{{ p.label }}</span></a>
+              {% endfor %}
+            </div>
+            <p class="help">A one-time payment, no subscription. Credits don't expire.</p>
+            <p class="help credit-premium">{{ icon("star", "i-sm") }} <span>Or get <a href="#plan">Premium</a>: unlimited use of every feature, no credits needed.</span></p>
+          </div>
+          {% else %}
+          <div class="note-box">{{ icon("info") }}<span><strong>Credit packs are coming soon.</strong> You'll be able to buy more credits once, with no subscription. Until then, <a href="#plan">Premium</a> gives unlimited use of every feature, no credits needed.</span></div>
+          {% endif %}
+        {% endif %}
+        {% if credit_history %}
+        <div>
+          <h3 class="credit-buy-title">Latest transactions</h3>
+          {% include "app/_credit_table.html" %}
+        </div>
         {% endif %}
       </div>
     </section>

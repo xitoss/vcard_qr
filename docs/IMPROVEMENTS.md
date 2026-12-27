@@ -19,6 +19,17 @@ To release it, follow the [release checklist](RELEASE.md).
 |---|---|---|
 | **Two-step sign-in (2FA)** for users and admins (O): an authenticator app code after the password or Google, 10 recovery codes, an email for every change. Editors can switch it off for a user who lost their phone (**People > Users**), and managers for another admin (**Settings > Admins**) | `feature/two-factor` | Database change (migration 024, runs by itself). The privacy policy changed: set its "Last updated" date on release day |
 | **Email limit text** under **Content > Emails** no longer names a provider | `feature/two-factor` | — |
+| **Events** (R): create an event, share its private link or QR code, guests join without an account and get an email with a "Can't come" link; the owner sees the guest list. Basic: 3 events in total (now: credits, see T), Premium: no limit; 5 changes per event | `feature/events` | Database change (migration 025, runs by itself). The privacy policy changed: set its "Last updated" date on release day. Optional settings `FREE_EVENT_QUOTA` and `EVENT_EDIT_LIMIT` (default 3 and 5) |
+| **New dashboard layout.** `/dashboard` is now an overview (totals, busiest profiles, next events, newest contacts; views per day with Premium); the profiles list moved to `/dashboard/profiles`. A sidebar on the signed-in pages has Dashboard, Profiles, Events, Contacts and Account, with the plan and its limits. The header has Static QR, Articles and an account menu (the account picture, or initials until one is uploaded on the Account page; name from the email, Dashboard, Log out). Profile photos aren't used for it, because a profile can be for someone else. On phones the sidebar opens from the menu button | `feature/events` | — |
+| **Events, more (R2):** in person / online / both, venue and address with a map, price note, agenda, good-to-know lines, up to 3 questions for guests, phone required, contact for questions (person, email, phone, WhatsApp, Softcard profile as @handle). The online link only for guests. A card for each guest after joining (a phone-sized picture with their own QR code). The owner shares an A5 flyer (picture and PDF). Premium: 3 layouts, colours and a logo | `feature/events-more` | Migration 027 runs by itself. The privacy policy changed (answers to the host's questions): set its date on release day |
+| **Invitations, step 1 (S): Wedding.** A live wedding invitation in 9 scenes that move as the guest scrolls (cover through an arch, names, couple photo, our story as photo cards, the date from day to evening, programme, place, reply, closing). 3 colour palettes; scenes in the middle can be hidden or moved; a phone preview on the owner's page. A Join button opens a form (coming or not, how many, a message); the owner sees the replies and gets an email. After the end, the link only says that the invitation has ended; replies and photos are deleted 90 days later. Basic: 1 invitation, Premium: no limit; 5 changes each. A new "Invitations" item in the sidebar | `feature/invitations` | Migration 028 runs by itself. The privacy policy changed (replies to invitations, invitation photos): set its date on release day. Optional settings `FREE_INVITATION_QUOTA` and `INVITATION_EDIT_LIMIT` (default 1 and 5) |
+| **Invitations, step 2 (S): Engagement and Birthday.** Engagement: the wedding page with rings instead of the arch, in 5 scenes plus the place (cover, names, photo and message, date, place, closing), 3 palettes (Rose gold, Champagne, Emerald). Birthday: balloons rise at three depths, the age (or the first letter of the name) fills with up to 4 photos, up to 6 photos drop in like prints with a caption, candles light one by one before the date, then the place and a confetti closing; 3 palettes (Confetti, Pastel, Party night). Own link-preview pictures. "Made with Softcard" now simply follows the plan: always on Basic, never on Premium (the switch is gone). Migration `029_invitation_kinds.sql`. | `feature/invitations-more` | — |
+| **Invitations, step 3 (S): House party and Business.** House party: a house at dusk whose windows light up, the door opens, the room, what's on with icons, a clock that turns to the time, and a warm reply; 3 palettes (Dusk, Cosy, Garden); "A house party" or "Our new home" wording; the address can be shown only to guests who reply that they're coming. Business: the occasion (Opening, Visit, Get-together) is chosen when it's created and sets the scenes: the logo comes together (Opening) or glass doors slide open (Visit, Get-together), the invitation from a named host, the building draws itself, who we are with photos and facts that count up, a tour through photos, what's on, a programme with who leads each part, getting there, and a reply (Opening cuts a ribbon). One company colour instead of palettes, adjusted so text stays readable; Formal or Friendly wording; the reply asks for company and job title, and optionally dietary needs and a vehicle number. Own link-preview pictures. Migration `030_invitation_party_business.sql`. | `feature/invitations-step3` | — |
+| **One date-and-time field everywhere.** Events and Invitations (6 fields) now share one field (`datetime_field` in `templates/_macros.html`, script in `common.js`): a calendar for the day (the whole box opens it), a list of times every 15 minutes, the chosen moment written out in words underneath, and a clear button on optional fields. A date without a time gets a sensible time (start 18:00, end 21:00, reply by 23:45). Changing it once changes it everywhere. | `feature/datetime-field` | — |
+| **A livelier landing page.** The cover (the designer's version) fits one laptop screen and tells the profile story in 6 steps of 4 seconds (create, share by QR code, customize, scan to open, save and get theirs, cards and signatures), with the step's title inside the animation, bars that jump to a step, and a pause button; it also pauses off screen (not on hover: the pause button is there for that). The landing page describes the planned free credits and no branding on any plan (T). Sections are compact (tighter spacing, FAQ in two columns). The design brief for a designer is `docs/LANDING_BRIEF.md`. Sections fade in as you scroll, a moving strip of key points, a dark Invitations section, a line that joins the three steps, and a moving closing band. Everything stands still with "reduce motion". Styles in `css/landing.css`, scroll reveal in `js/landing.js`. | `feature/landing-alive` | — |
+| **`deploy.sh` loads a changed `Caddyfile`.** It compares the Caddyfile in the Caddy container with the one on the server. When they differ, it checks the new file and restarts Caddy with it; a file with an error is refused and the old one stays in use | `fix/caddy-reload` | Run `sudo git pull` before `sudo ./deploy.sh <version>`, as usual |
+| **Free credits for Basic, no branding (T).** Basic accounts get free credits, set by a manager under **Settings > Usage** (3 at first). A new event or invitation uses 1 credit, from the same credits; deleting one doesn't give it back, and what was made before uses none. Premium has no limit. The sidebar, the Events and Invitations pages and the create forms show the credits left. On a user's page in the admin panel, editors see the credits and can add some, with a note and a history. **Settings > Usage** also switches off the optional emails (shared contact details, event: somebody joined, event: the guest's confirmation, invitation: a guest replied); emails about the account itself are always sent. "Made with Softcard" is gone from profiles, events, invitations and the event card, on every plan. **Settings > Usage** also holds the limits: profiles on Basic and Premium, changes to an event's or invitation's details, and how many days a Basic event or invitation stays live (90 at first). Its date must fall within those days, so it can't be moved and used again; after them, guests see that it has ended. Premium has no end, and what was made before has none either | `feature/credits` | Database changes (migrations 031 and 032, run by themselves). The privacy policy, terms and refund policy changed: set their "Last updated" dates on release day. After deploying, set the credit packs under **Settings > Prices**. Check **Settings > Usage** after deploying. These lines can be removed from `infra/.env`, they are no longer read: `FREE_EVENT_QUOTA`, `FREE_INVITATION_QUOTA`, `FREE_MAX_PROFILES`, `PREMIUM_MAX_PROFILES`, `EVENT_EDIT_LIMIT`, `INVITATION_EDIT_LIMIT` |
+| **Jobs (U) and Find jobs (U2).** Owners post jobs (drafts are free; publishing uses 1 credit on Basic; 5 changes; live 90 days on Basic, both under **Settings > Usage**) with a public page, an application form they can set up (fields optional or required, up to 5 questions) and "Report this job". Applicants need no account: one email with a link confirms the application, which only then reaches the owner; the same link is the tracking page with the status, the interview (answer, add to calendar), withdraw and the application as a PDF. Without emails (switch **Job application confirmations**, or near the day's email limit) it goes straight through, marked "Email not confirmed". Owners see applicants with filters, sorting, search, a spreadsheet, bulk status, a 1–5 rating and private notes; invite to interviews (a time clash warning, change, cancel); and "Update applicant" writes a ready message for the email app, Gmail, Outlook or WhatsApp, with the tracking link. Sharing: a ready post, a square picture and an A4/A5 flyer, with the short link `/j/<number>`. **Find jobs** (`/jobs`, in the menu and footer): search, filters, pages, fixed pages for countries, cities, remote and job types; similar jobs on a job page. A listed job has JobPosting data and is in `/sitemap-jobs.xml`. The first public job of an account waits for a check under **Content > Jobs** in the admin panel (Approve, Hide, Block account); 3 reports hide a job until then. | `feature/jobs` | Database change (migration 033, runs by itself). The privacy policy (applying for a job) and terms (5c. Jobs) changed: set their "Last updated" dates on release day. After deploying, check **Content > Jobs** in the admin panel, and add `/sitemap-jobs.xml` in Google Search Console |
 
 ## Released in 2.0.14
 
@@ -68,18 +79,16 @@ On 20 December 2026. The steps of the last column are in the [release checklist]
 
 ## Found, not fixed yet
 
-| Problem | What happens | Fix |
-|---|---|---|
-| **`deploy.sh` doesn't load a changed `Caddyfile`.** Docker connects the Caddyfile into the Caddy container as a single file. `git pull` replaces the file instead of editing it, so the running container keeps the old copy, and `caddy reload` loads the old settings again | Found when releasing 2.0.14: the real visitor address behind Cloudflare only worked after `sudo docker compose up -d --force-recreate caddy` | In `deploy.sh`, compare the Caddyfile in the container with the one on the server, and recreate Caddy only when they differ. Until then: after a `git pull` that changes the Caddyfile, run `sudo docker compose up -d --force-recreate caddy` |
+Nothing at the moment.
 
 ## Planned
 
-Nothing is started yet, and the next release isn't planned soon. In the suggested order. Add new points at the bottom.
+In the suggested order. Add new points at the bottom.
 
 | # | Improvement | Size | Notes |
 |---|---|---|---|
-| 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Done on dev.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
-| 2 | ~~**Google Wallet card**~~ | Large | **Done on dev.** Free with Softcard's name and logo, Premium without. Needs the setup in [google_wallet.md](google_wallet.md). HiHello, Blinq and Wave Connect include wallet cards in their free plans, so this is the biggest gap. To decide: free: add softcard brand or Premium: no softcard brand |
+| 1 | ~~**"2 months free" for yearly** in place of "save 17%", on the home page and the checkout page~~ | Small | **Released in 2.0.14.** $2.80 × 12 = $33.60, and yearly is $28. The text must follow the prices in the admin panel, so keep the percentage when the saving isn't a whole number of months |
+| 2 | ~~**Google Wallet card**~~ | Large | **Released in 2.0.14, switched off** until the Google Wallet account is ready: then follow [google_wallet.md](google_wallet.md). Free with Softcard's name and logo, Premium without |
 | 3 | **Apple Wallet card** | Large | Needs a paid Apple developer account, about $99 a year (will be done after a yer in 2028)|
 | 4 | **Scan a paper card** into the Contacts page | Large | HiHello and Blinq have it. To decide: how the text is read, what that costs, and what it means for the privacy policy |
 | 5 | **Send contacts to sales software (CRM)**, such as HubSpot | Large | Mostly for companies. Wait until customers ask for it; the spreadsheet already covers the simple case |
@@ -110,6 +119,18 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | I | [Articles in the admin panel](#i-articles-in-the-admin-panel) | Large | Done, more articles to follow |
 | J | [Emails to all users](#j-emails-to-all-users) | Medium | Done |
 | K | [Improve appearance](#k-improve-appearance) | Large | Done |
+| L | [Cloudflare](#l-cloudflare-cdn-https-security) | Medium | App changes done. The dashboard steps in L.1 are still to do |
+| M | [Company registration number](#m-new-field-in-profile) | Small | Done |
+| N | [Emails through Resend](#n-resend-email-api) | Small | Done, no code change |
+| O | [Two-step sign-in (2FA)](#o-2fa-for-admins-and-users) | Large | Done on dev |
+| P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
+| Q | [NFC cards](#q-nfc-cards) | Small | To do |
+| R | [Events](#r-events) | Large | Done on dev |
+| R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
+| S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
+| T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
+| U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
+| U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
 
 ### A. Save contact opens directly on the phone
 
@@ -312,7 +333,7 @@ Premium is the main income. Ads come second, and never where people may sign up 
 - **Problems:** if the mail server is busy, Softcard tries again later. If it refuses the email, the sending stops and the page shows the reason.
 - **Privacy policy:** it now explains the emails about new features.
 
-**Mail provider:** Hostinger. Its [limits](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email/) are 100 emails a day for each mailbox on the free plan, and 1,000 or 3,000 on the paid ones. Verification codes count too, so stay about 20% below.
+**Mail provider:** Resend (see N), 100 emails a day on the free plan. Verification codes and password links count too, so keep the daily limit on the Emails page about 20% below the provider's.
 
 ### K. Improve appearance
 
@@ -441,14 +462,609 @@ Done on `dev` (`feature/cloudflare-cache`, and `fix/cloudflare-real-ip` for the 
 Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters, shown as "Reg. No. ...". On the card it is on the back, under the company name, in all 11 designs. It isn't added to the saved contact, because contact files have no field for it.
 
 ### N. RESEND email api
-**Done, no code change:** Resend works through the SMTP settings in `.env` (`SMTP_HOST=smtp.resend.com`, `SMTP_USER=resend`, the API key as `SMTP_PASS`). Another provider later is the same: change those lines only.
 
-**Now** Otp and and other email are sending from hostinger email server.
-**todo** 
-- I have registered `Resend` email service for these kind of emails. so that emails goes from `no-reply@softcard.online`
-- The feature need to in a way so that if incase in future i change the email service provider i can change without updating the application, instead just updating the values in .env file (if possible)
+- Send Softcard's emails through Resend, from `no-reply@softcard.online`. Before, they went through the Hostinger mail server.
+- Changing the email provider later must need only new values in `.env`, not a new version of the app.
 
-### O. 2FA for admins and users.
-**Done on dev.** See "Done on dev" above.
+**Done, no code change:** Softcard sends email over SMTP, the standard way that every provider accepts. Resend works with these lines in `.env`: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_USER=resend`, the API key as `SMTP_PASS`, and `MAIL_FROM=Softcard <no-reply@softcard.online>`. Another provider later works the same way. Replies still reach the support mailbox, because every email has it as Reply-To.
 
-- user and admin can enable 2fa in their account, and disable it at their choice.
+### O. 2FA for admins and users
+
+- Users and admins can switch on two-step sign-in in their account, and switch it off when they like.
+
+**Done** on `feature/two-factor`:
+
+- **Authenticator app:** after the password or Google, a 6-digit code from an app such as Google Authenticator or Microsoft Authenticator. A "Forgot password" link doesn't skip it.
+- **Recovery codes:** 10 codes that each work once, for a lost phone, with Copy and Download. New ones replace the old ones.
+- **Changes** need the password (if the account has one) and a current code. Every change sends an email, and switching it on or off logs out other devices.
+- **Lost phone and no codes:** an editor can switch it off for a user (**People > Users**), after checking it's really them; a manager can do it for another admin (**Settings > Admins**).
+- **Safety:** each code works once, 10 wrong codes in 15 minutes block more tries, and recovery codes are stored only as hashes.
+
+### P. Affiliate program (postponed)
+
+- Users register as affiliates to promote Softcard and share an affiliate link or promo code with their audience.
+- When someone they bring takes Premium and the payment arrives in Paddle (after the 7-day trial), the affiliate earns a commission.
+- The commission, and for how many payments it's paid, are set in the admin panel.
+- Affiliates get their own panel: statistics, earnings, settings and payout requests.
+- Affiliates get a level based on their results (levels managed in the admin panel).
+- From the admin panel we issue a certificate to an affiliate: a PDF, and a digital certificate that can be checked online.
+
+**Postponed:** paying affiliates needs more preparation first. Decisions so far, for when we pick it up again:
+
+- **Commission:** 30% of the first 3 months of a subscription. For a yearly plan: 30% of 3/12 of the yearly price.
+- **Discount for the buyer:** 20% with the affiliate's link or code, for the first 3 months (a Paddle discount; the API key then needs the Discounts permission).
+- **Commission based on:** what Softcard receives after Paddle's fee, not the price.
+- **Joining:** right away, no approval. **Levels:** a title only (for example Bronze, Silver, Gold).
+- **Payouts:** Paddle can't pay affiliates. Plan: affiliates enter payout details once; every month the admin panel lists everyone over the minimum ($20, after a 30-day wait) and makes one batch file for **Wise** (a Wise Business account is needed), uploaded and paid in one go, then marked as paid. PayPal could be a second option for other countries.
+- All numbers are changeable in the admin panel. Taxes on payouts: check with an accountant.
+
+### Q. NFC cards
+
+- A guide for using an NFC card with Softcard, and a way to write a card from the app, so that the owner can also prepare NFC cards for customers.
+
+**Plan:**
+
+- **What's written:** the profile **link** (not the contact details), so the card always shows the current profile and fits even the smallest cards.
+- **Write from the app:** a **Write to NFC card** button on the Share page. It works in **Chrome on Android** (Web NFC): tap the button, hold the card to the back of the phone. Other browsers don't show the button; they show the guide instead.
+- **iPhone:** reads cards without any app (tap and the profile opens), but can't write from a web page. The guide explains writing with a free app such as NFC Tools.
+- **Computer:** no browser can write NFC. A USB writer (for example ACR122U) with NFC Tools for PC works, as the guide explains.
+- **Cards:** NTAG213, NTAG215 or NTAG216 work. MIFARE Classic 1K doesn't work with iPhones.
+- **Locking:** the app never locks a card (a locked card can't be changed again). The guide explains why it isn't needed.
+- **Guide:** a help article in Articles, and a short "NFC card" section on the Share page with the link to copy.
+- **Testing:** the real write needs an Android phone with NFC; the owner tests it with their NFC cards before release.
+
+### R. Events
+
+- The owner creates an event and shares it as a link or QR code. Anyone with the link sees the event details and can join. The owner sees how many people join and the guests' details.
+- Event pages can't be found in search engines; they are meant to be shared privately.
+
+**Plan:**
+
+- **Events page** in the app, next to Profiles. An event has a title, date and time, a place or an online link, a description, an optional cover image and the host's name.
+- **Private link:** a random ID and a QR code, like profiles. Event pages are always `noindex` and never in the sitemap.
+- **Joining** (no account needed): name, email, optional phone, how many people are coming, and a note. Joining is accepted right away.
+- **The owner sees** the number of people coming and the guest list, and can export it as a spreadsheet (Premium).
+- **Places:** optional maximum; when it's reached the page shows "Full".
+- **Closing:** joining closes at a set time if given, otherwise when the event starts.
+- **Emails:**
+  - The guest gets a confirmation with the details and a "Can't come" link to cancel.
+  - The owner gets an email when someone joins, and can switch it off.
+  - These count toward the daily email limit. No reminder the day before at first.
+- **Not at first:** approving guests one by one, check-in at the door, reminders.
+- **Plans (quota):**
+
+  | | Basic | Premium |
+  |---|---|---|
+  | Events created | 3 in total: deleting one doesn't give it back | No limit |
+  | Changes to an event's details | 5 per event | 5 per event |
+  | Guests per event | No limit | No limit |
+  | Spreadsheet of guests | | ✓ |
+  | "Made with Softcard" on the event page | ✓ | |
+
+  Switching the owner's emails on or off isn't a change. The number of changes is set in **Settings > Usage**; how many events Basic can create depends on its credits (T).
+
+- **Spam:** a hidden trap field for bots and a limit per visitor, as for "Share your details".
+- **Privacy:** guests' details are deleted automatically 90 days after the event. The privacy policy gets a short section about event guests.
+- **Sidebar:** the signed-in pages get a sidebar with every part of the app and what the account uses.
+
+**Done** on `feature/events`, as planned above, plus:
+
+- **Add to calendar** on the event page and in the guest's email (a calendar file), and a **Map** link for the place.
+- The owner can **remove a guest**, and `forget-visitor` also deletes event guests.
+- Times are shown as the owner typed them, with the time zone (for example "18:30 (GMT+6)").
+- The admin panel's user page shows how many events the user has and has created.
+
+### R2. Events: more fields, guest card, designs, sharing
+
+- Events are incomplete: they need more fields, and contact details for the host.
+- Contact person, contact email, contact number, contact WhatsApp, and a Softcard profile. Show the Softcard profile like WhatsApp: the Softcard logo and @handle.
+- After joining, the guest can download an event card, keep it, and show it when they arrive at the event.
+- Premium users can customize events.
+- Share an event as a link, a QR code or a small event card (event name, venue, QR code), and as a printable event card like the profile visiting card.
+
+**Plan:**
+
+**1. More fields** (all optional except the title and the start time)
+
+| Field | What it does |
+|---|---|
+| **Event type:** in person, online, or both | The page shows only what matters: the place and map for in person, the link for online |
+| **Venue name + address** | Replaces the one "place" line. A **Map** button opens the address in Google Maps |
+| **Online link only for guests** | The meeting link isn't on the page. Guests get it after joining, on the confirmation and in their email |
+| **Price note** | Text only, for example "Free" or "$10 at the door". No payment in the app |
+| **Agenda** | Up to 10 lines, each with a time and a title |
+| **Extra info** | Dress code, what to bring, parking: short optional lines |
+| **Questions for guests** | Up to 3 of the owner's own questions, for example "Food allergies?" or "Company name". Each can be required. Answers appear in the guest list and the spreadsheet |
+| **Phone required** | On or off. Off by default, as today |
+
+**2. Contact for questions** (shown on the event page, all optional)
+
+- **Contact person** (name), **email**, **phone number**, **WhatsApp** (opens a WhatsApp chat).
+- **Softcard profile:** the owner picks one of their own profiles (not any handle, so an event can't point to someone else's profile). The page shows the Softcard logo and **@handle** (the profile's custom address, or its ID), like the WhatsApp line, and links to the profile.
+- Emails and phone numbers are shown as buttons, not as plain text, to make them a little harder for bots to collect.
+
+**3. Event card for guests**
+
+- After joining, the guest can **download their event card** (a picture they can keep on their phone, and a PDF to print).
+- It shows the event name, date and time, venue, the guest's name, how many people are coming, and a **QR code**.
+- The QR code holds a link only for that guest. Today it opens the event page with "You're on the list". Later it can be used for **check-in at the door**.
+- The confirmation email also has a link to the card.
+
+**4. Designs for Premium**
+
+- Premium owners choose a **design** for the event page and its cards: the **colours of the visiting card designs**, one of **3 event layouts**, and their own logo. The event card then matches the owner's visiting card.
+- Basic events use the standard design with "Made with Softcard", as today. Premium events don't show "Made with Softcard".
+
+**5. Sharing**
+
+- On the owner's event page, a **Share** section like the profile's Share page:
+  - **Link:** copy, or share with the phone's share menu.
+  - **QR code:** download as PNG or SVG.
+  - **Small event card:** a picture with the event name, venue, date and QR code, made for messaging apps and social posts.
+  - **Printable event card:** a PDF like the profile visiting card, to print and hand out or put on a poster.
+
+**Done** on `feature/events-more`, as planned above. Also:
+
+- The Basic standard design is the "banner" layout in teal, on the event page and on the cards.
+- When Premium ends, the standard design is shown again; the owner's choice and logo are kept for when Premium comes back.
+- Changed after the first review: only a front side. The owner gets an **A5 flyer** (a picture to share, and a simple one-page PDF to print, without bleed or cut marks); the guest's card has the **shape of a phone screen** (a picture to keep on the phone, no PDF). The cards are drawn in the browser.
+- On the owner's page, "Share…" opens the phone's share menu where it exists.
+
+**Later, not now:** show who's coming (first names), a waiting list when the event is full, a reminder email the day before, check-in at the door with the guest's QR code.
+
+**Good to know:**
+
+- Database changes: new columns on events and guests (the guests' answers). The privacy policy gets a line about the answers to the owner's questions.
+- Changing these fields counts as one of the 5 changes per event, as today. Changing the design doesn't.
+
+### S. Invitations
+
+**Owner's request:** a live invitation that the owner shares by link or QR code. As the guest scrolls, photos, names and details come forward, move and change. Guests press **Join**, and the owner sees in the dashboard how many people are coming.
+
+**Plan, agreed in discussion:**
+
+- **Own place in the app:** an "Invitations" item in the dashboard sidebar, its own pages and its own reply. Behind the scenes it reuses what already works for Events: private random links, the guest list, the spreadsheet export, spam protection and the emails.
+- **Quota:** Basic can create and share **1** invitation in total (deleting it doesn't give it back). Premium: no limit. Every invitation can be changed **5 times**. Choosing a palette or hiding scenes doesn't count.
+- **"Made with Softcard":** always shown on Basic, never on Premium (changed in step 2: there is no switch).
+- **No music or sound.**
+- **Order of work:** 1. the base plus **Wedding** (it has the most scenes and proves the whole system); 2. Engagement and Birthday; 3. House party and Business. Each step can be released by itself.
+
+**Step 1 done on `dev`** (`feature/invitations`): the base and Wedding, as planned below. Two things differ from the technical notes:
+
+- No GSAP. A small script of our own (`invite.js`, about 60 lines for the scroll part) gives each scene its progress, and the CSS does the movement. It is lighter, needs no outside library under the strict CSP, and avoids GSAP's licence terms for products that let users build animated pages.
+- The WhatsApp preview picture is the couple photo, or a designed picture for weddings (`images/invite/wedding-preview.jpg`) when there is none. A preview made for each invitation (with the names) can come later.
+- **Drawings:** clean, flat SVG layers drawn by us, starting with Wedding. The owner judges them before the other types are built.
+
+**Types and scenes:**
+
+**Wedding** (9 scenes):
+
+| Scene | What happens as the guest scrolls |
+|---|---|
+| 1. Cover | Layers of flowers and an arch move apart at different speeds, and we travel through the arch |
+| 2. Names | The two names come from each side and meet; a gold line draws itself between them |
+| 3. Couple photo | A small framed photo grows until it fills the screen, then the message appears over it |
+| 4. Our story | The page holds still while photos come forward one by one like cards, each with a date and a line of text |
+| 5. The date | Day, month and year roll into place, and the background turns from day to evening |
+| 6. Programme | A line draws down the screen, and each ceremony lights up when it reaches it |
+| 7. Place | The venue drawing builds up in layers, then the map button appears |
+| 8. Reply | Petals settle, and the Join card rises |
+| 9. Closing | All layers come back together around a thank-you message |
+
+**Engagement / Save the date** (5 scenes): cover, names, photo, date, closing. **Done in step 2**, plus the place scene when a venue is given; Join is in the bar at the bottom.
+
+
+**Birthday:** balloons rise at different depths, the age number fills with photos, photos drop in like prints, and candles light one by one before the details appear. **Done in step 2.** Without an age, the first letter of the name is filled instead.
+
+**House party** (warm, playful, 6 scenes):
+
+| Scene | What happens as the guest scrolls |
+|---|---|
+| 1. Cover | A house at dusk; its windows light up one by one as we move closer |
+| 2. The door | The front door opens and we go inside, where the party title appears |
+| 3. The room | String lights, plants, a speaker and a table slide in at different depths |
+| 4. What's on | Food, music and games come forward one by one, each with a short line |
+| 5. When and where | A wall clock turns to the party time, then the address and map button appear |
+| 6. Reply | Lights dim to a warm glow and the Join card rises |
+
+- Extra fields: what to bring, dress code, kids or pets welcome, parking.
+- Option: show the full address only after the guest joins, since it is a private home.
+- Also suits a housewarming, with an "Our new home" wording choice.
+
+**Done in step 3**, as above.
+
+**Business** (any business invitation, for example "New shop opening" or "Coffee at our office"). The owner picks an occasion, which sets the wording and the scenes:
+
+| Occasion | Example | Scenes |
+|---|---|---|
+| **Opening** | "New shop opening" | 1. The logo comes together from separate pieces · 2. "You are invited", with a message and the host's name and title · 3. The building draws itself in lines, then fills with colour and light · 4. Who we are: photos and 2–3 key facts, the numbers count up · 5. Programme: a line moves down the schedule, lighting up each item and speaker · 6. Date and place: the date locks into place, then the map and parking · 7. Reply: a ribbon crosses the screen and is cut, showing the Join card |
+| **Visit** | "Coffee at our office", "Visit our factory" | 1. Glass doors slide open to show the logo and a welcome · 2. Purpose: why we are inviting you, from a named host · 3. The tour: we travel through photos of the places the guest will see · 4. The day: schedule from arrival to finish · 5. Getting there: map, parking, entrance, what to bring, contact person · 6. Reply: the Join card rises |
+| **Get-together** | "End-of-year dinner", "Customer evening" | Like Visit, with "What's on" instead of the tour |
+
+- Uses the company's own logo and colours instead of the 3 palettes. The text colour adjusts so it stays readable.
+- Wording: **Formal** or **Friendly**.
+- Scenes without content (no programme, no photos) are skipped, so a casual invitation stays short.
+- Join also asks for company and job title. Optional: dietary needs, vehicle number.
+
+**Done in step 3**, as above. The occasion can't be changed after the invitation is created (it decides the scenes and fields). There is no separate closing scene: the reply scene ends the page with the closing words.
+
+**Photos:** as many as each design needs, no more. For example: Wedding has a couple photo plus up to 6 story photos; Engagement 1; Birthday up to 6; House party none; Business a logo plus up to 6. Every scene must also look good with no photo, a poor photo or a very long name. Photos are made small on upload (longest side 1600 px) and loaded just before they are needed.
+
+**Creating one:**
+
+- Choose type → fill in names, date, place, message and photos → choose one of 3 colour palettes → preview on a phone → share.
+- Scenes can be hidden or reordered in the middle. The movement can't be edited, so it always looks right.
+
+**Join:**
+
+- A **Join** button is always on screen. It opens a floating form, so the guest doesn't have to scroll to the end.
+- The form asks for name, coming or not, how many people, and an optional short message for the host (only the owner sees it).
+- The owner sees in the dashboard how many are coming and the list of replies, and can download it as a spreadsheet. Join can be switched off.
+
+**When it ends:**
+
+- The owner sets the date (and end time). After that, the link shows only a simple "This invitation has ended" page. No names, photos or details.
+- Replies stay in the owner's dashboard for 90 days after the date, then they are deleted with the photos. The owner can download the list before that.
+
+**Scroll rules:**
+
+- Normal phone scrolling is never slowed down or taken over. Only the content responds.
+- The page holds still for at most 2 scenes in a row, so guests never feel stuck.
+- Important details are readable whenever the guest stops.
+- A small button jumps straight to date and place.
+- The whole invitation takes about 60–90 seconds to scroll.
+
+**Technical:**
+
+- GSAP with ScrollTrigger for the scroll control (free to use, served from our own site because of the strict CSP). Layered SVG and images, no video.
+- Animate only position, size, rotation and opacity, to stay smooth on mid-range Android phones.
+- Allow for the phone's address bar hiding and showing, which can make scenes jump.
+- People who switch off motion on their phone get gentle fades.
+- Private random link, `noindex`, never in the sitemap, with a designed preview image for WhatsApp.
+
+**Not at first:** more types, music, a guest's name on the cover, a photo wall or public wishes, video download.
+
+**Good to know:** new database tables for invitations, their photos and replies. The privacy policy gets a short section about guests' replies and when they are deleted.
+
+### T. Free credits for Basic, no branding
+
+Basic users get a number of free credits to spend on any feature except profiles (profiles keep their own limit, 3 on Basic), for example an event or an invitation. When the credits run out, they can buy more and keep using the features without becoming Premium. Because of this, there is no Softcard branding on any plan, Basic included.
+
+**Done on dev (`feature/credits`):**
+- A manager sets the free credits under **Settings > Usage** (3 at first). Credits left = free credits + credits added − credits used. A change to the setting applies to every Basic account at once.
+- A new event costs 1 credit, a new invitation 1 (`COSTS` in `softcard/usage.py`). Deleting one doesn't give its credit back. Events and invitations made before credits use none. Premium has no limit and uses none.
+- Every use and every addition is a line in `credit_entries`, so the admin panel shows each user's history. Editors can add credits on a user's page, with a note.
+- **Settings > Usage** also switches the optional emails on or off: shared contact details, event: somebody joined, event: the guest's confirmation, invitation: a guest replied. Sign-up codes, password links, a new email address and two-step sign-in are always sent. When an email is off, users don't see the option to get it.
+- No Softcard branding on any plan.
+- **Settings > Usage** also holds the limits that were server settings before: profiles on Basic (3) and Premium (25), changes to an event's or invitation's details (5 each), and the days a Basic event or invitation stays live (90 each). The days count from when it was made, and its date must fall within them, so an event can't be moved to a new date and used again. After them, guests see that it has ended and the owner can't change it. Premium has no end; when an account becomes Premium, what it made on Basic has no end either. What was made before this release has no end.
+
+- **Account > Credits** shows what's left, the history (free credits, gifts, purchases, each event or invitation; gift notes stay admin-only) and the packs to buy.
+- **Buying credits:** up to 3 packs, set in the admin panel under **Prices > Credit packs**: one product in Paddle with a one-time price per pack, and the number of credits typed next to each price ID. Checkout is `/checkout?credits=pack1` (Basic only). The webhook (or the daily payments check) adds the credits of the price, times the quantity, with the Paddle transaction ID as the reference, so a payment counts once. The number of credits always comes from our saved prices, never from the browser, and a pack that was replaced still counts for payments already started. Bought credits don't expire and aren't refundable (Terms 4b, Refund Policy 4). A refund in Paddle doesn't remove credits by itself.
+
+### U. Jobs
+
+**Decisions (agreed before building)**
+
+- **Plans:** on Basic, publishing a job costs 1 credit (a draft is free), and the last date to apply must fall within the days a Basic job stays live (90 by default). Premium has no limit. Settings > Usage gets "Days a Basic job stays live" and "Changes to a job's details", like events.
+- **Applicants confirm their email.** An application reaches the employer only after the applicant clicks the link in the one email Softcard sends. That link confirms the application and is also the tracking link. The PDF is downloaded from the tracking page, never attached. Unconfirmed applications are deleted after 48 hours and don't count for "one application per email", so a stranger's email can't be used to block the real person. The page after submitting says "Check your email" and offers "Send the email again" (2 tries).
+- **Switch "Job application confirmations"** in Settings > Usage (emails). On (default): applicants confirm by email as above. Off, or when the day's emails are near the limit: no email is sent, the application goes straight to the employer marked "Email not confirmed", and the page shows the tracking link and document right away.
+- **No Softcard account needed** to apply. Later, signing in could fill in the form, but it will never be required.
+- **Bot check:** a hidden trap field and a minimum time to fill in the form, plus rate limits per visitor and per email. Cloudflare Turnstile later, if spam still gets through.
+- **The owner can delete a fake application**, which frees that email for the job.
+- **Legal pages:** the Privacy Policy and Terms get a Jobs section before release: the employer decides about the applications, Softcard stores them and deletes them 6 months after the job closes, and employers may not ask for money.
+- These decisions replace section 3's "the page shows the document and tracking link" and "the document attached": with confirmation on, both come through the email's tracking link.
+
+**Order of work** (each step merged into dev on its own)
+
+1. Job post, public job page, "Report this job", "Never pay money". One migration with all the jobs tables.
+2. Application form, confirm email, tracking page and document
+3. Applicant list and detail page, export
+4. Interviews and "Update applicant"
+5. Text, image and flyer
+6. Find jobs list, filters, fixed country, city, remote and job type pages (U2)
+7. SEO (JobPosting data, jobs sitemap), admin approval and reports (U2)
+
+**Plan**
+
+- Tables (migration 033): `job_posts` (the post; `jobs` was already taken by background tasks; contacts with "show on page" switches, form settings and up to 5 questions, status, Find jobs switch, approval, live until, posting and closing dates), `job_applications` (number, hashed tracking code, fields, answers, status, rating, notes; one confirmed application per email per job), `job_events` (status history, with what the applicant sees), `job_interviews`, `job_reports`.
+- Owner pages: `/dashboard/jobs`, `/dashboard/jobs/new`, `/dashboard/jobs/<number>`, `/dashboard/jobs/<number>/applicants`, `/dashboard/jobs/<number>/applicants/<seq>`, and Jobs in the dashboard sidebar.
+- Addresses: the job number identifies the job, so `/jobs/<any words>-1042` redirects to the current words; no table of old addresses is needed.
+- Tracking codes are made from `SECRET_KEY` and the application (only a hash is stored), so "Update applicant" can send the link again. Changing `SECRET_KEY` makes every tracking link stop working.
+- Public pages: `/jobs/<title-company-city-1042>` (job and form), `/track/<code>`, `/jobs`, `/jobs/<country>[/<city>]`, `/jobs/remote`, `/jobs/<job type>`, `/sitemap-jobs.xml`. Admin: `/admin/jobs`.
+
+---
+
+**Purpose**
+
+- Companies often post jobs on social media and get replies in Messenger, WhatsApp and phone calls, which are hard to organize. With Jobs, the owner posts a job vacancy on Softcard and shares it anywhere. Anyone can apply without an account. The owner sees, sorts and tracks all applicants in one place.
+- Names: "Jobs" in the app menu, "Job vacancy" on the public page, "Apply on Softcard" on images and flyers.
+- Professional look, the same for every job. No themes or customization, only the company logo.
+- No file uploads from applicants.
+- Softcard sends one email per application: the confirmation to the applicant. All later messages are sent by the owner from their own email or WhatsApp.
+
+---
+
+**1. Job post**
+
+| Field | Required | Type |
+|---|---|---|
+| Job title | Yes | Text |
+| Company name | Yes | Text, filled from the owner's profile |
+| Company logo, website, about the company | No | |
+| Job type | Yes | Full-time, part-time, contract, internship, temporary |
+| Workplace | Yes | On-site, hybrid, remote |
+| City and country | Yes, unless remote | Text and choice |
+| Number of vacancies | No | Number, default 1 |
+| Salary | Yes | Range, fixed amount or "Negotiable", with currency and period |
+| Minimum experience | No | Years, or "Freshers welcome" |
+| Education needed | No | Choice |
+| Duties | Yes | Text with simple lists |
+| Requirements and skills | Yes | Text with simple lists |
+| Benefits, working hours | No | Text |
+| Last date to apply | Yes | Date and time zone |
+
+Contact details:
+
+| Field | Required | Notes |
+|---|---|---|
+| Contact person | Yes | Name, and job title if wanted |
+| Email | Yes | Used in messages to applicants |
+| Tel | No | With country code |
+| WhatsApp | No | "Same as tel" checkbox |
+| Softcard | No | The owner picks one of their own profiles |
+
+- Each contact detail has a "Show on job page" switch. Contact person is on by default, the others are off.
+- All filled-in contact details appear in messages to applicants and on the tracking page.
+- Every job gets a job number and a permanent link and QR code.
+- Job status: Draft, Open, Paused, Closed. The job closes by itself after the last date. A paused or closed job page stays online and says that applications are paused or closed.
+
+**2. Application form**
+
+Always required: full name, email, phone with country code, current city, total experience in years.
+
+The owner sets each of these to Required, Optional or Hidden:
+
+- Highest education
+- Work history: up to 3 jobs (title, company, from, to)
+- Skills
+- Profile link: LinkedIn, Softcard, portfolio or an online CV
+- Expected salary (number, in the job's currency)
+- Can start from (now, 2 weeks, 1 month, 2 months or more)
+- Short message (up to 500 characters)
+
+Rules:
+
+- The owner can add up to 5 questions: yes/no, choice, number or short text.
+- Do not include fields for ID number, bank details, religion, marital status, age or photo.
+- Before submitting, show the email address and ask "Is this email correct?"
+- One application per email for each job. A second try says that this email has already been used, and shows no earlier details.
+- The form must be quick and easy on a phone.
+
+**3. After applying**
+
+- The page shows the application number, a large "Download application document" button and "Track your application".
+- Softcard sends one confirmation email with the job title, application number, tracking link and the document attached.
+- If the email is delayed or the address is wrong, the document download still works on the page.
+
+**4. Application document (PDF, A4, one page if possible)**
+
+- Title "Job application", application number, date and time applied.
+- Job: title, job number, company, location, job type, salary, date posted, last date, job page address as text.
+- Applicant: everything they submitted.
+- QR code that opens the tracking link, with the text "Scan the QR code to check your application status".
+- Notes at the bottom:
+  - "Keep this document private. Anyone who scans the code can see your application status."
+  - "This confirms that the application was submitted. It is not a job offer."
+
+**5. Tracking page**
+
+- Opens only with the applicant's private link or its QR code. There is no form anywhere to look up an application.
+- The link contains a long random code, not the application number. The page is `noindex`, never in the sitemap, and repeated wrong attempts are limited.
+- Shows: applicant name, job title, company, application number, date applied, current status, status history with dates, interview details and the employer's contact details.
+- Does not show the applicant's email, phone or answers, because other people may see the document.
+- The applicant can:
+  - answer an interview invitation: "I will come", "I can't come" or "Ask for another time"
+  - add the interview to their calendar
+  - withdraw the application
+- Each answer, and withdrawing, asks for confirmation.
+- The page works after the job closes, until the application is deleted.
+- If the owner scans the code while signed in, it opens that applicant's detail page in their account.
+- If an applicant loses the link, they contact the employer, who can send it again with "Update applicant". The job page never offers to find it.
+
+**6. Applicant list**
+
+- Columns: name, experience, expected salary, can start from, city, applied on, rating, status, interview.
+- Sort by any column. Filter by status, experience, education and answers to the owner's questions.
+- Search by name, email, phone or application number.
+- Count for each status at the top. New applicants show as a number in the app, not by email.
+- Selecting several applicants is only for changing their status. Their tracking pages update immediately, but no email is sent. Ask for confirmation first, and show how many applicants will be changed.
+- Export as a spreadsheet.
+- On a phone, the table becomes cards.
+
+**7. Applicant detail page**
+
+- All submitted details, interview, applicant's answer, private notes, a 1–5 rating and the history with dates.
+- "Previous" and "Next" move through the applicants in the current sort and filter order.
+- Status, rating, notes, "Invite to interview", "Update applicant", Call and WhatsApp are always easy to reach, also on a phone.
+- Notes and ratings are never shown to the applicant.
+
+**8. Applicant status**
+
+| Owner's status | What the applicant sees |
+|---|---|
+| New | Application received |
+| Shortlisted | Shortlisted |
+| Invited | Invited to an interview |
+| Interviewed | Interview completed |
+| Selected | Selected |
+| Hired | Hired |
+| Not selected | Not selected this time |
+| Withdrawn | Withdrawn |
+
+- When the owner changes the status, the tracking page shows it immediately.
+- Changing to "Not selected" asks first: "[Name] will see this on the tracking page. Continue?"
+- After changing one applicant's status, offer "Update applicant" so the owner can also send a message. This is optional.
+- The owner can move an applicant to any status, forwards or back.
+- If a status is corrected, the applicant's page shows only the correct one. The owner's history keeps both.
+
+**9. Inviting to an interview**
+
+1. The owner opens an applicant's detail page, reviews the details and clicks "Invite to interview".
+2. They enter date, time, time zone, type (in person, phone, video), place or link, and a note for the applicant.
+   - The form remembers the type, place, link and note from the last invitation for the same job.
+   - It warns if another applicant for this job already has that time.
+3. Softcard saves the interview, sets the status to Invited and opens "Update applicant" with the invitation ready.
+
+- The interview appears on the tracking page as soon as it is saved.
+- The applicant's answer shows on the detail page and in the applicant list.
+- Changing or cancelling an interview updates the tracking page and opens "Update applicant" with the right message ready.
+
+**10. "Update applicant" button**
+
+- Only on the applicant's detail page. Applicants are contacted one at a time. There are no group emails.
+- It creates a message from the latest status, with the applicant's name, job, interview, contact details and tracking link filled in. The owner can choose another message type and edit the text.
+- The tracking page is already up to date, so the message is only to tell the applicant.
+- Send from: email app, Gmail, Outlook or WhatsApp. The address, subject and text are already filled in. "Copy message" is always available.
+- Keep messages short, because email links have a length limit.
+- Softcard can't know if the email was sent, so the history says "Email opened", not "Email sent", with the message type and date.
+
+Every message ends with:
+
+Track your application: [tracking link]
+[Contact person], [Company name]
+[Email] [Tel] [WhatsApp] [Softcard link]
+
+Leave out contact details that are empty.
+
+Message types:
+
+| Type | Subject | Text |
+|---|---|---|
+| Under review | Your application for [Job title] | Dear [Name], we are reviewing your application for [Job title], which we received through Softcard on [date]. We will contact you when there is news. |
+| Shortlisted | You are shortlisted: [Job title] | Dear [Name], good news. You are shortlisted for [Job title]. We will contact you soon about the next step. |
+| Interview invitation | Interview invitation: [Job title] | Dear [Name], thank you for applying for [Job title] through Softcard (job no. [number], posted on [date]). We would like to invite you to an interview on [date] at [time], [place or link]. Please open your tracking link and tell us if you can come. |
+| Interview changed | New interview time: [Job title] | Dear [Name], your interview for [Job title] has changed. It is now on [date] at [time], [place or link]. We are sorry for the change. Please confirm on your tracking link. |
+| Interview reminder | Reminder: your interview for [Job title] | Dear [Name], this is a reminder of your interview on [date] at [time], [place or link]. |
+| Interview cancelled | Interview cancelled: [Job title] | Dear [Name], we are sorry, but your interview on [date] at [time] is cancelled. We will contact you if there is a new date. |
+| Selected | You are selected: [Job title] | Dear [Name], congratulations. You are selected for [Job title]. We will contact you about the next steps. |
+| Not selected | Your application for [Job title] | Dear [Name], thank you for your interest in [Job title] and for the time you gave us. We are sorry to tell you that you are not selected this time. We wish you success in your search. |
+| Own message | [Empty] | The owner writes it. |
+
+**11. Sharing the job**
+
+- **Text:** a ready post with title, company, location, salary, last date and link, with a Copy button.
+- **Image:** job highlights, QR code, short link and "Apply on Softcard". Square, for social media. Next to the download, remind the owner to add the link in the post text too.
+- **Flyer:** A4 and A5 PDF with more details, a large QR code and the link in print, to hand out or put on a notice board. It must also be clear in black and white.
+- The QR code on the image and flyer opens the job page.
+- Links shared on social media show a preview with title, company and location.
+- Job pages are `noindex` by default. The owner can switch on "Show in search engines".
+
+**12. Safety and privacy**
+
+- Only the owner can see the applicants of a job, after signing in.
+- The form says who receives the details and when they are deleted, and asks for agreement.
+- Applications are deleted 6 months after the job closes. The owner sees a notice in the app 14 days before.
+- Rate limit and bot check on the application form.
+- "Report this job" on every job page.
+- Every job page shows: "Never pay money to apply for a job."
+- The owner's email must be verified before publishing a job.
+- Escape all text from applicants. Allow only http and https links. In spreadsheets, block cells that start with = + - @.
+
+**13. Not at first**
+
+- Team members managing the same job
+- A public list of all jobs
+- Interview times that applicants choose themselves
+- Automatic scoring of applicants
+
+**14. How to build it**
+
+- Follow the app's existing design, code style and security rules.
+- Before writing code, show me your plan: database tables, pages, routes and the order of work.
+- Suggested order:
+  1. Job post and public job page
+  2. Application form, confirmation email, document and tracking page
+  3. Applicant list and detail page
+  4. Interviews and "Update applicant"
+  5. Text, image and flyer
+- Test each part on a phone and a computer before starting the next.
+
+### U2. Find jobs (public job list) and SEO
+
+This part is added to "U. Jobs". Where the two are different, follow this part. It replaces:
+- Section 11: "Job pages are noindex by default. The owner can switch on Show in search engines."
+- Section 13: "A public list of all jobs" is now included.
+
+**E1. Employer's choice**
+
+- One switch when publishing a job: "Show in Find jobs and on Google". On by default, and easy to see before publishing.
+- On: the job is in the Find jobs list, in the sitemap and open to search engines.
+- Off: only people with the link or QR code can find the job. It is `noindex`, and not in the list or the sitemap.
+- The owner can change it at any time.
+
+**E2. Find jobs page**
+
+- Add "Find jobs" to the main menu of the home page, on computer and phone, and to the footer. No account needed.
+- Search box: job title, skill or company. Second box: city or country.
+- Filters: job type, workplace, country, city, minimum experience, education, salary range, date posted. Remote jobs are easy to select.
+- Salary filter works only within one currency. Jobs with "Negotiable" salary can be included or left out.
+- Sort by newest (default) or last date to apply.
+- Each job in the list shows: logo, title, company, location, job type, salary, date posted, last date.
+- Show the number of results, the active filters and a "Clear all" button. If nothing is found, suggest removing a filter.
+- On a phone, filters open in a panel.
+- Only open jobs with the switch on are listed. Paused, closed and reported jobs that are hidden are not shown.
+- Clicking a job opens its normal job page, where the visitor applies as in section 2.
+- "Post a job" button for employers.
+
+**E3. Job page additions**
+
+- Links back to Find jobs and to the city page, up to 5 similar open jobs, and a Share button.
+- If the switch is off, do not show similar jobs or links to the list.
+- When a job is remote, ask the owner one more required field: "Applicants can be from" (one or more countries).
+
+**E4. SEO for each job page (switch on)**
+
+- Readable, permanent address: `/jobs/job-title-company-city-1042`. If the title changes, old addresses redirect to the new one.
+- Page title: "[Job title] at [Company], [City] | Softcard". Unique description with job type, salary and last date.
+- One H1 with the job title, clear headings, and all job text in the HTML from the server, not loaded later by JavaScript.
+- Canonical address, breadcrumbs, and a preview image for social media.
+- Add `JobPosting` structured data (JSON-LD), only on single job pages:
+  - title, description (the full text), datePosted, validThrough, employmentType
+  - hiringOrganization with name, logo and website
+  - jobLocation, or for remote jobs jobLocationType and applicantLocationRequirements
+  - baseSalary only when a real salary is given, never for "Negotiable"
+  - identifier (job number), directApply
+- Structured data must always match what visitors see on the page.
+- Never change the posting date unless the job is really posted again.
+- When a job is paused, closed or past its last date: remove the structured data at once, set `noindex` and remove it from the list and sitemap. The page itself stays online and says it is closed.
+
+**E5. SEO for the list pages**
+
+- `/jobs` is indexable, with its own title, description and short introduction.
+- Create fixed pages for useful searches, for example `/jobs/malaysia`, `/jobs/bangladesh/dhaka`, `/jobs/remote` and `/jobs/internship`. Each has its own title, heading, short introduction and links to related pages.
+- A fixed page is indexable only when it has at least 5 open jobs. Below that it is `noindex`.
+- Pages with filters or search words in the address are `noindex`, so search engines don't find thousands of similar pages.
+- Page numbers are normal links that search engines can follow.
+- Do not put `JobPosting` structured data on list pages.
+
+**E6. Technical SEO**
+
+- A separate jobs sitemap that updates when a job is published, changed or closed, with real change dates.
+- Fast pages: small images, little JavaScript, good Core Web Vitals on a phone.
+- Never index application forms, tracking pages, application documents or the owner's pages.
+- Test with Google's Rich Results Test, and check Search Console after launch.
+
+**E7. Quality and safety of the public list**
+
+- The first public job from each new account is checked by an admin before it appears in Find jobs and on Google. The job link works immediately, so the owner can already share it.
+- After one approved job, later jobs appear immediately.
+- Admin page: jobs to check, reported jobs, with Approve, Hide and Block account.
+- After 3 reports from different visitors, a job is hidden from the list until an admin checks it.
+- Not allowed: jobs that ask for money, jobs without a real company or duties, copies of the same job, and adverts that are not jobs.
+- "Report this job" and "Never pay money to apply for a job" stay on every job page.
+
+**E8. Not at first**
+
+- Job alerts by email
+- Saved jobs
+- Public company pages with all their jobs

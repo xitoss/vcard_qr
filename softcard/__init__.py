@@ -13,8 +13,8 @@ host (ADMIN_HOST, by default admin.<domain of PUBLIC_BASE_URL>); the main site
 has no link to it and no admin routes.
 
 Modules: auth.py (accounts, sessions), profiles.py (dashboard, editor, API,
-public profile), profile_schema.py (content, plans, vCard), seo.py (static QR
-pages, sitemap), articles.py and admin_articles.py (articles), ads.py (Google
+public profile), events.py (events and their guests), profile_schema.py
+(content, plans, vCard), seo.py (static QR pages, sitemap), articles.py and admin_articles.py (articles), ads.py (Google
 ads), admin.py (admin panel), legacy.py (1.x cards at /c/<id>), db.py + migrations/ (PostgreSQL).
 """
 
@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, legacy, mailings, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors, usage
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -48,7 +48,9 @@ CSP_APP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'se
 # Questions on the home page.
 FAQ = (
     ("Is it really free?", "Yes. The Basic plan is free, without a time limit, and you don't need a payment card. It includes the "
-     "profile page, the QR code, a visiting card and an email signature. Premium adds more designs and sections."),
+     "profile page, the QR code, a visiting card and an email signature, plus free credits to spend on any feature, such as an "
+     "event or an invitation. When they run out, buy more, with no subscription. There is no Softcard branding on any plan. "
+     "Premium adds more designs and sections, and has no limits."),
     ("Do people need an app to see my profile?", "No. They scan the code with the phone's camera, and your profile opens in the "
      "browser. It works on iPhone and Android, and without an account."),
     ("What if my phone number or job changes?", "Edit your profile. The QR code stays the same, so scanning a card you have already "
@@ -63,15 +65,24 @@ FAQ = (
      "(3.5 x 2 in), with bleed and cut marks. Ask for one test card first and scan its codes."),
     ("Who can see my profile?", "Anyone who has the link or scans the QR code. Your login email stays private, and your "
      "profile is kept out of search engines unless you switch that on."),
+    ("Can I use Softcard for an event?", "Yes. Create an event under Events, share its private link or QR code, and guests join "
+     "without an account. Each guest gets an event card to show at the door, and you see the guest list. You can also download "
+     "a flyer to share or print. Basic includes free credits to spend on any feature, such as an event, and you can buy more "
+     "when you need them; Premium has no limit."),
+    ("What is a live invitation?", "An invitation page for a wedding, engagement, birthday, house party or business occasion. As "
+     "your guests scroll, the scenes move and change, and they reply with the Join button. After the date, the page only says "
+     "that the invitation has ended."),
+    ("Who can see my events and invitations?", "Only people who have the link or the QR code. They are never shown in search "
+     "engines. Your guests' replies are only visible to you."),
     ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/login", "/register", "/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
+NO_STORE_PAGES = ("/login", "/register", "/account", "/account/credits", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
-PRIVACY_UPDATED = "20 December 2026"
-TERMS_UPDATED = "20 December 2026"
-REFUNDS_UPDATED = "20 December 2026"
+PRIVACY_UPDATED = "27 December 2026"
+TERMS_UPDATED = "27 December 2026"
+REFUNDS_UPDATED = "27 December 2026"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -170,11 +181,27 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "wallet": RateLimiter(30, 3600),       # cards sent to Google Wallet, per account
         "two_factor": RateLimiter(30, 900),    # wrong two-step sign-in codes, per IP
         "two_factor_account": RateLimiter(10, 900),    # and per account (twofactor.WRONG_PER_ACCOUNT)
+        "event_visitor": RateLimiter(30, 3600),    # joining events and "Can't come", per IP
+        "event_join": RateLimiter(300, 3600),      # people joining one event
+        "event_email": RateLimiter(30, 3600),      # emails to an event's owner about guests and replies, per owner
+        "invite_reply": RateLimiter(300, 3600),    # replies to one invitation
+        "invite_photo": RateLimiter(60, 3600),     # photos uploaded for invitations, per account
+        "job_report": RateLimiter(10, 3600),       # "Report this job", per IP
+        "job_apply_visitor": RateLimiter(20, 3600),    # job applications and resent emails, per IP
+        "job_apply_email": RateLimiter(10, 3600),      # and per email address
+        "job_apply_job": RateLimiter(500, 3600),       # applications to one job
+        "job_track": RateLimiter(120, 900),            # tracking pages and their buttons, per IP
     }
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(profiles.bp)
     app.register_blueprint(contacts.bp)
+    app.register_blueprint(events.bp)
+    app.register_blueprint(invitations.bp)
+    app.register_blueprint(jobs.bp)
+    app.register_blueprint(job_applications.bp)
+    app.register_blueprint(find_jobs.bp)
+    app.register_blueprint(overview.bp)
     app.register_blueprint(google_wallet.bp)
     app.register_blueprint(legacy.bp)
     app.register_blueprint(billing.bp)
@@ -198,10 +225,35 @@ def create_app(config: Optional[dict] = None) -> Flask:
         reconcile.start(app)
         mailings.start(app)
         google_wallet.start(app)
+        events.start(app)
+        invitations.start(app)
+        job_applications.start(app)
 
     # ------------------------------------------------------------ templates
 
     asset = asset_url_builder(app.config["APP_VERSION"])
+
+    def account_menu():
+        """The account button in the header: the account picture (Account page) or initials, and the name from the email.
+        Profile photos aren't used, because a profile can be for someone else."""
+        user = auth.current_user()
+        if not user:
+            return None
+        name = user["email"].split("@")[0]
+        letters = [w[0] for w in name.replace(".", " ").replace("_", " ").replace("-", " ").split() if w[:1].isalnum()]
+        return {"name": name, "email": user["email"], "initials": ("".join(letters[:2]) or name[:1] or "?").upper(),
+                "photo": "/account/picture.jpg?v=%d" % int(user["avatar_at"].timestamp()) if user["avatar_at"] else ""}
+
+    def app_nav():
+        """The sidebar of the signed-in pages (/dashboard..., /account): what the account uses. None elsewhere."""
+        user = auth.current_user()
+        if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account", "/account/credits")):
+            return None
+        return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
+                "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]),
+                "jobs": repo.count_jobs(db, user["id"]),
+                "credits": usage.credits(user),
+                "contacts": contacts.new_contacts(), "plan": user["plan_info"]}
 
     @app.context_processor
     def template_globals():
@@ -213,6 +265,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "professions": PROFESSIONS,
             "profession_art": profession_art,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
+            "email_on": usage.email_on,
             "prices": pricing.premium_prices(),
             "trial_days": pricing.trial_days(),
             "checkout_enabled": billing.checkout_enabled(),
@@ -222,6 +275,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "public_page": seo.public_page,
             "ad_settings": ads.settings,
             "new_contacts": contacts.new_contacts,
+            "app_nav": app_nav,
+            "account_menu": account_menu,
             "ad_nonce": ads.nonce,
             "script_nonce": ads.script_nonce,
             "has_articles": lambda: bool(repo.live_articles(db, 1)),
@@ -274,7 +329,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
         return render_template("landing.html", sponsors=sponsors.home_sponsors(), faq=FAQ, ad=ads.banner("home"),
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
-                               trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN)
+                               trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN,
+                               free_credits=usage.free_credits())
 
     @app.get("/privacy")
     def privacy():

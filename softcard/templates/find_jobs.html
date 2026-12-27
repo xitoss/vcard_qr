@@ -1,0 +1,123 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block description %}{{ description }}{% endblock %}
+{% block body_class %}find-jobs-body{% endblock %}
+{% block content %}
+<div class="container find-jobs" id="find-jobs">
+  <div class="page-head page-head-row">
+    <div>
+      {% if preset %}<nav class="job-crumbs" aria-label="Breadcrumb"><a href="/jobs">Find jobs</a>{% if preset.city %} <span aria-hidden="true">›</span> <a href="/jobs/{{ path.split('/')[2] }}">Jobs in {{ countries_all[preset.country] }}</a>{% endif %}</nav>{% endif %}
+      <h1>{{ heading }}</h1>
+      <p>{{ intro }}</p>
+    </div>
+    <a class="btn" href="/dashboard/jobs/new">{{ icon("plus", "i-sm") }} Post a job</a>
+  </div>
+
+  <form class="find-form" method="get" action="{{ path }}" id="find-form">
+    <div class="find-search card">
+      <div class="field"><label for="q">Job title, skill or company</label><input class="input" id="q" name="q" type="search" autocomplete="off" value="{{ f.q }}" placeholder="For example: sales, nurse, Excel"></div>
+      <div class="field"><label for="where">City or country</label><input class="input" id="where" name="where" type="search" autocomplete="off" value="{{ f.where }}" placeholder="For example: Dhaka"></div>
+      <button class="btn btn-primary" type="submit">{{ icon("check", "i-sm") }} Search</button>
+      {% if not preset %}<a class="find-remote-link" href="/jobs/remote">{{ icon("globe", "i-sm") }} Remote jobs</a>{% endif %}
+    </div>
+
+    <div class="find-layout">
+      <aside class="find-filters card" id="find-filters" aria-labelledby="filters-title">
+        <div class="find-filters-head">
+          <h2 id="filters-title">Filters</h2>
+          <button type="button" class="btn btn-icon btn-sm btn-ghost find-close" data-filters-close aria-label="Close the filters">{{ icon("x") }}</button>
+        </div>
+        {% if not preset.type %}
+        <div class="field"><label for="type">Job type</label>
+          <select class="select" id="type" name="type"><option value="">Any</option>{% for k, v in types.items() %}<option value="{{ k }}"{% if f.type == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        {% endif %}
+        {% if not preset.workplace %}
+        <div class="field"><label for="workplace-sel">Workplace</label>
+          <select class="select" id="workplace-sel" name="workplace"><option value="">Any</option>{% for k, v in workplaces.items() %}<option value="{{ k }}"{% if f.workplace == k %} selected{% endif %}>{{ v }}{{ " (work from anywhere)" if k == "remote" }}</option>{% endfor %}</select></div>
+        {% endif %}
+        {% if not preset.country %}
+        <div class="field"><label for="country">Country</label>
+          <select class="select" id="country" name="country"><option value="">Any</option>{% for code, name in countries %}<option value="{{ code }}"{% if f.country == code %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+        {% endif %}
+        {% if not preset.city and cities %}
+        <div class="field"><label for="city">City</label>
+          <select class="select" id="city" name="city"><option value="">Any</option>{% for c in cities %}<option{% if f.city == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+        {% endif %}
+        <div class="field"><label for="exp">Your experience</label>
+          <select class="select" id="exp" name="exp"><option value="">Any</option>{% for n, label in experience %}<option value="{{ n }}"{% if f.exp == n|string %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+          <p class="help">Shows jobs that ask for this much experience or less.</p></div>
+        <div class="field"><label for="edu">Your education</label>
+          <select class="select" id="edu" name="edu"><option value="">Any</option>{% for k, v in education.items() if k %}<option value="{{ k }}"{% if f.edu == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        <fieldset class="field find-salary">
+          <legend class="label">Salary</legend>
+          <div class="find-salary-row">
+            <label class="visually-hidden" for="cur">Currency</label>
+            <select class="select" id="cur" name="cur"><option value="">Currency</option>{% for c in currencies %}<option{% if f.cur == c %} selected{% endif %}>{{ c }}</option>{% endfor %}{% if f.cur and f.cur not in currencies %}<option selected>{{ f.cur }}</option>{% endif %}</select>
+            <label class="visually-hidden" for="min">At least</label>
+            <input class="input" id="min" name="min" autocomplete="off" inputmode="numeric" placeholder="At least" value="{{ f.min if f.min else '' }}">
+          </div>
+          <p class="help">Choose a currency to set the lowest salary.</p>
+          <input type="hidden" name="neg" value="0">
+          <label class="check-sm"><input type="checkbox" name="neg" value="1"{% if f.neg %} checked{% endif %}> Include “Negotiable”</label>
+        </fieldset>
+        <div class="field"><label for="posted">Date posted</label>
+          <select class="select" id="posted" name="posted"><option value="">Any time</option>{% for k, (label, _) in posted.items() %}<option value="{{ k }}"{% if f.posted == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        {% if f.sort != "newest" %}<input type="hidden" name="sort" value="{{ f.sort }}">{% endif %}
+        <div class="btn-row"><button class="btn btn-primary" type="submit">Show jobs</button>{% if filtered %}<a class="btn btn-ghost" href="{{ clear }}">Clear all</a>{% endif %}</div>
+      </aside>
+
+      <section class="find-results" aria-labelledby="results-title">
+        <div class="find-results-head">
+          <h2 id="results-title">{{ "{:,}".format(total) }} job{{ '' if total == 1 else 's' }}</h2>
+          <button type="button" class="btn btn-sm find-open" data-filters-open aria-controls="find-filters">{{ icon("menu", "i-sm") }} Filters{% if active %} ({{ active }}){% endif %}</button>
+          <div class="find-sort">
+            <span class="muted small">Sort:</span>
+            {% for k, label in sorts.items() %}<a href="{{ sort_link(k) }}"{% if f.sort == k %} class="active" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+          </div>
+        </div>
+        {% if chips %}
+        <div class="find-chips">
+          {% for c in chips %}<a class="find-chip" href="{{ path }}{{ c.href }}" aria-label="Remove filter: {{ c.label }}">{{ c.label }} {{ icon("x", "i-sm") }}</a>{% endfor %}
+          <a class="find-clear" href="{{ clear }}">Clear all</a>
+        </div>
+        {% endif %}
+        {% if jobs %}
+        <ul class="job-results">
+          {% for s in jobs %}{% include "_job_result.html" %}{% endfor %}
+        </ul>
+        {% if pages > 1 %}
+        <nav class="pager" aria-label="Pages">
+          {% if page > 1 %}<a href="{{ page_link(page - 1) }}" rel="prev">{{ icon("chevron-left", "i-sm") }} Previous</a>{% endif %}
+          {% for n in range(1, pages + 1) if n == 1 or n == pages or (n - page)|abs <= 2 %}
+          {% if loop.previtem is defined and n - loop.previtem > 1 %}<span aria-hidden="true">…</span>{% endif %}
+          <a href="{{ page_link(n) }}"{% if n == page %} class="active" aria-current="page"{% endif %}>{{ n }}</a>
+          {% endfor %}
+          {% if page < pages %}<a href="{{ page_link(page + 1) }}" rel="next">Next <svg class="i i-sm flip" aria-hidden="true"><use href="/assets/images/icons.svg#chevron-left"></use></svg></a>{% endif %}
+        </nav>
+        {% endif %}
+        {% elif filtered %}
+        <div class="card empty"><div class="empty-icon">{{ icon("briefcase") }}</div><h2>No jobs match</h2><p>Try removing a filter or searching for a shorter word.</p><a class="btn" href="{{ clear }}">Clear all</a></div>
+        {% else %}
+        <div class="card empty"><div class="empty-icon">{{ icon("briefcase") }}</div><h2>No open jobs here yet</h2><p>New jobs appear here as employers publish them.</p><a class="btn" href="/jobs">See all jobs</a></div>
+        {% endif %}
+      </section>
+    </div>
+  </form>
+
+  {% if related.countries or related.types or related.remote %}
+  <section class="find-related" aria-labelledby="related-title">
+    <h2 id="related-title">Browse jobs</h2>
+    <div class="find-related-grid">
+      {% if related.types or related.remote %}<div><h3>By type</h3><ul>{% if related.remote %}<li><a href="/jobs/remote">Remote jobs</a> <span class="muted">{{ related.remote }}</span></li>{% endif %}{% for t in related.types %}<li><a href="{{ t.href }}">{{ t.label }}</a> <span class="muted">{{ t.n }}</span></li>{% endfor %}</ul></div>{% endif %}
+      {% if related.countries %}<div><h3>By country</h3><ul>{% for c in related.countries %}<li><a href="{{ c.href }}">{{ c.label }}</a> <span class="muted">{{ c.n }}</span></li>{% endfor %}</ul></div>{% endif %}
+      {% if related.cities %}<div><h3>By city</h3><ul>{% for c in related.cities if not preset.country or c.code == preset.country %}<li><a href="{{ c.href }}">{{ c.label }}</a> <span class="muted">{{ c.n }}</span></li>{% endfor %}</ul></div>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+  <p class="find-safety">{{ icon("shield", "i-sm") }} <span><strong>Never pay money to apply for a job.</strong> If an employer asks you for money, report the job on its page.</span></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/find-jobs.js') }}"></script>
+{% endblock %}

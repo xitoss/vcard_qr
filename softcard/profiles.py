@@ -1,6 +1,6 @@
 """Dynamic profiles: dashboard, editor, JSON API and the public profile.
 
-  GET    /dashboard                  the owner's profiles with their QR codes
+  GET    /dashboard/profiles         the owner's profiles with their QR codes (/dashboard is the overview, overview.py)
   GET    /dashboard/new              editor for a new profile
   GET    /dashboard/p/<slug>         editor for an existing profile
   GET    /dashboard/p/<slug>/preview the owner's profile in any design (?design=&accent=), without saving it
@@ -114,7 +114,7 @@ def editor_config(user: Dict[str, Any], row=None) -> Dict[str, Any]:
 
 # ------------------------------------------------------------------- pages
 
-@bp.get("/dashboard")
+@bp.get("/dashboard/profiles")
 @login_required
 def dashboard():
     user = current_user()
@@ -131,7 +131,7 @@ def dashboard():
 def new_profile():
     user = current_user()
     if repo.count_profiles(db(), user["id"]) >= user["plan_info"]["max_profiles"]:
-        return redirect("/dashboard?limit=1")
+        return redirect("/dashboard/profiles?limit=1")
     return render_template("app/editor.html", user=user, config=editor_config(user), profile=None,
                            accents=ACCENTS, designs=DESIGNS, levels=LANGUAGE_LEVELS, blood_groups=BLOOD_GROUPS, upgrade_url=current_app.config["UPGRADE_URL"])
 
@@ -527,7 +527,7 @@ def _search_data(row: Dict[str, Any], p: Dict[str, Any], links: Dict[str, str]) 
 def _profile_page(row: Dict[str, Any], data: Dict[str, Any], preview: str = "") -> Response:
     links, p = urls(row), present(data)
     listed = row["listed"] and not preview
-    resp = Response(render_template("profile.html", p=p, links=links, branding=not row["premium"], preview=preview,
+    resp = Response(render_template("profile.html", p=p, links=links, preview=preview,
                                     vcf_name=file_slug(data["name"]) + ".vcf", listed=listed,
                                     search_data=_search_data(row, p, links) if listed else None,
                                     share_token=contacts.form_token(row["slug"]) if row["share_back"] else "",

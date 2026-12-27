@@ -1,0 +1,145 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ j.title }} · Jobs · Softcard{% endblock %}
+{% block content %}
+{% set error = request.args.get("error", "") %}
+<div class="container app-main" id="job-owner" data-number="{{ j.number }}" data-title="{{ j.title }}" data-link="{{ j.link }}">
+  <div class="page-head page-head-row">
+    <div>
+      <a class="back-link" href="/dashboard/jobs">{{ icon("chevron-left", "i-sm") }} Jobs</a>
+      <h1>{{ j.title }} <span class="badge {{ j.state_class }}">{{ j.state_label }}</span></h1>
+      <p>{{ icon("briefcase", "i-sm") }} {{ j.company }} · {{ j.type_label }} · {{ j.location }}</p>
+      <p class="help">Job no. {{ j.number }} · Apply by {{ j.until_text }}{% if j.posted_day %} · Posted {{ j.posted_day }}{% endif %}{% if j.live_text %} · On Basic, live until {{ j.live_text }}{% endif %}</p>
+    </div>
+    <div class="btn-row">
+      <a class="btn" href="{{ j.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} {{ "Preview" if j.state == "draft" else "Open the page" }}</a>
+      {% if j.edits_left is none or j.edits_left %}<a class="btn" href="{{ j.edit }}">{{ icon("edit", "i-sm") }} Change{% if j.edits_left is not none %} ({{ j.edits_left }} left){% endif %}</a>{% endif %}
+    </div>
+  </div>
+
+  {% if error %}<div class="alert alert-warn" role="alert">{{ icon("alert") }}<span>Saved, but not published: {{ error }}</span></div>
+  {% elif saved %}<div class="alert alert-ok" role="status">{{ icon("check") }}<span>Saved.</span></div>{% endif %}
+  {% if j.listed and not j.approved_at and not j.hidden_at and j.state in ("open", "paused") %}<div class="alert alert-info" role="status">{{ icon("info") }}<span><strong>Not in Find jobs yet.</strong> The first job of an account is checked by Softcard before it appears in Find jobs and on Google. This usually takes less than a day. The link and QR code already work, so you can share the job now.</span></div>{% endif %}
+
+  <section class="card job-status-card" aria-labelledby="status-title">
+    <div class="card-body">
+      <h2 id="status-title" class="visually-hidden">Status</h2>
+      {% if j.state == "draft" %}
+        <p><strong>This is a draft.</strong> Only you can see it. Publish it to get the link and QR code{% if quota.total is not none %}: this uses {{ quota.cost }} of your {{ quota.left }} credit{{ '' if quota.left == 1 else 's' }}{% endif %}.</p>
+        <div class="btn-row"><button type="button" class="btn btn-primary" data-status="publish"{% if not quota.enough %} disabled{% endif %}>{{ icon("arrow-right", "i-sm") }} Publish</button>
+        {% if not quota.enough %}<a class="btn btn-sm" href="/account/credits">See your credits</a>{% endif %}</div>
+      {% elif j.state == "open" %}
+        <p><strong>Open for applications</strong> until {{ j.until_text }}. Then it closes by itself.</p>
+        <div class="btn-row">
+          <button type="button" class="btn" data-status="paused">Pause applications</button>
+          <button type="button" class="btn" data-status="closed">Close the job</button>
+        </div>
+      {% elif j.state == "paused" %}
+        <p><strong>Applications are paused.</strong> The job page is still online and says so.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-status="publish">Open again</button>
+          <button type="button" class="btn" data-status="closed">Close the job</button>
+        </div>
+      {% elif j.state == "closed" %}
+        <p><strong>The job is closed.</strong> The job page is still online and says that applications are closed.</p>
+        <div class="btn-row"><button type="button" class="btn" data-status="publish">Open again</button></div>
+      {% else %}
+        <p><strong>The last date to apply has passed</strong>, so the job closed by itself.{% if j.edits_left %} To open it again, change the last date.{% endif %}</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="event-layout">
+    <div class="stack">
+      <section class="card" aria-labelledby="applicants-title">
+        <div class="card-head"><h2 id="applicants-title">Applicants</h2></div>
+        <div class="card-body stack">
+          <p class="muted">{{ "{:,}".format(j.applicants) }} applicant{{ '' if j.applicants == 1 else 's' }} so far{% if j.unseen %}, <strong>{{ j.unseen }} new</strong>{% endif %}.</p>
+          {% if j.applicants %}<a class="btn btn-primary" href="/dashboard/jobs/{{ j.number }}/applicants">{{ icon("users", "i-sm") }} See all applicants</a>{% endif %}
+        </div>
+      </section>
+
+      {% if j.state != "draft" %}
+      <section class="card" aria-labelledby="promote-title" id="job-share">
+        <div class="card-head"><h2 id="promote-title">Post, picture and flyer</h2></div>
+        <div class="card-body share-blocks">
+          <div class="share-block">
+            <h3>Ready post</h3>
+            <p class="muted small">For Facebook, LinkedIn, WhatsApp groups and others.</p>
+            <label class="visually-hidden" for="share-post">Ready post</label>
+            <textarea class="textarea share-post" id="share-post" rows="8" readonly>{{ share.post }}</textarea>
+            <div class="btn-row"><button type="button" class="btn btn-sm" id="copy-post">{{ icon("copy", "i-sm") }} Copy the post</button></div>
+          </div>
+          <div class="share-block">
+            <h3>Square picture</h3>
+            <canvas class="share-preview" id="share-picture" width="540" height="540" role="img" aria-label="Picture of the job with a QR code"></canvas>
+            <div class="btn-row"><button type="button" class="btn btn-sm btn-primary" id="save-picture" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} Download picture</button></div>
+            <p class="help">Add the job's link in the post text too: on most social media, people can't tap a link inside a picture.</p>
+          </div>
+          <div class="share-block">
+            <h3>Flyer to print</h3>
+            <canvas class="share-preview share-preview-flyer" id="share-flyer" width="372" height="526" role="img" aria-label="Flyer of the job with a large QR code"></canvas>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm btn-primary" data-flyer="a4" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} A4 PDF</button>
+              <button type="button" class="btn btn-sm" data-flyer="a5" data-busy-text="Preparing…">{{ icon("download", "i-sm") }} A5 PDF</button>
+            </div>
+            <p class="help">For a notice board or to hand out. It also prints well in black and white.</p>
+          </div>
+        </div>
+      </section>
+      <script type="application/json" id="share-data">{{ share|tojson }}</script>
+      {% endif %}
+
+      <section class="card" aria-labelledby="details-title">
+        <div class="card-head"><h2 id="details-title">Details</h2></div>
+        <div class="card-body">
+          <dl class="job-facts">
+            <dt>Salary</dt><dd>{{ j.salary }}</dd>
+            <dt>Vacancies</dt><dd>{{ j.vacancies }}</dd>
+            {% if j.experience_label %}<dt>Experience</dt><dd>{{ j.experience_label }}</dd>{% endif %}
+            {% if j.education_label %}<dt>Education</dt><dd>{{ j.education_label }}</dd>{% endif %}
+            {% if j.hours %}<dt>Working hours</dt><dd>{{ j.hours }}</dd>{% endif %}
+            <dt>Contact</dt><dd>{{ contact.name }}{% if contact.title %}, {{ contact.title }}{% endif %}<br>{{ contact.email }}{% if contact.phone %}<br>{{ contact.phone }}{% endif %}{% if contact.whatsapp %}<br>WhatsApp {{ contact.whatsapp }}{% endif %}{% if contact.profile %}<br>Softcard @{{ contact.profile.handle }}{% endif %}</dd>
+          </dl>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card" aria-labelledby="share-title">
+        <div class="card-head"><h2 id="share-title">Share the job</h2></div>
+        <div class="card-body stack">
+          {% if j.state == "draft" %}
+          <p class="muted small">The link and QR code work once the job is published.</p>
+          {% else %}
+          <div class="event-qr"><span data-qr="{{ j.link }}"></span></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" data-action="png">{{ icon("download", "i-sm") }} PNG</button>
+            <button type="button" class="btn btn-sm" data-action="svg">{{ icon("download", "i-sm") }} SVG for print</button>
+          </div>
+          <div class="link-box"><code>{{ j.link }}</code><button type="button" class="btn btn-sm" data-action="copy">{{ icon("copy", "i-sm") }} Copy</button></div>
+          <button type="button" class="btn btn-sm" data-action="share" hidden>{{ icon("share", "i-sm") }} Share…</button>
+          {% endif %}
+        </div>
+      </section>
+      <section class="card" aria-labelledby="settings-title">
+        <div class="card-head"><h2 id="settings-title">Settings</h2></div>
+        <div class="card-body stack">
+          <label class="check check-top"><input type="checkbox" id="job-listed" data-number="{{ j.number }}"{% if j.listed %} checked{% endif %}><span><strong>Show in Find jobs and on Google</strong><br>Off: only people with the link or QR code can find the job.</span></label>
+          {% if j.listed and j.hidden_at %}<p class="help">Hidden from Find jobs after reports, until Softcard checks it.</p>
+          {% elif j.listed and not j.approved_at and j.state != "draft" %}<p class="help">Waiting for a check by Softcard, see the note at the top.</p>{% endif %}
+          <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the job</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+{% include "app/_job_delete.html" %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/jobs.js') }}"></script>
+<script src="{{ asset('js/job-share.js') }}"></script>
+{% endblock %}

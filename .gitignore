@@ -19,3 +19,6 @@ infra/backups/
 
 # Pictures of failed browser tests (run_tests.cmd)
 /test-pictures/
+
+# Release check reports: screenshots and emails of made-up accounts (release-check/run.cmd)
+/release-check/reports/

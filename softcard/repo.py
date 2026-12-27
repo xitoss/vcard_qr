@@ -3,7 +3,7 @@ scoped by user_id, so one account can never read or change another account's
 data. Admin queries (the ADMIN section) are used only by the admin panel."""
 
 import secrets
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from psycopg.types.json import Jsonb
 
@@ -11,7 +11,7 @@ from .addresses import EARLIER_KEPT, GRACE_DAYS, SLUG_ALPHABET, SLUG_LENGTH
 from .db import Database, UniqueViolation
 
 USER_COLUMNS = ("id, email, password_hash, plan, session_epoch, email_verified_at, created_at, last_login_at, "
-                "disabled_at, google_sub, totp_on_at")
+                "disabled_at, google_sub, totp_on_at, avatar_at")
 PROFILE_COLUMNS = ("p.id, p.user_id, p.slug, p.label, p.data, p.premium, p.view_count, p.save_count, p.created_at, p.updated_at, "
                    "p.qr_design, p.listed, p.share_back, p.address, p.premium_ended_at, p.photo IS NOT NULL AS has_photo, p.logo IS NOT NULL AS has_logo")
 ADMIN_COLUMNS = "id, email, password_hash, role, session_epoch, created_by, created_at, last_login_at, totp_on_at"
@@ -211,6 +211,11 @@ def _sync_premium(conn, user_id: int) -> None:
                  "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
                  "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
                  "WHERE p.user_id = %s", (user_id, user_id))
+    # Premium has no end: what was made on Basic stays live from now on.
+    for table in ("events", "invitations"):
+        conn.execute("UPDATE " + table + " SET live_until = NULL WHERE user_id = %s AND live_until IS NOT NULL AND EXISTS ("
+                     "SELECT 1 FROM users u WHERE u.id = %s AND (u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
+                     "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ")))", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -443,13 +448,15 @@ def delete_received(db: Database, user_id: int, contact_id: Optional[int] = None
 
 
 def forget_visitor(db: Database, phone_or_email: str) -> int:
-    """Delete what a visitor sent to any profile, found by their email address or phone number (digits only are compared)."""
+    """Delete what a visitor sent to any profile or event, found by their email address or phone number (digits only are compared)."""
     digits = "".join(c for c in phone_or_email if c.isdigit())
     if "@" in phone_or_email:
-        return db.run("DELETE FROM received_contacts WHERE lower(email) = lower(%s)", (phone_or_email.strip(),))
+        return (db.run("DELETE FROM received_contacts WHERE lower(email) = lower(%s)", (phone_or_email.strip(),))
+                + db.run("DELETE FROM event_guests WHERE lower(email) = lower(%s)", (phone_or_email.strip(),)))
     if len(digits) < 7:
         return 0
-    return db.run("DELETE FROM received_contacts WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,))
+    return (db.run("DELETE FROM received_contacts WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,))
+            + db.run("DELETE FROM event_guests WHERE regexp_replace(phone, '[^0-9]', '', 'g') = %s", (digits,)))
 
 
 def listed_profiles(db: Database, limit: int) -> List[Dict[str, Any]]:
@@ -502,6 +509,25 @@ def daily_stats(db: Database, profile_id: int, days: int) -> List[Dict[str, Any]
                   "FROM generate_series((now() AT TIME ZONE 'UTC')::date - %s, (now() AT TIME ZONE 'UTC')::date, "
                   "interval '1 day') AS s LEFT JOIN profile_daily d ON d.profile_id = %s AND d.day = s::date ORDER BY s",
                   (days - 1, profile_id))
+
+
+def daily_totals(db: Database, user_id: int, days: int) -> List[Dict[str, Any]]:
+    """daily_stats for all the account's profiles together."""
+    return db.all("SELECT s::date AS day, coalesce(sum(d.views), 0)::int AS views, coalesce(sum(d.saves), 0)::int AS saves "
+                  "FROM generate_series((now() AT TIME ZONE 'UTC')::date - %s, (now() AT TIME ZONE 'UTC')::date, interval '1 day') AS s "
+                  "LEFT JOIN profile_daily d ON d.day = s::date AND d.profile_id IN (SELECT id FROM profiles WHERE user_id = %s) "
+                  "GROUP BY s ORDER BY s", (days - 1, user_id))
+
+
+def set_avatar(db: Database, user_id: int, jpeg: Optional[bytes]) -> None:
+    """The account picture (None removes it). Only the account itself sees it, in the header."""
+    db.run("UPDATE users SET avatar = %s, avatar_at = CASE WHEN %s THEN now() END, updated_at = now() WHERE id = %s",
+               (jpeg, jpeg is not None, user_id))
+
+
+def get_avatar(db: Database, user_id: int) -> Optional[bytes]:
+    row = db.one("SELECT avatar FROM users WHERE id = %s", (user_id,))
+    return bytes(row["avatar"]) if row and row["avatar"] is not None else None
 
 
 def daily_stats_since(db: Database) -> Any:
@@ -571,7 +597,8 @@ def user_summary(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
                u.updated_at, u.last_login_at, u.totp_on_at,
                u.email_verified_at, u.password_hash IS NOT NULL AS has_password, u.google_sub IS NOT NULL AS has_google,
                count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
-               coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit
+               coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit,
+               (SELECT count(*) FROM events e WHERE e.user_id = u.id) AS events, u.events_created
         FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.id = %s GROUP BY u.id
     """, (user_id,))
@@ -814,6 +841,17 @@ def saved_price_ids(db: Database, environment: str, kind: str) -> set:
                                         "WHERE environment = %s", (kind, environment))}
 
 
+def saved_pack_credits(db: Database, environment: str, packs: Tuple[str, ...]) -> Dict[str, int]:
+    """price id -> credits of every credit pack ever saved here; the newest save of a price counts."""
+    found: Dict[str, int] = {}
+    for row in db.all("SELECT b.data->k->>'id' AS id, b.data->k->>'credits' AS credits FROM billing_settings b, "
+                      "unnest(%s::text[]) AS k WHERE b.environment = %s AND b.data ? k ORDER BY b.id DESC",
+                      (list(packs), environment)):
+        if row["id"] and str(row["credits"] or "").isdigit() and int(row["credits"]) > 0:
+            found.setdefault(row["id"], int(row["credits"]))
+    return found
+
+
 def save_billing_settings(db: Database, environment: str, data: Dict[str, Any], admin_id: int, base_id: int,
                           env_data: Dict[str, Any]) -> bool:
     """Add a row, which is then in use. base_id is the row the admin was looking
@@ -856,6 +894,85 @@ def save_ad_settings(db: Database, data: Dict[str, Any], admin_id: int, base_id:
             return False
         conn.execute("INSERT INTO ad_settings (data, admin_id) VALUES (%s, %s)", (Jsonb(data), admin_id))
     return True
+
+
+# =================================================================== USAGE
+
+USAGE_SETTINGS_LOCK = 7_301_004            # advisory lock: one save at a time
+
+
+def usage_settings(db: Database) -> Optional[Dict[str, Any]]:
+    """The settings in use: the newest save, or None."""
+    return db.one("SELECT id, data FROM usage_settings ORDER BY id DESC LIMIT 1")
+
+
+def usage_settings_history(db: Database, limit: int = 20) -> List[Dict[str, Any]]:
+    return db.all("SELECT s.data, s.created_at, a.email AS admin_email FROM usage_settings s "
+                  "LEFT JOIN admins a ON a.id = s.admin_id ORDER BY s.id DESC LIMIT %s", (limit,))
+
+
+def save_usage_settings(db: Database, data: Dict[str, Any], admin_id: int, base_id: int) -> bool:
+    """Add a row, which is then in use. base_id is the row the admin was looking
+    at (0 for none): False if somebody else saved since then."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (USAGE_SETTINGS_LOCK,))
+        if (conn.execute("SELECT max(id) AS id FROM usage_settings").fetchone()["id"] or 0) != base_id:
+            return False
+        conn.execute("INSERT INTO usage_settings (data, admin_id) VALUES (%s, %s)", (Jsonb(data), admin_id))
+    return True
+
+
+def credit_totals(db: Database, user_id: int) -> Dict[str, int]:
+    """Credits added (gifts, purchases) and used (new events, invitations) by an account."""
+    return db.one("SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::int AS added, "
+                  "coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::int AS used FROM credit_entries WHERE user_id = %s",
+                  (user_id,))
+
+
+def credit_history(db: Database, user_id: int, limit: int = 20) -> List[Dict[str, Any]]:
+    return db.all("SELECT c.delta, c.reason, c.ref, c.created_at, a.email AS admin_email FROM credit_entries c "
+                  "LEFT JOIN admins a ON a.id = c.admin_id WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
+
+
+def own_credit_history(db: Database, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+    """An account's credit entries for its own Account page, newest first, with the title of the event
+    or invitation (None once deleted). No admin details: a gift's note is only for admins."""
+    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title, j.title) AS title, "
+                  "(e.id IS NOT NULL OR i.id IS NOT NULL OR j.id IS NOT NULL) AS live FROM credit_entries c "
+                  "LEFT JOIN events e ON c.reason = 'event' AND e.slug = c.ref AND e.user_id = c.user_id "
+                  "LEFT JOIN invitations i ON c.reason = 'invitation' AND i.slug = c.ref AND i.user_id = c.user_id "
+                  "LEFT JOIN job_posts j ON c.reason = 'job' AND j.number::text = c.ref AND j.user_id = c.user_id "
+                  "WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
+
+
+def has_purchase(db: Database, user_id: int, ref: str) -> bool:
+    return db.one("SELECT 1 AS x FROM credit_entries WHERE user_id = %s AND reason = 'purchase' AND ref = %s",
+                  (user_id, ref)) is not None
+
+
+def add_credits(db: Database, user_id: int, n: int, reason: str, ref: str = "", admin_id: Optional[int] = None) -> bool:
+    """Give an account n credits. False if this purchase was already counted."""
+    row = db.one("INSERT INTO credit_entries (user_id, delta, reason, ref, admin_id) VALUES (%s, %s, %s, %s, %s) "
+                 "ON CONFLICT (ref) WHERE reason = 'purchase' DO NOTHING RETURNING id", (user_id, n, reason, ref, admin_id))
+    return row is not None
+
+
+def _take_credits(conn: Any, user_id: int, cost: Optional[int], free: int) -> None:
+    """Inside a transaction, before creating something: QuotaReached if the account has fewer than `cost`
+    credits left. cost None (Premium) costs nothing. Locks the account, so two tabs can't both spend the last one."""
+    if cost is None:
+        return
+    conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+    have = conn.execute("SELECT coalesce(sum(delta), 0)::int AS n FROM credit_entries WHERE user_id = %s",
+                        (user_id,)).fetchone()["n"]
+    if free + have < cost:
+        raise QuotaReached()
+
+
+def _spend_credits(conn: Any, user_id: int, cost: Optional[int], reason: str, ref: str) -> None:
+    if cost:
+        conn.execute("INSERT INTO credit_entries (user_id, delta, reason, ref) VALUES (%s, %s, %s, %s)",
+                     (user_id, -cost, reason, ref))
 
 
 # ================================================================ SPONSORS
@@ -1296,3 +1413,822 @@ def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
                  "WHERE id = %s AND totp_on_at IS NOT NULL RETURNING session_epoch", (row_id,))
     return row["session_epoch"] if row else None
 
+
+# ------------------------------------------------------------------ events
+
+EVENT_COLUMNS = ("e.id, e.user_id, e.slug, e.title, e.host, e.starts_at, e.ends_at, e.utc_offset, e.place, e.online_url, "
+                 "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, e.live_until, "
+                 "e.kind, e.venue, e.price, e.agenda, e.info, e.questions, e.phone_required, e.contact, e.profile_id, "
+                 "e.design, e.logo IS NOT NULL AS has_logo, "
+                 "e.cover IS NOT NULL AS has_cover, "
+                 "(SELECT count(*) FROM event_guests g WHERE g.event_id = e.id) AS guests, "
+                 "(SELECT coalesce(sum(g.people), 0) FROM event_guests g WHERE g.event_id = e.id) AS people")
+EVENT_FIELDS = ("title", "host", "starts_at", "ends_at", "utc_offset", "place", "online_url", "description", "max_people", "closes_at",
+                "kind", "venue", "price", "agenda", "info", "questions", "phone_required", "contact", "profile_id")
+EVENT_JSON = ("agenda", "info", "questions", "contact")
+
+
+def _event_values(d: Dict[str, Any]) -> List[Any]:
+    return [Jsonb(d[k]) if k in EVENT_JSON else d[k] for k in EVENT_FIELDS]
+
+
+class QuotaReached(Exception):
+    """The account hasn't enough credits left for something new (usage.py)."""
+
+
+def list_events(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.user_id = %s ORDER BY e.starts_at DESC, e.id DESC",
+                  (user_id,))
+
+
+def count_events(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM events WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_own_event(db: Database, user_id: int, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.user_id = %s AND e.slug = %s", (user_id, slug))
+
+
+def get_public_event(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    """An event for its page, with the owner's plan (None if missing or the owner is suspended)."""
+    return db.one("SELECT " + EVENT_COLUMNS + ", " + PREMIUM_EXPR + " AS premium FROM events e JOIN users u ON u.id = e.user_id "
+                  "WHERE e.slug = %s AND u.disabled_at IS NULL", (slug,))
+
+
+def event_profile(db: Database, user_id: int, profile_id: Optional[int]) -> Optional[Dict[str, Any]]:
+    """The owner's profile that an event links to (None if it was deleted)."""
+    if not profile_id:
+        return None
+    return db.one("SELECT " + PROFILE_COLUMNS + " FROM profiles p WHERE p.id = %s AND p.user_id = %s", (profile_id, user_id))
+
+
+def get_event_cover(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT e.cover, e.updated_at FROM events e JOIN users u ON u.id = e.user_id "
+                  "WHERE e.slug = %s AND e.cover IS NOT NULL AND u.disabled_at IS NULL", (slug,))
+
+
+def create_event(db: Database, user_id: int, cost: Optional[int], free: int, d: Dict[str, Any],
+                 cover: Optional[bytes]) -> Dict[str, Any]:
+    """A new event with a random slug. It costs `cost` credits of an account with `free` free credits
+    (usage.py); None costs nothing (Premium). QuotaReached if there aren't enough left."""
+    with db.transaction() as conn:
+        _take_credits(conn, user_id, cost, free)
+        for _ in range(20):
+            slug = new_slug()
+            if conn.execute("SELECT 1 FROM events WHERE slug = %s", (slug,)).fetchone():
+                continue
+            conn.execute("INSERT INTO events (user_id, slug, cover, live_until, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, %s, "
+                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover, d.get("live_until")] + _event_values(d))
+            conn.execute("UPDATE users SET events_created = events_created + 1 WHERE id = %s", (user_id,))
+            _spend_credits(conn, user_id, cost, "event", slug)
+            return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
+    raise RuntimeError("could not allocate a unique event slug")
+
+
+def update_event(db: Database, user_id: int, slug: str, edit_limit: int, d: Dict[str, Any], cover: Any) -> Any:
+    """Change the details: the row, "limit" (no changes left) or None (no such event). cover: bytes, None or KEEP_PHOTO."""
+    sets = [k + " = %s" for k in EVENT_FIELDS] + ["edits = edits + 1", "updated_at = now()"]
+    params: List[Any] = _event_values(d)
+    if cover is not KEEP_PHOTO:
+        sets.append("cover = %s")
+        params.append(cover)
+    with db.transaction() as conn:
+        row = conn.execute("SELECT edits FROM events WHERE user_id = %s AND slug = %s FOR UPDATE", (user_id, slug)).fetchone()
+        if not row:
+            return None
+        if row["edits"] >= edit_limit:
+            return "limit"
+        conn.execute("UPDATE events SET " + ", ".join(sets) + " WHERE user_id = %s AND slug = %s", params + [user_id, slug])
+        return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
+
+
+def set_event_design(db: Database, user_id: int, slug: str, design: Dict[str, Any], logo: Any) -> Optional[Dict[str, Any]]:
+    """The Premium design and logo (bytes, None or KEEP_PHOTO). Not counted as a change of the details."""
+    sets, params = ["design = %s", "updated_at = now()"], [Jsonb(design)]
+    if logo is not KEEP_PHOTO:
+        sets.append("logo = %s")
+        params.append(logo)
+    db.run("UPDATE events SET " + ", ".join(sets) + " WHERE user_id = %s AND slug = %s", params + [user_id, slug])
+    return get_own_event(db, user_id, slug)
+
+
+def get_event_logo(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT e.logo, e.updated_at FROM events e JOIN users u ON u.id = e.user_id "
+                  "WHERE e.slug = %s AND e.logo IS NOT NULL AND u.disabled_at IS NULL", (slug,))
+
+
+def set_event_notify(db: Database, user_id: int, slug: str, on: bool) -> bool:
+    return db.run("UPDATE events SET notify = %s WHERE user_id = %s AND slug = %s", (on, user_id, slug)) == 1
+
+
+def delete_event(db: Database, user_id: int, slug: str) -> bool:
+    return db.run("DELETE FROM events WHERE user_id = %s AND slug = %s", (user_id, slug)) == 1
+
+
+def event_guests(db: Database, event_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, name, email, phone, people, note, answers, created_at FROM event_guests WHERE event_id = %s "
+                  "ORDER BY id DESC",
+                  (event_id,))
+
+
+def add_guest(db: Database, event_id: int, g: Dict[str, Any], cancel_hash: str, kept_max: int, pass_hash: Optional[str] = None) -> str:
+    """Join: "added", "again" (this email has already joined), "full" (not enough places) or "kept_max"."""
+    with db.transaction() as conn:
+        event = conn.execute("SELECT max_people FROM events WHERE id = %s FOR UPDATE", (event_id,)).fetchone()
+        if not event:
+            return "full"
+        if conn.execute("SELECT 1 FROM event_guests WHERE event_id = %s AND lower(email) = lower(%s)",
+                        (event_id, g["email"])).fetchone():
+            return "again"
+        taken = conn.execute("SELECT count(*) AS n, coalesce(sum(people), 0) AS people FROM event_guests WHERE event_id = %s",
+                             (event_id,)).fetchone()
+        if taken["n"] >= kept_max:
+            return "kept_max"
+        if event["max_people"] is not None and taken["people"] + g["people"] > event["max_people"]:
+            return "full"
+        conn.execute("INSERT INTO event_guests (event_id, name, email, phone, people, note, answers, cancel_hash, pass_hash) "
+                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     (event_id, g["name"], g["email"], g["phone"], g["people"], g["note"], Jsonb(g.get("answers", [])), cancel_hash,
+                      pass_hash))
+        return "added"
+
+
+def guest_by_pass(db: Database, pass_hash: str) -> Optional[Dict[str, Any]]:
+    """A guest and their event, from the link to the guest's event card (None if missing or the owner is suspended)."""
+    row = db.one("SELECT g.id AS guest_id, g.name AS guest_name, g.people AS guest_people, " + EVENT_COLUMNS + ", "
+                 + PREMIUM_EXPR + " AS premium FROM event_guests g JOIN events e ON e.id = g.event_id JOIN users u ON u.id = e.user_id "
+                 "WHERE g.pass_hash = %s AND u.disabled_at IS NULL", (pass_hash,))
+    return row
+
+
+def guest_by_cancel(db: Database, cancel_hash: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT g.id, g.name, g.people, e.slug, e.title FROM event_guests g JOIN events e ON e.id = g.event_id "
+                  "WHERE g.cancel_hash = %s", (cancel_hash,))
+
+
+def cancel_guest(db: Database, cancel_hash: str) -> bool:
+    return db.run("DELETE FROM event_guests WHERE cancel_hash = %s", (cancel_hash,)) == 1
+
+
+def delete_guest(db: Database, user_id: int, slug: str, guest_id: int) -> bool:
+    """The owner removes one guest."""
+    return db.run("DELETE FROM event_guests g USING events e WHERE g.event_id = e.id AND e.user_id = %s AND e.slug = %s "
+                  "AND g.id = %s", (user_id, slug, guest_id)) == 1
+
+
+def forget_old_guests(db: Database, days: int) -> int:
+    """Delete the guests of events that ended more than `days` ago, keeping how many people came."""
+    with db.transaction() as conn:
+        old = ("SELECT id FROM events WHERE coalesce(ends_at, starts_at) < now() - make_interval(days => %s) "
+               "AND EXISTS (SELECT 1 FROM event_guests g WHERE g.event_id = events.id)")
+        conn.execute("UPDATE events e SET past_people = coalesce(e.past_people, 0) + "
+                     "(SELECT coalesce(sum(people), 0) FROM event_guests g WHERE g.event_id = e.id) WHERE e.id IN (" + old + ")",
+                     (days,))
+        return conn.execute("DELETE FROM event_guests WHERE event_id IN (SELECT id FROM events WHERE "
+                            "coalesce(ends_at, starts_at) < now() - make_interval(days => %s))", (days,)).rowcount
+
+
+# ------------------------------------------------------------- invitations
+
+INVITE_COLUMNS = ("i.id, i.user_id, i.slug, i.kind, i.title, i.content, i.starts_at, i.ends_at, i.closes_at, i.utc_offset, "
+                  "i.palette, i.scenes, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, i.live_until, "
+                  "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id) AS replies, "
+                  "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id AND NOT r.coming) AS declined, "
+                  "(SELECT coalesce(sum(r.people), 0) FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) AS coming")
+INVITE_FIELDS = ("kind", "title", "content", "starts_at", "ends_at", "closes_at", "utc_offset")
+STAGED_PHOTOS_MAX = 40          # photos uploaded but not saved with an invitation yet, per account
+
+
+def _invite_values(d: Dict[str, Any]) -> List[Any]:
+    return [Jsonb(d[k]) if k == "content" else d[k] for k in INVITE_FIELDS]
+
+
+def list_invitations(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.user_id = %s ORDER BY i.starts_at DESC, i.id DESC",
+                  (user_id,))
+
+
+def count_invitations(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM invitations WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_own_invitation(db: Database, user_id: int, slug: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.user_id = %s AND i.slug = %s", (user_id, slug))
+
+
+def get_public_invitation(db: Database, slug: str) -> Optional[Dict[str, Any]]:
+    """An invitation for its page, with the owner's plan (None if missing or the owner is suspended)."""
+    return db.one("SELECT " + INVITE_COLUMNS + ", " + PREMIUM_EXPR + " AS premium FROM invitations i "
+                  "JOIN users u ON u.id = i.user_id WHERE i.slug = %s AND u.disabled_at IS NULL", (slug,))
+
+
+def _photo_keys(content: Dict[str, Any]) -> List[str]:
+    keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
+    keys += [s.get("photo") or "" for s in content.get("photos") or []] + [content.get("logo") or ""]
+    return [k for k in keys if k]
+
+
+def usable_photo_keys(db: Database, user_id: int, invitation_id: Optional[int], keys: List[str]) -> set:
+    """Of these photo keys, the ones the owner may use: uploaded by them and not saved yet, or already in this invitation."""
+    if not keys:
+        return set()
+    rows = db.all("SELECT key FROM invitation_photos WHERE key = ANY(%s) AND user_id = %s AND "
+                  "(invitation_id IS NULL OR invitation_id = %s)", (keys, user_id, invitation_id or 0))
+    return {r["key"] for r in rows}
+
+
+def _attach_photos(conn: Any, user_id: int, invitation_id: int, content: Dict[str, Any]) -> None:
+    """Attach the uploaded photos the invitation uses, and delete its photos that it doesn't use any more."""
+    keys = _photo_keys(content)
+    conn.execute("UPDATE invitation_photos SET invitation_id = %s WHERE key = ANY(%s) AND user_id = %s AND invitation_id IS NULL",
+                 (invitation_id, keys, user_id))
+    conn.execute("DELETE FROM invitation_photos WHERE invitation_id = %s AND NOT (key = ANY(%s))", (invitation_id, keys))
+
+
+def create_invitation(db: Database, user_id: int, cost: Optional[int], free: int, d: Dict[str, Any]) -> Dict[str, Any]:
+    """A new invitation with a random slug. Costs credits like create_event."""
+    with db.transaction() as conn:
+        _take_credits(conn, user_id, cost, free)
+        for _ in range(20):
+            slug = new_slug()
+            if conn.execute("SELECT 1 FROM invitations WHERE slug = %s", (slug,)).fetchone():
+                continue
+            row = conn.execute("INSERT INTO invitations (user_id, slug, palette, live_until, " + ", ".join(INVITE_FIELDS) + ") VALUES (%s, %s, %s, %s, "
+                               + ", ".join(["%s"] * len(INVITE_FIELDS)) + ") RETURNING id",
+                               [user_id, slug, d.get("palette", ""), d.get("live_until")] + _invite_values(d)).fetchone()
+            _attach_photos(conn, user_id, row["id"], d["content"])
+            conn.execute("UPDATE users SET invitations_created = invitations_created + 1 WHERE id = %s", (user_id,))
+            _spend_credits(conn, user_id, cost, "invitation", slug)
+            return conn.execute("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.id = %s", (row["id"],)).fetchone()
+    raise RuntimeError("could not allocate a unique invitation slug")
+
+
+def update_invitation(db: Database, user_id: int, slug: str, edit_limit: int, d: Dict[str, Any]) -> Any:
+    """Change the details: the row, "limit" (no changes left) or None (no such invitation). The kind stays."""
+    fields = [k for k in INVITE_FIELDS if k != "kind"]
+    with db.transaction() as conn:
+        row = conn.execute("SELECT id, edits FROM invitations WHERE user_id = %s AND slug = %s FOR UPDATE", (user_id, slug)).fetchone()
+        if not row:
+            return None
+        if row["edits"] >= edit_limit:
+            return "limit"
+        conn.execute("UPDATE invitations SET " + ", ".join(k + " = %s" for k in fields) + ", edits = edits + 1, updated_at = now() "
+                     "WHERE id = %s", [Jsonb(d[k]) if k == "content" else d[k] for k in fields] + [row["id"]])
+        _attach_photos(conn, user_id, row["id"], d["content"])
+        return conn.execute("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.id = %s", (row["id"],)).fetchone()
+
+
+def set_invitation_design(db: Database, user_id: int, slug: str, palette: str, scenes: List[str]) -> Optional[Dict[str, Any]]:
+    """The palette and the scenes in the middle: not counted as a change."""
+    db.run("UPDATE invitations SET palette = %s, scenes = %s, updated_at = now() WHERE user_id = %s AND slug = %s",
+           (palette, Jsonb(scenes), user_id, slug))
+    return get_own_invitation(db, user_id, slug)
+
+
+def set_invitation_flag(db: Database, user_id: int, slug: str, flag: str, on: bool) -> bool:
+    """notify (email the owner about replies) or replies_on (guests can reply)."""
+    assert flag in ("notify", "replies_on")
+    return db.run("UPDATE invitations SET " + flag + " = %s WHERE user_id = %s AND slug = %s", (on, user_id, slug)) == 1
+
+
+def delete_invitation(db: Database, user_id: int, slug: str) -> bool:
+    return db.run("DELETE FROM invitations WHERE user_id = %s AND slug = %s", (user_id, slug)) == 1
+
+
+def add_invitation_photo(db: Database, user_id: int, photo: bytes) -> Optional[str]:
+    """Keep an uploaded photo until the invitation is saved: its key, or None if the account has too many waiting."""
+    with db.transaction() as conn:
+        conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+        waiting = conn.execute("SELECT count(*) AS n FROM invitation_photos WHERE user_id = %s AND invitation_id IS NULL",
+                               (user_id,)).fetchone()["n"]
+        if waiting >= STAGED_PHOTOS_MAX:
+            return None
+        key = secrets.token_hex(8)
+        conn.execute("INSERT INTO invitation_photos (key, user_id, photo) VALUES (%s, %s, %s)", (key, user_id, photo))
+        return key
+
+
+def get_own_invitation_photo(db: Database, user_id: int, key: str) -> Optional[bytes]:
+    row = db.one("SELECT photo FROM invitation_photos WHERE key = %s AND user_id = %s", (key, user_id))
+    return bytes(row["photo"]) if row else None
+
+
+def get_public_invitation_photo(db: Database, slug: str, key: str) -> Optional[Dict[str, Any]]:
+    """A photo of an invitation for its page, with the invitation's end (None if missing or the owner is suspended)."""
+    return db.one("SELECT p.photo, i.ends_at FROM invitation_photos p JOIN invitations i ON i.id = p.invitation_id "
+                  "JOIN users u ON u.id = i.user_id WHERE p.key = %s AND i.slug = %s AND u.disabled_at IS NULL", (key, slug))
+
+
+def invitation_replies(db: Database, invitation_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, name, coming, people, message, company, job_title, diet, vehicle, created_at "
+                  "FROM invitation_replies WHERE invitation_id = %s "
+                  "ORDER BY created_at DESC, id DESC", (invitation_id,))
+
+
+def add_invitation_reply(db: Database, invitation_id: int, r: Dict[str, Any], kept_max: int) -> str:
+    """ok, or kept_max (too many replies, against abuse)."""
+    with db.transaction() as conn:
+        if not conn.execute("SELECT 1 FROM invitations WHERE id = %s FOR UPDATE", (invitation_id,)).fetchone():
+            return "gone"
+        if conn.execute("SELECT count(*) AS n FROM invitation_replies WHERE invitation_id = %s",
+                        (invitation_id,)).fetchone()["n"] >= kept_max:
+            return "kept_max"
+        conn.execute("INSERT INTO invitation_replies (invitation_id, name, coming, people, message, company, job_title, diet, vehicle) "
+                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     (invitation_id, r["name"], r["coming"], r["people"], r["message"], r.get("company", ""),
+                      r.get("job_title", ""), r.get("diet", ""), r.get("vehicle", "")))
+        return "ok"
+
+
+def delete_invitation_reply(db: Database, user_id: int, slug: str, reply_id: int) -> bool:
+    return db.run("DELETE FROM invitation_replies r USING invitations i WHERE r.invitation_id = i.id AND i.user_id = %s "
+                  "AND i.slug = %s AND r.id = %s", (user_id, slug, reply_id)) == 1
+
+
+def forget_old_invitations(db: Database, days: int) -> int:
+    """Delete the replies and photos of invitations that ended more than `days` ago (keeping how many came), and photos
+    that were uploaded more than a day ago but never saved with an invitation. Returns how many replies were deleted."""
+    with db.transaction() as conn:
+        old = "SELECT id FROM invitations WHERE ends_at < now() - make_interval(days => %s)"
+        conn.execute("UPDATE invitations i SET past_coming = coalesce(i.past_coming, 0) + (SELECT coalesce(sum(people), 0) "
+                     "FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) WHERE i.id IN (" + old + ") "
+                     "AND EXISTS (SELECT 1 FROM invitation_replies r WHERE r.invitation_id = i.id)", (days,))
+        removed = conn.execute("DELETE FROM invitation_replies WHERE invitation_id IN (" + old + ")", (days,)).rowcount
+        conn.execute("DELETE FROM invitation_photos WHERE invitation_id IN (" + old + ")", (days,))
+        conn.execute("DELETE FROM invitation_photos WHERE invitation_id IS NULL AND created_at < now() - interval '1 day'")
+        return removed
+
+
+# ==================================================================== JOBS
+
+JOB_FIELDS = ("title", "company", "company_site", "company_about", "job_type", "workplace", "city", "country", "remote_from",
+              "vacancies", "salary_kind", "salary_min", "salary_max", "currency", "salary_period", "experience", "education",
+              "duties", "requirements", "benefits", "hours", "apply_until", "utc_offset", "contact", "profile_id", "form", "listed")
+JOB_JSON = ("contact", "form")
+JOB_COLUMNS = ("j.id, j.number, j.user_id, j.status, " + ", ".join("j." + f for f in JOB_FIELDS) + ", "
+               "j.logo IS NOT NULL AS has_logo, j.approved_at, j.hidden_at, j.edits, j.live_until, j.published_at, "
+               "j.closed_at, j.created_at, j.updated_at, "
+               "(SELECT count(*) FROM job_applications a WHERE a.job_id = j.id AND a.confirmed_at IS NOT NULL) AS applicants, "
+               "(SELECT count(*) FROM job_applications a WHERE a.job_id = j.id AND a.confirmed_at IS NOT NULL "
+               "AND a.seen_at IS NULL) AS unseen")
+DRAFTS_MAX = 20
+
+
+def _job_values(d: Dict[str, Any]) -> List[Any]:
+    return [Jsonb(d[k]) if k in JOB_JSON else d[k] for k in JOB_FIELDS]
+
+
+def list_jobs(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.user_id = %s ORDER BY j.id DESC", (user_id,))
+
+
+def count_jobs(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM job_posts WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_own_job(db: Database, user_id: int, number: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.user_id = %s AND j.number = %s", (user_id, number))
+
+
+def get_public_job(db: Database, number: int) -> Optional[Dict[str, Any]]:
+    """A job for its page, with the owner's plan (None if missing or the owner is suspended). Drafts too: the page
+    shows them only to their owner."""
+    return db.one("SELECT " + JOB_COLUMNS + ", " + PREMIUM_EXPR + " AS premium FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.number = %s AND u.disabled_at IS NULL", (number,))
+
+
+def get_job_logo(db: Database, number: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT j.logo, j.updated_at FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.number = %s AND j.logo IS NOT NULL AND j.status <> 'draft' AND u.disabled_at IS NULL", (number,))
+
+
+def get_own_job_logo(db: Database, user_id: int, number: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT logo, updated_at FROM job_posts WHERE user_id = %s AND number = %s AND logo IS NOT NULL", (user_id, number))
+
+
+def create_job(db: Database, user_id: int, d: Dict[str, Any], logo: Optional[bytes]) -> Any:
+    """A new draft: the row, or "drafts" when the account already has DRAFTS_MAX drafts."""
+    with db.transaction() as conn:
+        conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+        if conn.execute("SELECT count(*) AS n FROM job_posts WHERE user_id = %s AND status = 'draft'",
+                        (user_id,)).fetchone()["n"] >= DRAFTS_MAX:
+            return "drafts"
+        row = conn.execute("INSERT INTO job_posts (user_id, logo, " + ", ".join(JOB_FIELDS) + ") VALUES (%s, %s, "
+                           + ", ".join(["%s"] * len(JOB_FIELDS)) + ") RETURNING number",
+                           [user_id, logo] + _job_values(d)).fetchone()
+        return conn.execute("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.number = %s", (row["number"],)).fetchone()
+
+
+def update_job(db: Database, user_id: int, number: int, edit_limit: int, d: Dict[str, Any], logo: Any) -> Any:
+    """Change the details: the row, "limit" (no changes left) or None. Changes count only once the job was
+    published. logo: bytes, None or KEEP_PHOTO."""
+    sets = [k + " = %s" for k in JOB_FIELDS] + ["edits = edits + (published_at IS NOT NULL)::int", "updated_at = now()"]
+    params: List[Any] = _job_values(d)
+    if logo is not KEEP_PHOTO:
+        sets.append("logo = %s")
+        params.append(logo)
+    with db.transaction() as conn:
+        row = conn.execute("SELECT edits, published_at FROM job_posts WHERE user_id = %s AND number = %s FOR UPDATE",
+                           (user_id, number)).fetchone()
+        if not row:
+            return None
+        if row["published_at"] is not None and row["edits"] >= edit_limit:
+            return "limit"
+        conn.execute("UPDATE job_posts SET " + ", ".join(sets) + " WHERE user_id = %s AND number = %s", params + [user_id, number])
+        return conn.execute("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.number = %s", (number,)).fetchone()
+
+
+def publish_job(db: Database, user_id: int, number: int, cost: Optional[int], free: int, live_until: Any) -> Any:
+    """Draft -> open. The first time, it costs `cost` credits (QuotaReached), sets the posting date and, on
+    Basic, live_until; an account with an approved job gets this one approved too. Returns the row or None."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT status, published_at FROM job_posts WHERE user_id = %s AND number = %s FOR UPDATE",
+                           (user_id, number)).fetchone()
+        if not row:
+            return None
+        if row["published_at"] is None:
+            _take_credits(conn, user_id, cost, free)
+            trusted = conn.execute("SELECT 1 FROM job_posts WHERE user_id = %s AND approved_at IS NOT NULL LIMIT 1",
+                                   (user_id,)).fetchone() is not None
+            conn.execute("UPDATE job_posts SET status = 'open', published_at = now(), live_until = %s, closed_at = NULL, "
+                         "approved_at = CASE WHEN %s THEN now() END, updated_at = now() WHERE user_id = %s AND number = %s",
+                         (live_until, trusted, user_id, number))
+            _spend_credits(conn, user_id, cost, "job", str(number))
+        else:
+            conn.execute("UPDATE job_posts SET status = 'open', closed_at = NULL, updated_at = now() "
+                         "WHERE user_id = %s AND number = %s", (user_id, number))
+        return conn.execute("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.number = %s", (number,)).fetchone()
+
+
+def set_job_status(db: Database, user_id: int, number: int, status: str) -> Optional[Dict[str, Any]]:
+    """Pause or close a published job (opening again goes through publish_job)."""
+    db.run("UPDATE job_posts SET status = %s, closed_at = CASE WHEN %s = 'closed' THEN now() END, updated_at = now() "
+           "WHERE user_id = %s AND number = %s AND published_at IS NOT NULL", (status, status, user_id, number))
+    return get_own_job(db, user_id, number)
+
+
+def set_job_listed(db: Database, user_id: int, number: int, listed: bool) -> bool:
+    return db.run("UPDATE job_posts SET listed = %s, updated_at = now() WHERE user_id = %s AND number = %s",
+                  (listed, user_id, number)) == 1
+
+
+def delete_job(db: Database, user_id: int, number: int) -> bool:
+    return db.run("DELETE FROM job_posts WHERE user_id = %s AND number = %s", (user_id, number)) == 1
+
+
+JOB_HIDE_REPORTS = 3                 # reports from different visitors that hide a job until an admin checks it
+
+
+def add_job_report(db: Database, job_id: int, visitor: str, reason: str, details: str) -> bool:
+    """False if this visitor already reported the job. The third open report hides the job from Find jobs."""
+    with db.transaction() as conn:
+        added = conn.execute("INSERT INTO job_reports (job_id, visitor, reason, details) VALUES (%s, %s, %s, %s) "
+                             "ON CONFLICT (job_id, visitor) DO NOTHING RETURNING id", (job_id, visitor, reason, details)).fetchone()
+        if added:
+            conn.execute("UPDATE job_posts SET hidden_at = now() WHERE id = %s AND hidden_at IS NULL AND "
+                         "(SELECT count(*) FROM job_reports WHERE job_id = %s AND reviewed_at IS NULL) >= %s",
+                         (job_id, job_id, JOB_HIDE_REPORTS))
+        return added is not None
+
+
+# ----------------------------------------------------------- applications
+
+APPLICATION_COLUMNS = ("a.id, a.job_id, a.seq, a.confirmed_at, a.email_checked, a.resends, a.name, a.email, a.phone, a.city, "
+                       "a.experience, a.details, a.answers, a.status, a.rating, a.notes, a.seen_at, a.created_at, a.updated_at")
+UNCONFIRMED_HOURS = 48
+
+
+def get_job_by_id(db: Database, job_id: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.id = %s", (job_id,))
+
+
+def _add_status(conn: Any, application_id: int, status: str, by_owner: bool, detail: str = "") -> None:
+    conn.execute("INSERT INTO job_events (application_id, kind, status, by_owner, detail) VALUES (%s, 'status', %s, %s, %s)",
+                 (application_id, status, by_owner, detail))
+
+
+def add_application(db: Database, job_id: int, a: Dict[str, Any], token_hash: Callable[[int, int], str], confirmed: bool,
+                    kept_max: int) -> Any:
+    """A new application: its row, "again" (this email already applied to the job) or "kept_max". Confirmed at
+    once when no email is sent; otherwise it waits for the applicant's click. An earlier unconfirmed application
+    from the same email for the same job is replaced."""
+    with db.transaction() as conn:
+        if not conn.execute("SELECT 1 FROM job_posts WHERE id = %s FOR UPDATE", (job_id,)).fetchone():
+            return None
+        if conn.execute("SELECT 1 FROM job_applications WHERE job_id = %s AND lower(email) = lower(%s) "
+                        "AND confirmed_at IS NOT NULL", (job_id, a["email"])).fetchone():
+            return "again"
+        conn.execute("DELETE FROM job_applications WHERE job_id = %s AND lower(email) = lower(%s) AND confirmed_at IS NULL",
+                     (job_id, a["email"]))
+        n = conn.execute("SELECT count(*) AS n, coalesce(max(seq), 0) AS last FROM job_applications WHERE job_id = %s",
+                         (job_id,)).fetchone()
+        if n["n"] >= kept_max:
+            return "kept_max"
+        row = conn.execute(
+            "INSERT INTO job_applications (job_id, seq, token_hash, confirmed_at, name, email, phone, city, experience, "
+            "details, answers) VALUES (%s, %s, %s, CASE WHEN %s THEN now() END, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            (job_id, n["last"] + 1, "pending-" + secrets.token_hex(16), confirmed, a["name"], a["email"], a["phone"], a["city"], a["experience"],
+             Jsonb(a["details"]), Jsonb(a["answers"]))).fetchone()
+        conn.execute("UPDATE job_applications SET token_hash = %s WHERE id = %s", (token_hash(row["id"], 0), row["id"]))
+        if confirmed:
+            _add_status(conn, row["id"], "new", False)
+        return conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (row["id"],)).fetchone()
+
+
+def application_by_token(db: Database, token_hash: str) -> Optional[Dict[str, Any]]:
+    """An application by the hash of its tracking code (None if missing, or the job's owner is suspended)."""
+    return db.one("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a JOIN job_posts j ON j.id = a.job_id "
+                  "JOIN users u ON u.id = j.user_id WHERE a.token_hash = %s AND u.disabled_at IS NULL", (token_hash,))
+
+
+def confirm_application(db: Database, application_id: int) -> str:
+    """The applicant clicked the link in their email: "ok", "done" (already confirmed) or "again" (this email
+    has meanwhile been used for another confirmed application to the job)."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT job_id, email, confirmed_at FROM job_applications WHERE id = %s FOR UPDATE",
+                           (application_id,)).fetchone()
+        if not row:
+            return "gone"
+        if row["confirmed_at"]:
+            return "done"
+        conn.execute("SELECT 1 FROM job_posts WHERE id = %s FOR UPDATE", (row["job_id"],))
+        if conn.execute("SELECT 1 FROM job_applications WHERE job_id = %s AND lower(email) = lower(%s) "
+                        "AND confirmed_at IS NOT NULL", (row["job_id"], row["email"])).fetchone():
+            return "again"
+        conn.execute("UPDATE job_applications SET confirmed_at = now(), email_checked = true, updated_at = now() WHERE id = %s",
+                     (application_id,))
+        _add_status(conn, application_id, "new", False)
+        return "ok"
+
+
+def resend_application(db: Database, application_id: int, token_hash: Callable[[int, int], str],
+                       most: int) -> Optional[Dict[str, Any]]:
+    """A new tracking code for an unconfirmed application, at most `most` times (None otherwise)."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT resends FROM job_applications WHERE id = %s AND confirmed_at IS NULL AND resends < %s "
+                           "FOR UPDATE", (application_id, most)).fetchone()
+        if not row:
+            return None
+        return conn.execute("UPDATE job_applications SET token_hash = %s, resends = resends + 1, updated_at = now() "
+                            "WHERE id = %s RETURNING " + APPLICATION_COLUMNS.replace("a.", ""),
+                            (token_hash(application_id, row["resends"] + 1), application_id)).fetchone()
+
+
+def withdraw_application(db: Database, application_id: int) -> bool:
+    with db.transaction() as conn:
+        done = conn.execute("UPDATE job_applications SET status = 'withdrawn', updated_at = now() WHERE id = %s "
+                            "AND confirmed_at IS NOT NULL AND status NOT IN ('withdrawn', 'hired')", (application_id,)).rowcount
+        if done:
+            _add_status(conn, application_id, "withdrawn", False)
+        return bool(done)
+
+
+def application_events(db: Database, application_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, kind, status, detail, by_owner, created_at FROM job_events WHERE application_id = %s ORDER BY id",
+                  (application_id,))
+
+
+def job_emails_last_day(db: Database) -> int:
+    """Confirmation emails sent to applicants in the last 24 hours (for the reserve of the daily email limit)."""
+    return db.one("SELECT coalesce(sum(1 + resends), 0)::int AS n FROM job_applications WHERE created_at > now() - interval '24 hours' "
+                  "AND (confirmed_at IS NULL OR email_checked)")["n"]
+
+
+def forget_job_applications(db: Database, keep_days: int) -> Tuple[int, int]:
+    """Delete applications that were never confirmed (after UNCONFIRMED_HOURS), and every application of a job
+    that closed more than keep_days ago. Returns (unconfirmed, old)."""
+    with db.transaction() as conn:
+        unconfirmed = conn.execute("DELETE FROM job_applications WHERE confirmed_at IS NULL "
+                                   "AND created_at < now() - make_interval(hours => %s)", (UNCONFIRMED_HOURS,)).rowcount
+        old = conn.execute("DELETE FROM job_applications a USING job_posts j WHERE a.job_id = j.id AND j.published_at IS NOT NULL "
+                           "AND " + JOB_ENDED + " < now() - make_interval(days => %s)", (keep_days,)).rowcount
+        return unconfirmed, old
+
+
+# When a published job stopped taking applications: closed by the owner, or its last date (or its end on Basic).
+JOB_ENDED = ("CASE WHEN j.status = 'closed' THEN coalesce(j.closed_at, j.updated_at) "
+             "ELSE least(j.apply_until, coalesce(j.live_until, j.apply_until)) END")
+
+
+def list_applications(db: Database, job_id: int) -> List[Dict[str, Any]]:
+    """The confirmed applications of a job, with their latest interview (None if none or cancelled)."""
+    return db.all("SELECT " + APPLICATION_COLUMNS + ", i.starts_at AS interview_at, i.utc_offset AS interview_offset, "
+                  "i.response AS interview_response FROM job_applications a LEFT JOIN LATERAL (SELECT starts_at, utc_offset, "
+                  "response FROM job_interviews WHERE application_id = a.id AND cancelled_at IS NULL ORDER BY id DESC LIMIT 1) i "
+                  "ON true WHERE a.job_id = %s AND a.confirmed_at IS NOT NULL ORDER BY a.id DESC", (job_id,))
+
+
+def get_application(db: Database, job_id: int, seq: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.job_id = %s AND a.seq = %s "
+                  "AND a.confirmed_at IS NOT NULL", (job_id, seq))
+
+
+def mark_application_seen(db: Database, application_id: int) -> None:
+    db.run("UPDATE job_applications SET seen_at = now() WHERE id = %s AND seen_at IS NULL", (application_id,))
+
+
+def update_application(db: Database, job_id: int, seq: int, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The owner's status, rating (or None) and notes; a new status is added to the history."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT id, status FROM job_applications WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL "
+                           "FOR UPDATE", (job_id, seq)).fetchone()
+        if not row:
+            return None
+        if row["status"] == "withdrawn":                      # the applicant's own choice stays
+            changes = {k: v for k, v in changes.items() if k != "status"}
+        sets, params = ["updated_at = now()"], []
+        for key in ("status", "rating", "notes"):
+            if key in changes:
+                sets.append(key + " = %s")
+                params.append(changes[key])
+        conn.execute("UPDATE job_applications SET " + ", ".join(sets) + " WHERE id = %s", params + [row["id"]])
+        if "status" in changes and changes["status"] != row["status"]:
+            _add_status(conn, row["id"], changes["status"], True)
+        return conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (row["id"],)).fetchone()
+
+
+def set_applications_status(db: Database, job_id: int, seqs: List[int], status: str) -> int:
+    """Change the status of several applications at once (withdrawn ones stay withdrawn). Returns how many changed."""
+    with db.transaction() as conn:
+        rows = conn.execute("UPDATE job_applications SET status = %s, updated_at = now() WHERE job_id = %s AND seq = ANY(%s) "
+                            "AND confirmed_at IS NOT NULL AND status NOT IN (%s, 'withdrawn') RETURNING id",
+                            (status, job_id, seqs, status)).fetchall()
+        for r in rows:
+            _add_status(conn, r["id"], status, True)
+        return len(rows)
+
+
+def delete_application(db: Database, job_id: int, seq: int) -> bool:
+    return db.run("DELETE FROM job_applications WHERE job_id = %s AND seq = %s", (job_id, seq)) == 1
+
+
+# Interviews: one current invitation per application (a changed time updates it; a cancelled one stays in the history).
+INTERVIEW_COLUMNS = ("i.id, i.application_id, i.starts_at, i.utc_offset, i.kind, i.place, i.link, i.note, i.response, "
+                     "i.responded_at, i.cancelled_at, i.created_at, i.updated_at")
+
+
+def latest_interview(db: Database, application_id: int) -> Optional[Dict[str, Any]]:
+    """The newest interview of an application, also a cancelled one."""
+    return db.one("SELECT " + INTERVIEW_COLUMNS + " FROM job_interviews i WHERE i.application_id = %s ORDER BY i.id DESC LIMIT 1",
+                  (application_id,))
+
+
+def interview_defaults(db: Database, job_id: int) -> Optional[Dict[str, Any]]:
+    """Type, place, link, note and time zone of the job's last interview invitation, for the next one."""
+    return db.one("SELECT i.kind, i.place, i.link, i.note, i.utc_offset FROM job_interviews i "
+                  "JOIN job_applications a ON a.id = i.application_id WHERE a.job_id = %s ORDER BY i.id DESC LIMIT 1", (job_id,))
+
+
+def interview_clashes(db: Database, job_id: int, starts_at: Any, application_id: int, minutes: int) -> List[str]:
+    """Names of other applicants of the job with an interview less than `minutes` from this time."""
+    rows = db.all("SELECT a.name FROM job_interviews i JOIN job_applications a ON a.id = i.application_id "
+                  "WHERE a.job_id = %s AND a.id <> %s AND i.cancelled_at IS NULL AND a.status <> 'withdrawn' "
+                  "AND i.id = (SELECT max(id) FROM job_interviews WHERE application_id = a.id) "
+                  "AND abs(extract(epoch FROM i.starts_at - %s)) < %s ORDER BY i.starts_at",
+                  (job_id, application_id, starts_at, minutes * 60))
+    return [r["name"] for r in rows]
+
+
+def save_interview(db: Database, job_id: int, seq: int, d: Dict[str, Any], detail: str) -> Any:
+    """Invite to an interview, or change the current invitation. Sets the status to Invited.
+    Returns (application, interview, "new" | "changed"), or "withdrawn", or None."""
+    with db.transaction() as conn:
+        a = conn.execute("SELECT id, status FROM job_applications WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL "
+                         "FOR UPDATE", (job_id, seq)).fetchone()
+        if not a:
+            return None
+        if a["status"] == "withdrawn":
+            return "withdrawn"
+        current = conn.execute("SELECT id, starts_at FROM job_interviews WHERE application_id = %s AND cancelled_at IS NULL "
+                               "ORDER BY id DESC LIMIT 1", (a["id"],)).fetchone()
+        values = (d["starts_at"], d["utc_offset"], d["kind"], d["place"], d["link"], d["note"])
+        if current:
+            moved = current["starts_at"] != d["starts_at"]
+            conn.execute("UPDATE job_interviews SET starts_at = %s, utc_offset = %s, kind = %s, place = %s, link = %s, note = %s, "
+                         "response = CASE WHEN %s THEN NULL ELSE response END, "
+                         "responded_at = CASE WHEN %s THEN NULL ELSE responded_at END, updated_at = now() WHERE id = %s",
+                         values + (moved, moved, current["id"]))
+            how, iid = "changed", current["id"]
+        else:
+            iid = conn.execute("INSERT INTO job_interviews (application_id, starts_at, utc_offset, kind, place, link, note) "
+                               "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id", (a["id"],) + values).fetchone()["id"]
+            how = "new"
+        conn.execute("INSERT INTO job_events (application_id, kind, detail) VALUES (%s, 'interview', %s)",
+                     (a["id"], ("Interview changed: " if how == "changed" else "Invited to an interview: ") + detail))
+        if a["status"] != "invited":
+            conn.execute("UPDATE job_applications SET status = 'invited', updated_at = now() WHERE id = %s", (a["id"],))
+            _add_status(conn, a["id"], "invited", True)
+        app_row = conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (a["id"],)).fetchone()
+        iv = conn.execute("SELECT " + INTERVIEW_COLUMNS + " FROM job_interviews i WHERE i.id = %s", (iid,)).fetchone()
+        return app_row, iv, how
+
+
+def cancel_interview(db: Database, job_id: int, seq: int) -> Optional[Dict[str, Any]]:
+    """Cancel the current interview (the application keeps its status). Returns the cancelled interview."""
+    with db.transaction() as conn:
+        iv = conn.execute("UPDATE job_interviews i SET cancelled_at = now(), updated_at = now() FROM job_applications a "
+                          "WHERE a.id = i.application_id AND a.job_id = %s AND a.seq = %s AND i.cancelled_at IS NULL "
+                          "RETURNING " + INTERVIEW_COLUMNS, (job_id, seq)).fetchone()
+        if iv:
+            conn.execute("INSERT INTO job_events (application_id, kind, detail) VALUES (%s, 'interview', 'Interview cancelled')",
+                         (iv["application_id"],))
+        return iv
+
+
+def answer_interview(db: Database, application_id: int, response: str, label: str) -> str:
+    """The applicant's answer to the current invitation: "ok", "none" (no invitation), "past" or "withdrawn"."""
+    with db.transaction() as conn:
+        a = conn.execute("SELECT status FROM job_applications WHERE id = %s AND confirmed_at IS NOT NULL FOR UPDATE",
+                         (application_id,)).fetchone()
+        if not a:
+            return "none"
+        if a["status"] == "withdrawn":
+            return "withdrawn"
+        iv = conn.execute("SELECT id, starts_at FROM job_interviews WHERE application_id = %s AND cancelled_at IS NULL "
+                          "ORDER BY id DESC LIMIT 1", (application_id,)).fetchone()
+        if not iv:
+            return "none"
+        if not conn.execute("SELECT %s > now() AS ok", (iv["starts_at"],)).fetchone()["ok"]:
+            return "past"
+        conn.execute("UPDATE job_interviews SET response = %s, responded_at = now(), updated_at = now() WHERE id = %s",
+                     (response, iv["id"]))
+        conn.execute("INSERT INTO job_events (application_id, kind, detail, by_owner) VALUES (%s, 'answer', %s, false)",
+                     (application_id, label))
+        return "ok"
+
+
+def log_application_message(db: Database, job_id: int, seq: int, label: str) -> bool:
+    """"Email opened" in the owner's history (Softcard can't know whether it was sent)."""
+    return db.run("INSERT INTO job_events (application_id, kind, detail) SELECT id, 'message', %s FROM job_applications "
+                  "WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL", (label, job_id, seq)) == 1
+
+
+# Find jobs: the public list. A job is listed when it is open, the owner left "Show in Find jobs" on, it is
+# approved (the first job of an account is checked by an admin) and not hidden after reports.
+JOB_LISTED = ("j.status = 'open' AND j.listed AND j.approved_at IS NOT NULL AND j.hidden_at IS NULL AND u.disabled_at IS NULL "
+              "AND j.apply_until > now() AND (j.live_until IS NULL OR j.live_until > now())")
+LIST_COLUMNS = ("j.number, j.title, j.company, j.city, j.country, j.workplace, j.job_type, j.remote_from, j.salary_kind, "
+                "j.salary_min, j.salary_max, j.currency, j.salary_period, j.experience, j.education, j.published_at, "
+                "j.apply_until, j.updated_at, j.utc_offset, j.logo IS NOT NULL AS has_logo, "
+                "left(j.duties, 3000) AS duties, left(j.requirements, 3000) AS requirements")
+
+
+def listed_jobs(db: Database, limit: int) -> List[Dict[str, Any]]:
+    """Every job in Find jobs, newest first."""
+    return db.all("SELECT " + LIST_COLUMNS + " FROM job_posts j JOIN users u ON u.id = j.user_id WHERE " + JOB_LISTED +
+                  " ORDER BY j.published_at DESC, j.number DESC LIMIT %s", (limit,))
+
+
+def job_is_listed(db: Database, number: int) -> bool:
+    return db.one("SELECT 1 AS x FROM job_posts j JOIN users u ON u.id = j.user_id WHERE j.number = %s AND " + JOB_LISTED,
+                  (number,)) is not None
+
+
+def listed_jobs_for_sitemap(db: Database, limit: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT j.number, j.title, j.company, j.city, j.workplace, j.updated_at FROM job_posts j "
+                  "JOIN users u ON u.id = j.user_id WHERE " + JOB_LISTED + " ORDER BY j.updated_at DESC LIMIT %s", (limit,))
+
+
+# Admin: the first public job of an account waits for a check; reported jobs.
+ADMIN_JOB_COLUMNS = ("j.number, j.title, j.company, j.city, j.country, j.workplace, j.status, j.listed, j.approved_at, "
+                     "j.hidden_at, j.published_at, j.updated_at, j.apply_until, j.utc_offset, j.salary_kind, j.salary_min, "
+                     "j.salary_max, j.currency, j.salary_period, j.remote_from, j.duties, j.user_id, u.email, "
+                     "u.disabled_at, j.logo IS NOT NULL AS has_logo, "
+                     "(SELECT count(*) FROM job_reports r WHERE r.job_id = j.id AND r.reviewed_at IS NULL)::int AS open_reports")
+
+
+def admin_jobs_to_check(db: Database, limit: int = 200) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + ADMIN_JOB_COLUMNS + " FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.status IN ('open', 'paused') AND j.listed AND j.approved_at IS NULL AND j.hidden_at IS NULL "
+                  "AND u.disabled_at IS NULL ORDER BY j.published_at LIMIT %s", (limit,))
+
+
+def admin_reported_jobs(db: Database, limit: int = 200) -> List[Dict[str, Any]]:
+    rows = db.all("SELECT " + ADMIN_JOB_COLUMNS + ", j.id FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.status <> 'draft' AND (j.hidden_at IS NOT NULL OR EXISTS (SELECT 1 FROM job_reports r "
+                  "WHERE r.job_id = j.id AND r.reviewed_at IS NULL)) ORDER BY j.hidden_at DESC NULLS LAST, j.updated_at DESC LIMIT %s",
+                  (limit,))
+    for r in rows:
+        r["reports"] = db.all("SELECT reason, details, created_at, reviewed_at FROM job_reports WHERE job_id = %s "
+                              "ORDER BY id DESC LIMIT 20", (r["id"],))
+    return rows
+
+
+def admin_job_action(db: Database, number: int, action: str) -> Optional[Dict[str, Any]]:
+    """approve: show in Find jobs (also after reports); hide: keep out of Find jobs. Open reports count as checked."""
+    with db.transaction() as conn:
+        if action == "approve":
+            row = conn.execute("UPDATE job_posts SET approved_at = coalesce(approved_at, now()), hidden_at = NULL "
+                               "WHERE number = %s AND status <> 'draft' RETURNING id, user_id", (number,)).fetchone()
+        else:
+            row = conn.execute("UPDATE job_posts SET hidden_at = coalesce(hidden_at, now()) WHERE number = %s "
+                               "AND status <> 'draft' RETURNING id, user_id", (number,)).fetchone()
+        if row:
+            conn.execute("UPDATE job_reports SET reviewed_at = now() WHERE job_id = %s AND reviewed_at IS NULL", (row["id"],))
+        return row
+
+
+def admin_job_counts(db: Database) -> Dict[str, int]:
+    return db.one("SELECT (SELECT count(*) FROM job_posts j JOIN users u ON u.id = j.user_id WHERE j.status IN ('open', 'paused') "
+                  "AND j.listed AND j.approved_at IS NULL AND j.hidden_at IS NULL AND u.disabled_at IS NULL)::int AS to_check, "
+                  "(SELECT count(DISTINCT job_id) FROM job_reports WHERE reviewed_at IS NULL)::int AS reported")
