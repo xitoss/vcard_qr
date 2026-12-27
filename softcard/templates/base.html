@@ -103,11 +103,11 @@
         </div>
         <div class="side-meter">
           {% if cr.total is none %}
-          <p><span>Events and invitations</span><strong>No limit</strong></p>
+          <p><span>Features</span><strong>No limit, no credits</strong></p>
           {% else %}
           <p><span>Credits left</span><strong>{{ cr.left }} of {{ cr.total }}</strong></p>
           <span class="meter{{ ' full' if not cr.left }}" aria-hidden="true"><span data-meter="{{ (100 * [cr.used, cr.total]|min / cr.total)|round|int if cr.total else 100 }}"></span></span>
-          <p class="side-meter-note">A new event or invitation uses 1 credit. <a href="/account#credits">Details</a></p>
+          <p class="side-meter-note">Credits pay for every feature except profiles. <a href="/account#credits">Details</a></p>
           {% endif %}
         </div>
         {% if not side.plan.premium %}<a class="btn btn-sm side-upgrade" href="/account#plan">{{ icon("star", "i-sm") }} Upgrade to Premium</a>{% endif %}

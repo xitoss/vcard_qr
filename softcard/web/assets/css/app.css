@@ -908,6 +908,11 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .stats-table summary { padding: 14px 24px; font-weight: 600; color: var(--ink-3); cursor: pointer; }
 .credit-buy-title { margin: 0 0 10px; font-size: 15px; }
 .card-head-end { margin-left: auto; }
+.credit-premium { display: flex; align-items: center; gap: 6px; }
+.credit-premium .i { color: var(--gold); flex: none; }
+/* Cards that are links, and the title links inside cards: no underline on hover. */
+a.card:hover, a.card:focus-visible, .credit-pack:hover, .credit-pack:focus-visible,
+.card h2 a:hover, .card h3 a:hover, .ov-list-main a:hover { text-decoration: none; }
 .credit-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .credit-pack { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
 .credit-packs + .help { margin-top: 10px; }
