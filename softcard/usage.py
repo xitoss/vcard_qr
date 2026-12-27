@@ -5,7 +5,8 @@ usage_settings and the newest one is in use. Without a row, DEFAULTS apply.
 
 Credits: a Basic account has the free credits of the settings, plus its rows in
 credit_entries (repo.credit_totals). Creating something that costs credits
-(see COSTS) takes them away; an admin's gift or, later, a purchase adds some.
+(see COSTS) takes them away; an admin's gift or a credit pack bought through
+Paddle (handle_purchase; the packs are set in Prices, pricing.PACKS) adds some.
 Deleting doesn't give credits back. Premium accounts use no credits and have no
 limit. Profiles don't use credits: they keep their own limit (LIMITS).
 
@@ -116,6 +117,36 @@ def credits(user: Dict[str, Any]) -> Dict[str, Any]:
     total = free_credits() + t["added"]
     return {"premium": False, "free": free_credits(), "added": t["added"], "total": total, "used": t["used"],
             "left": max(0, total - t["used"])}
+
+
+def handle_purchase(event_id: str, event_type: str, data: Dict[str, Any]) -> Optional[str]:
+    """A completed Paddle transaction: add the credits of the packs it paid for. None when it isn't a
+    credit purchase. Each transaction counts once (its id is the ref), whether from a webhook or from
+    reconcile.py. The number of credits comes from our own prices, never from the browser."""
+    from . import pricing
+    custom = data.get("custom_data") or {}
+    if custom.get("purpose") != "credits":
+        return None
+    user_id, txn = str(custom.get("user_id") or ""), str(data.get("id") or "")
+    if not user_id.isdecimal() or not txn:
+        current_app.logger.warning("paddle %s %s: credit purchase without an account", event_type, event_id)
+        return "invalid"
+    n = 0
+    for item in data.get("items") or []:
+        price = (item.get("price") or {}).get("id") or item.get("price_id") or ""
+        quantity = item.get("quantity") or 1
+        n += pricing.pack_credits(str(price)) * (int(quantity) if str(quantity).isdecimal() else 1)
+    if n <= 0:
+        current_app.logger.warning("paddle %s %s: credit purchase with an unknown price", event_type, event_id)
+        return "wrong-price"
+    # Account ids start again at 1 in a new database: never give credits to an account newer than the payment.
+    if not repo.user_existed(_db(), int(user_id), str(data.get("created_at") or datetime.now(timezone.utc).isoformat())):
+        current_app.logger.warning("paddle %s %s: credits for an unknown account %s", event_type, event_id, user_id)
+        return "unknown-user"
+    added = repo.add_credits(_db(), int(user_id), n, "purchase", txn)
+    current_app.logger.info("paddle %s %s: %s %d credits for user %s", event_type, event_id,
+                            "added" if added else "already had", n, user_id)
+    return "ok" if added else "duplicate"
 
 
 def for_new(user: Dict[str, Any], what: str) -> Dict[str, Any]:

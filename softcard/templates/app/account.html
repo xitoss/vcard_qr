@@ -121,7 +121,19 @@
             <dt>Used</dt><dd>{{ credits.used }}</dd>
           </dl>
           <p class="help">A new event or invitation uses 1 credit. Changing one is free, and deleting one doesn't give its credit back.</p>
+          {% if packs %}
+          <div>
+            <h3 class="credit-buy-title">Buy credits</h3>
+            <div class="credit-packs">
+              {% for p in packs %}
+              <a class="credit-pack" href="/checkout?credits={{ p.kind }}"><strong>{{ p.credits }} credits</strong><span>{{ p.label }}</span></a>
+              {% endfor %}
+            </div>
+            <p class="help">A one-time payment, no subscription. Credits don't expire. Or choose <a href="#plan">Premium</a> for no limit.</p>
+          </div>
+          {% else %}
           <div class="note-box">{{ icon("info") }}<span><strong>Credit packs are coming soon.</strong> You'll be able to buy more credits once, with no subscription. Until then, <a href="#plan">Premium</a> has no limit.</span></div>
+          {% endif %}
         {% endif %}
         <div class="credit-table">
           <table>

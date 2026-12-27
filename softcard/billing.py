@@ -4,6 +4,7 @@
   POST /api/paddle/webhook           Paddle notifications (signed); keeps subscriptions in sync
   POST /api/checkout/confirm         {transaction}; asks Paddle about a payment whose webhook isn't here yet
   GET  /api/account/plan             {"premium": bool}; polled after checkout until the webhook lands
+  GET  /api/account/credits?txn=...  {"added": bool}; the same for a credit pack
   POST /api/account/billing-portal   {"url": ...} one-time link to Paddle's customer portal
 
 Checkout itself runs in the browser (Paddle.js overlay, see js/checkout.js) on
@@ -12,8 +13,9 @@ payment link" in the Paddle dashboard. The account id travels in the checkout's
 customData, which Paddle copies to the subscription and sends back in every
 webhook.
 
-One-time sponsorships (sponsors.py) use the same webhook: transaction.completed
-events that carry a sponsor token are passed to sponsors.handle_transaction.
+One-time payments use the same webhook: transaction.completed events for a
+credit pack go to usage.handle_purchase, those that carry a sponsor token to
+sponsors.handle_transaction.
 
 Settings (environment): PADDLE_ENV (sandbox | production), PADDLE_CLIENT_TOKEN,
 PADDLE_WEBHOOK_SECRET and PADDLE_API_KEY (customer portal, reading prices, and
@@ -30,7 +32,7 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request
 
-from . import paddle, pricing, reconcile, repo, sponsors
+from . import paddle, pricing, reconcile, repo, sponsors, usage
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 
 bp = Blueprint("billing", __name__)
@@ -144,6 +146,7 @@ def checkout_page():
       ?_ptxn=txn_...          a link made by Paddle (pay an invoice, update a card); Paddle.js opens it
       ?sponsor=<token>        a sponsorship created by the form on /sponsor
       ?plan=month|year        Premium; needs a login, so that the right account is upgraded
+      ?credits=pack1          a credit pack (pricing.PACKS); needs a login too
 
     js/checkout.js adds &paid=1&txn=txn_... when Paddle has taken the payment, so that
     reloading the page keeps waiting for the webhook instead of offering to
@@ -158,6 +161,8 @@ def checkout_page():
         return _sponsor_checkout(request.args["sponsor"])
     if request.args.get("plan") in ("month", "year"):
         return _premium_checkout()
+    if request.args.get("credits") in pricing.PACKS:
+        return _credits_checkout()
     return _checkout("choose")
 
 
@@ -180,6 +185,24 @@ def _premium_checkout():
         other=prices["month" if plan == "year" else "year"],
         trial_days=offer["trial_days"], trial_used=offer["trial_used"],
         charge_on=first_charge(plan, datetime.now(timezone.utc).date(), offer["trial_days"]))
+
+
+@login_required
+def _credits_checkout():
+    user, kind = current_user(), request.args["credits"]
+    paid = request.args.get("paid") == "1"
+    if user["plan_info"]["premium"] and not paid:
+        return _checkout("credits-premium")
+    pack = next((p for p in pricing.credit_packs() if p["kind"] == kind), None)
+    if not pack or not _cfg("PADDLE_CLIENT_TOKEN"):
+        return _checkout("unavailable")
+    return _checkout("credits", {
+        "items": [{"priceId": pack["id"], "quantity": 1}],
+        "customer": {"email": user["email"]},
+        "customData": {"user_id": str(user["id"]), "purpose": "credits"},
+        "settings": {"allowLogout": False},
+    }, {"url": "/api/account/credits", "key": "added", "txn": True}, paid=paid, pack=pack,
+        credits=usage.credits(user), others=[p for p in pricing.credit_packs() if p["kind"] != kind])
 
 
 def _sponsor_checkout(token: str):
@@ -232,7 +255,10 @@ def paddle_webhook():
     except (ValueError, KeyError, TypeError):
         return api_error("Invalid event.", 400)
     if event_type == "transaction.completed":
-        return jsonify(ok=True, result=sponsors.handle_transaction(str(event_id), str(event_type), data) or "ignored")
+        result = usage.handle_purchase(str(event_id), str(event_type), data)
+        if result is None:
+            result = sponsors.handle_transaction(str(event_id), str(event_type), data)
+        return jsonify(ok=True, result=result or "ignored")
     if not str(event_type).startswith("subscription."):
         return jsonify(ok=True, result="ignored")
     fields = paddle.subscription_fields(data)
@@ -271,6 +297,15 @@ def api_confirm():
 @api_login_required
 def api_plan():
     return jsonify(premium=current_user()["plan_info"]["premium"])
+
+
+@bp.get("/api/account/credits")
+@api_login_required
+def api_credits():
+    """Has the credit pack bought in this transaction been added to the account?"""
+    txn = request.args.get("txn", "")
+    added = bool(TRANSACTION_RE.match(txn)) and repo.has_purchase(db(), current_user()["id"], txn)
+    return jsonify(added=added)
 
 
 @bp.post("/api/account/billing-portal")

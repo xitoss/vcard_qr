@@ -127,7 +127,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
 | S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
-| T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits and emails done on dev. Buying credits (Paddle packs) to do |
+| T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
 
 ### A. Save contact opens directly on the phone
 
@@ -735,4 +735,5 @@ Basic users get a number of free credits to spend on any feature except profiles
 - No Softcard branding on any plan.
 - **Settings > Usage** also holds the limits that were server settings before: profiles on Basic (3) and Premium (25), changes to an event's or invitation's details (5 each), and the days a Basic event or invitation stays live (90 each). The days count from when it was made, and its date must fall within them, so an event can't be moved to a new date and used again. After them, guests see that it has ended and the owner can't change it. Premium has no end; when an account becomes Premium, what it made on Basic has no end either. What was made before this release has no end.
 
-**Next: buying credits.** Three one-time Paddle products: 5, 10 and 15 credits. A paid transaction adds a `purchase` line with the Paddle transaction ID as its reference; that reference is unique, so a webhook that arrives twice adds the credits once. Still to decide: the prices, whether bought credits expire, and where Basic users buy them (the sidebar, the Events and Invitations pages, Account).
+- **Account > Credits** shows what's left, the history (free credits, gifts, purchases, each event or invitation; gift notes stay admin-only) and the packs to buy.
+- **Buying credits:** up to 3 packs, set in the admin panel under **Prices > Credit packs**: one product in Paddle with a one-time price per pack, and the number of credits typed next to each price ID. Checkout is `/checkout?credits=pack1` (Basic only). The webhook (or the daily payments check) adds the credits of the price, times the quantity, with the Paddle transaction ID as the reference, so a payment counts once. The number of credits always comes from our saved prices, never from the browser, and a pack that was replaced still counts for payments already started. Bought credits don't expire and aren't refundable (Terms 4b, Refund Policy 4). A refund in Paddle doesn't remove credits by itself.

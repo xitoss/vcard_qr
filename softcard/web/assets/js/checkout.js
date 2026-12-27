@@ -40,7 +40,9 @@
         QC.api('POST', '/api/checkout/confirm', { transaction: transaction }).catch(function () { /* the webhook can still come */ });
       }
       try {
-        var res = await QC.api('GET', cfg.poll.url);
+        var url = cfg.poll.url;
+        if (cfg.poll.txn) url += '?txn=' + encodeURIComponent(transaction || '');
+        var res = await QC.api('GET', url);
         if (res[cfg.poll.key]) {
           clearInterval(timer);
           try { window.Paddle.Checkout.close(); } catch (e) { /* not loaded or already closed */ }

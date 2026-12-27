@@ -5595,6 +5595,77 @@ class PricesTests(HttpTestCase):
         live = self.make_app(**dict(self.PADDLE, PADDLE_ENV="production", PREMIUM_PRICE_MONTHLY="$9"))
         self.assertIn("$9<", live.test_client().get("/").data.decode())
 
+    def credit_webhook(self, user_id, price, txn, quantity=1, event_id=None):
+        import hashlib
+        import hmac
+        import time
+        body = json.dumps({"event_id": event_id or "evt_" + txn, "event_type": "transaction.completed",
+                           "occurred_at": "2030-01-01T10:00:00Z",
+                           "data": {"id": txn, "status": "completed", "created_at": "2030-01-01T10:00:00Z",
+                                    "items": [{"price": {"id": price}, "quantity": quantity}],
+                                    "custom_data": {"user_id": str(user_id), "purpose": "credits"}}}).encode()
+        ts = str(int(time.time()))
+        sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
+        return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
+                                           headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def test_credit_packs(self):
+        self.login()
+        self.register()
+        uid = self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        self.assertIn("Credit packs are coming soon", self.client.get("/account").data.decode())
+        self.assertIn("Online payment isn&#39;t available", self.client.get("/checkout?credits=pack1").data.decode())
+        self.add("pack5", "300", None, trial=None)
+        self.add("pack10", "500", None, trial=None, quantity={"minimum": 1, "maximum": 5})
+        self.add("packeur", "500", None, trial=None, currency="EUR")
+        # Refused: a subscription price, no credits, the same price twice, two currencies.
+        self.add("packmonth", "300", "month", trial=None)
+        r = self.check(pack1=price_key("packmonth"), pack1_credits="5")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("A credit pack needs a one-time price", r.data.decode())
+        self.assertIn("enter how many credits it gives", self.check(pack1=price_key("pack5")).data.decode())
+        self.assertIn("used twice", self.check(pack1=price_key("pack5"), pack1_credits="5", pack2=price_key("pack5"),
+                                               pack2_credits="6").data.decode())
+        self.assertIn("same currency", self.check(pack1=price_key("pack5"), pack1_credits="5", pack2=price_key("packeur"),
+                                                  pack2_credits="10").data.decode())
+        # Saved: shown smallest first; a quantity above 1 is fine for packs.
+        page = self.check(pack1=price_key("pack10"), pack1_credits="10", pack2=price_key("pack5"), pack2_credits="5")
+        html = page.data.decode()
+        self.assertIn("10 credits for $5, one time", html)
+        self.assertNotIn("change the quantity", html)
+        self.assertEqual(self.confirm(page).status_code, 302)
+        self.assertIn("5 credits for $3, one time", self.get("/prices").data.decode())
+        account = self.client.get("/account").data.decode()
+        self.assertNotIn("Credit packs are coming soon", account)
+        self.assertLess(account.index('href="/checkout?credits=pack2"'), account.index('href="/checkout?credits=pack1"'))
+        html = self.client.get("/checkout?credits=pack2").data.decode()
+        self.assertIn(price_key("pack5"), html)
+        self.assertIn('"purpose": "credits"', html)
+        self.assertIn("Pay $3", html)
+        self.assertIn("8 after this payment", html)
+        self.assertIn("10 credits for $5", html)                        # the other pack
+        self.assertEqual(self.app.test_client().get("/checkout?credits=pack2").status_code, 302)   # needs a login
+
+        # Paid: the credits come from our prices, once per transaction, times the quantity.
+        self.assertFalse(self.client.get("/api/account/credits?txn=txn_c1abcdefghij").json["added"])
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c1abcdefghij").json["result"], "ok")
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c1abcdefghij", event_id="evt_again").json["result"], "duplicate")
+        self.assertTrue(self.client.get("/api/account/credits?txn=txn_c1abcdefghij").json["added"])
+        self.assertEqual(self.credit_webhook(uid, price_key("pack10"), "txn_c2abcdefghij", quantity=2).json["result"], "ok")
+        self.assertEqual(self.credit_webhook(uid, price_key("month2"), "txn_c3abcdefghij").json["result"], "wrong-price")
+        self.assertEqual(self.credit_webhook(999, price_key("pack5"), "txn_c4abcdefghij").json["result"], "unknown-user")
+        account = self.client.get("/account").data.decode()
+        self.assertIn("28 of 28", account)                              # 3 free + 5 + 2 x 10
+        self.assertEqual(account.count("Bought credits"), 2)
+        # A pack that was replaced still counts: somebody may have been paying it.
+        self.add("pack6", "350", None, trial=None)
+        self.save(pack1=price_key("pack10"), pack1_credits="10", pack2=price_key("pack6"), pack2_credits="6")
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c5abcdefghij").json["result"], "ok")
+        self.assertIn("33 of 33", self.client.get("/account").data.decode())
+        # Premium needs no credits.
+        self.db.run("UPDATE users SET plan = 'premium' WHERE id = %s", (uid,))
+        self.assertIn("need credits</h2>", self.client.get("/checkout?credits=pack2").data.decode())
+
     def test_wrong_prices_are_refused(self):
         self.login()
         weekly = {"trial_period": {"interval": "week", "frequency": 2, "requires_payment_method": True}}

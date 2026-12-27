@@ -355,7 +355,7 @@ def restore_email_page():
 @bp.get("/account")
 @login_required
 def account_page():
-    from . import billing      # billing imports this module
+    from . import billing, pricing      # billing imports this module
     user = current_user()
     change = repo.get_email_token(db(), user["id"], "email")
     return render_template("app/account.html", user=user, undo_days=EMAIL_UNDO_DAYS,
@@ -364,7 +364,8 @@ def account_page():
                            upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled(),
                            recovery_left=repo.two_factor_recovery_left(db(), "users", user["id"])
                            if user["totp_on_at"] else 0,
-                           credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"]))
+                           credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"]),
+                           packs=pricing.credit_packs() if current_app.config.get("PADDLE_CLIENT_TOKEN") else [])
 
 
 # ----------------------------------------------------------- Google pages

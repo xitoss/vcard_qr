@@ -3,7 +3,7 @@ scoped by user_id, so one account can never read or change another account's
 data. Admin queries (the ADMIN section) are used only by the admin panel."""
 
 import secrets
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from psycopg.types.json import Jsonb
 
@@ -841,6 +841,17 @@ def saved_price_ids(db: Database, environment: str, kind: str) -> set:
                                         "WHERE environment = %s", (kind, environment))}
 
 
+def saved_pack_credits(db: Database, environment: str, packs: Tuple[str, ...]) -> Dict[str, int]:
+    """price id -> credits of every credit pack ever saved here; the newest save of a price counts."""
+    found: Dict[str, int] = {}
+    for row in db.all("SELECT b.data->k->>'id' AS id, b.data->k->>'credits' AS credits FROM billing_settings b, "
+                      "unnest(%s::text[]) AS k WHERE b.environment = %s AND b.data ? k ORDER BY b.id DESC",
+                      (list(packs), environment)):
+        if row["id"] and str(row["credits"] or "").isdigit() and int(row["credits"]) > 0:
+            found.setdefault(row["id"], int(row["credits"]))
+    return found
+
+
 def save_billing_settings(db: Database, environment: str, data: Dict[str, Any], admin_id: int, base_id: int,
                           env_data: Dict[str, Any]) -> bool:
     """Add a row, which is then in use. base_id is the row the admin was looking
@@ -931,6 +942,11 @@ def own_credit_history(db: Database, user_id: int, limit: int = 50) -> List[Dict
                   "LEFT JOIN events e ON c.reason = 'event' AND e.slug = c.ref AND e.user_id = c.user_id "
                   "LEFT JOIN invitations i ON c.reason = 'invitation' AND i.slug = c.ref AND i.user_id = c.user_id "
                   "WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
+
+
+def has_purchase(db: Database, user_id: int, ref: str) -> bool:
+    return db.one("SELECT 1 AS x FROM credit_entries WHERE user_id = %s AND reason = 'purchase' AND ref = %s",
+                  (user_id, ref)) is not None
 
 
 def add_credits(db: Database, user_id: int, n: int, reason: str, ref: str = "", admin_id: Optional[int] = None) -> bool:

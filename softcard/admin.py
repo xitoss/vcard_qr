@@ -686,7 +686,7 @@ def create_admin_app(site_config, db: Database) -> Flask:
 
     # -------------------------------------------------------------- prices
 
-    PRICE_FIELDS = pricing.KINDS + ("duration_n", "duration_unit", "sponsor_max")
+    PRICE_FIELDS = pricing.KINDS + ("duration_n", "duration_unit", "sponsor_max") + tuple(p + "_credits" for p in pricing.PACKS)
 
     def prices_page(form: Optional[Dict[str, str]] = None, error: str = "", field: str = "",
                     review: Optional[Dict[str, Any]] = None, warnings=()):
@@ -694,9 +694,11 @@ def create_admin_app(site_config, db: Database) -> Flask:
         if form is None:
             d = pricing.parse_duration(now["sponsor_duration"]) or {"n": 5, "unit": "month"}
             form = dict({kind: now[kind]["id"] for kind in pricing.KINDS}, duration_n=str(d["n"]),
-                        duration_unit=d["unit"], sponsor_max=str(now["sponsor_max"]))
+                        duration_unit=d["unit"], sponsor_max=str(now["sponsor_max"]),
+                        **{p + "_credits": str(now[p].get("credits") or "") for p in pricing.PACKS})
         return render_template("admin/prices.html", form=form, error=error, field=field, now=now, review=review,
-                               warnings=warnings, names=pricing.NAMES, kinds=pricing.KINDS,
+                               warnings=warnings, names=pricing.NAMES, kinds=pricing.KINDS, packs=pricing.PACKS,
+                               max_pack_credits=pricing.MAX_PACK_CREDITS,
                                intervals=pricing.INTERVALS, job=repo.job(db, reconcile.JOB), units=SPONSOR_UNITS,
                                base=row["id"] if row else 0, live=pricing.environment() == "production",
                                has_key=bool(app.config["PADDLE_API_KEY"]), seen=json.dumps(review, sort_keys=True),
