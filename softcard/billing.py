@@ -191,7 +191,7 @@ def _premium_checkout():
 def _credits_checkout():
     user, kind = current_user(), request.args["credits"]
     paid = request.args.get("paid") == "1"
-    if user["plan_info"]["premium"] and not paid:
+    if user["plan_info"]["unlimited"] and not paid:        # the free trial still uses credits: it may buy them
         return _checkout("credits-premium")
     pack = next((p for p in pricing.credit_packs() if p["kind"] == kind), None)
     if not pack or not _cfg("PADDLE_CLIENT_TOKEN"):

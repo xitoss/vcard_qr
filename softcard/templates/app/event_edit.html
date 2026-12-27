@@ -9,7 +9,7 @@
     {% if event %}
     <p>{% if event.edits_left %}You can change this event <strong>{{ event.edits_left }} more time{{ '' if event.edits_left == 1 else 's' }}</strong>. Each save counts once, so make all your changes before you save.{% else %}This event has been changed {{ edit_limit }} times, which is the most.{% endif %}{% if event.live_text %} On Basic it stays live until {{ event.live_text }}, so its date must be before then.{% endif %}</p>
     {% else %}
-    <p>Guests see these details on the event page. You can change them {{ edit_limit }} times later.{% if quota.total is not none %} This uses <strong>{{ quota.cost }} of your {{ quota.left }}</strong> credit{{ '' if quota.left == 1 else 's' }}.{% endif %}{% if quota.days %} On Basic it stays live for {{ quota.days }} days, so its date must be within them.{% endif %}</p>
+    <p>Guests see these details on the event page. You can change them {{ edit_limit }} times later.{% if quota.total is not none %} This uses <strong>{{ quota.cost }} of your {{ quota.left }}</strong> credit{{ '' if quota.left == 1 else 's' }}.{% endif %}{% if quota.days %} {{ 'During the free trial' if quota.trial else 'On Basic' }} it stays live for {{ quota.days }} days, so its date must be within them.{% endif %}</p>
     {% endif %}
   </div>
 

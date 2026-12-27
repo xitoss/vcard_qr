@@ -413,13 +413,14 @@ def _logo(body: Dict[str, Any], creating: bool) -> Any:
 
 
 def check_live(user: Dict[str, Any], apply_until: datetime, live_until: Optional[datetime], offset: int) -> None:
-    """On Basic, the last date must fall within the days a job stays live (from publishing; for a draft, from now)."""
-    if user["plan_info"]["premium"]:
+    """On Basic and during the free trial, the last date must fall within the days a job stays live (from
+    publishing; for a draft, from now)."""
+    if user["plan_info"]["unlimited"]:
         return
     until = live_until or usage.live_until(user, "job")
     if apply_until > until:
-        raise ValidationError("On Basic, a job stays live for %d days after it is published: pick a last date to apply up "
-                              "to %s. Premium has no limit." % (usage.limits()["job_days"], usage.until_text(until, offset)),
+        raise ValidationError("On Basic and during the free trial, a job stays live for %d days after it is published: "
+                              "pick a last date to apply up to %s. Paid Premium has no limit." % (usage.limits()["job_days"], usage.until_text(until, offset)),
                               "apply_until")
 
 
@@ -569,8 +570,7 @@ def _publish(user: Dict[str, Any], j: Dict[str, Any]):
         row = repo.publish_job(db(), user["id"], j["number"], usage.cost(user, "job") if first else None, usage.free_credits(),
                                usage.live_until(user, "job") if first else j["live_until"])
     except repo.QuotaReached:
-        return None, api_error("You have no credits left to publish a job. Buy credits, or upgrade to Premium to post "
-                               "as many jobs as you like.", 403)
+        return None, api_error(usage.no_credits(user, "job"), 403)
     if first:
         current_app.logger.info("user %s published job %s", user["id"], j["number"])
     return row, None

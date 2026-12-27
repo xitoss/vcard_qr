@@ -200,6 +200,7 @@ def user_for_reset_token(db: Database, token_hash: str) -> Optional[Dict[str, An
 
 
 ACTIVE_SUBSCRIPTION = "status IN ('trialing', 'active', 'past_due')"
+PAID_SUBSCRIPTION = "status = 'active'"      # paid: no credits and no end date (plans.plan_info "unlimited")
 
 
 def _sync_premium(conn, user_id: int) -> None:
@@ -211,11 +212,11 @@ def _sync_premium(conn, user_id: int) -> None:
                  "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
                  "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
                  "WHERE p.user_id = %s", (user_id, user_id))
-    # Premium has no end: what was made on Basic stays live from now on.
+    # Paid Premium has no end: what was made on Basic or during the trial stays live from now on.
     for table in ("events", "invitations"):
         conn.execute("UPDATE " + table + " SET live_until = NULL WHERE user_id = %s AND live_until IS NOT NULL AND EXISTS ("
                      "SELECT 1 FROM users u WHERE u.id = %s AND (u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
-                     "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ")))", (user_id, user_id))
+                     "WHERE s.user_id = u.id AND s." + PAID_SUBSCRIPTION + ")))", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:

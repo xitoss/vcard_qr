@@ -10,7 +10,7 @@
         <td>{{ "%+d"|format(c.delta) }}</td>
       </tr>
     {% endfor %}
-    {% if show_free and not credits.premium %}
+    {% if show_free and not credits.unlimited %}
       <tr><td>&ndash;</td><td>Free credits on Basic</td><td>+{{ credits.free }}</td></tr>
     {% endif %}
     </tbody>

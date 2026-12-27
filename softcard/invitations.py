@@ -764,7 +764,7 @@ def api_create():
     try:
         inv = repo.create_invitation(db(), user["id"], usage.cost(user, "invitation"), usage.free_credits(), d)
     except repo.QuotaReached:
-        return api_error("You have no credits left for a new invitation. Upgrade to Premium to create as many as you like.", 403)
+        return api_error(usage.no_credits(user, "invitation"), 403)
     current_app.logger.info("user %s created invitation %s", user["id"], inv["slug"])
     return jsonify(slug=inv["slug"], page=urls(inv)["page"], link=urls(inv)["link"]), 201
 

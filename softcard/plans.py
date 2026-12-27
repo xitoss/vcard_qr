@@ -9,6 +9,12 @@ set number of days (usage.py), Premium has no limit.
 
 An account is Premium while it has an active Paddle subscription, or a
 complimentary grant from the admin panel (users.plan = "premium").
+
+During the free trial ("trialing") the account has every Premium feature, but
+events, invitations and jobs follow the Basic rules (credits, an end date)
+until the first payment: "unlimited" is only true for a paid subscription
+("active") or a complimentary grant. A subscription whose payment failed
+("past_due") keeps Premium but uses credits until the payment goes through.
 """
 
 from typing import Any, Dict, Optional
@@ -24,6 +30,7 @@ PLANS = (FREE, PREMIUM)
 def plan_info(plan: str, subscription: Optional[Dict[str, Any]] = None) -> Dict:
     subscribed = bool(subscription and subscription.get("status") in ACTIVE_STATUSES)
     premium = plan == PREMIUM or subscribed
+    paid = plan == PREMIUM or bool(subscribed and subscription.get("status") == "active")
     from . import usage
     limits = usage.limits()
     return {
@@ -31,6 +38,8 @@ def plan_info(plan: str, subscription: Optional[Dict[str, Any]] = None) -> Dict:
         "name": "Premium" if premium else "Basic",
         "premium": premium,
         "complimentary": plan == PREMIUM,
+        "unlimited": paid,                      # no credits, no end date (events, invitations, jobs)
+        "trial": premium and not paid and bool(subscribed and subscription.get("status") == "trialing"),
         "subscription": subscription if subscribed else None,
         "max_profiles": limits["premium_profiles"] if premium else limits["free_profiles"],
         "event_edits": limits["event_edits"],

@@ -4749,6 +4749,51 @@ class BillingTests(HttpTestCase):
         return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
                                            headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
 
+    def test_trial_uses_credits_until_the_first_payment(self):
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        uid = db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+
+        def create(**extra):
+            return self.client.post("/api/events", json=EventTests.event_body(EventTests, **extra))
+
+        basic = create(title="Made on Basic").json["slug"]
+        self.event("trialing", "subscription.created")
+        self.assertTrue(self.client.get("/api/account/plan").json["premium"])        # every Premium feature
+        page = self.client.get("/dashboard/events").data.decode()
+        self.assertIn("Premium trial", page)
+        self.assertIn("2 of 3", page)                                                  # but credits, as on Basic
+        self.assertIn("During the free trial credits are used", page)
+        self.assertIn("Until then, events, invitations and jobs use credits", self.client.get("/account").data.decode())
+        self.assertIsNotNone(repo.get_own_event(db, uid, basic)["live_until"])         # a trial doesn't remove the end
+        r = create(starts=EventTests.later(days=120), ends="")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("during the free trial", r.json["error"])
+        slugs = [create(title="Trial %d" % n).json["slug"] for n in range(2)]
+        self.assertTrue(all(repo.get_own_event(db, uid, s)["live_until"] for s in slugs))
+        r = create()
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("after your first payment", r.json["error"])
+        # The first payment: no limit, and what was made before has no end any more.
+        self.event("active", occurred="2026-12-13T10:00:00Z")
+        self.assertTrue(all(repo.get_own_event(db, uid, s)["live_until"] is None for s in slugs + [basic]))
+        self.assertEqual(create().status_code, 201)
+        page = self.client.get("/dashboard/events").data.decode()
+        self.assertIn("No limit", page)
+        self.assertNotIn("Premium trial", page)
+
+    def test_cancelled_trial_keeps_the_basic_end(self):
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        uid = db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        self.event("trialing", "subscription.created")
+        slug = self.client.post("/api/events", json=EventTests.event_body(EventTests)).json["slug"]
+        self.event("canceled", occurred="2026-12-12T10:00:00Z")
+        self.assertFalse(self.client.get("/api/account/plan").json["premium"])
+        self.assertIsNotNone(repo.get_own_event(db, uid, slug)["live_until"])
+        r = self.client.put("/api/events/" + slug, json=EventTests.event_body(EventTests, starts=EventTests.later(days=120), ends=""))
+        self.assertEqual(r.status_code, 400)                                           # can't be moved to be used again
+
     def test_receipts_follow_a_new_email(self):
         from unittest import mock
         from softcard import paddle
