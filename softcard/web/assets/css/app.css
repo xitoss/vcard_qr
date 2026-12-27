@@ -1429,3 +1429,25 @@ a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-m
 .job-chip button { border: 0; background: none; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 6px; color: var(--muted); border-radius: 999px; }
 .job-chip button:hover { color: var(--ink); background: rgba(0, 0, 0, .06); }
 .job-add-row { max-width: 320px; }
+.job-form-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 18px; }
+.job-form-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.job-form-field label { font-size: 14px; }
+.job-form-field .select { width: 130px; flex: none; }
+.job-form-field .field-error { flex-basis: 100%; }
+.job-question { display: grid; grid-template-columns: 1fr 150px auto auto; gap: 8px; align-items: center; }
+.job-question textarea { grid-column: 1 / -1; }
+@media (max-width: 600px) { .job-question { grid-template-columns: 1fr auto; } .job-question select { grid-column: 1 / -1; } }
+.apply-work { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.apply-month { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); }
+.apply-check { border: 1px solid var(--brand-600); background: var(--brand-50); border-radius: 12px; padding: 16px; }
+.apply-check p { margin: 0 0 8px; }
+.apply-check-email { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.track-status { margin: 0; align-self: flex-start; padding: 6px 14px; border-radius: 999px; font-weight: 700; background: var(--brand-50); color: var(--brand-700); border: 1px solid var(--line-2); }
+.track-not_selected, .track-withdrawn { background: #f1f5f9; color: var(--ink-3); }
+.track-selected, .track-hired { background: var(--ok-bg); color: var(--ok); }
+.track-steps { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.track-steps li { position: relative; display: flex; flex-direction: column; font-size: 14.5px; }
+.track-steps li::before { content: ""; position: absolute; left: -25px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--line-2); }
+.track-steps li.is-current::before { background: var(--brand-600); box-shadow: 0 0 0 4px var(--brand-50); }
+.track-steps li span { color: var(--muted); font-size: 13px; }
+.event-done .h2 { font-size: 22px; margin: 0; }

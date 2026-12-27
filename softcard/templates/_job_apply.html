@@ -1,0 +1,161 @@
+{# The application form on the job page (job_public.html). #}
+{% from "_macros.html" import icon %}
+{% set f = form.fields %}
+{% macro opt(key) %}{% if f[key] != 'required' %} <span class="muted">(optional)</span>{% endif %}{% endmacro %}
+<form id="apply-form" class="card-body stack" data-url="/api/jobs/{{ j.number }}/apply" data-token="{{ token }}" data-preview="{{ 1 if j.state == 'draft' else 0 }}" novalidate>
+  <h2 id="apply-title">Apply for this job</h2>
+  <p class="muted small">No account needed. It takes about two minutes.</p>
+  <div class="alert alert-error" id="apply-error" role="alert" hidden></div>
+  <div class="field">
+    <label for="a-name">Full name</label>
+    <input class="input" id="a-name" name="name" type="text" maxlength="80" autocomplete="name" required aria-describedby="ae-name">
+    <p class="field-error" id="ae-name" hidden></p>
+  </div>
+  <div class="grid-2">
+    <div class="field">
+      <label for="a-email">Email</label>
+      <input class="input" id="a-email" name="email" type="email" maxlength="254" autocomplete="email" required aria-describedby="ae-email">
+      <p class="field-error" id="ae-email" hidden></p>
+    </div>
+    <div class="field">
+      <label for="a-phone">Phone, with country code</label>
+      <input class="input" id="a-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" required aria-describedby="ae-phone" placeholder="+880 1711-000000">
+      <p class="field-error" id="ae-phone" hidden></p>
+    </div>
+    <div class="field">
+      <label for="a-city">Current city</label>
+      <input class="input" id="a-city" name="city" type="text" maxlength="80" autocomplete="address-level2" required aria-describedby="ae-city">
+      <p class="field-error" id="ae-city" hidden></p>
+    </div>
+    <div class="field">
+      <label for="a-experience">Total experience, in years</label>
+      <input class="input" id="a-experience" name="experience" type="number" min="0" max="60" step="0.5" inputmode="decimal" required aria-describedby="ae-experience" placeholder="0 if none">
+      <p class="field-error" id="ae-experience" hidden></p>
+    </div>
+  </div>
+
+  {% if f.education != 'hidden' %}
+  <div class="field">
+    <label for="a-education">Highest education{{ opt('education') }}</label>
+    <select class="select" id="a-education" name="education" aria-describedby="ae-education">
+      <option value="">Choose…</option>
+      {% for key, label in education.items() if key %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    </select>
+    <p class="field-error" id="ae-education" hidden></p>
+  </div>
+  {% endif %}
+
+  {% if f.work_history != 'hidden' %}
+  <fieldset class="field">
+    <legend class="label">Work history{{ opt('work_history') }}</legend>
+    <p class="help">Up to 3 jobs, the latest first. Leave “To” empty if you still work there.</p>
+    {% for i in range(3) %}
+    <div class="apply-work" data-work{% if i > 0 %} hidden{% endif %}>
+      <input class="input" id="a-work_{{ i }}_title" name="work_title" type="text" maxlength="80" aria-label="Job {{ i + 1 }}: job title" placeholder="Job title">
+      <input class="input" id="a-work_{{ i }}_company" name="work_company" type="text" maxlength="80" aria-label="Job {{ i + 1 }}: company" placeholder="Company">
+      <label class="apply-month"><span>From</span><input class="input" id="a-work_{{ i }}_from" name="work_from" type="month" aria-label="Job {{ i + 1 }}: from"></label>
+      <label class="apply-month"><span>To</span><input class="input" id="a-work_{{ i }}_to" name="work_to" type="month" aria-label="Job {{ i + 1 }}: to"></label>
+    </div>
+    {% endfor %}
+    <p class="field-error" id="ae-work" hidden></p>
+    <button type="button" class="btn btn-sm btn-add" id="work-add">{{ icon("plus", "i-sm") }} Add another job</button>
+  </fieldset>
+  {% endif %}
+
+  {% if f.skills != 'hidden' %}
+  <div class="field">
+    <label for="a-skills">Skills{{ opt('skills') }}</label>
+    <input class="input" id="a-skills" name="skills" type="text" maxlength="300" aria-describedby="ae-skills" placeholder="For example: Excel, customer service, driving">
+    <p class="field-error" id="ae-skills" hidden></p>
+  </div>
+  {% endif %}
+
+  {% if f.profile_link != 'hidden' %}
+  <div class="field">
+    <label for="a-profile_link">Profile link{{ opt('profile_link') }}</label>
+    <input class="input" id="a-profile_link" name="profile_link" type="url" inputmode="url" maxlength="300" aria-describedby="ah-profile_link ae-profile_link" placeholder="LinkedIn, Softcard, portfolio or an online CV">
+    <p class="help" id="ah-profile_link">There is no file upload: share a link to your CV instead.</p>
+    <p class="field-error" id="ae-profile_link" hidden></p>
+  </div>
+  {% endif %}
+
+  {% if f.expected_salary != 'hidden' or f.start != 'hidden' %}
+  <div class="grid-2">
+    {% if f.expected_salary != 'hidden' %}
+    <div class="field">
+      <label for="a-expected_salary">Expected salary, {{ j.currency }} {{ periods[j.salary_period] }}{{ opt('expected_salary') }}</label>
+      <input class="input" id="a-expected_salary" name="expected_salary" type="number" min="0" step="1" inputmode="numeric" aria-describedby="ae-expected_salary">
+      <p class="field-error" id="ae-expected_salary" hidden></p>
+    </div>
+    {% endif %}
+    {% if f.start != 'hidden' %}
+    <div class="field">
+      <label for="a-start">Can start{{ opt('start') }}</label>
+      <select class="select" id="a-start" name="start" aria-describedby="ae-start">
+        <option value="">Choose…</option>
+        {% for key, label in starts.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+      <p class="field-error" id="ae-start" hidden></p>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% for q in form.questions %}
+  {% set qid = "answer_" ~ loop.index0 %}
+  <div class="field" data-answer="{{ q.kind }}">
+    {% if q.kind in ("yesno", "choice") %}
+    <fieldset class="field" aria-describedby="ae-{{ qid }}">
+      <legend class="label">{{ q.text }}{% if not q.required %} <span class="muted">(optional)</span>{% endif %}</legend>
+      <div class="kind-row" id="a-{{ qid }}">
+        {% for choice in (("Yes", "No") if q.kind == "yesno" else q.choices) %}<label class="kind-pick"><input type="radio" name="{{ qid }}" value="{{ choice }}"> <span>{{ choice }}</span></label>{% endfor %}
+      </div>
+    </fieldset>
+    {% else %}
+    <label for="a-{{ qid }}">{{ q.text }}{% if not q.required %} <span class="muted">(optional)</span>{% endif %}</label>
+    <input class="input" id="a-{{ qid }}" name="{{ qid }}" type="{{ 'number' if q.kind == 'number' else 'text' }}"{% if q.kind == 'number' %} step="any" inputmode="decimal"{% endif %} maxlength="300" aria-describedby="ae-{{ qid }}">
+    {% endif %}
+    <p class="field-error" id="ae-{{ qid }}" hidden></p>
+  </div>
+  {% endfor %}
+
+  {% if f.message != 'hidden' %}
+  <div class="field">
+    <label for="a-message">Short message{{ opt('message') }}</label>
+    <textarea class="textarea" id="a-message" name="message" rows="3" maxlength="500" aria-describedby="ae-message" placeholder="Why you are a good fit"></textarea>
+    <p class="field-error" id="ae-message" hidden></p>
+  </div>
+  {% endif %}
+
+  <label class="check check-top" id="a-agree-row"><input type="checkbox" id="a-agree" name="agree" aria-describedby="ae-agree"> <span>I agree that {{ j.company }} receives these details through Softcard. They are deleted 6 months after the job closes, and I can withdraw my application at any time. <a href="/privacy#jobs" target="_blank" rel="noopener">Privacy</a></span></label>
+  <p class="field-error" id="ae-agree" hidden></p>
+  <label class="p-trap" aria-hidden="true">Leave this empty <input name="company_site" type="text" tabindex="-1" autocomplete="off"></label>
+
+  <div class="apply-check" id="apply-check" hidden>
+    <p><strong>Is this email correct?</strong></p>
+    <p class="apply-check-email" id="apply-check-email"></p>
+    <p class="muted small">{% if confirm_email %}We send the link that confirms your application to this address. Without it, the employer doesn't get your application.{% else %}The employer uses this address to contact you.{% endif %}</p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" id="apply-send" data-busy-text="Sending…">{{ icon("check") }} Yes, send my application</button>
+      <button type="button" class="btn" id="apply-change">Change it</button>
+    </div>
+  </div>
+  <button class="btn btn-primary btn-lg" type="submit" id="apply-next"{% if j.state == 'draft' %} disabled title="Publish the job to accept applications"{% endif %}>{{ icon("arrow-right") }} Apply</button>
+  {% if j.state == 'draft' %}<p class="help">This is a preview: the form works once the job is published.</p>{% endif %}
+</form>
+
+<div class="card-body event-done" id="apply-wait" role="status" hidden>
+  <div class="event-done-icon">{{ icon("mail") }}</div>
+  <h2>Check your email</h2>
+  <p>We sent a link to <strong id="apply-wait-email"></strong>. Open it and press “Confirm my application”. <strong>The employer sees your application only after you confirm it.</strong></p>
+  <p class="muted small">No email after a few minutes? Look in your spam folder, or send it again.</p>
+  <div class="btn-row btn-row-center"><button type="button" class="btn" id="apply-resend" data-busy-text="Sending…">{{ icon("mail", "i-sm") }} Send the email again</button></div>
+  <p class="help" id="apply-resend-note" role="status"></p>
+</div>
+
+<div class="card-body event-done" id="apply-done" role="status" hidden>
+  <div class="event-done-icon">{{ icon("check") }}</div>
+  <h2>Application sent</h2>
+  <p>Your application number is <strong id="apply-done-number"></strong>. Keep your tracking link: it shows your status, and you can download your application document there.</p>
+  <div class="btn-row btn-row-center"><a class="btn btn-primary" id="apply-done-track" href="#">{{ icon("file-text", "i-sm") }} Track your application</a></div>
+</div>

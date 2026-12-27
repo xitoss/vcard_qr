@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, invitations, jobs, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors, usage
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors, usage
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -187,6 +187,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "invite_reply": RateLimiter(300, 3600),    # replies to one invitation
         "invite_photo": RateLimiter(60, 3600),     # photos uploaded for invitations, per account
         "job_report": RateLimiter(10, 3600),       # "Report this job", per IP
+        "job_apply_visitor": RateLimiter(20, 3600),    # job applications and resent emails, per IP
+        "job_apply_email": RateLimiter(10, 3600),      # and per email address
+        "job_apply_job": RateLimiter(500, 3600),       # applications to one job
+        "job_track": RateLimiter(120, 900),            # tracking pages and their buttons, per IP
     }
 
     app.register_blueprint(auth.bp)
@@ -195,6 +199,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(events.bp)
     app.register_blueprint(invitations.bp)
     app.register_blueprint(jobs.bp)
+    app.register_blueprint(job_applications.bp)
     app.register_blueprint(overview.bp)
     app.register_blueprint(google_wallet.bp)
     app.register_blueprint(legacy.bp)
@@ -221,6 +226,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         google_wallet.start(app)
         events.start(app)
         invitations.start(app)
+        job_applications.start(app)
 
     # ------------------------------------------------------------ templates
 

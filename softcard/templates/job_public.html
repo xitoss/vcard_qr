@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  {% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+  <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b3d3a">
   <title>{{ j.title }} at {{ j.company }}{% if j.city %}, {{ j.city }}{% endif %} | Softcard</title>
   <meta name="description" content="{{ j.type_label }} · {{ j.location }} · {{ j.salary }} · Apply by {{ j.until_day }}">
@@ -11,7 +11,6 @@
   <meta property="og:title" content="{{ j.title }} at {{ j.company }}">
   <meta property="og:description" content="{{ j.location }} · {{ j.type_label }} · {{ j.salary }}">
   <meta property="og:url" content="{{ j.link }}">
-  {% block head_extra %}{% endblock %}
   {{ favicon_links() }}
   <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
@@ -20,7 +19,6 @@
   {% if owner and j.state == "draft" %}
   <div class="alert alert-warn" role="status">{{ icon("eye") }}<span>Preview of your draft. Only you can see it. <a href="{{ j.page }}">Back to the job</a></span></div>
   {% endif %}
-  {% block above %}{% endblock %}
 
   <article class="card event-card job-card">
     <div class="event-card-body">
@@ -41,7 +39,7 @@
         {% if j.hours %}<li>{{ icon("clock") }}<span>{{ j.hours }}</span></li>{% endif %}
         <li>{{ icon("calendar") }}<span>Apply by <strong>{{ j.until_text }}</strong>{% if j.posted_day %} · Posted {{ j.posted_day }}{% endif %}</span></li>
       </ul>
-      {% block apply_button %}{% endblock %}
+      {% if j.state in ("open", "draft") %}<div class="btn-row"><a class="btn btn-primary" href="#apply">{{ icon("arrow-right", "i-sm") }} Apply now</a></div>{% endif %}
 
       {% for title, blocks in (("Duties", j.duties_blocks), ("Requirements and skills", j.requirements_blocks), ("Benefits", j.benefits_blocks)) if blocks %}
       <section class="event-sec">
@@ -77,9 +75,7 @@
 
   <section class="card event-join job-apply" id="apply" aria-labelledby="apply-title">
     {% if j.state == "open" or j.state == "draft" %}
-      {% block apply %}
-      <div class="card-body event-done"><h2 id="apply-title">Applications are open</h2><p class="muted">Until {{ j.until_text }}.</p></div>
-      {% endblock %}
+      {% include "_job_apply.html" %}
     {% else %}
     <div class="card-body event-done">
       <h2 id="apply-title">{{ "Applications are paused" if j.state == "paused" else "Applications are closed" }}</h2>
@@ -91,7 +87,6 @@
   <div class="job-safety">
     <p>{{ icon("shield", "i-sm") }} <strong>Never pay money to apply for a job.</strong> Softcard doesn't check employers. If anyone asks you for money, report the job.</p>
     <p class="job-foot-row">
-      {% block share_link %}{% endblock %}
       <button type="button" class="link-btn" id="report-open">{{ icon("alert", "i-sm") }} Report this job</button>
       <a href="/">Made with Softcard</a>
     </p>
@@ -119,6 +114,6 @@
     </div>
   </form>
 </dialog>
-{% block scripts %}<script src="{{ asset('js/job-public.js') }}"></script>{% endblock %}
+<script src="{{ asset('js/job-public.js') }}"></script>
 </body>
 </html>

@@ -241,6 +241,45 @@
           <p class="field-error" id="e-profile" hidden></p>
         </div>
       </div>
+      <h2 class="editor-sub">Application form</h2>
+      <p class="help">Applicants always give their full name, email, phone, current city and total experience. Choose what else to ask. Never ask for money, ID numbers or bank details.</p>
+      <div class="job-form-fields">
+        {% for key, label in form_fields.items() %}
+        <div class="job-form-field">
+          <label for="f-field_{{ key }}">{{ label }}</label>
+          <select class="select select-sm" id="f-field_{{ key }}" name="field_{{ key }}" aria-describedby="e-field_{{ key }}">
+            {% for mode, name in field_modes.items() %}<option value="{{ mode }}"{% if app_form.fields[key] == mode %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-field_{{ key }}" hidden></p>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="field">
+        <span class="label">Your questions <span class="muted">(optional, up to {{ questions_max }})</span></span>
+        <p class="help">For example “Do you have a driving licence?” or “Which shift do you prefer?”. For a choice, write one choice per line.</p>
+        <div class="rows-edit" id="questions" data-max="{{ questions_max }}">
+          {% for q in app_form.questions %}
+          <div class="job-question" data-row>
+            <input class="input" name="question_text" type="text" maxlength="{{ limits.question }}" value="{{ q.text }}" aria-label="Question">
+            <select class="select" name="question_kind" aria-label="Type of answer">{% for k, name in question_kinds.items() %}<option value="{{ k }}"{% if q.kind == k %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+            <textarea class="textarea" name="question_choices" rows="3" aria-label="Choices, one per line" placeholder="One choice per line"{% if q.kind != 'choice' %} hidden{% endif %}>{{ q.choices|join("\n") }}</textarea>
+            <label class="check check-sm"><input type="checkbox" name="question_required"{% if q.required %} checked{% endif %}> Required</label>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this question">{{ icon("x", "i-sm") }}</button>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="field-error" id="e-questions" hidden></p>
+        <button type="button" class="btn btn-sm btn-add" id="questions-add">{{ icon("plus", "i-sm") }} Add a question</button>
+        <template id="questions-template">
+          <div class="job-question" data-row>
+            <input class="input" name="question_text" type="text" maxlength="{{ limits.question }}" aria-label="Question">
+            <select class="select" name="question_kind" aria-label="Type of answer">{% for k, name in question_kinds.items() %}<option value="{{ k }}">{{ name }}</option>{% endfor %}</select>
+            <textarea class="textarea" name="question_choices" rows="3" aria-label="Choices, one per line" placeholder="One choice per line" hidden></textarea>
+            <label class="check check-sm"><input type="checkbox" name="question_required"> Required</label>
+            <button type="button" class="btn btn-sm btn-icon btn-danger-ghost" data-row-remove aria-label="Remove this question">{{ icon("x", "i-sm") }}</button>
+          </div>
+        </template>
+      </div>
     </div>
     <div class="card-foot btn-row">
       {% if published %}

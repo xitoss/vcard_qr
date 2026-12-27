@@ -151,6 +151,27 @@
   });
   removeBtn.addEventListener('click', function () { logoData = null; removeLogo = true; logoState(); });
 
+  // The owner's questions: rows that can be added and removed; choices only for "Choice".
+  var questions = document.getElementById('questions'), addQuestion = document.getElementById('questions-add');
+  function updateQuestions() { addQuestion.hidden = questions.querySelectorAll('[data-row]').length >= Number(questions.getAttribute('data-max')); }
+  addQuestion.addEventListener('click', function () {
+    questions.appendChild(document.getElementById('questions-template').content.cloneNode(true));
+    updateQuestions();
+    questions.querySelector('[data-row]:last-child input').focus();
+  });
+  questions.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-row-remove]');
+    if (!btn) return;
+    btn.closest('[data-row]').remove();
+    updateQuestions();
+    addQuestion.focus();
+  });
+  questions.addEventListener('change', function (e) {
+    if (e.target.name !== 'question_kind') return;
+    e.target.closest('[data-row]').querySelector('[name="question_choices"]').hidden = e.target.value !== 'choice';
+  });
+  updateQuestions();
+
   var submitter = null;
   form.querySelectorAll('[type="submit"]').forEach(function (b) { b.addEventListener('click', function () { submitter = b; }); });
 
@@ -178,6 +199,15 @@
                 whatsapp: checked('show_whatsapp'), profile: checked('show_profile') }
       }
     };
+    body.form = { fields: {}, questions: [] };
+    form.querySelectorAll('[name^="field_"]').forEach(function (s) { body.form.fields[s.name.slice(6)] = s.value; });
+    questions.querySelectorAll('[data-row]').forEach(function (row) {
+      body.form.questions.push({
+        text: row.querySelector('[name="question_text"]').value, kind: row.querySelector('[name="question_kind"]').value,
+        choices: row.querySelector('[name="question_choices"]').value.split('\n'),
+        required: row.querySelector('[name="question_required"]').checked
+      });
+    });
     ['vacancies', 'salary_min', 'salary_max', 'experience'].forEach(function (k) { body[k] = body[k] === '' ? null : Number(body[k]); });
     if (logoData) body.logo = logoData;
     if (number && removeLogo) body.remove_logo = true;
@@ -196,8 +226,11 @@
         window.location.assign(number ? res.page + '?saved=1' : '/dashboard/jobs?created=' + target);
       } catch (err) {
         var input = err.field && (document.getElementById('f-' + err.field));
+        var qm = err.field && /^question_(\d+)$/.exec(err.field);
+        if (qm) input = (questions.querySelectorAll('[data-row]')[Number(qm[1])] || document).querySelector('[name="question_text"]');
         if (err.field && err.field.indexOf('contact_') === 0) input = document.getElementById('f-' + err.field);
-        if (input) QC.fieldError(input, err.message).focus();
+        if (input && input.id) QC.fieldError(input, err.message).focus();
+        else if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); QC.showAlert('form-error', err.message); }
         else { QC.showAlert('form-error', err.message); document.getElementById('form-error').scrollIntoView({ block: 'nearest' }); }
       }
     });

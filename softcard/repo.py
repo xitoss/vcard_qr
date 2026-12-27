@@ -1880,3 +1880,114 @@ def add_job_report(db: Database, job_id: int, visitor: str, reason: str, details
     """False if this visitor already reported the job."""
     return db.one("INSERT INTO job_reports (job_id, visitor, reason, details) VALUES (%s, %s, %s, %s) "
                   "ON CONFLICT (job_id, visitor) DO NOTHING RETURNING id", (job_id, visitor, reason, details)) is not None
+
+
+# ----------------------------------------------------------- applications
+
+APPLICATION_COLUMNS = ("a.id, a.job_id, a.seq, a.confirmed_at, a.email_checked, a.resends, a.name, a.email, a.phone, a.city, "
+                       "a.experience, a.details, a.answers, a.status, a.rating, a.notes, a.seen_at, a.created_at, a.updated_at")
+UNCONFIRMED_HOURS = 48
+
+
+def get_job_by_id(db: Database, job_id: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.id = %s", (job_id,))
+
+
+def _add_status(conn: Any, application_id: int, status: str, by_owner: bool, detail: str = "") -> None:
+    conn.execute("INSERT INTO job_events (application_id, kind, status, by_owner, detail) VALUES (%s, 'status', %s, %s, %s)",
+                 (application_id, status, by_owner, detail))
+
+
+def add_application(db: Database, job_id: int, a: Dict[str, Any], token_hash: str, confirmed: bool, kept_max: int) -> Any:
+    """A new application: its row, "again" (this email already applied to the job) or "kept_max". Confirmed at
+    once when no email is sent; otherwise it waits for the applicant's click. An earlier unconfirmed application
+    from the same email for the same job is replaced."""
+    with db.transaction() as conn:
+        if not conn.execute("SELECT 1 FROM job_posts WHERE id = %s FOR UPDATE", (job_id,)).fetchone():
+            return None
+        if conn.execute("SELECT 1 FROM job_applications WHERE job_id = %s AND lower(email) = lower(%s) "
+                        "AND confirmed_at IS NOT NULL", (job_id, a["email"])).fetchone():
+            return "again"
+        conn.execute("DELETE FROM job_applications WHERE job_id = %s AND lower(email) = lower(%s) AND confirmed_at IS NULL",
+                     (job_id, a["email"]))
+        n = conn.execute("SELECT count(*) AS n, coalesce(max(seq), 0) AS last FROM job_applications WHERE job_id = %s",
+                         (job_id,)).fetchone()
+        if n["n"] >= kept_max:
+            return "kept_max"
+        row = conn.execute(
+            "INSERT INTO job_applications (job_id, seq, token_hash, confirmed_at, name, email, phone, city, experience, "
+            "details, answers) VALUES (%s, %s, %s, CASE WHEN %s THEN now() END, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            (job_id, n["last"] + 1, token_hash, confirmed, a["name"], a["email"], a["phone"], a["city"], a["experience"],
+             Jsonb(a["details"]), Jsonb(a["answers"]))).fetchone()
+        if confirmed:
+            _add_status(conn, row["id"], "new", False)
+        return conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (row["id"],)).fetchone()
+
+
+def application_by_token(db: Database, token_hash: str) -> Optional[Dict[str, Any]]:
+    """An application by the hash of its tracking code (None if missing, or the job's owner is suspended)."""
+    return db.one("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a JOIN job_posts j ON j.id = a.job_id "
+                  "JOIN users u ON u.id = j.user_id WHERE a.token_hash = %s AND u.disabled_at IS NULL", (token_hash,))
+
+
+def confirm_application(db: Database, application_id: int) -> str:
+    """The applicant clicked the link in their email: "ok", "done" (already confirmed) or "again" (this email
+    has meanwhile been used for another confirmed application to the job)."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT job_id, email, confirmed_at FROM job_applications WHERE id = %s FOR UPDATE",
+                           (application_id,)).fetchone()
+        if not row:
+            return "gone"
+        if row["confirmed_at"]:
+            return "done"
+        conn.execute("SELECT 1 FROM job_posts WHERE id = %s FOR UPDATE", (row["job_id"],))
+        if conn.execute("SELECT 1 FROM job_applications WHERE job_id = %s AND lower(email) = lower(%s) "
+                        "AND confirmed_at IS NOT NULL", (row["job_id"], row["email"])).fetchone():
+            return "again"
+        conn.execute("UPDATE job_applications SET confirmed_at = now(), email_checked = true, updated_at = now() WHERE id = %s",
+                     (application_id,))
+        _add_status(conn, application_id, "new", False)
+        return "ok"
+
+
+def resend_application(db: Database, application_id: int, token_hash: str, most: int) -> Optional[Dict[str, Any]]:
+    """A new tracking code for an unconfirmed application, at most `most` times (None otherwise)."""
+    return db.one("UPDATE job_applications SET token_hash = %s, resends = resends + 1, updated_at = now() "
+                  "WHERE id = %s AND confirmed_at IS NULL AND resends < %s RETURNING " + APPLICATION_COLUMNS.replace("a.", ""),
+                  (token_hash, application_id, most))
+
+
+def withdraw_application(db: Database, application_id: int) -> bool:
+    with db.transaction() as conn:
+        done = conn.execute("UPDATE job_applications SET status = 'withdrawn', updated_at = now() WHERE id = %s "
+                            "AND confirmed_at IS NOT NULL AND status NOT IN ('withdrawn', 'hired')", (application_id,)).rowcount
+        if done:
+            _add_status(conn, application_id, "withdrawn", False)
+        return bool(done)
+
+
+def application_events(db: Database, application_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT id, kind, status, detail, by_owner, created_at FROM job_events WHERE application_id = %s ORDER BY id",
+                  (application_id,))
+
+
+def job_emails_last_day(db: Database) -> int:
+    """Confirmation emails sent to applicants in the last 24 hours (for the reserve of the daily email limit)."""
+    return db.one("SELECT coalesce(sum(1 + resends), 0)::int AS n FROM job_applications WHERE created_at > now() - interval '24 hours' "
+                  "AND (confirmed_at IS NULL OR email_checked)")["n"]
+
+
+def forget_job_applications(db: Database, keep_days: int) -> Tuple[int, int]:
+    """Delete applications that were never confirmed (after UNCONFIRMED_HOURS), and every application of a job
+    that closed more than keep_days ago. Returns (unconfirmed, old)."""
+    with db.transaction() as conn:
+        unconfirmed = conn.execute("DELETE FROM job_applications WHERE confirmed_at IS NULL "
+                                   "AND created_at < now() - make_interval(hours => %s)", (UNCONFIRMED_HOURS,)).rowcount
+        old = conn.execute("DELETE FROM job_applications a USING job_posts j WHERE a.job_id = j.id AND j.published_at IS NOT NULL "
+                           "AND " + JOB_ENDED + " < now() - make_interval(days => %s)", (keep_days,)).rowcount
+        return unconfirmed, old
+
+
+# When a published job stopped taking applications: closed by the owner, or its last date (or its end on Basic).
+JOB_ENDED = ("CASE WHEN j.status = 'closed' THEN coalesce(j.closed_at, j.updated_at) "
+             "ELSE least(j.apply_until, coalesce(j.live_until, j.apply_until)) END")

@@ -6005,5 +6005,135 @@ class JobTests(HttpTestCase):
         self.assertIn('href="/dashboard/jobs"', self.client.get("/dashboard").data.decode())     # the sidebar
 
 
+class JobApplicationTests(HttpTestCase):
+    """Applying for a job: the form settings, the confirm email, the tracking page, withdrawing, clean-up."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        patch = mock.patch("softcard.job_applications.FORM_MIN_SECONDS", -5)
+        patch.start()
+        self.addCleanup(patch.stop)
+        form = {"fields": {"work_history": "optional", "message": "required"},
+                "questions": [{"text": "Do you have a driving licence?", "kind": "yesno", "required": True},
+                              {"text": "Which shift?", "kind": "choice", "choices": ["Day", "Night", "day"]}]}
+        r = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), form=form, publish=True))
+        self.assertTrue(r.json["published"], r.json)
+        self.number = r.json["number"]
+
+    def token(self, client=None):
+        page = (client or self.app.test_client()).get("/jobs/x-%d" % self.number, follow_redirects=True).data.decode()
+        return re.search(r'data-token="([^"]+)"', page).group(1)
+
+    def apply(self, ip="10.0.0.5", **extra):
+        body = {"name": "Your Name", "email": "applicant@example.com", "phone": "+880 1812-345678", "city": "Dhaka",
+                "experience": "2.5", "education": "bachelor", "message": "I would like this job.",
+                "work_history": [{"title": "Clerk", "company": "Your Company Name", "from": "2021-03", "to": ""}],
+                "answers": ["Yes", "Night"], "agree": True}
+        body.update(extra)
+        if "token" not in body:
+            body["token"] = self.token()
+        return self.app.test_client().post("/api/jobs/%d/apply" % self.number, json=body, environ_base={"REMOTE_ADDR": ip})
+
+    def track_code(self, email="applicant@example.com"):
+        body = self.last_email(email).get_body(("plain",)).get_content()
+        return re.search(r"/track/([A-Za-z0-9_-]+)", body).group(1)
+
+    def test_form_settings_and_validation(self):
+        page = self.app.test_client().get("/jobs/x-%d" % self.number, follow_redirects=True).data.decode()
+        self.assertIn("Do you have a driving licence?", page)
+        self.assertIn("Work history", page)
+        self.assertIn("Skills", page)
+        self.assertEqual(self.db.one("SELECT form FROM job_posts")["form"]["questions"][1]["choices"], ["Day", "Night"])
+        cases = [({"name": ""}, "name"), ({"phone": "12"}, "phone"), ({"experience": "many"}, "experience"),
+                 ({"experience": "70"}, "experience"), ({"message": ""}, "message"), ({"answers": ["", "Day"]}, "answer_0"),
+                 ({"answers": ["Yes", "Evening"]}, "answer_1"), ({"agree": False}, "agree"),
+                 ({"work_history": [{"title": "Clerk", "company": ""}]}, "work_0_company"),
+                 ({"education": "pilot"}, "education"), ({"token": "bad"}, None)]
+        for extra, field in cases:
+            r = self.apply(**extra)
+            self.assertEqual(r.status_code, 400, extra)
+            self.assertEqual(r.json.get("field"), field, extra)
+        bad = self.client.post("/api/jobs", json=dict(JobTests.body(JobTests), form={"questions": [
+            {"text": "Pick", "kind": "choice", "choices": ["Only one"]}]}))
+        self.assertEqual((bad.status_code, bad.json["field"]), (400, "question_0"))
+
+    def test_confirm_track_and_withdraw(self):
+        r = self.apply()
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertTrue(r.json["confirm"])
+        mail = self.last_email("applicant@example.com")
+        self.assertEqual(mail["Subject"], "Confirm your application: Office assistant")
+        code = self.track_code()
+        # Not confirmed yet: the owner doesn't see it, and the same email can apply again (it replaces it).
+        self.assertIn("0 applicants", self.client.get("/dashboard/jobs/%d" % self.number).data.decode())
+        self.assertEqual(self.apply().status_code, 200)
+        self.assertEqual(self.app.test_client().get("/track/" + code).status_code, 404)     # replaced
+        code = self.track_code()
+        anon = self.app.test_client()
+        page = anon.get("/track/" + code).data.decode()
+        self.assertIn("Confirm my application", page)
+        self.assertEqual(anon.post("/api/track/%s/confirm" % code, json={}).status_code, 200)
+        page = anon.get("/track/" + code)
+        self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
+        page = page.data.decode()
+        self.assertIn("Application received", page)
+        self.assertIn("%d-0001" % self.number, page)          # the replaced one never got a number of its own
+        self.assertIn("Download application document", page)
+        self.assertNotIn("+880 1812-345678", page.split('id="doc-data"')[0])     # contact details only in the document data
+        self.assertIn("1 applicant", self.client.get("/dashboard/jobs/%d" % self.number).data.decode())
+        # One application per email; another email is fine.
+        self.assertEqual(self.apply().status_code, 409)
+        self.assertEqual(self.apply(email="second@example.com").status_code, 200)
+        # The owner who opens the link is taken to the applicant.
+        self.assertEqual(self.client.get("/track/" + code).headers["Location"], "/dashboard/jobs/%d/applicants/1" % self.number)
+        # Withdraw.
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % code, json={}).status_code, 200)
+        self.assertIn("Withdrawn", anon.get("/track/" + code).data.decode())
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % code, json={}).status_code, 409)
+        self.assertEqual(anon.get("/track/nonsense-code-that-is-long-enough").status_code, 404)
+
+    def test_resend_and_without_emails(self):
+        r = self.apply()
+        for left in (1, 0):
+            again = self.app.test_client().post("/api/jobs/apply/resend", json={"ticket": r.json["ticket"]})
+            self.assertEqual(again.json, {"sent": True, "left": left})
+        self.assertEqual(self.app.test_client().post("/api/jobs/apply/resend", json={"ticket": r.json["ticket"]}).status_code, 409)
+        # Confirmation emails off: no email, straight to the employer, marked as not checked.
+        from softcard import repo, usage
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {"job_application": False}}, None, 0))
+        before = len(self.outbox)
+        r = self.apply(email="direct@example.com")
+        self.assertFalse(r.json["confirm"])
+        self.assertIn("/track/", r.json["track_url"])
+        self.assertEqual(len(self.outbox), before)
+        row = self.db.one("SELECT confirmed_at, email_checked FROM job_applications WHERE email = 'direct@example.com'")
+        self.assertIsNotNone(row["confirmed_at"])
+        self.assertFalse(row["email_checked"])
+        # Near the day's email limit: the same.
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {}}, None, repo.usage_settings(self.db)["id"]))
+        repo.set_mailing_limit(self.db, 3)
+        self.assertFalse(self.apply(email="limit@example.com").json["confirm"])
+
+    def test_closed_jobs_and_clean_up(self):
+        self.apply()
+        self.db.run("UPDATE job_applications SET created_at = now() - interval '49 hours'")
+        from softcard import job_applications
+        with self.app.app_context():
+            job_applications.forget_old()
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+        token = self.token()
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % self.number, json={"status": "paused"}).status_code, 200)
+        self.assertEqual(self.apply(token=token).status_code, 409)
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % self.number, json={}).status_code, 200)
+        self.assertEqual(self.apply(email="b@example.com").status_code, 200)
+        self.app.test_client().post("/api/track/%s/confirm" % self.track_code("b@example.com"), json={})
+        self.db.run("UPDATE job_posts SET status = 'closed', closed_at = now() - interval '200 days'")
+        with self.app.app_context():
+            job_applications.forget_old()
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

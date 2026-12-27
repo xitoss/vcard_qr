@@ -53,6 +53,16 @@ EXPERIENCE_CHOICES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20)
 CONTACT_KEYS = ("name", "email", "phone", "whatsapp", "profile")
 REPORT_REASONS = {"money": "It asks for money", "fake": "Fake job or no real company", "not_job": "Not a job, or an advert",
                   "duplicate": "A copy of another job", "offensive": "Offensive or discriminating", "other": "Something else"}
+# The application form: fields besides the ones always asked (name, email, phone, city, experience).
+FORM_FIELDS = {"education": "Highest education", "work_history": "Work history (up to 3 jobs)", "skills": "Skills",
+               "profile_link": "Profile link (LinkedIn, Softcard, portfolio or an online CV)",
+               "expected_salary": "Expected salary", "start": "Can start from", "message": "Short message"}
+FIELD_MODES = {"required": "Required", "optional": "Optional", "hidden": "Hidden"}
+DEFAULT_FIELDS = {"education": "optional", "work_history": "hidden", "skills": "optional", "profile_link": "optional",
+                  "expected_salary": "optional", "start": "optional", "message": "optional"}
+QUESTION_KINDS = {"yesno": "Yes or no", "choice": "Choice", "number": "Number", "text": "Short text"}
+QUESTIONS_MAX, QUESTION_LIMIT, CHOICES_MAX, CHOICE_LIMIT = 5, 150, 10, 60
+START_CHOICES = {"now": "Now", "2_weeks": "In 2 weeks", "1_month": "In 1 month", "2_months": "In 2 months or more"}
 STATES = {"draft": ("", "Draft"), "open": ("badge-ok", "Open"), "paused": ("badge-warn", "Paused"),
           "closed": ("", "Closed"), "ended": ("", "Closed: last date passed")}
 
@@ -335,10 +345,53 @@ def validate_job(body: Dict[str, Any], old: Optional[Dict[str, Any]] = None) -> 
     contact["whatsapp_same"] = c.get("whatsapp_same") is True and bool(contact.get("phone"))
     contact["show"] = {key: show.get(key, key == "name") is True for key in CONTACT_KEYS}
     d["contact"] = contact
-    d["form"] = old["form"] if old else {}
+    d["form"] = validate_form(body.get("form")) if "form" in body else (old["form"] if old else form_of({"form": {}}))
     listed = body.get("listed")
     d["listed"] = listed if isinstance(listed, bool) else (old["listed"] if old else True)
     return d
+
+
+def form_of(j: Dict[str, Any]) -> Dict[str, Any]:
+    """The job's application form, with the default for any field not set."""
+    f = j.get("form") or {}
+    return {"fields": dict(DEFAULT_FIELDS, **{k: v for k, v in (f.get("fields") or {}).items() if k in FORM_FIELDS}),
+            "questions": f.get("questions") or []}
+
+
+def validate_form(value: Any) -> Dict[str, Any]:
+    value = value if isinstance(value, dict) else {}
+    raw = value.get("fields") if isinstance(value.get("fields"), dict) else {}
+    fields = {}
+    for key in FORM_FIELDS:
+        mode = raw.get(key, DEFAULT_FIELDS[key])
+        if mode not in FIELD_MODES:
+            raise ValidationError("Choose required, optional or hidden for each field.", "field_" + key)
+        fields[key] = mode
+    items = value.get("questions") if isinstance(value.get("questions"), list) else []
+    if len(items) > QUESTIONS_MAX:
+        raise ValidationError("You can add up to %d questions." % QUESTIONS_MAX, "questions")
+    questions = []
+    for i, q in enumerate(items):
+        q = q if isinstance(q, dict) else {}
+        text = check_text("question_%d" % i, "The question", normalize_text(q.get("text")), QUESTION_LIMIT, False)
+        if not text:
+            continue
+        kind = q.get("kind")
+        if kind not in QUESTION_KINDS:
+            raise ValidationError("Choose the type of answer.", "question_%d" % i)
+        choices: List[str] = []
+        if kind == "choice":
+            raw_choices = q.get("choices") if isinstance(q.get("choices"), list) else []
+            for c in raw_choices:
+                c = check_text("question_%d" % i, "A choice", normalize_text(c), CHOICE_LIMIT, False)
+                if c and c.lower() not in (x.lower() for x in choices):
+                    choices.append(c)
+            if not 2 <= len(choices) <= CHOICES_MAX:
+                raise ValidationError("A choice question needs 2 to %d choices, one per line." % CHOICES_MAX, "question_%d" % i)
+        questions.append({"text": text, "kind": kind, "choices": choices, "required": q.get("required") is True})
+    if len({q["text"].lower() for q in questions}) < len(questions):
+        raise ValidationError("Two questions are the same.", "questions")
+    return {"fields": fields, "questions": questions}
 
 
 def _profile_id(user: Dict[str, Any], body: Dict[str, Any]) -> Optional[int]:
@@ -401,7 +454,9 @@ def _form(user: Dict[str, Any], j: Optional[Dict[str, Any]]):
                            currency_of=CURRENCY_OF, company=next((p["org"] for p in profiles if p["org"]), ""),
                            limits={"title": TITLE_LIMIT, "company": COMPANY_LIMIT, "about": ABOUT_LIMIT, "city": CITY_LIMIT,
                                    "duties": DUTIES_LIMIT, "benefits": BENEFITS_LIMIT, "hours": HOURS_LIMIT, "name": NAME_LIMIT,
-                                   "vacancies": VACANCIES_MAX, "remote_from": REMOTE_FROM_MAX})
+                                   "vacancies": VACANCIES_MAX, "remote_from": REMOTE_FROM_MAX, "question": QUESTION_LIMIT},
+                           form_fields=FORM_FIELDS, field_modes=FIELD_MODES, question_kinds=QUESTION_KINDS,
+                           questions_max=QUESTIONS_MAX, app_form=form_of(j) if j else form_of({"form": {}}))
 
 
 @bp.get("/dashboard/jobs/new")
@@ -595,9 +650,17 @@ def public_job(name: str):
     if name != v["path"].rsplit("/", 1)[-1]:
         return redirect(v["path"] + ("?" + request.query_string.decode() if request.query_string else ""), 301)
     profile = repo.event_profile(db(), j["user_id"], j["profile_id"])
+    from .job_applications import form_token
     resp = Response(render_template("job_public.html", j=v, owner=owner, contact=contact_view(j, profile, True),
-                                    reasons=REPORT_REASONS))
+                                    reasons=REPORT_REASONS, form=form_of(j), education=EDUCATION, starts=START_CHOICES,
+                                    periods=PERIODS, token=form_token(number) if v["state"] == "open" else "",
+                                    confirm_email=_emails_on()))
     return _page_headers(resp)
+
+
+def _emails_on() -> bool:
+    from .job_applications import emails_allowed
+    return emails_allowed()
 
 
 @bp.get("/job-logo/<int:number>.png")

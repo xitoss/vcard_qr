@@ -1,0 +1,16 @@
+{% extends "email/_base.html" %}
+{% from "email/_macros.html" import button, muted %}
+{% block title %}Confirm your application{% endblock %}
+{% block preheader %}{{ title }} at {{ company }}: one click to send it{% endblock %}
+{% block content %}
+<p style="margin:0 0 12px;">Hello {{ name }}, thank you for applying for <strong>{{ title }}</strong> at {{ company }}.</p>
+<p style="margin:0 0 12px;"><strong>Your application reaches the employer only after you confirm it.</strong> Open the link and press “Confirm my application”.</p>
+{{ button(track_url, "Confirm and track my application") }}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px; font-size:15px; line-height:1.6;">
+  <tr><td style="padding:2px 12px 2px 0; color:#64748b;">Application no.</td><td>{{ number }}</td></tr>
+  <tr><td style="padding:2px 12px 2px 0; color:#64748b;">Job</td><td>{{ title }} (job no. {{ job_number }})</td></tr>
+  <tr><td style="padding:2px 12px 2px 0; color:#64748b;">Company</td><td>{{ company }}</td></tr>
+</table>
+<p style="margin:0 0 12px;">Keep this email: the same link shows the status of your application later, and lets you download your application document.</p>
+{{ muted("If you didn't apply for this job, ignore this email. Without your confirmation the application is deleted in 48 hours. Never pay money to apply for a job.") }}
+{% endblock %}
