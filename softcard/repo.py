@@ -3,7 +3,7 @@ scoped by user_id, so one account can never read or change another account's
 data. Admin queries (the ADMIN section) are used only by the admin panel."""
 
 import secrets
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from psycopg.types.json import Jsonb
 
@@ -1898,7 +1898,8 @@ def _add_status(conn: Any, application_id: int, status: str, by_owner: bool, det
                  (application_id, status, by_owner, detail))
 
 
-def add_application(db: Database, job_id: int, a: Dict[str, Any], token_hash: str, confirmed: bool, kept_max: int) -> Any:
+def add_application(db: Database, job_id: int, a: Dict[str, Any], token_hash: Callable[[int, int], str], confirmed: bool,
+                    kept_max: int) -> Any:
     """A new application: its row, "again" (this email already applied to the job) or "kept_max". Confirmed at
     once when no email is sent; otherwise it waits for the applicant's click. An earlier unconfirmed application
     from the same email for the same job is replaced."""
@@ -1917,8 +1918,9 @@ def add_application(db: Database, job_id: int, a: Dict[str, Any], token_hash: st
         row = conn.execute(
             "INSERT INTO job_applications (job_id, seq, token_hash, confirmed_at, name, email, phone, city, experience, "
             "details, answers) VALUES (%s, %s, %s, CASE WHEN %s THEN now() END, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-            (job_id, n["last"] + 1, token_hash, confirmed, a["name"], a["email"], a["phone"], a["city"], a["experience"],
+            (job_id, n["last"] + 1, "pending-" + secrets.token_hex(16), confirmed, a["name"], a["email"], a["phone"], a["city"], a["experience"],
              Jsonb(a["details"]), Jsonb(a["answers"]))).fetchone()
+        conn.execute("UPDATE job_applications SET token_hash = %s WHERE id = %s", (token_hash(row["id"], 0), row["id"]))
         if confirmed:
             _add_status(conn, row["id"], "new", False)
         return conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (row["id"],)).fetchone()
@@ -1950,11 +1952,17 @@ def confirm_application(db: Database, application_id: int) -> str:
         return "ok"
 
 
-def resend_application(db: Database, application_id: int, token_hash: str, most: int) -> Optional[Dict[str, Any]]:
+def resend_application(db: Database, application_id: int, token_hash: Callable[[int, int], str],
+                       most: int) -> Optional[Dict[str, Any]]:
     """A new tracking code for an unconfirmed application, at most `most` times (None otherwise)."""
-    return db.one("UPDATE job_applications SET token_hash = %s, resends = resends + 1, updated_at = now() "
-                  "WHERE id = %s AND confirmed_at IS NULL AND resends < %s RETURNING " + APPLICATION_COLUMNS.replace("a.", ""),
-                  (token_hash, application_id, most))
+    with db.transaction() as conn:
+        row = conn.execute("SELECT resends FROM job_applications WHERE id = %s AND confirmed_at IS NULL AND resends < %s "
+                           "FOR UPDATE", (application_id, most)).fetchone()
+        if not row:
+            return None
+        return conn.execute("UPDATE job_applications SET token_hash = %s, resends = resends + 1, updated_at = now() "
+                            "WHERE id = %s RETURNING " + APPLICATION_COLUMNS.replace("a.", ""),
+                            (token_hash(application_id, row["resends"] + 1), application_id)).fetchone()
 
 
 def withdraw_application(db: Database, application_id: int) -> bool:
@@ -2043,3 +2051,104 @@ def set_applications_status(db: Database, job_id: int, seqs: List[int], status: 
 
 def delete_application(db: Database, job_id: int, seq: int) -> bool:
     return db.run("DELETE FROM job_applications WHERE job_id = %s AND seq = %s", (job_id, seq)) == 1
+
+
+# Interviews: one current invitation per application (a changed time updates it; a cancelled one stays in the history).
+INTERVIEW_COLUMNS = ("i.id, i.application_id, i.starts_at, i.utc_offset, i.kind, i.place, i.link, i.note, i.response, "
+                     "i.responded_at, i.cancelled_at, i.created_at, i.updated_at")
+
+
+def latest_interview(db: Database, application_id: int) -> Optional[Dict[str, Any]]:
+    """The newest interview of an application, also a cancelled one."""
+    return db.one("SELECT " + INTERVIEW_COLUMNS + " FROM job_interviews i WHERE i.application_id = %s ORDER BY i.id DESC LIMIT 1",
+                  (application_id,))
+
+
+def interview_defaults(db: Database, job_id: int) -> Optional[Dict[str, Any]]:
+    """Type, place, link, note and time zone of the job's last interview invitation, for the next one."""
+    return db.one("SELECT i.kind, i.place, i.link, i.note, i.utc_offset FROM job_interviews i "
+                  "JOIN job_applications a ON a.id = i.application_id WHERE a.job_id = %s ORDER BY i.id DESC LIMIT 1", (job_id,))
+
+
+def interview_clashes(db: Database, job_id: int, starts_at: Any, application_id: int, minutes: int) -> List[str]:
+    """Names of other applicants of the job with an interview less than `minutes` from this time."""
+    rows = db.all("SELECT a.name FROM job_interviews i JOIN job_applications a ON a.id = i.application_id "
+                  "WHERE a.job_id = %s AND a.id <> %s AND i.cancelled_at IS NULL AND a.status <> 'withdrawn' "
+                  "AND i.id = (SELECT max(id) FROM job_interviews WHERE application_id = a.id) "
+                  "AND abs(extract(epoch FROM i.starts_at - %s)) < %s ORDER BY i.starts_at",
+                  (job_id, application_id, starts_at, minutes * 60))
+    return [r["name"] for r in rows]
+
+
+def save_interview(db: Database, job_id: int, seq: int, d: Dict[str, Any], detail: str) -> Any:
+    """Invite to an interview, or change the current invitation. Sets the status to Invited.
+    Returns (application, interview, "new" | "changed"), or "withdrawn", or None."""
+    with db.transaction() as conn:
+        a = conn.execute("SELECT id, status FROM job_applications WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL "
+                         "FOR UPDATE", (job_id, seq)).fetchone()
+        if not a:
+            return None
+        if a["status"] == "withdrawn":
+            return "withdrawn"
+        current = conn.execute("SELECT id, starts_at FROM job_interviews WHERE application_id = %s AND cancelled_at IS NULL "
+                               "ORDER BY id DESC LIMIT 1", (a["id"],)).fetchone()
+        values = (d["starts_at"], d["utc_offset"], d["kind"], d["place"], d["link"], d["note"])
+        if current:
+            moved = current["starts_at"] != d["starts_at"]
+            conn.execute("UPDATE job_interviews SET starts_at = %s, utc_offset = %s, kind = %s, place = %s, link = %s, note = %s, "
+                         "response = CASE WHEN %s THEN NULL ELSE response END, "
+                         "responded_at = CASE WHEN %s THEN NULL ELSE responded_at END, updated_at = now() WHERE id = %s",
+                         values + (moved, moved, current["id"]))
+            how, iid = "changed", current["id"]
+        else:
+            iid = conn.execute("INSERT INTO job_interviews (application_id, starts_at, utc_offset, kind, place, link, note) "
+                               "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id", (a["id"],) + values).fetchone()["id"]
+            how = "new"
+        conn.execute("INSERT INTO job_events (application_id, kind, detail) VALUES (%s, 'interview', %s)",
+                     (a["id"], ("Interview changed: " if how == "changed" else "Invited to an interview: ") + detail))
+        if a["status"] != "invited":
+            conn.execute("UPDATE job_applications SET status = 'invited', updated_at = now() WHERE id = %s", (a["id"],))
+            _add_status(conn, a["id"], "invited", True)
+        app_row = conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (a["id"],)).fetchone()
+        iv = conn.execute("SELECT " + INTERVIEW_COLUMNS + " FROM job_interviews i WHERE i.id = %s", (iid,)).fetchone()
+        return app_row, iv, how
+
+
+def cancel_interview(db: Database, job_id: int, seq: int) -> Optional[Dict[str, Any]]:
+    """Cancel the current interview (the application keeps its status). Returns the cancelled interview."""
+    with db.transaction() as conn:
+        iv = conn.execute("UPDATE job_interviews i SET cancelled_at = now(), updated_at = now() FROM job_applications a "
+                          "WHERE a.id = i.application_id AND a.job_id = %s AND a.seq = %s AND i.cancelled_at IS NULL "
+                          "RETURNING " + INTERVIEW_COLUMNS, (job_id, seq)).fetchone()
+        if iv:
+            conn.execute("INSERT INTO job_events (application_id, kind, detail) VALUES (%s, 'interview', 'Interview cancelled')",
+                         (iv["application_id"],))
+        return iv
+
+
+def answer_interview(db: Database, application_id: int, response: str, label: str) -> str:
+    """The applicant's answer to the current invitation: "ok", "none" (no invitation), "past" or "withdrawn"."""
+    with db.transaction() as conn:
+        a = conn.execute("SELECT status FROM job_applications WHERE id = %s AND confirmed_at IS NOT NULL FOR UPDATE",
+                         (application_id,)).fetchone()
+        if not a:
+            return "none"
+        if a["status"] == "withdrawn":
+            return "withdrawn"
+        iv = conn.execute("SELECT id, starts_at FROM job_interviews WHERE application_id = %s AND cancelled_at IS NULL "
+                          "ORDER BY id DESC LIMIT 1", (application_id,)).fetchone()
+        if not iv:
+            return "none"
+        if not conn.execute("SELECT %s > now() AS ok", (iv["starts_at"],)).fetchone()["ok"]:
+            return "past"
+        conn.execute("UPDATE job_interviews SET response = %s, responded_at = now(), updated_at = now() WHERE id = %s",
+                     (response, iv["id"]))
+        conn.execute("INSERT INTO job_events (application_id, kind, detail, by_owner) VALUES (%s, 'answer', %s, false)",
+                     (application_id, label))
+        return "ok"
+
+
+def log_application_message(db: Database, job_id: int, seq: int, label: str) -> bool:
+    """"Email opened" in the owner's history (Softcard can't know whether it was sent)."""
+    return db.run("INSERT INTO job_events (application_id, kind, detail) SELECT id, 'message', %s FROM job_applications "
+                  "WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL", (label, job_id, seq)) == 1

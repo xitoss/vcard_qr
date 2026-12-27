@@ -13,6 +13,7 @@ Without TEST_DATABASE_URL they are skipped.
 import base64
 import io
 import json
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import shutil
@@ -6239,6 +6240,104 @@ class JobApplicantTests(HttpTestCase):
         page = self.client.get("/dashboard/jobs/%d" % self.number).data.decode()
         self.assertIn("3 applicants so far", page)
         self.assertIn("See all applicants", page)
+
+
+class JobInterviewTests(HttpTestCase):
+    """Interviews: invite, clash warning, change, the applicant's answer and calendar file, cancel; "Update applicant"."""
+
+    setUp = JobApplicationTests.setUp
+    token = JobApplicationTests.token
+    apply = JobApplicationTests.apply
+    track_code = JobApplicationTests.track_code
+    add = JobApplicantTests.add
+
+    def when(self, days=3, hour=10):
+        d = datetime.now(timezone.utc) + timedelta(days=days)
+        return "%s-%02d-%02dT%02d:00" % (d.year, d.month, d.day, hour)
+
+    def test_invite_answer_change_cancel(self):
+        self.add("a@example.com", name="Applicant Alpha")
+        self.add("b@example.com", name="Applicant Beta")
+        code = self.track_code("a@example.com")
+        api = "/api/jobs/%d/applicants/1/interview" % self.number
+        good = {"starts_at": self.when(), "utc_offset": 360, "kind": "in_person", "place": "Your Company Name, 3rd floor",
+                "link": "", "note": "Bring your certificates."}
+        for bad, field in (({"starts_at": "2020-01-01T10:00"}, "starts_at"), ({"utc_offset": 7}, "utc_offset"),
+                           ({"kind": "chat"}, "kind"), ({"place": ""}, "place"), ({"kind": "video", "link": ""}, "link"),
+                           ({"kind": "video", "link": "javascript:alert(1)"}, "link")):
+            r = self.client.put(api, json=dict(good, **bad))
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), bad)
+        r = self.client.put(api, json=good)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.json["message"], "invitation")
+        self.assertEqual(self.db.one("SELECT status FROM job_applications WHERE seq = 1")["status"], "invited")
+        # The page opens "Update applicant" with the invitation, and remembers the place for the next applicant.
+        page = self.client.get("/dashboard/jobs/%d/applicants/1?update=invitation" % self.number).data.decode()
+        data = json.loads(re.search(r'id="messages-data">(.*?)</script>', page).group(1))
+        self.assertEqual(data["open"], "invitation")
+        invite = next(t for t in data["types"] if t["key"] == "invitation")
+        self.assertIn("Interview invitation: Office assistant", invite["subject"])
+        self.assertIn("Your Company Name, 3rd floor", invite["body"])
+        self.assertIn("/track/" + code, invite["body"])                               # the owner can send the link again
+        self.assertNotIn("cancelled", [t["key"] for t in data["types"]])
+        self.assertIn("Your Company Name, 3rd floor", self.client.get("/dashboard/jobs/%d/applicants/2" % self.number).data.decode())
+        # Another applicant at the same time: a warning first, then saved anyway.
+        api2 = "/api/jobs/%d/applicants/2/interview" % self.number
+        r = self.client.put(api2, json=good)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json["clash"], ["Applicant Alpha"])
+        self.assertEqual(self.client.put(api2, json=dict(good, clash_ok=True)).status_code, 200)
+        # The applicant sees it, answers, adds it to a calendar.
+        anon = self.app.test_client()
+        page = anon.get("/track/" + code).data.decode()
+        self.assertIn("Your interview", page)
+        self.assertIn("Bring your certificates.", page)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "maybe"}).status_code, 400)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "coming"}).status_code, 200)
+        self.assertIn("Your answer: <strong>I will come</strong>", anon.get("/track/" + code).data.decode())
+        ics = anon.get("/track/%s/interview.ics" % code)
+        self.assertEqual(ics.status_code, 200)
+        self.assertIn("SUMMARY:Interview: Office assistant\\, Your Company Name", ics.data.decode())
+        self.assertIn("Will come", self.client.get("/dashboard/jobs/%d/applicants" % self.number).data.decode())
+        # Changing the time clears the answer; the message type is "changed".
+        r = self.client.put(api, json=dict(good, starts_at=self.when(4, 15), kind="video", link="https://meet.example.com/abc"))
+        self.assertEqual(r.json["message"], "changed")
+        iv = self.db.one("SELECT kind, place, response, count(*) OVER () AS n FROM job_interviews i JOIN job_applications a "
+                         "ON a.id = i.application_id WHERE a.seq = 1")
+        self.assertEqual((iv["kind"], iv["place"], iv["response"], iv["n"]), ("video", "", None, 1))
+        # Message log.
+        mapi = "/api/jobs/%d/applicants/1/message" % self.number
+        self.assertEqual(self.client.post(mapi, json={"type": "changed", "via": "gmail"}).status_code, 200)
+        self.assertEqual(self.client.post(mapi, json={"type": "spam", "via": "gmail"}).status_code, 400)
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        self.assertIn("Message opened: Interview changed (Gmail)", page)
+        self.assertIn("Interview changed:", page)
+        # Cancel.
+        self.assertEqual(self.client.delete(api, json={}).json["message"], "cancelled")
+        self.assertEqual(self.client.delete(api, json={}).status_code, 404)
+        self.assertIn("is cancelled", anon.get("/track/" + code).data.decode())
+        self.assertEqual(anon.get("/track/%s/interview.ics" % code).status_code, 404)
+        self.assertEqual(anon.post("/api/track/%s/interview" % code, json={"response": "coming"}).status_code, 409)
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        data = json.loads(re.search(r'id="messages-data">(.*?)</script>', page).group(1))
+        self.assertEqual([t["key"] for t in data["types"] if "interview" in t["label"].lower()], ["cancelled"])
+        # Others can't.
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.put(api, json=good).status_code, 404)
+        self.assertEqual(other.post(mapi, json={"type": "own", "via": "copy"}).status_code, 404)
+
+    def test_withdrawn_and_tracking_code(self):
+        self.add("a@example.com")
+        code = self.track_code("a@example.com")
+        page = self.client.get("/dashboard/jobs/%d/applicants/1" % self.number).data.decode()
+        self.assertIn("/track/" + code, page)                                         # the same code as in the email
+        self.app.test_client().post("/api/track/%s/withdraw" % code, json={})
+        r = self.client.put("/api/jobs/%d/applicants/1/interview" % self.number,
+                            json={"starts_at": self.when(), "utc_offset": 0, "kind": "phone", "place": "", "link": "", "note": ""})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.client.put("/api/jobs/%d/applicants/1" % self.number, json={"status": "hired"}).status_code, 200)
+        self.assertEqual(self.db.one("SELECT status FROM job_applications")["status"], "withdrawn")
 
 
 if __name__ == "__main__":

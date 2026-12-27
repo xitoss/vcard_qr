@@ -57,6 +57,26 @@
     });
   }
 
+  // Answering an interview invitation (asks first).
+  var answerDialog = document.getElementById('answer-dialog'), answer = null;
+  if (answerDialog) {
+    document.querySelectorAll('[data-answer]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        answer = b.getAttribute('data-answer');
+        document.getElementById('answer-text').textContent = b.textContent;
+        answerDialog.showModal();
+      });
+    });
+    answerDialog.querySelector('[data-close]').addEventListener('click', function () { answerDialog.close(); });
+    document.getElementById('answer-confirm').addEventListener('click', async function (e) {
+      var btn = e.currentTarget;
+      busy(btn, true);
+      var r = await post('/api/track/' + code + '/interview', { response: answer });
+      if (r.error) { busy(btn, false); answerDialog.close(); showError(r.error); return; }
+      window.location.reload();
+    });
+  }
+
   // ------------------------------------------------------ the document
 
   var dataEl = document.getElementById('doc-data'), pdfBtn = document.getElementById('doc-pdf');

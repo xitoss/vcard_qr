@@ -32,14 +32,15 @@ Against spam: a signed form token that is neither too new nor too old, a field
 only programs fill in, and limits per visitor, per email and per job.
 """
 
+import base64
 import hashlib
+import hmac
 import re
-import secrets
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from flask import Blueprint, Flask, Response, abort, current_app, jsonify, redirect, render_template, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -71,6 +72,46 @@ CODE_RE = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
 CLEANUP_EVERY = 3600
 CSP_TRACK = jobs.CSP_JOB
 
+# Interviews
+INTERVIEW_KINDS = {"in_person": "In person", "phone": "Phone call", "video": "Video call"}
+RESPONSES = {"coming": ("Will come", "I will come"), "cannot": ("Can't come", "I can't come"),
+             "other_time": ("Asks for another time", "Please suggest another time")}
+PLACE_LIMIT, INTERVIEW_NOTE_LIMIT = 200, 500
+CLASH_MINUTES = 30                   # "another applicant already has that time" when less than this apart
+OFFSETS = (-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240, 270,
+           300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840)
+
+# "Update applicant": the message types (spec U.10). {date} etc. are filled in by messages().
+MESSAGE_TYPES = (
+    ("review", "Under review", "Your application for {title}",
+     "Dear {name}, we are reviewing your application for {title}, which we received through Softcard on {applied}. "
+     "We will contact you when there is news."),
+    ("shortlisted", "Shortlisted", "You are shortlisted: {title}",
+     "Dear {name}, good news. You are shortlisted for {title}. We will contact you soon about the next step."),
+    ("invitation", "Interview invitation", "Interview invitation: {title}",
+     "Dear {name}, thank you for applying for {title} through Softcard (job no. {number}, posted on {posted}). "
+     "We would like to invite you to an interview on {date} at {time}, {where}.{note} "
+     "Please open your tracking link and tell us if you can come."),
+    ("changed", "Interview changed", "New interview time: {title}",
+     "Dear {name}, your interview for {title} has changed. It is now on {date} at {time}, {where}. "
+     "We are sorry for the change. Please confirm on your tracking link."),
+    ("reminder", "Interview reminder", "Reminder: your interview for {title}",
+     "Dear {name}, this is a reminder of your interview on {date} at {time}, {where}."),
+    ("cancelled", "Interview cancelled", "Interview cancelled: {title}",
+     "Dear {name}, we are sorry, but your interview on {date} at {time} is cancelled. We will contact you if there is a new date."),
+    ("selected", "Selected", "You are selected: {title}",
+     "Dear {name}, congratulations. You are selected for {title}. We will contact you about the next steps."),
+    ("not_selected", "Not selected", "Your application for {title}",
+     "Dear {name}, thank you for your interest in {title} and for the time you gave us. We are sorry to tell you that "
+     "you are not selected this time. We wish you success in your search."),
+    ("own", "Own message", "", "Dear {name},"),
+)
+MESSAGE_LABELS = {key: label for key, label, _, _ in MESSAGE_TYPES}
+MESSAGE_VIA = {"mail": "email app", "gmail": "Gmail", "outlook": "Outlook", "whatsapp": "WhatsApp", "copy": "copied"}
+INTERVIEW_MESSAGES = ("invitation", "changed", "reminder")
+STATUS_MESSAGE = {"new": "review", "shortlisted": "shortlisted", "invited": "invitation", "interviewed": "own",
+                  "selected": "selected", "hired": "own", "not_selected": "not_selected", "withdrawn": "own"}
+
 
 def _signer(salt: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt=salt)
@@ -78,6 +119,19 @@ def _signer(salt: str) -> URLSafeTimedSerializer:
 
 def _hash(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def track_code(application_id: int, resends: int) -> str:
+    """The secret tracking code. Made from the app's secret key, so the owner's "Update applicant" can include
+    the link again later; sending the email again (resends + 1) makes a new code and the old link stops working."""
+    key = current_app.config["SECRET_KEY"]
+    digest = hmac.new(key.encode("utf-8") if isinstance(key, str) else key,
+                      ("job-track:%d:%d" % (application_id, resends)).encode("ascii"), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def _token_hash(application_id: int, resends: int) -> str:
+    return _hash(track_code(application_id, resends))
 
 
 def track_url(code: str) -> str:
@@ -282,14 +336,14 @@ def api_apply(number: int):
             or limited("job_apply_job", str(job["id"])):
         return api_error("Too many applications at once. Please try again later.", 429)
     emailed = emails_allowed()
-    code = secrets.token_urlsafe(32)
-    row = repo.add_application(db(), job["id"], a, _hash(code), not emailed, KEPT_MAX)
+    row = repo.add_application(db(), job["id"], a, _token_hash, not emailed, KEPT_MAX)
     if row == "again":
         return api_error("This email address has already been used to apply for this job.", 409, "email")
     if row == "kept_max":
         return api_error("This job has received the most applications it can take.", 409)
     if row is None:
         return api_error("This job does not exist.", 404)
+    code = track_code(row["id"], row["resends"])
     current_app.logger.info("job %s: application %s (%s)", number, row["seq"], "email sent" if emailed else "no email")
     if emailed and _send(job, row, code):
         return jsonify(confirm=True, email=row["email"], ticket=_signer("job-resend").dumps(row["id"]))
@@ -308,12 +362,11 @@ def api_resend():
         return api_error("Please apply again.", 400)
     if limited("job_apply_visitor", client_ip()):
         return api_error("Too many tries. Please try again later.", 429)
-    code = secrets.token_urlsafe(32)
-    row = repo.resend_application(db(), int(application_id), _hash(code), RESENDS_MAX)
+    row = repo.resend_application(db(), int(application_id), _token_hash, RESENDS_MAX)
     if not row:
         return api_error("The email can't be sent again. Check your spam folder, or apply again with the right address.", 409)
     job = repo.get_job_by_id(db(), row["job_id"])
-    _send(job, row, code)
+    _send(job, row, track_code(row["id"], row["resends"]))
     return jsonify(sent=True, left=RESENDS_MAX - row["resends"])
 
 
@@ -400,7 +453,9 @@ def track_page(code: str):
         "job_track.html", a=a, j=v, code=code, number=number_text(job["number"], a["seq"]),
         status_label=STATUSES[a["status"]][1], timeline=applicant_timeline(events, a["status"]),
         applied=jobs.day_text(a["confirmed_at"] or a["created_at"], job["utc_offset"]),
-        contact=jobs.contact_view(job, profile, False), interview=None,
+        contact=jobs.contact_view(job, profile, False),
+        interview=interview_view(repo.latest_interview(db(), a["id"]), code, "Interview: %s, %s" % (job["title"], job["company"]))
+        if a["confirmed_at"] else None, responses=RESPONSES,
         document=document_data(job, v, a, code) if a["confirmed_at"] else None))
     resp.headers["Referrer-Policy"] = "no-referrer"
     return jobs._page_headers(resp)
@@ -433,12 +488,116 @@ def api_withdraw(code: str):
     return jsonify(withdrawn=True)
 
 
+@bp.post("/api/track/<code>/interview")
+def api_answer(code: str):
+    if limited("job_track", client_ip()):
+        return api_error("Too many tries. Please try again later.", 429)
+    a = _application(code)
+    body = _body() or {}
+    if not a or not a["confirmed_at"]:
+        return api_error("This application doesn't exist.", 404)
+    if body.get("response") not in RESPONSES:
+        return api_error("Choose an answer.", 400)
+    result = repo.answer_interview(db(), a["id"], body["response"], RESPONSES[body["response"]][1])
+    if result == "past":
+        return api_error("The interview time has passed. Please contact the employer.", 409)
+    if result != "ok":
+        return api_error("There is no interview to answer any more. Reload the page.", 409)
+    return jsonify(answered=True)
+
+
+@bp.get("/track/<code>/interview.ics")
+def interview_calendar(code: str):
+    if limited("job_track", client_ip()):
+        abort(429)
+    a = _application(code)
+    iv = repo.latest_interview(db(), a["id"]) if a and a["confirmed_at"] else None
+    if not iv or iv["cancelled_at"]:
+        abort(404)
+    job = repo.get_job_by_id(db(), a["job_id"])
+    from .events import _ics_text, _ics_time
+    where = iv["place"] if iv["kind"] != "video" else iv["link"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Softcard//Jobs//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+             "BEGIN:VEVENT", "UID:interview-%d@softcard-jobs" % iv["id"], "DTSTAMP:" + _ics_time(datetime.now(timezone.utc)),
+             "DTSTART:" + _ics_time(iv["starts_at"]), "DTEND:" + _ics_time(iv["starts_at"] + timedelta(hours=1)),
+             "SUMMARY:" + _ics_text("Interview: %s, %s" % (job["title"], job["company"])),
+             "DESCRIPTION:" + _ics_text("%s%s\n\n%s" % (INTERVIEW_KINDS[iv["kind"]], ("\n" + iv["note"]) if iv["note"] else "",
+                                                         track_url(code)))]
+    if where:
+        lines.append("LOCATION:" + _ics_text(where))
+    lines += ["END:VEVENT", "END:VCALENDAR"]
+    resp = Response("\r\n".join(lines) + "\r\n", mimetype="text/calendar")
+    resp.headers["Content-Type"] = "text/calendar; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'attachment; filename="interview.ics"'
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
 # --------------------------------------------------------------- the owner
 
 SORTS = {"applied": "Applied on", "name": "Name", "experience": "Experience", "salary": "Expected salary", "start": "Can start",
          "city": "City", "rating": "Rating", "status": "Status"}
 START_ORDER = {key: i for i, key in enumerate(jobs.START_CHOICES)}
 NOTES_LIMIT = 2000
+
+
+def _names(names: List[str]) -> str:
+    return names[0] if len(names) == 1 else "%s and %s" % (", ".join(names[:-1]), names[-1])
+
+
+def _where(iv: Dict[str, Any]) -> str:
+    if iv["kind"] == "in_person":
+        return iv["place"]
+    if iv["kind"] == "video":
+        return "by video call: " + iv["link"]
+    return "by phone" + (" (%s)" % iv["place"] if iv["place"] else "")
+
+
+def _interview_words(iv: Dict[str, Any]) -> str:
+    return "%s, %s" % (jobs.day_text(iv["starts_at"], iv["utc_offset"]), _where(iv))
+
+
+def interview_view(iv: Optional[Dict[str, Any]], code: str, title: str = "Interview") -> Optional[Dict[str, Any]]:
+    """An interview with its texts. code: the applicant's tracking code (for the calendar file), or ""."""
+    if not iv:
+        return None
+    local = jobs._local(iv["starts_at"], iv["utc_offset"])
+    text = jobs.day_text(iv["starts_at"], iv["utc_offset"])
+    end = iv["starts_at"] + timedelta(hours=1)
+    stamp = lambda t: t.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return dict(iv, when=text, day=text.split(",")[0], time=text.split(", ", 1)[1] if ", " in text else "",
+                kind_label=INTERVIEW_KINDS[iv["kind"]], where=_where(iv), local_value=local.strftime("%Y-%m-%dT%H:%M"),
+                past=iv["starts_at"] <= datetime.now(timezone.utc),
+                answer=RESPONSES[iv["response"]] if iv["response"] else None,
+                ics="/track/%s/interview.ics" % quote(code) if code else "",
+                google="https://calendar.google.com/calendar/render?" + urlencode(
+                    {"action": "TEMPLATE", "text": title, "dates": "%s/%s" % (stamp(iv["starts_at"]), stamp(end)),
+                     "details": iv["note"], "location": iv["place"] if iv["kind"] == "in_person" else iv["link"]}))
+
+
+def messages(job: Dict[str, Any], v: Dict[str, Any], a: Dict[str, Any], iv: Optional[Dict[str, Any]],
+             contact: Dict[str, Any], link: str) -> Dict[str, Any]:
+    """The "Update applicant" messages, filled in, and which one fits the applicant's status now."""
+    active = iv if iv and not iv["cancelled_at"] else None
+    values = {"name": a["name"], "title": job["title"], "number": job["number"], "posted": v["posted_day"],
+              "applied": a["applied_day"], "date": "", "time": "", "where": "", "note": ""}
+    if iv:
+        values.update(date=iv["day"], time=iv["time"], where=iv["where"], note=(" " + iv["note"]) if iv["note"] else "")
+    who = ", ".join(x for x in (contact["name"], job["company"]) if x)
+    reach = " ".join(x for x in (contact["email"], contact["phone"], ("WhatsApp " + contact["whatsapp"]) if contact["whatsapp"] else "",
+                                 contact["profile"]["link"] if contact["profile"] else "") if x)
+    footer = "\n\n" + "\n".join(x for x in ("Track your application: " + link, who, reach) if x)
+    types = []
+    for key, label, subject, text in MESSAGE_TYPES:
+        if key in INTERVIEW_MESSAGES and not active or key == "cancelled" and not (iv and iv["cancelled_at"]):
+            continue
+        types.append({"key": key, "label": label, "subject": subject.format(**values),
+                      "body": text.format(**values) + ("\n\n" if key == "own" else "") + footer})
+    default = STATUS_MESSAGE.get(a["status"], "own")
+    keys = [t["key"] for t in types]
+    return {"types": types, "default": default if default in keys else "own", "email": a["email"],
+            "whatsapp": re.sub(r"[^0-9]", "", a["phone"])}
 
 
 def _owner_job(number: int) -> Dict[str, Any]:
@@ -479,7 +638,6 @@ def _filters(args: Any, job: Dict[str, Any]) -> Dict[str, Any]:
 
 def _query(f: Dict[str, Any], job: Dict[str, Any]) -> str:
     """The filters as a query string, for links that keep them (previous and next, sorting, export)."""
-    from urllib.parse import urlencode
     parts = [(k, f[k]) for k in ("status", "exp", "edu", "q") if f[k]]
     if f["sort"] != "applied" or f["dir"] != "desc":
         parts += [("sort", f["sort"]), ("dir", f["dir"])]
@@ -582,11 +740,23 @@ def applicant_page(number: int, seq: int):
     next_seq = order[at + 1] if 0 <= at < len(order) - 1 else None
     events = repo.application_events(db(), a["id"])
     v = jobs.view(job, 0)
-    return render_template("app/job_applicant.html", user=current_user(), j=v, a=row_view(a, job), statuses=STATUSES,
+    iv = interview_view(repo.latest_interview(db(), a["id"]), "")
+    defaults = repo.interview_defaults(db(), job["id"]) or {}
+    form = {"kind": (iv or defaults).get("kind", "in_person"), "place": (iv or defaults).get("place", ""),
+            "link": (iv or defaults).get("link", ""), "note": (iv or defaults).get("note", ""),
+            "utc_offset": (iv or defaults).get("utc_offset", job["utc_offset"]),
+            "starts": iv["local_value"] if iv and not iv["cancelled_at"] else ""}
+    profile = repo.event_profile(db(), job["user_id"], job["profile_id"])
+    row = row_view(a, job)
+    return render_template("app/job_applicant.html", user=current_user(), j=v, a=row, statuses=STATUSES,
                            events=[dict(e, label=STATUSES.get(e["status"], ("", ""))[0], when=jobs.day_text(e["created_at"], job["utc_offset"]))
                                    for e in events],
                            query=_query(f, job), prev_seq=prev_seq, next_seq=next_seq, position=at + 1, count=len(order),
-                           document=document_data(job, v, a, ""), periods=jobs.PERIODS, interview=None, interviews=[])
+                           document=document_data(job, v, a, ""), interview=iv, form=form, kinds=INTERVIEW_KINDS,
+                           responses=RESPONSES, offsets=OFFSETS,
+                           messages=messages(job, v, row, iv, jobs.contact_view(job, profile, False),
+                                             track_url(track_code(a["id"], a["resends"]))),
+                           open_update=request.args.get("update", ""))
 
 
 def _changes(body: Dict[str, Any]) -> Dict[str, Any]:
@@ -621,6 +791,80 @@ def api_update_applicant(number: int, seq: int):
     if not a:
         return api_error("This applicant does not exist.", 404)
     return jsonify(status=a["status"], status_label=STATUSES[a["status"]][0], rating=a["rating"])
+
+
+def _own_job_api(number: int) -> Optional[Dict[str, Any]]:
+    user = current_user()
+    return repo.get_own_job(db(), user["id"], number) if 0 < number < jobs.NUMBER_MAX else None
+
+
+def validate_interview(body: Dict[str, Any]) -> Dict[str, Any]:
+    offset = body.get("utc_offset")
+    if not isinstance(offset, int) or isinstance(offset, bool) or offset not in OFFSETS:
+        raise ValidationError("Choose the time zone.", "utc_offset")
+    starts = jobs._parse_local(body.get("starts_at"), offset, "starts_at", "The interview date and time")
+    if starts <= datetime.now(timezone.utc):
+        raise ValidationError("The interview time is in the past.", "starts_at")
+    if starts > datetime.now(timezone.utc) + timedelta(days=366):
+        raise ValidationError("The interview can be at most a year from now.", "starts_at")
+    kind = body.get("kind")
+    if kind not in INTERVIEW_KINDS:
+        raise ValidationError("Choose the type of interview.", "kind")
+    d = {"starts_at": starts, "utc_offset": offset, "kind": kind,
+         "place": check_text("place", "The place", normalize_text(body.get("place")), PLACE_LIMIT, kind == "in_person"),
+         "link": validate_url("link", "The link", normalize_text(body.get("link"))) if kind == "video" else "",
+         "note": validate_multiline("note", "The note", body.get("note"), INTERVIEW_NOTE_LIMIT)}
+    if kind == "video" and not d["link"]:
+        raise ValidationError("The link to the video call is required.", "link")
+    if kind == "video":
+        d["place"] = ""
+    return d
+
+
+@bp.put("/api/jobs/<int:number>/applicants/<int:seq>/interview")
+@api_login_required
+def api_save_interview(number: int, seq: int):
+    job, body = _own_job_api(number), _body()
+    if not job or body is None:
+        return api_error("This applicant does not exist.", 404)
+    try:
+        d = validate_interview(body)
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    a = repo.get_application(db(), job["id"], seq) if 0 < seq < jobs.NUMBER_MAX else None
+    if not a:
+        return api_error("This applicant does not exist.", 404)
+    clashes = repo.interview_clashes(db(), job["id"], d["starts_at"], a["id"], CLASH_MINUTES)
+    if clashes and not body.get("clash_ok"):
+        return jsonify(error="%s already %s an interview at about this time." % (_names(clashes), "has" if len(clashes) == 1 else "have"),
+                       clash=clashes), 409
+    result = repo.save_interview(db(), job["id"], seq, d, _interview_words(d))
+    if result == "withdrawn":
+        return api_error("The applicant withdrew this application.", 409)
+    if not result:
+        return api_error("This applicant does not exist.", 404)
+    return jsonify(saved=result[2], message="invitation" if result[2] == "new" else "changed")
+
+
+@bp.delete("/api/jobs/<int:number>/applicants/<int:seq>/interview")
+@api_login_required
+def api_cancel_interview(number: int, seq: int):
+    job = _own_job_api(number)
+    if not job or not repo.cancel_interview(db(), job["id"], seq):
+        return api_error("There is no interview to cancel.", 404)
+    return jsonify(cancelled=True, message="cancelled")
+
+
+@bp.post("/api/jobs/<int:number>/applicants/<int:seq>/message")
+@api_login_required
+def api_log_message(number: int, seq: int):
+    job, body = _own_job_api(number), _body() or {}
+    kind, via = body.get("type"), body.get("via")
+    if kind not in MESSAGE_LABELS or via not in MESSAGE_VIA:
+        return api_error("Invalid request.", 400)
+    if not job or not repo.log_application_message(db(), job["id"], seq, "%s (%s)" % (MESSAGE_LABELS[kind], MESSAGE_VIA[via])):
+        return api_error("This applicant does not exist.", 404)
+    return jsonify(logged=True)
 
 
 @bp.put("/api/jobs/<int:number>/applicants")

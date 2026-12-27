@@ -230,17 +230,17 @@ def quota(user: Dict[str, Any]) -> Dict[str, Any]:
 
 # ------------------------------------------------------------ validation
 
-def _parse_local(value: Any, offset: int) -> datetime:
+def _parse_local(value: Any, offset: int, field: str = "apply_until", label: str = "The last date to apply") -> datetime:
     text = normalize_text(value)
     if not text:
-        raise ValidationError("The last date to apply is required.", "apply_until")
+        raise ValidationError("%s is required." % label, field)
     match = LOCAL_RE.match(text)
     try:
         if not match:
             raise ValueError
         local = datetime(*(int(g) for g in match.groups()), tzinfo=timezone(timedelta(minutes=offset)))
     except ValueError:
-        raise ValidationError("The last date to apply is not a valid date and time.", "apply_until")
+        raise ValidationError("%s is not a valid date and time." % label, field)
     return local.astimezone(timezone.utc)
 
 

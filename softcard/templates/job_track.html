@@ -43,7 +43,7 @@
         <dt>Applied</dt><dd>{{ applied }}</dd>
         <dt>Job no.</dt><dd>{{ j.number }} · <a href="{{ j.path }}">See the job</a></dd>
       </dl>
-      {% if interview %}{% include "_job_interview_applicant.html" %}{% endif %}
+      {% if interview and a.status != "withdrawn" %}{% include "_job_interview_applicant.html" %}{% endif %}
       <section class="event-sec" aria-labelledby="history-title">
         <h2 id="history-title">Status</h2>
         <ol class="track-steps">
@@ -83,6 +83,16 @@
       <button type="button" class="btn btn-danger" id="withdraw-confirm" data-busy-text="Withdrawing…">Withdraw</button>
     </div>
   </dialog>
+  {% if interview and not interview.cancelled_at and not interview.past %}
+  <dialog class="modal" id="answer-dialog" aria-labelledby="answer-title">
+    <div class="modal-head"><h2 id="answer-title">Send this answer?</h2></div>
+    <div class="modal-body"><p>Your answer: <strong id="answer-text"></strong></p><p class="muted small">{{ j.company }} sees it at once. You can change it later.</p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn btn-primary" id="answer-confirm" data-busy-text="Sending…">Send</button>
+    </div>
+  </dialog>
+  {% endif %}
   <script type="application/json" id="doc-data">{{ document|tojson }}</script>
   {% endif %}
 </main>

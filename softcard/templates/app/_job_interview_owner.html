@@ -1,0 +1,83 @@
+{% from "_macros.html" import icon, datetime_field %}
+{% set active = interview and not interview.cancelled_at %}
+<section class="card" aria-labelledby="interview-title" id="interview-card">
+  <div class="card-head"><h2 id="interview-title">Interview</h2></div>
+  <div class="card-body stack">
+    {% if active %}
+    <dl class="job-facts">
+      <dt>When</dt><dd><strong>{{ interview.when }}</strong>{% if interview.past %} <span class="badge">Passed</span>{% endif %}</dd>
+      <dt>Type</dt><dd>{{ interview.kind_label }}</dd>
+      {% if interview.kind == "video" %}<dt>Link</dt><dd><a href="{{ interview.link }}" target="_blank" rel="noopener noreferrer nofollow">{{ interview.link }}</a></dd>
+      {% elif interview.place %}<dt>{{ "Phone" if interview.kind == "phone" else "Place" }}</dt><dd class="pre-line">{{ interview.place }}</dd>{% endif %}
+      {% if interview.note %}<dt>Note</dt><dd class="pre-line">{{ interview.note }}</dd>{% endif %}
+      <dt>Answer</dt><dd>{% if interview.answer %}<span class="badge {{ 'badge-ok' if interview.response == 'coming' else 'badge-warn' }}">{{ interview.answer[0] }}</span>{% else %}<span class="muted">No answer yet</span>{% endif %}</dd>
+    </dl>
+    {% if a.status != "withdrawn" %}
+    <div class="btn-row">
+      <button type="button" class="btn btn-sm" data-interview>{{ icon("edit", "i-sm") }} Change</button>
+      <button type="button" class="btn btn-sm btn-danger-ghost" id="interview-cancel">{{ icon("x", "i-sm") }} Cancel interview</button>
+    </div>
+    {% endif %}
+    {% else %}
+    {% if interview %}<p class="muted">The interview on {{ interview.when }} was cancelled.</p>{% endif %}
+    {% if a.status != "withdrawn" %}
+    <p class="muted">Choose a date and time. The applicant sees the invitation on their tracking page and answers there.</p>
+    <div><button type="button" class="btn btn-primary" data-interview>{{ icon("calendar", "i-sm") }} Invite to interview</button></div>
+    {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% if a.status != "withdrawn" %}
+<dialog class="modal modal-wide" id="interview-dialog" aria-labelledby="interview-dialog-title">
+  <form id="interview-form" novalidate>
+    <div class="modal-head"><h2 id="interview-dialog-title">{{ "Change the interview" if active else "Invite to interview" }}</h2></div>
+    <div class="modal-body stack">
+      <div class="alert alert-error" id="interview-error" role="alert" hidden></div>
+      <div class="grid-2">
+        {{ datetime_field("starts_at", "Date and time", form.starts, required=True, default_time="10:00") }}
+        <div class="field">
+          <label for="f-utc_offset">Time zone</label>
+          <select class="select" id="f-utc_offset" name="utc_offset">
+            {% for o in offsets %}<option value="{{ o }}"{% if o == form.utc_offset %} selected{% endif %}>GMT{{ "+" if o >= 0 else "-" }}{{ (o|abs) // 60 }}{% if (o|abs) % 60 %}:{{ "%02d"|format((o|abs) % 60) }}{% endif %}</option>{% endfor %}
+          </select>
+          <p class="field-error" id="e-utc_offset" hidden></p>
+        </div>
+      </div>
+      <fieldset class="field">
+        <legend class="label">Type</legend>
+        <div class="kind-row" id="f-kind">
+          {% for key, label in kinds.items() %}<label class="kind-pick"><input type="radio" name="kind" value="{{ key }}"{% if form.kind == key %} checked{% endif %}> <span>{{ label }}</span></label>{% endfor %}
+        </div>
+        <p class="field-error" id="e-kind" hidden></p>
+      </fieldset>
+      <div class="field" id="place-field">
+        <label for="f-place" id="place-label">Place</label>
+        <textarea class="textarea" id="f-place" name="place" rows="2" maxlength="200" aria-describedby="e-place">{{ form.place }}</textarea>
+        <p class="field-error" id="e-place" hidden></p>
+      </div>
+      <div class="field" id="link-field">
+        <label for="f-link">Link to the video call</label>
+        <input class="input" id="f-link" name="link" type="url" maxlength="500" value="{{ form.link }}" placeholder="https://" aria-describedby="e-link">
+        <p class="field-error" id="e-link" hidden></p>
+      </div>
+      <div class="field">
+        <label for="f-note">Note for the applicant <span class="muted">(optional)</span></label>
+        <textarea class="textarea" id="f-note" name="note" rows="3" maxlength="500" placeholder="For example: bring your certificates, ask for Your Name at the front desk.">{{ form.note }}</textarea>
+        <p class="field-error" id="e-note" hidden></p>
+      </div>
+      <div class="alert alert-warn" id="interview-clash" role="alert" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" id="interview-save" data-busy-text="Saving…">{{ "Save the change" if active else "Invite" }}</button>
+    </div>
+  </form>
+</dialog>
+{% if active %}
+<dialog class="modal" id="interview-cancel-dialog" aria-labelledby="interview-cancel-title">
+  <div class="modal-head"><h2 id="interview-cancel-title">Cancel the interview?</h2></div>
+  <div class="modal-body"><p>{{ a.name }}'s tracking page will say that the interview on {{ interview.when }} is cancelled.</p></div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Keep it</button><button type="button" class="btn btn-danger" id="interview-cancel-confirm">Cancel interview</button></div>
+</dialog>
+{% endif %}
+{% endif %}

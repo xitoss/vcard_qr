@@ -1504,3 +1504,20 @@ a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-m
 .rating[data-rating="1"] [data-star="1"], .rating[data-rating="2"] [data-star]:nth-child(-n+2), .rating[data-rating="3"] [data-star]:nth-child(-n+3),
 .rating[data-rating="4"] [data-star]:nth-child(-n+4), .rating[data-rating="5"] [data-star] { color: #d97706; }
 .owner-history strong { font-weight: 600; }
+/* Jobs: interviews and "Update applicant" */
+.interview-box { border: 1px solid var(--brand-100); background: var(--brand-50); border-radius: 12px; padding: 16px; }
+.interview-box.is-cancelled { background: #f8fafc; border-color: var(--line); }
+.interview-box .job-facts { margin-bottom: 12px; }
+.interview-answer { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--ok); }
+.interview-answers { margin-bottom: 10px; }
+.interview-answers .btn[aria-pressed="true"] { opacity: 1; background: var(--ok-bg); color: var(--ok); border-color: #a7f3d0; }
+.status-tell { margin: 8px 0 0; font-size: 13.5px; }
+.send-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+@media (max-width: 1100px) { .applicant-layout .applicant-side { order: -1; } }
+@media (max-width: 600px) {
+  .applicant-layout .job-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .applicant-layout .job-facts dt { margin-top: 10px; }
+  .applicant-layout .job-facts dd { overflow-wrap: anywhere; }
+}
+.applicant-delete { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.applicant-delete .help { margin: 0; }

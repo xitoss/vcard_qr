@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, datetime_field %}
 {% extends "base.html" %}
 {% block title %}{{ a.name }} · Applicants · Softcard{% endblock %}
 {% block content %}
@@ -28,15 +28,19 @@
           </dl>
         </div>
       </section>
-      {% block interview_card %}{% include "app/_job_interview_owner.html" ignore missing %}{% endblock %}
+      {% include "app/_job_interview_owner.html" %}
       <section class="card" aria-labelledby="history-title">
         <div class="card-head"><h2 id="history-title">History</h2></div>
         <div class="card-body">
           <ol class="track-steps owner-history">
-            {% for e in events %}<li><strong>{% if e.kind == "status" %}{{ e.label }}{% if not e.by_owner %} <span class="muted">(by the applicant)</span>{% endif %}{% elif e.kind == "message" %}Email opened: {{ e.detail }}{% elif e.kind == "interview" %}{{ e.detail }}{% elif e.kind == "answer" %}Applicant: {{ e.detail }}{% else %}{{ e.detail }}{% endif %}</strong><span>{{ e.when }}</span></li>{% endfor %}
+            {% for e in events %}<li><strong>{% if e.kind == "status" %}{{ e.label }}{% if not e.by_owner %} <span class="muted">(by the applicant)</span>{% endif %}{% elif e.kind == "message" %}Message opened: {{ e.detail }}{% elif e.kind == "interview" %}{{ e.detail }}{% elif e.kind == "answer" %}Applicant: {{ e.detail }}{% else %}{{ e.detail }}{% endif %}</strong><span>{{ e.when }}</span></li>{% endfor %}
           </ol>
         </div>
       </section>
+      <section class="card"><div class="card-body applicant-delete">
+        <p class="help">A fake application, for example with somebody else's email? Deleting it lets that email apply again.</p>
+        <button type="button" class="btn btn-sm btn-danger-ghost" id="delete-applicant">{{ icon("trash", "i-sm") }} Delete this application</button>
+      </div></section>
     </div>
 
     <aside class="stack applicant-side">
@@ -50,6 +54,7 @@
             <label for="status">Status</label>
             <select class="select" id="status" data-saved="{{ a.status }}">{% for key, (label, _) in statuses.items() if key != 'withdrawn' %}<option value="{{ key }}"{% if a.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
             <p class="help">The applicant sees the new status on their tracking page at once.</p>
+            <p class="status-tell" id="status-tell" hidden>Tell {{ a.name }} too? <button type="button" class="link-btn" data-update>Update applicant</button></p>
           </div>
           {% endif %}
           <div class="field">
@@ -64,17 +69,13 @@
             <p class="help" id="notes-help">Only you see notes and ratings. <span id="notes-state" aria-live="polite"></span></p>
           </div>
           <div class="btn-row applicant-actions">
-            {% block owner_actions %}{% endblock %}
+            {% if a.status != "withdrawn" %}<button type="button" class="btn btn-sm btn-primary" data-update>{{ icon("message", "i-sm") }} Update applicant</button>{% endif %}
             <a class="btn btn-sm" href="tel:{{ a.tel }}">{{ icon("phone", "i-sm") }} Call</a>
             <a class="btn btn-sm" href="{{ a.wa }}" target="_blank" rel="noopener noreferrer">{{ icon("whatsapp", "i-sm") }} WhatsApp</a>
             <a class="btn btn-sm" href="mailto:{{ a.email }}">{{ icon("mail", "i-sm") }} Email</a>
           </div>
         </div>
       </section>
-      <section class="card"><div class="card-body stack">
-        <p class="help">A fake application, for example with somebody else's email? Deleting it lets that email apply again.</p>
-        <button type="button" class="btn btn-sm btn-danger-ghost" id="delete-applicant">{{ icon("trash", "i-sm") }} Delete this application</button>
-      </div></section>
     </aside>
   </div>
 </div>
@@ -89,7 +90,8 @@
   <div class="modal-body"><p>{{ a.name }}'s application is deleted permanently, and their tracking link stops working.</p></div>
   <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete</button></div>
 </dialog>
-{% block dialogs %}{% endblock %}
+{% include "app/_job_update_dialog.html" %}
+<script type="application/json" id="messages-data">{{ dict(messages, open=open_update)|tojson }}</script>
 {% endblock %}
 {% block scripts %}
 <script src="{{ asset('js/job-applicants.js') }}"></script>
