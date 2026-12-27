@@ -26,7 +26,7 @@ bp = Blueprint("seo", __name__)
 SITEMAP_PAGES = ("/", "/qr") + tuple("/qr/" + t["slug"] for t in QR_TYPES) + ("/sponsor", "/privacy", "/terms", "/refunds")
 PUBLIC_PAGES = frozenset(SITEMAP_PAGES + ("/login", "/register"))
 SITEMAP_PROFILES = 45_000          # a sitemap may hold 50,000 addresses
-PRIVATE = ("/c/", "/dashboard", "/account", "/checkout", "/api/", "/auth/")
+PRIVATE = ("/c/", "/dashboard", "/account", "/checkout", "/api/", "/auth/", "/track/")
 
 
 def public_page() -> Dict[str, Any]:
@@ -65,7 +65,8 @@ def quick_vcard():                       # old address of the vCard tool
 
 @bp.get("/robots.txt")
 def robots():
-    lines = ["User-agent: *"] + ["Disallow: " + p for p in PRIVATE] + ["", "Sitemap: %s/sitemap.xml" % base_url(), ""]
+    lines = ["User-agent: *"] + ["Disallow: " + p for p in PRIVATE] + ["", "Sitemap: %s/sitemap.xml" % base_url(),
+                                                                     "Sitemap: %s/sitemap-jobs.xml" % base_url(), ""]
     return Response("\n".join(lines), mimetype="text/plain")
 
 

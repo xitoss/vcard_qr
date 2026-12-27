@@ -3,6 +3,7 @@
   GET /jobs                         every listed job, with search, filters, sorting and page numbers
   GET /jobs/<country>               fixed pages for useful searches: /jobs/bangladesh, /jobs/remote,
   GET /jobs/<country>/<city>        /jobs/internship, /jobs/bangladesh/dhaka ...
+  GET /sitemap-jobs.xml             the list, fixed pages with enough jobs, and every listed job with its change date
 
 A job is listed when it is open, its owner left "Show in Find jobs and on Google" on, it is approved and
 not hidden (repo.JOB_LISTED). /jobs and the fixed pages are open to search engines; a fixed page only with
@@ -16,7 +17,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, g, render_template, request
+from flask import Blueprint, Response, abort, g, render_template, request
+from markupsafe import escape
 
 from . import jobs, repo
 from .auth import db
@@ -299,3 +301,28 @@ def place_link(j: Dict[str, Any]) -> Optional[Dict[str, str]]:
     if j["country"] in COUNTRIES:
         return {"label": "Jobs in %s" % COUNTRIES[j["country"]], "href": "/jobs/" + slug(COUNTRIES[j["country"]])}
     return None
+
+
+SITEMAP_JOBS = 45_000
+
+
+@bp.get("/sitemap-jobs.xml")
+def sitemap():
+    rows = repo.listed_jobs(db(), MOST)
+    site = jobs.base_url()
+    entries = []
+    newest = max((j["updated_at"] for j in rows), default=None)
+    entries.append("<url><loc>%s/jobs</loc>%s</url>" % (escape(site), "<lastmod>%s</lastmod>" % newest.date().isoformat() if newest else ""))
+    related = _counts(rows)
+    fixed = [x["href"] for x in related["countries"] + related["cities"] + related["types"] if x["n"] >= FIXED_MIN]
+    if related["remote"] >= FIXED_MIN:
+        fixed.append("/jobs/remote")
+    entries += ["<url><loc>%s%s</loc></url>" % (escape(site), escape(path)) for path in fixed]
+    for j in repo.listed_jobs_for_sitemap(db(), SITEMAP_JOBS):
+        entries.append("<url><loc>%s%s</loc><lastmod>%s</lastmod></url>"
+                       % (escape(site), escape(jobs.urls(dict(j, has_logo=False))["path"]), j["updated_at"].date().isoformat()))
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s\n</urlset>\n'
+            % "\n".join(entries))
+    resp = Response(body, mimetype="application/xml")
+    resp.headers["Cache-Control"] = "public, max-age=900"
+    return resp

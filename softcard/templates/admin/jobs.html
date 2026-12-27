@@ -1,0 +1,72 @@
+{% extends "admin/base.html" %}
+{% block title %}Jobs{% endblock %}
+{% macro actions(r, approve_label) %}
+{% if can('editor') %}
+<div class="btn-row">
+  <form method="post" action="/jobs/{{ r.number }}/approve"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-dark" type="submit">{{ icon("check", "i-sm") }} {{ approve_label }}</button></form>
+  {% if not r.hidden_at %}<form method="post" action="/jobs/{{ r.number }}/hide"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon("eye-off", "i-sm") }} Hide</button></form>{% endif %}
+  {% if not r.disabled_at %}<form method="post" action="/jobs/{{ r.number }}/block"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-danger-ghost" type="submit" data-confirm="Suspend {{ r.email }}? All their jobs, profiles and pages go offline and they are logged out.">{{ icon("lock", "i-sm") }} Block account</button></form>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Jobs</h1>
+    <p>The first public job of each account waits here before it appears in Find jobs and on Google; its link already works. After one approved job, the account's later jobs appear at once. A job reported by {{ hide_after }} different visitors is hidden from Find jobs until you check it.</p>
+    <p class="muted small">Not allowed: jobs that ask for money, jobs without a real company or duties, copies of the same job, and adverts that are not jobs.</p>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>Jobs to check</h2><span class="badge">{{ to_check|length }}</span></div>
+    {% if to_check %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Job</th><th>Account</th><th>Published</th><th></th></tr></thead>
+        <tbody>
+        {% for r in to_check %}
+          <tr>
+            <td><a href="{{ r.path }}" target="_blank" rel="noopener"><strong>{{ r.title }}</strong></a> <span class="muted small">no. {{ r.number }}</span>
+              <div class="small">{{ r.company }} · {{ r.location }} · {{ r.salary }}</div>
+              <div class="small muted">{{ r.duties[:180] }}{% if r.duties|length > 180 %}…{% endif %}</div></td>
+            <td><a href="/users/{{ r.user_id }}">{{ r.email }}</a></td>
+            <td class="muted">{{ r.published_at|date }}</td>
+            <td class="num">{{ actions(r, "Approve") }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body muted">No job is waiting.</div>
+    {% endif %}
+  </section>
+
+  <section class="card mt-2">
+    <div class="card-head"><h2>Reported and hidden jobs</h2><span class="badge">{{ reported|length }}</span></div>
+    {% if reported %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Job</th><th>Reports</th><th>Account</th><th></th></tr></thead>
+        <tbody>
+        {% for r in reported %}
+          <tr>
+            <td><a href="{{ r.path }}" target="_blank" rel="noopener"><strong>{{ r.title }}</strong></a> <span class="muted small">no. {{ r.number }}</span>
+              <div class="small">{{ r.company }} · {{ r.location }}</div>
+              {% if r.hidden_at %}<span class="badge badge-warn">Hidden since {{ r.hidden_at|date }}</span>{% endif %}
+              {% if not r.approved_at %}<span class="badge">Not approved yet</span>{% endif %}</td>
+            <td>{% if r.open_reports %}<strong>{{ r.open_reports }} new</strong>{% endif %}
+              <ul class="small admin-reports">{% for rep in r.reports %}<li>{{ reasons.get(rep.reason, rep.reason) }}{% if rep.details %}: {{ rep.details }}{% endif %} <span class="muted">{{ rep.created_at|date }}{% if rep.reviewed_at %}, checked{% endif %}</span></li>{% endfor %}</ul></td>
+            <td><a href="/users/{{ r.user_id }}">{{ r.email }}</a>{% if r.disabled_at %} <span class="badge badge-warn">Suspended</span>{% endif %}</td>
+            <td class="num">{{ actions(r, "Show in Find jobs" if r.hidden_at else "Reports are fine") }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body muted">No reported jobs.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

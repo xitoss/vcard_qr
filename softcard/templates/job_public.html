@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
+  {% if not ld %}<meta name="robots" content="noindex, nofollow">{% endif %}
   <meta name="theme-color" content="#0b3d3a">
   <title>{{ j.title }} at {{ j.company }}{% if j.city %}, {{ j.city }}{% endif %} | Softcard</title>
   <meta name="description" content="{{ j.type_label }} · {{ j.location }} · {{ j.salary }} · Apply by {{ j.until_day }}">
@@ -11,6 +11,9 @@
   <meta property="og:title" content="{{ j.title }} at {{ j.company }}">
   <meta property="og:description" content="{{ j.location }} · {{ j.type_label }} · {{ j.salary }}">
   <meta property="og:url" content="{{ j.link }}">
+  {% if ld %}<link rel="canonical" href="{{ j.link }}">
+  {% for block in ld %}<script type="application/ld+json">{{ block|tojson }}</script>
+  {% endfor %}{% endif %}
   <meta property="og:site_name" content="Softcard">
   <meta name="twitter:card" content="summary">
   {% if j.logo %}<meta property="og:image" content="{{ base_url }}{{ j.logo }}">{% endif %}

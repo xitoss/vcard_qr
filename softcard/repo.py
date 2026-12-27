@@ -1876,10 +1876,19 @@ def delete_job(db: Database, user_id: int, number: int) -> bool:
     return db.run("DELETE FROM job_posts WHERE user_id = %s AND number = %s", (user_id, number)) == 1
 
 
+JOB_HIDE_REPORTS = 3                 # reports from different visitors that hide a job until an admin checks it
+
+
 def add_job_report(db: Database, job_id: int, visitor: str, reason: str, details: str) -> bool:
-    """False if this visitor already reported the job."""
-    return db.one("INSERT INTO job_reports (job_id, visitor, reason, details) VALUES (%s, %s, %s, %s) "
-                  "ON CONFLICT (job_id, visitor) DO NOTHING RETURNING id", (job_id, visitor, reason, details)) is not None
+    """False if this visitor already reported the job. The third open report hides the job from Find jobs."""
+    with db.transaction() as conn:
+        added = conn.execute("INSERT INTO job_reports (job_id, visitor, reason, details) VALUES (%s, %s, %s, %s) "
+                             "ON CONFLICT (job_id, visitor) DO NOTHING RETURNING id", (job_id, visitor, reason, details)).fetchone()
+        if added:
+            conn.execute("UPDATE job_posts SET hidden_at = now() WHERE id = %s AND hidden_at IS NULL AND "
+                         "(SELECT count(*) FROM job_reports WHERE job_id = %s AND reviewed_at IS NULL) >= %s",
+                         (job_id, job_id, JOB_HIDE_REPORTS))
+        return added is not None
 
 
 # ----------------------------------------------------------- applications
@@ -2173,3 +2182,53 @@ def listed_jobs(db: Database, limit: int) -> List[Dict[str, Any]]:
 def job_is_listed(db: Database, number: int) -> bool:
     return db.one("SELECT 1 AS x FROM job_posts j JOIN users u ON u.id = j.user_id WHERE j.number = %s AND " + JOB_LISTED,
                   (number,)) is not None
+
+
+def listed_jobs_for_sitemap(db: Database, limit: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT j.number, j.title, j.company, j.city, j.workplace, j.updated_at FROM job_posts j "
+                  "JOIN users u ON u.id = j.user_id WHERE " + JOB_LISTED + " ORDER BY j.updated_at DESC LIMIT %s", (limit,))
+
+
+# Admin: the first public job of an account waits for a check; reported jobs.
+ADMIN_JOB_COLUMNS = ("j.number, j.title, j.company, j.city, j.country, j.workplace, j.status, j.listed, j.approved_at, "
+                     "j.hidden_at, j.published_at, j.updated_at, j.apply_until, j.utc_offset, j.salary_kind, j.salary_min, "
+                     "j.salary_max, j.currency, j.salary_period, j.remote_from, j.duties, j.user_id, u.email, "
+                     "u.disabled_at, j.logo IS NOT NULL AS has_logo, "
+                     "(SELECT count(*) FROM job_reports r WHERE r.job_id = j.id AND r.reviewed_at IS NULL)::int AS open_reports")
+
+
+def admin_jobs_to_check(db: Database, limit: int = 200) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + ADMIN_JOB_COLUMNS + " FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.status IN ('open', 'paused') AND j.listed AND j.approved_at IS NULL AND j.hidden_at IS NULL "
+                  "AND u.disabled_at IS NULL ORDER BY j.published_at LIMIT %s", (limit,))
+
+
+def admin_reported_jobs(db: Database, limit: int = 200) -> List[Dict[str, Any]]:
+    rows = db.all("SELECT " + ADMIN_JOB_COLUMNS + ", j.id FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.status <> 'draft' AND (j.hidden_at IS NOT NULL OR EXISTS (SELECT 1 FROM job_reports r "
+                  "WHERE r.job_id = j.id AND r.reviewed_at IS NULL)) ORDER BY j.hidden_at DESC NULLS LAST, j.updated_at DESC LIMIT %s",
+                  (limit,))
+    for r in rows:
+        r["reports"] = db.all("SELECT reason, details, created_at, reviewed_at FROM job_reports WHERE job_id = %s "
+                              "ORDER BY id DESC LIMIT 20", (r["id"],))
+    return rows
+
+
+def admin_job_action(db: Database, number: int, action: str) -> Optional[Dict[str, Any]]:
+    """approve: show in Find jobs (also after reports); hide: keep out of Find jobs. Open reports count as checked."""
+    with db.transaction() as conn:
+        if action == "approve":
+            row = conn.execute("UPDATE job_posts SET approved_at = coalesce(approved_at, now()), hidden_at = NULL "
+                               "WHERE number = %s AND status <> 'draft' RETURNING id, user_id", (number,)).fetchone()
+        else:
+            row = conn.execute("UPDATE job_posts SET hidden_at = coalesce(hidden_at, now()) WHERE number = %s "
+                               "AND status <> 'draft' RETURNING id, user_id", (number,)).fetchone()
+        if row:
+            conn.execute("UPDATE job_reports SET reviewed_at = now() WHERE job_id = %s AND reviewed_at IS NULL", (row["id"],))
+        return row
+
+
+def admin_job_counts(db: Database) -> Dict[str, int]:
+    return db.one("SELECT (SELECT count(*) FROM job_posts j JOIN users u ON u.id = j.user_id WHERE j.status IN ('open', 'paused') "
+                  "AND j.listed AND j.approved_at IS NULL AND j.hidden_at IS NULL AND u.disabled_at IS NULL)::int AS to_check, "
+                  "(SELECT count(DISTINCT job_id) FROM job_reports WHERE reviewed_at IS NULL)::int AS reported")

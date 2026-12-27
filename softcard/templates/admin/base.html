@@ -29,6 +29,7 @@
             ["/sponsors", "heart", "Sponsors", path == "/sponsors"],
             ["/blocked", "x", "Blocked", path == "/blocked"]]],
           ["Content", "file-text", [
+            ["/jobs", "briefcase", "Jobs", path.startswith("/jobs")],
             ["/articles", "file-text", "Articles", path.startswith("/articles")]]
             + ([["/emails", "mail", "Emails", path.startswith("/emails")]] if manager else [])],
           ["Settings", "tag", [

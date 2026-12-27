@@ -3895,13 +3895,14 @@ class AdminTests(HttpTestCase):
         groups, current, links = menu(self.get("/prices").data.decode())
         self.assertEqual(groups, ["People", "Content", "Settings"])
         self.assertEqual(current, ["Settings"])
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/usage", "/admins", "/account"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/emails", "/prices", "/ads", "/usage",
+                                 "/admins", "/account"])
         self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
         self.assertEqual(menu(self.get("/").data.decode())[1], [])
 
         groups, current, links = menu(self.get("/articles", viewer).data.decode())
-        self.assertEqual(groups, ["People"])                       # Content holds only Articles: a plain link
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/account"])
+        self.assertEqual(groups, ["People", "Content"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/account"])
         self.assertIn('href="/articles" class="active" aria-current="page"', self.get("/articles", viewer).data.decode())
 
     def test_add_sponsor(self):
@@ -6469,6 +6470,94 @@ class FindJobsTests(HttpTestCase):
         self.client.put("/api/jobs/%d/status" % other, json={"status": "closed"})
         self.assertNotIn("Teacher", anon.get("/jobs").data.decode())
         self.assertIn("Find jobs", anon.get("/").data.decode())
+
+
+class JobSeoAndAdminTests(HttpTestCase):
+    """Job pages in Find jobs: JobPosting data, indexing, sitemap; the admin check of first jobs and reports."""
+
+    ADMIN = AdminTests.ADMIN
+    get, post, login = AdminTests.get, AdminTests.post, AdminTests.login
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com",
+                          generate_password_hash("first admin password"), "manager")
+        self.admin = self.app.test_client()
+
+    def test_structured_data_sitemap_and_admin(self):
+        db = self.app.extensions["softcard.db"]
+        self.register()
+        db.run("UPDATE users SET plan = 'premium'")
+        body = dict(JobTests.body(JobTests), publish=True, company_site="https://example.com")
+        n = self.client.post("/api/jobs", json=body).json["number"]
+        anon = self.app.test_client()
+        page = anon.get("/jobs/x-%d" % n, follow_redirects=True)
+        self.assertIn("noindex", page.headers.get("X-Robots-Tag", ""))               # waits for the admin
+        self.assertNotIn("application/ld+json", page.data.decode())
+        self.assertNotIn("x-%d" % n, anon.get("/sitemap-jobs.xml").data.decode())
+        # The admin approves it.
+        self.login()
+        admin_page = self.get("/jobs").data.decode()
+        self.assertIn("Office assistant", admin_page)
+        self.assertEqual(self.post("/jobs/%d/approve" % n, csrf_from="/jobs").status_code, 302)
+        page = anon.get("/jobs/x-%d" % n, follow_redirects=True)
+        html = page.data.decode()
+        self.assertNotIn("X-Robots-Tag", page.headers)
+        self.assertNotIn('name="robots"', html)
+        self.assertIn('<link rel="canonical"', html)
+        blocks = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)]
+        posting = blocks[0]
+        self.assertEqual(posting["@type"], "JobPosting")
+        self.assertEqual(posting["title"], "Office assistant")
+        self.assertEqual(posting["employmentType"], "FULL_TIME")
+        self.assertEqual(posting["identifier"]["value"], str(n))
+        self.assertEqual(posting["hiringOrganization"]["sameAs"], "https://example.com")
+        self.assertEqual(posting["jobLocation"]["address"]["addressCountry"], "BD")
+        self.assertEqual(posting["baseSalary"]["currency"], "BDT")
+        self.assertTrue(posting["directApply"])
+        self.assertEqual(blocks[1]["@type"], "BreadcrumbList")
+        sitemap = anon.get("/sitemap-jobs.xml").data.decode()
+        self.assertIn("-%d</loc>" % n, sitemap)
+        self.assertIn("/jobs</loc>", sitemap)
+        self.assertIn("sitemap-jobs.xml", anon.get("/robots.txt").data.decode())
+        self.assertIn("Disallow: /track/", anon.get("/robots.txt").data.decode())
+        # Negotiable: no salary in the data. Remote: the countries.
+        n2 = self.client.post("/api/jobs", json=dict(body, title="Remote writer", workplace="remote", city="", country="",
+                                                     remote_from=["BD", "IN"], salary_kind="negotiable", salary_min=None,
+                                                     salary_max=None)).json["number"]
+        html = anon.get("/jobs/x-%d" % n2, follow_redirects=True).data.decode()           # approved: the account is trusted
+        posting = json.loads(re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)[0])
+        self.assertNotIn("baseSalary", posting)
+        self.assertEqual(posting["jobLocationType"], "TELECOMMUTE")
+        self.assertEqual([c["name"] for c in posting["applicantLocationRequirements"]], ["Bangladesh", "India"])
+        # Closed: no data, noindex, out of the sitemap.
+        self.client.put("/api/jobs/%d/status" % n2, json={"status": "closed"})
+        page = anon.get("/jobs/x-%d" % n2, follow_redirects=True)
+        self.assertIn("noindex", page.headers["X-Robots-Tag"])
+        self.assertNotIn("application/ld+json", page.data.decode())
+        self.assertNotIn("-%d</loc>" % n2, anon.get("/sitemap-jobs.xml").data.decode())
+        # Three reports from different visitors hide it until the admin checks.
+        for i in range(3):
+            visitor = self.app.test_client()
+            r = visitor.post("/api/jobs/%d/report" % n, json={"reason": "money", "details": ""},
+                             environ_base={"REMOTE_ADDR": "10.1.0.%d" % (i + 1)})
+            self.assertEqual(r.status_code, 200, r.data)
+        self.assertIsNotNone(db.one("SELECT hidden_at FROM job_posts WHERE number = %s", (n,))["hidden_at"])
+        self.assertNotIn("Office assistant", anon.get("/jobs").data.decode())
+        admin_page = self.get("/jobs").data.decode()
+        self.assertIn("3 new", admin_page)
+        self.assertIn("It asks for money", admin_page)
+        self.assertEqual(self.post("/jobs/%d/approve" % n, csrf_from="/jobs").status_code, 302)
+        self.assertIn("Office assistant", anon.get("/jobs").data.decode())
+        self.assertEqual(self.post("/jobs/%d/hide" % n, csrf_from="/jobs").status_code, 302)
+        self.assertNotIn("Office assistant", anon.get("/jobs").data.decode())
+        # Block the account.
+        self.assertEqual(self.post("/jobs/%d/block" % n, csrf_from="/jobs").status_code, 302)
+        self.assertIsNotNone(db.one("SELECT disabled_at FROM users WHERE email = 'ada@example.com'")["disabled_at"])
+        self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
+        self.assertEqual(self.post("/jobs/%d/nonsense" % n, csrf_from="/jobs").status_code, 404)
 
 
 if __name__ == "__main__":

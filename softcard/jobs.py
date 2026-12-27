@@ -675,6 +675,73 @@ def api_delete(number: int):
 
 # ---------------------------------------------------------------- public
 
+EMPLOYMENT_TYPES = {"full_time": "FULL_TIME", "part_time": "PART_TIME", "contract": "CONTRACTOR", "internship": "INTERN",
+                    "temporary": "TEMPORARY"}
+SALARY_UNITS = {"hour": "HOUR", "day": "DAY", "week": "WEEK", "month": "MONTH", "year": "YEAR"}
+EDUCATION_CREDENTIALS = {"secondary": "high school", "higher_secondary": "high school", "diploma": "professional certificate",
+                         "bachelor": "bachelor degree", "master": "postgraduate degree", "doctorate": "postgraduate degree"}
+
+
+def _html_blocks(title: str, blocks: List[Dict[str, Any]]) -> str:
+    from markupsafe import escape
+    if not blocks:
+        return ""
+    out = ["<p><strong>%s</strong></p>" % escape(title)]
+    for b in blocks:
+        if "list" in b:
+            out.append("<ul>%s</ul>" % "".join("<li>%s</li>" % escape(x) for x in b["list"]))
+        else:
+            out.append("<p>%s</p>" % "<br>".join(str(escape(x)) for x in b["text"].split("\n")))
+    return "".join(out)
+
+
+def structured_data(j: Dict[str, Any], v: Dict[str, Any], place: Optional[Dict[str, str]]) -> List[Dict[str, Any]]:
+    """JobPosting and breadcrumbs (JSON-LD) for a job in Find jobs; the same facts the page shows."""
+    from markupsafe import escape
+    description = "".join((
+        "<p>%s</p>" % "<br>".join(str(escape(x)) for x in j["company_about"].split("\n")) if j["company_about"] else "",
+        _html_blocks("Duties", v["duties_blocks"]), _html_blocks("Requirements and skills", v["requirements_blocks"]),
+        _html_blocks("Benefits", v["benefits_blocks"]),
+        "<p><strong>Working hours:</strong> %s</p>" % escape(j["hours"]) if j["hours"] else ""))
+    org: Dict[str, Any] = {"@type": "Organization", "name": j["company"]}
+    if j["company_site"]:
+        org["sameAs"] = j["company_site"]
+    if v["logo"]:
+        org["logo"] = base_url() + v["logo"]
+    posting: Dict[str, Any] = {
+        "@context": "https://schema.org/", "@type": "JobPosting", "title": j["title"], "description": description or j["title"],
+        "identifier": {"@type": "PropertyValue", "name": j["company"], "value": str(j["number"])},
+        "datePosted": j["published_at"].astimezone(timezone(timedelta(minutes=j["utc_offset"]))).date().isoformat(),
+        "validThrough": ends_at(j).astimezone(timezone.utc).isoformat(timespec="seconds"),
+        "employmentType": EMPLOYMENT_TYPES.get(j["job_type"], "OTHER"), "hiringOrganization": org, "directApply": True,
+        "url": v["link"]}
+    if j["workplace"] == "remote":
+        posting["jobLocationType"] = "TELECOMMUTE"
+        posting["applicantLocationRequirements"] = [{"@type": "Country", "name": country_name(c)} for c in j["remote_from"] if country_name(c)]
+    else:
+        address = {"@type": "PostalAddress", "addressCountry": j["country"]}
+        if j["city"]:
+            address["addressLocality"] = j["city"]
+        posting["jobLocation"] = {"@type": "Place", "address": address}
+    if j["salary_kind"] != "negotiable":
+        value: Dict[str, Any] = {"@type": "QuantitativeValue", "unitText": SALARY_UNITS.get(j["salary_period"], "MONTH")}
+        if j["salary_kind"] == "range":
+            value.update(minValue=j["salary_min"], maxValue=j["salary_max"])
+        else:
+            value["value"] = j["salary_min"]
+        posting["baseSalary"] = {"@type": "MonetaryAmount", "currency": j["currency"], "value": value}
+    if j["experience"]:
+        posting["experienceRequirements"] = {"@type": "OccupationalExperienceRequirements", "monthsOfExperience": j["experience"] * 12}
+    if j["education"] in EDUCATION_CREDENTIALS:
+        posting["educationRequirements"] = {"@type": "EducationalOccupationalCredential",
+                                            "credentialCategory": EDUCATION_CREDENTIALS[j["education"]]}
+    crumbs = [("Find jobs", base_url() + "/jobs")] + ([(place["label"], base_url() + place["href"])] if place else []) + [(j["title"], v["link"])]
+    breadcrumbs = {"@context": "https://schema.org/", "@type": "BreadcrumbList",
+                   "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": name, "item": url}
+                                       for i, (name, url) in enumerate(crumbs)]}
+    return [posting, breadcrumbs]
+
+
 def _page_headers(resp: Response, indexable: bool = False) -> Response:
     resp.headers["Content-Security-Policy"] = CSP_JOB
     if not indexable:
@@ -704,13 +771,14 @@ def public_job(name: str):
     from .job_applications import form_token
     from . import find_jobs
     listed = v["state"] == "open" and repo.job_is_listed(db(), number)
+    place = find_jobs.place_link(j) if listed else None
     resp = Response(render_template("job_public.html", j=v, owner=owner, contact=contact_view(j, profile, True),
                                     reasons=REPORT_REASONS, form=form_of(j), education=EDUCATION, starts=START_CHOICES,
                                     periods=PERIODS, token=form_token(number) if v["state"] == "open" else "",
                                     confirm_email=_emails_on(), base_url=base_url(), listed=listed,
-                                    similar=find_jobs.similar(j) if listed else [],
-                                    place_link=find_jobs.place_link(j) if listed else None))
-    return _page_headers(resp)
+                                    similar=find_jobs.similar(j) if listed else [], place_link=place,
+                                    ld=structured_data(j, v, place) if listed else None))
+    return _page_headers(resp, listed)
 
 
 def _emails_on() -> bool:
