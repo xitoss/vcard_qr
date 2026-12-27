@@ -10,6 +10,7 @@
       <a class="back-link" href="/dashboard/invitations">{{ icon("chevron-left", "i-sm") }} Invitations</a>
       <h1>{{ inv.title }}</h1>
       <p>{{ icon(inv.kind_icon, "i-sm") }} {{ inv.kind_name }} · {{ inv.parts.text }} ({{ inv.parts.zone }})</p>
+      {% if inv.live_text %}<p class="help">{{ icon("clock", "i-sm") }} Live until {{ inv.live_text }}. Premium has no limit.</p>{% endif %}
     </div>
     <div class="btn-row">
       <a class="btn" href="{{ inv.path }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the invitation</a>
@@ -98,7 +99,6 @@
               {% for key in last %}<li class="scene-fixed">{{ icon("lock", "i-sm") }} <span>{{ scene_names[key] }}</span></li>{% endfor %}
             </ol>
           </fieldset>
-          {% if not premium %}<p class="help">Basic invitations show “Made with Softcard” at the end. <span class="badge badge-premium">{{ icon("star", "i-sm") }} Premium invitations don't</span></p>{% endif %}
           <div class="btn-row">
             <button class="btn btn-primary" type="submit" id="design-save" data-busy-text="Saving…">{{ icon("check") }} Save colours and scenes</button>
           </div>
@@ -135,7 +135,7 @@
         <div class="card-head"><h2 id="settings-title">Settings</h2></div>
         <div class="card-body stack">
           <label class="check check-top"><input type="checkbox" id="replies-on"{% if inv.replies_on %} checked{% endif %}> <span>Guests can reply</span></label>
-          <label class="check check-top"><input type="checkbox" id="notify"{% if inv.notify %} checked{% endif %}> <span>Email me when a guest replies</span></label>
+          <label class="check check-top"{% if not email_on("invitation_reply") %} hidden{% endif %}><input type="checkbox" id="notify"{% if inv.notify %} checked{% endif %}> <span>Email me when a guest replies</span></label>
           <p class="help">Replies close {% if inv.closes_at %}at the reply date you set{% else %}when it starts{% endif %}. The invitation ends on {{ inv.ends_text }} ({{ inv.parts.zone }}); after that its link only says that it has ended.</p>
           <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the invitation</button>
         </div>
@@ -147,7 +147,7 @@
 <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
   <div class="modal-head"><h2 id="delete-title">Delete this invitation?</h2></div>
   <div class="modal-body">
-    <p><strong id="delete-name"></strong>, its photos and its replies will be deleted permanently. Its link and QR code will stop working.{% if user.plan_info.invitation_quota is not none %} Deleting it doesn't give you an invitation back.{% endif %}</p>
+    <p><strong id="delete-name"></strong>, its photos and its replies will be deleted permanently. Its link and QR code will stop working.{% if not user.plan_info.premium %} Deleting it doesn't give its credit back.{% endif %}</p>
   </div>
   <div class="modal-foot">
     <button type="button" class="btn" data-close>Cancel</button>

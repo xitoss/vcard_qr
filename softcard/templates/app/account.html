@@ -83,7 +83,6 @@
             <li>{{ icon("check") }} Views and contact saves per day</li>
             <li>{{ icon("check") }} All contacts that visitors share with you, and a spreadsheet of them</li>
             <li>{{ icon("check") }} Ten more visiting card designs</li>
-            <li>{{ icon("check") }} No Softcard branding on your profile page</li>
             <li>{{ icon("check") }} Ten more profile designs, {{ accents|length }} themes and a drawing for your profession</li>
             <li>{{ icon("check") }} Up to {{ plans.premium.max_profiles }} profiles</li>
             <li>{{ icon("check") }} As many events as you like, and the guest lists as spreadsheets</li>
@@ -107,6 +106,41 @@
           {% else %}
             <div class="note-box">{{ icon("info") }}<span>Online payment isn't available yet. To get Premium now, write to <a href="mailto:{{ support_email }}">{{ support_email }}</a> from <strong>{{ user.email }}</strong>.</span></div>
           {% endif %}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" id="credits">
+      <div class="card-head"><h2>Credits</h2><a class="btn btn-sm card-head-end" href="/account/credits">{{ icon("file-text", "i-sm") }} Transactions</a></div>
+      <div class="card-body stack">
+        {% if credits.premium %}
+          <p>Premium has no limit: no feature uses credits.</p>
+        {% else %}
+          <dl class="kv">
+            <dt>Left</dt><dd><strong>{{ credits.left }} of {{ credits.total }}</strong></dd>
+            <dt>Used</dt><dd>{{ credits.used }}</dd>
+          </dl>
+          <p class="help">Credits pay for every feature except profiles, such as events and invitations. Changing something you made is free, and deleting it doesn't give its credits back.</p>
+          {% if packs %}
+          <div>
+            <h3 class="credit-buy-title">Buy credits</h3>
+            <div class="credit-packs">
+              {% for p in packs %}
+              <a class="credit-pack" href="/checkout?credits={{ p.kind }}"><strong>{{ p.credits }} credits</strong><span>{{ p.label }}</span></a>
+              {% endfor %}
+            </div>
+            <p class="help">A one-time payment, no subscription. Credits don't expire.</p>
+            <p class="help credit-premium">{{ icon("star", "i-sm") }} <span>Or get <a href="#plan">Premium</a>: unlimited use of every feature, no credits needed.</span></p>
+          </div>
+          {% else %}
+          <div class="note-box">{{ icon("info") }}<span><strong>Credit packs are coming soon.</strong> You'll be able to buy more credits once, with no subscription. Until then, <a href="#plan">Premium</a> gives unlimited use of every feature, no credits needed.</span></div>
+          {% endif %}
+        {% endif %}
+        {% if credit_history %}
+        <div>
+          <h3 class="credit-buy-title">Latest transactions</h3>
+          {% include "app/_credit_table.html" %}
+        </div>
         {% endif %}
       </div>
     </section>

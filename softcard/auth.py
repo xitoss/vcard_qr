@@ -40,7 +40,7 @@ from flask import (Blueprint, abort, current_app, g, jsonify, redirect, render_t
                    session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import google, repo, twofactor
+from . import google, repo, twofactor, usage
 from .mailer import send_email
 from .plans import plan_info
 from .validation import EMAIL_RE, ValidationError
@@ -352,10 +352,14 @@ def restore_email_page():
                            days=EMAIL_UNDO_DAYS)
 
 
+ACCOUNT_CREDIT_ROWS = 3          # the newest credit entries on the account page
+CREDIT_PAGE_ROWS = 500           # on its Transactions page
+
+
 @bp.get("/account")
 @login_required
 def account_page():
-    from . import billing      # billing imports this module
+    from . import billing, pricing      # billing imports this module
     user = current_user()
     change = repo.get_email_token(db(), user["id"], "email")
     return render_template("app/account.html", user=user, undo_days=EMAIL_UNDO_DAYS,
@@ -363,7 +367,19 @@ def account_page():
                            profile_count=repo.count_profiles(db(), user["id"]), news=repo.wants_news(db(), user["id"]),
                            upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled(),
                            recovery_left=repo.two_factor_recovery_left(db(), "users", user["id"])
-                           if user["totp_on_at"] else 0)
+                           if user["totp_on_at"] else 0,
+                           credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"], ACCOUNT_CREDIT_ROWS),
+                           packs=pricing.credit_packs() if current_app.config.get("PADDLE_CLIENT_TOKEN") else [])
+
+
+@bp.get("/account/credits")
+@login_required
+def credits_page():
+    """Every credit entry of the account: the Transactions button of Account > Credits."""
+    user = current_user()
+    return render_template("app/credits.html", user=user, credits=usage.credits(user),
+                           credit_history=repo.own_credit_history(db(), user["id"], CREDIT_PAGE_ROWS),
+                           limit=CREDIT_PAGE_ROWS)
 
 
 # ----------------------------------------------------------- Google pages

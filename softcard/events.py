@@ -22,9 +22,9 @@
   GET    /e/cancel?t=<token>                  the "Can't come" link from the guest's email
   POST   /api/e/cancel                        {token}
 
-Plans: Basic may create the plan's event_quota events in total (deleting one
-doesn't give it back); Premium has no limit. Every event's details can be
-changed event_edits times, on every plan. Guests aren't limited by the plan.
+Plans: on Basic a new event costs a credit (usage.py; deleting one doesn't
+give it back); Premium has no limit. Every event's details can be changed
+event_edits times, on every plan. Guests aren't limited by the plan.
 
 Guests' details are deleted KEEP_GUESTS_DAYS after the event (forget_old_guests,
 hourly in the background); the event keeps how many people came.
@@ -49,7 +49,7 @@ from urllib.parse import quote
 from flask import Blueprint, Flask, Response, abort, current_app, jsonify, redirect, render_template, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import repo
+from . import repo, usage
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .contacts import LINK_RE
 from .mailer import send_email
@@ -158,7 +158,7 @@ def closes_at(e: Dict[str, Any]) -> datetime:
 def state(e: Dict[str, Any], now: Optional[datetime] = None) -> str:
     """open, full, closed (joining has closed) or ended."""
     now = now or datetime.now(timezone.utc)
-    if (e["ends_at"] or e["starts_at"]) < now:
+    if (e["ends_at"] or e["starts_at"]) < now or (e.get("live_until") and e["live_until"] <= now):
         return "ended"
     if closes_at(e) <= now:
         return "closed"
@@ -210,6 +210,7 @@ def view(e: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
     info = e["info"] or {}
     return dict(e, **urls(e), when=when_text(e), state=state(e), places_left=places_left(e), where=where_text(e),
                 edits_left=max(0, edit_limit - e["edits"]), day=_local(e["starts_at"], e["utc_offset"]),
+                live_text=usage.until_text(e.get("live_until"), e["utc_offset"]),
                 kind_label=KINDS.get(e["kind"], ""), in_person=e["kind"] != "online", online=e["kind"] != "in_person",
                 extras=[(label, info[key]) for key, label in INFO if info.get(key)],
                 map_url="https://www.google.com/maps/search/?api=1&query=" + quote(where_text(e))
@@ -235,7 +236,7 @@ def card_data(e: Dict[str, Any], premium: bool, qr: str, label: str, guest: Opti
     guest's card (the shape of a phone screen), otherwise the owner's flyer (A5)."""
     v = view(e, 0)
     return dict(when_parts(e), **design_of(e, premium), title=e["title"], host=e["host"],
-                where=v["where"] if v["in_person"] else "", online=v["online"], qr=qr, label=label, brand=not premium,
+                where=v["where"] if v["in_person"] else "", online=v["online"], qr=qr, label=label,
                 guest=guest, logo=_logo_url(e) if premium else "", file="event-" + e["slug"], format="phone" if guest else "flyer")
 
 
@@ -244,10 +245,8 @@ def _logo_url(e: Dict[str, Any]) -> str:
 
 
 def quota(user: Dict[str, Any]) -> Dict[str, Any]:
-    """How many events the account may still create (left None = no limit)."""
-    total = user["plan_info"]["event_quota"]
-    used = repo.events_created(db(), user["id"])
-    return {"total": total, "used": used, "left": None if total is None else max(0, total - used)}
+    """The account's credits and whether it can create an event (usage.for_new)."""
+    return usage.for_new(user, "event")
 
 
 # ------------------------------------------------------------ validation
@@ -416,7 +415,7 @@ def _form(user: Dict[str, Any], e: Optional[Dict[str, Any]]):
 @login_required
 def new_event():
     user = current_user()
-    if quota(user)["left"] == 0:
+    if not quota(user)["enough"]:
         return redirect("/dashboard/events?quota=1")
     return _form(user, None)
 
@@ -487,15 +486,16 @@ def api_create():
         return api_error("Invalid request.", 400)
     try:
         d = validate_event(body, True)
+        d["live_until"] = usage.live_until(user, "event")
+        usage.check_live(d["starts_at"], d["ends_at"], d["live_until"], "event", d["utc_offset"])
         d["profile_id"] = _profile_id(user, body)
         cover = process_cover(body["cover"]) if body.get("cover") else None
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     try:
-        e = repo.create_event(db(), user["id"], user["plan_info"]["event_quota"], d, cover)
+        e = repo.create_event(db(), user["id"], usage.cost(user, "event"), usage.free_credits(), d, cover)
     except repo.QuotaReached:
-        return api_error("You have created the %d events of the Basic plan. Upgrade to Premium to create more."
-                         % user["plan_info"]["event_quota"], 403)
+        return api_error("You have no credits left for a new event. Upgrade to Premium to create as many as you like.", 403)
     if body.get("notify") is False:
         repo.set_event_notify(db(), user["id"], e["slug"], False)
     current_app.logger.info("user %s created event %s", user["id"], e["slug"])
@@ -509,10 +509,12 @@ def api_update(slug: str):
     body = _body()
     if body is None:
         return api_error("Invalid request.", 400)
-    if not SLUG_RE.match(slug) or not repo.get_own_event(db(), user["id"], slug):
+    old = repo.get_own_event(db(), user["id"], slug) if SLUG_RE.match(slug) else None
+    if not old:
         return api_error("This event does not exist.", 404)
     try:
         d = validate_event(body, False)
+        usage.check_live(d["starts_at"], d["ends_at"], old["live_until"], "event", d["utc_offset"])
         d["profile_id"] = _profile_id(user, body)
         cover = _cover(body)
     except ValidationError as exc:
@@ -601,7 +603,7 @@ def _private(resp: Response) -> Response:
 def public_event(slug: str):
     e = _public(slug)
     v = view(e, 0)
-    resp = Response(render_template("event_public.html", e=v, branding=not e["premium"], people_max=PEOPLE_MAX,
+    resp = Response(render_template("event_public.html", e=v, guest_email=usage.email_on("event_joined"), people_max=PEOPLE_MAX,
                                     design=design_of(e, e["premium"]), parts=when_parts(e),
                                     logo_url=_logo_url(e) if e["premium"] else "",
                                     contact=contact_view(e, repo.event_profile(db(), e["user_id"], e["profile_id"])),
@@ -708,17 +710,19 @@ def api_join(slug: str):
         return api_error("This event is full.", 409)
     current_app.logger.info("event %s: somebody joined", slug)
     v = view(e, 0)
-    send_email(guest["email"], "event_joined", title=e["title"], when=v["when"], place=v["where"] if v["in_person"] else "",
-               online_url=e["online_url"],
-               host=e["host"], people=guest["people"], name=guest["name"], event_url=v["link"],
-               calendar_url=base_url() + v["ics"], cancel_url="%s/e/cancel?t=%s" % (base_url(), quote(token)),
-               pass_url=pass_url(pass_token))
-    if e["notify"] and not limited("event_email", str(e["user_id"])):
+    emailed = usage.email_on("event_joined")
+    if emailed:
+        send_email(guest["email"], "event_joined", title=e["title"], when=v["when"], place=v["where"] if v["in_person"] else "",
+                   online_url=e["online_url"],
+                   host=e["host"], people=guest["people"], name=guest["name"], event_url=v["link"],
+                   calendar_url=base_url() + v["ics"], cancel_url="%s/e/cancel?t=%s" % (base_url(), quote(token)),
+                   pass_url=pass_url(pass_token))
+    if e["notify"] and usage.email_on("event_guest") and not limited("event_email", str(e["user_id"])):
         owner = repo.get_user(db(), e["user_id"])
         if owner:
             send_email(owner["email"], "event_guest", name=guest["name"], people=guest["people"], title=e["title"],
                        total=e["people"] + guest["people"], page_url=base_url() + v["page"])
-    return jsonify(joined=True, online_url=e["online_url"] if v["online"] else "", pass_url=pass_url(pass_token))
+    return jsonify(joined=True, online_url=e["online_url"] if v["online"] else "", pass_url=pass_url(pass_token), emailed=emailed)
 
 
 def pass_url(token: str) -> str:

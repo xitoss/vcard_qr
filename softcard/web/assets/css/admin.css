@@ -189,3 +189,8 @@ a.stat:hover { text-decoration: none; color: var(--ink-3); box-shadow: var(--sha
 .mailing-view { display: block; width: 100%; height: 640px; border: 0; border-radius: 0 0 var(--r-lg) var(--r-lg); background: #f1f5f4; }
 .mailing-done strong { font-size: 32px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
 .mailing-page progress { width: 100%; height: 10px; accent-color: var(--brand-600); }
+.credit-what { overflow-wrap: anywhere; }
+
+fieldset.stack { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.stack > legend { padding: 0; margin-bottom: 4px; }
+fieldset.stack > legend h3 { margin: 0; }

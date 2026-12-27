@@ -29,10 +29,10 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, invitations, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors
+from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, invitations, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors, usage
 from .db import Database
 from .mailer import Mailer
-from .plans import FREE_CREDITS, plan_info
+from .plans import plan_info
 from .professions import PROFESSIONS
 from .professions import art as profession_art
 from .profile_schema import ACCENTS, THEMES, DESIGNS, display_url
@@ -78,7 +78,7 @@ FAQ = (
      "is kept, and it is shown again if you come back."),
 )
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-NO_STORE_PAGES = ("/login", "/register", "/account", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
+NO_STORE_PAGES = ("/login", "/register", "/account", "/account/credits", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
 PRIVACY_UPDATED = "26 December 2026"
 TERMS_UPDATED = "26 December 2026"
@@ -238,11 +238,11 @@ def create_app(config: Optional[dict] = None) -> Flask:
     def app_nav():
         """The sidebar of the signed-in pages (/dashboard..., /account): what the account uses. None elsewhere."""
         user = auth.current_user()
-        if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account")):
+        if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account", "/account/credits")):
             return None
         return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
-                "events": repo.count_events(db, user["id"]), "event_quota": events.quota(user),
-                "invitations": repo.count_invitations(db, user["id"]), "invitation_quota": invitations.quota(user),
+                "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]),
+                "credits": usage.credits(user),
                 "contacts": contacts.new_contacts(), "plan": user["plan_info"]}
 
     @app.context_processor
@@ -255,6 +255,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
             "professions": PROFESSIONS,
             "profession_art": profession_art,
             "plans": {"free": plan_info("free"), "premium": plan_info("premium")},
+            "email_on": usage.email_on,
             "prices": pricing.premium_prices(),
             "trial_days": pricing.trial_days(),
             "checkout_enabled": billing.checkout_enabled(),
@@ -319,7 +320,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN,
-                               free_credits=FREE_CREDITS)
+                               free_credits=usage.free_credits())
 
     @app.get("/privacy")
     def privacy():

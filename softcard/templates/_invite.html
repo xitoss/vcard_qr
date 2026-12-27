@@ -57,10 +57,6 @@
   </section>
 {%- endmacro %}
 
-{% macro brand(branding) -%}
-{% if branding %}<p class="iv-brand"><a href="https://softcard.online/" target="_blank" rel="noopener">Made with Softcard</a></p>{% endif %}
-{%- endmacro %}
-
 {% macro bar(inv, scenes) -%}
 <nav class="iv-bar" aria-label="Invitation">
   {% set target = 'when' if 'date' in scenes else 'where' if 'place' in scenes else 'reply' if 'reply' in scenes else '' %}

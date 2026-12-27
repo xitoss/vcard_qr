@@ -1,0 +1,18 @@
+{# Credit entries, newest first. With show_free, the free credits of Basic as the last row. #}
+<div class="credit-table">
+  <table>
+    <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Credits</th></tr></thead>
+    <tbody>
+    {% for c in credit_history %}
+      <tr>
+        <td>{{ c.created_at|date }}</td>
+        <td>{% if c.reason == 'event' %}Event: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'invitation' %}Invitation: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'grant' %}Gift from Softcard{% else %}Bought credits{% endif %}</td>
+        <td>{{ "%+d"|format(c.delta) }}</td>
+      </tr>
+    {% endfor %}
+    {% if show_free and not credits.premium %}
+      <tr><td>&ndash;</td><td>Free credits on Basic</td><td>+{{ credits.free }}</td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+</div>

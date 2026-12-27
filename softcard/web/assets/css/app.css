@@ -906,6 +906,27 @@ dialog.modal[open] { animation: pop .18s ease-out; }
   border-radius: 8px; background: var(--ink); color: #cbd5e1; font-size: 12.5px; white-space: nowrap; pointer-events: none; }
 .chart-tip strong { color: #fff; font-size: 14px; }
 .stats-table summary { padding: 14px 24px; font-weight: 600; color: var(--ink-3); cursor: pointer; }
+.credit-buy-title { margin: 0 0 10px; font-size: 15px; }
+.card-head-end { margin-left: auto; }
+.credit-premium { display: flex; align-items: center; gap: 6px; }
+.credit-premium .i { color: var(--gold); flex: none; }
+/* Cards that are links, and the title links inside cards: no underline on hover. */
+a.card:hover, a.card:focus-visible, .credit-pack:hover, .credit-pack:focus-visible,
+.card h2 a:hover, .card h3 a:hover, .ov-list-main a:hover { text-decoration: none; }
+.credit-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.credit-pack { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+.credit-packs + .help { margin-top: 10px; }
+.credit-pack strong { font-size: 16px; }
+.credit-pack span { color: var(--brand-700); font-weight: 600; }
+.credit-pack:hover, .credit-pack:focus-visible { border-color: var(--brand-600); background: var(--brand-50); }
+.credit-table { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.credit-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.credit-table th, .credit-table td { padding: 8px 14px; text-align: left; font-weight: 400; border-bottom: 1px solid var(--bg-2); vertical-align: top; }
+.credit-table td:last-child, .credit-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.credit-table td:first-child { white-space: nowrap; color: var(--muted); }
+.credit-table td:nth-child(2) { overflow-wrap: anywhere; }
+.credit-table thead th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+.credit-table tbody tr:last-child td { border-bottom: 0; }
 .stats-table .table-scroll { max-height: 420px; overflow: auto; border-top: 1px solid var(--line); }
 .stats-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stats-table th, .stats-table td { padding: 8px 24px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--bg-2); }
@@ -1085,6 +1106,7 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 .side-meter p { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 13px; color: var(--muted); }
 .side-meter p strong { color: var(--ink); font-weight: 600; }
 .side-meter .meter { display: block; width: 100%; }
+.side-meter p.side-meter-note { display: block; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
 .side-upgrade { justify-content: center; }
 .side-logout {
   margin-top: auto; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 0; border-radius: 10px; background: none;
@@ -1238,8 +1260,6 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .event-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .event-done-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-bg); color: var(--ok); }
 .event-done-icon .i { width: 28px; height: 28px; }
-.event-brand { text-align: center; font-size: 13px; color: var(--muted); }
-.event-brand a { color: inherit; }
 .p-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 /* ======================================================= header: account menu */

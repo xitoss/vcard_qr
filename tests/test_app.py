@@ -1716,13 +1716,16 @@ class ProfileTests(HttpTestCase):
         self.assertEqual(self.client.get("/p/" + slug).status_code, 200)
 
     def test_plan_limit(self):
-        os.environ["FREE_MAX_PROFILES"] = "2"
-        try:
-            codes = [self.create_profile().status_code for _ in range(3)]
-        finally:
-            del os.environ["FREE_MAX_PROFILES"]
+        from softcard import repo, usage
+        db = self.app.extensions["softcard.db"]
+        limits = dict(usage.DEFAULTS["limits"], free_profiles=2)
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {}, "limits": limits}, None, 0))
+        codes = [self.create_profile().status_code for _ in range(3)]
         self.assertEqual(codes, [201, 201, 403])
-        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # default limit is 3 again
+        self.assertIn("2 of 2", self.client.get("/dashboard/profiles").data.decode())
+        last = repo.usage_settings(db)["id"]
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {}, "limits": dict(limits, free_profiles=3)}, None, last))
+        self.assertEqual(self.client.get("/dashboard/new").status_code, 200)   # the limit is 3 again
 
     def test_validation_errors_and_escaping(self):
         r = self.create_profile(name="")
@@ -2490,7 +2493,8 @@ class EventTests(HttpTestCase):
         body.update(data)
         return self.app.test_client().post("/api/e/%s/join" % slug, json=body, environ_base={"REMOTE_ADDR": ip})
 
-    def test_basic_quota_counts_every_event_ever_created(self):
+    def test_basic_events_use_credits(self):
+        self.assertIn("3 of 3", self.client.get("/dashboard/events").data.decode())     # credits left
         for n in range(3):
             r = self.create(title="Event %d" % n)
             self.assertEqual(r.status_code, 201, r.json)
@@ -2498,7 +2502,8 @@ class EventTests(HttpTestCase):
         self.assertEqual(self.create().status_code, 403)
         self.assertEqual(self.client.get("/dashboard/events/new").headers["Location"], "/dashboard/events?quota=1")
         page = self.client.get("/dashboard/events").data.decode()
-        self.assertIn("3 of 3", page)
+        self.assertIn("0 of 3", page)
+        self.assertIn("no credits left", page)
         # Deleting doesn't give one back.
         self.assertEqual(self.client.delete("/api/events/" + slug, json={}).status_code, 200)
         self.assertEqual(self.create().status_code, 403)
@@ -2507,6 +2512,80 @@ class EventTests(HttpTestCase):
         for n in range(3):
             self.assertEqual(self.create().status_code, 201)
         self.assertIn("No limit", self.client.get("/dashboard/events").data.decode())
+
+    def test_credits_are_shared_and_follow_the_settings(self):
+        from softcard import repo
+        uid = self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        invitation = InvitationTests.body(InvitationTests)
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.client.post("/api/invitations", json=invitation).status_code, 201)
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.client.post("/api/invitations", json=invitation).status_code, 403)   # 3 credits for both
+        self.assertIn("0 of 3", self.client.get("/dashboard/invitations").data.decode())
+        self.assertIn("Credits left", self.client.get("/dashboard").data.decode())
+        # The admin raises the free credits: every Basic account has more at once.
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 4, "emails": {}}, None, 0))
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.create().status_code, 403)
+        # A gift from an admin.
+        repo.add_credits(self.db, uid, 1, "grant", "Sorry")
+        self.assertIn("1 of 5", self.client.get("/dashboard/events").data.decode())
+        self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.create().status_code, 403)
+        # A purchase counts once, however often it is reported.
+        self.assertTrue(repo.add_credits(self.db, uid, 5, "purchase", "txn_1"))
+        self.assertFalse(repo.add_credits(self.db, uid, 5, "purchase", "txn_1"))
+        self.assertEqual(repo.credit_totals(self.db, uid), {"added": 6, "used": 5})
+
+    def test_basic_events_stay_live_for_the_set_days(self):
+        from datetime import datetime, timedelta, timezone
+        from softcard import repo, usage
+        limits = dict(usage.DEFAULTS["limits"], event_days=20, event_edits=2)
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {}, "limits": limits}, None, 0))
+        r = self.create(starts=self.later(days=25), ends="")
+        self.assertEqual((r.status_code, r.json["field"]), (400, "starts"))
+        self.assertIn("20 days", r.json["error"])
+        r = self.create(starts=self.later(days=10), ends=self.later(days=30))       # the end counts too
+        self.assertEqual((r.status_code, r.json["field"]), (400, "ends"))
+        slug = self.create().json["slug"]
+        e = repo.get_own_event(self.db, self.uid(), slug)
+        self.assertAlmostEqual((e["live_until"] - datetime.now(timezone.utc)).total_seconds(), 20 * 86400, delta=120)
+        self.assertIn("Live until", self.client.get("/dashboard/events").data.decode())
+        self.assertIn("2 more times", self.client.get("/dashboard/events/%s/edit" % slug).data.decode())
+        # It can't be moved past the days, however it is changed.
+        r = self.client.put("/api/events/" + slug, json=self.event_body(starts=self.later(days=40), ends=""))
+        self.assertEqual(r.status_code, 400)
+        # After the days, guests see that it has ended.
+        self.db.run("UPDATE events SET live_until = now() - interval '1 minute' WHERE slug = %s", (slug,))
+        self.assertNotEqual(self.join(slug, ip="10.0.0.9").status_code, 200)
+        self.assertIn("ended", self.app.test_client().get("/e/" + slug).data.decode().lower())
+        # Premium: no end, also for what was made on Basic.
+        self.set_plan("ada@example.com", "premium")
+        self.assertIsNone(repo.get_own_event(self.db, self.uid(), slug)["live_until"])
+        r = self.create(starts=self.later(days=200), ends="")
+        self.assertEqual(r.status_code, 201)
+        self.assertIsNone(repo.get_own_event(self.db, self.uid(), r.json["slug"])["live_until"])
+
+    def uid(self):
+        return self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+
+    def test_optional_emails_can_be_switched_off(self):
+        from softcard import repo
+        slug = self.create().json["slug"]
+        before = len(self.outbox)
+        self.assertEqual(self.join(slug).status_code, 200)
+        self.assertEqual(len(self.outbox), before + 2)                              # the guest and the host
+        self.assertTrue(repo.save_usage_settings(self.db, {"free_credits": 3, "emails": {
+            "contact_received": True, "event_guest": False, "event_joined": False, "invitation_reply": True}}, None, 0))
+        page = self.app.test_client().get("/e/" + slug).data.decode()
+        self.assertIn("keep your event card", page)
+        self.assertNotIn("We email you the details", page)
+        r = self.join(slug, ip="10.0.0.2", email="omar@example.com", name="Omar")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json["emailed"])
+        self.assertTrue(r.json["pass_url"])                                          # the card is still there
+        self.assertEqual(len(self.outbox), before + 2)                              # no new email
+        self.assertIn('hidden><input type="checkbox" id="notify"', self.client.get("/dashboard/events/" + slug).data.decode())
 
     def test_details_can_be_changed_five_times(self):
         slug = self.create().json["slug"]
@@ -2536,6 +2615,7 @@ class EventTests(HttpTestCase):
 
     def test_times_are_kept_in_the_owners_time_zone(self):
         from datetime import timezone
+        self.set_plan("ada@example.com", "premium")                       # far ahead: no end on Premium
         slug = self.create(starts="2030-01-15T18:30", ends="2030-01-15T21:00").json["slug"]
         row = self.db.one("SELECT starts_at, ends_at FROM events WHERE slug = %s", (slug,))
         self.assertEqual(row["starts_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"), "2030-01-15 12:30")
@@ -2556,13 +2636,11 @@ class EventTests(HttpTestCase):
         self.assertIn(b'content="noindex, nofollow"', r.data)
         self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
         self.assertNotIn("public", r.headers["Cache-Control"])
-        self.assertIn(b"Made with <strong>Softcard</strong>", r.data)
+        self.assertNotIn(b"Made with", r.data)                                       # no branding on any plan
         self.assertNotIn(b"/e/" + slug.encode(), self.app.test_client().get("/sitemap.xml").data)
         self.assertEqual(self.app.test_client().get("/e/abcdefg1").status_code, 404)
         self.assertEqual(self.app.test_client().get("/e/../x").status_code, 404)
-        # Premium: no Softcard branding.
         self.set_plan("ada@example.com", "premium")
-        self.assertNotIn(b"Made with", self.app.test_client().get("/e/" + slug).data)
         # Only the owner sees the guests.
         other = self.app.test_client()
         self.register(other, "bob@example.com")
@@ -2763,7 +2841,8 @@ class EventTests(HttpTestCase):
         card = json.loads(re.search(r'id="card-data">(.*?)</script>', html, re.S).group(1))
         self.assertEqual((card["title"], card["guest"]["name"], card["guest"]["people"], card["qr"]),
                          ("Product launch", "Sara Khan", 2, url))
-        self.assertEqual((card["layout"], card["accent"], card["brand"]), ("banner", "teal", True))   # Basic: the standard card
+        self.assertEqual((card["layout"], card["accent"]), ("banner", "teal"))                         # Basic: the standard card
+        self.assertNotIn("brand", card)                                                                  # no branding on any plan
         self.assertNotIn("meet.example.com", json.dumps(card))       # the card never has the online link
         self.assertIn("meet.example.com/abc", html)                  # but the guest sees it on the page
         self.assertEqual(self.app.test_client().get("/e/pass?t=wrongwrongwrongwrong").status_code, 404)
@@ -2801,7 +2880,7 @@ class EventTests(HttpTestCase):
         logo = re.search(r'class="event-logo" src="([^"]+)"', page).group(1)
         self.assertEqual(self.app.test_client().get(logo).mimetype, "image/png")
         card = json.loads(re.search(r'id="card-data">(.*?)</script>', self.client.get("/dashboard/events/" + slug).data.decode(), re.S).group(1))
-        self.assertEqual((card["accent"], card["layout"], card["brand"], card["logo"]), ("rose", "split", False, logo))
+        self.assertEqual((card["accent"], card["layout"], card["logo"]), ("rose", "split", logo))
         # When Premium ends, the standard design is back (the choice is kept for later).
         self.set_plan("ada@example.com", "free")
         page = self.app.test_client().get("/e/" + slug).data.decode()
@@ -2837,8 +2916,8 @@ class EventTests(HttpTestCase):
             page = self.client.get(path).data.decode()
             self.assertIn('class="app-side"', page, path)
             self.assertIn('href="/dashboard/events"', page)
-            self.assertIn("Events created", page)
-            self.assertIn("1 of 3", page)
+            self.assertIn("Credits left", page)
+            self.assertIn("2 of 3", page)
         self.assertIn('href="/dashboard/events" class="active"', self.client.get("/dashboard/events").data.decode())
         # Not on public pages, and not before the email is confirmed.
         self.assertNotIn('class="app-side"', self.client.get("/").data.decode())
@@ -2897,10 +2976,11 @@ class InvitationTests(HttpTestCase):
         return next((m for m in reversed(self.outbox) if m["To"] == "ada@example.com"
                      and m["Subject"].endswith("replied to your invitation")), None)
 
-    def test_basic_has_one_invitation_premium_no_limit(self):
-        self.assertIn("0 of 1", self.client.get("/dashboard/invitations").data.decode())
-        r = self.create()
-        self.assertEqual(r.status_code, 201, r.json)
+    def test_basic_invitations_use_credits_premium_no_limit(self):
+        self.assertIn("3 of 3", self.client.get("/dashboard/invitations").data.decode())     # credits left
+        for _ in range(3):
+            r = self.create()
+            self.assertEqual(r.status_code, 201, r.json)
         slug = r.json["slug"]
         self.assertEqual(self.create().status_code, 403)
         self.assertEqual(self.client.get("/dashboard/invitations/new").headers["Location"], "/dashboard/invitations?quota=1")
@@ -2977,8 +3057,9 @@ class InvitationTests(HttpTestCase):
         self.assertIn("frame-ancestors 'self'", r.headers["Content-Security-Policy"])
         page = r.data.decode()
         for text in ("Ayesha", "Rahim", "Garden Pavilion", "We met at university", "Ceremony", "iv-palette-sage",
-                     'data-scene="story"', 'data-scene="programme"', "Made with Softcard", 'id="join-button"'):
+                     'data-scene="story"', 'data-scene="programme"', 'id="join-button"'):
             self.assertIn(text, page)
+        self.assertNotIn("Made with Softcard", page)                                 # no branding on any plan
         self.assertNotIn("/sitemap", page)
         self.assertNotIn("/i/" + slug, self.app.test_client().get("/sitemap.xml").data.decode())
         # Scenes without content are skipped; hidden scenes aren't shown.
@@ -2991,21 +3072,16 @@ class InvitationTests(HttpTestCase):
         self.assertIn("iv-palette-blush", page)
         self.assertEqual(self.app.test_client().get("/i/zzzzzzz1").status_code, 404)
 
-    def test_made_with_softcard_follows_the_plan(self):
+    def test_design_and_no_branding(self):
         slug = self.create().json["slug"]
         design = {"palette": "sage", "scenes": ["photo", "story", "date", "programme", "place"]}
         for bad in ({"palette": "pink"}, {"palette": "confetti"}, {"scenes": ["cover"]}, {"scenes": ["date", "date"]}):
             self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=dict(design, **bad)).status_code, 400, bad)
         self.assertEqual(self.client.put("/api/invitations/%s/design" % slug, json=design).status_code, 200)
-        self.assertIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
-        self.assertIn("Premium invitations don", self.client.get("/dashboard/invitations/" + slug).data.decode())
-        # Premium: never shown, with nothing to switch off.
-        self.set_plan("ada@example.com", "premium")
-        self.assertNotIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
-        self.assertNotIn("f-branding", self.client.get("/dashboard/invitations/" + slug).data.decode())
-        # If Premium ends, it comes back.
-        self.set_plan("ada@example.com", "free")
-        self.assertIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+        for plan in ("free", "premium"):                                             # never "Made with Softcard"
+            self.set_plan("ada@example.com", plan)
+            self.assertNotIn("Made with Softcard", self.app.test_client().get("/i/" + slug).data.decode())
+            self.assertNotIn("Premium invitations don", self.client.get("/dashboard/invitations/" + slug).data.decode())
 
     def test_engagement(self):
         self.set_plan("ada@example.com", "premium")
@@ -3100,6 +3176,26 @@ class InvitationTests(HttpTestCase):
         body.update(extra)
         return body
 
+    def test_basic_invitations_stay_live_for_the_set_days(self):
+        from datetime import datetime, timedelta, timezone
+        from softcard import repo, usage
+        db = self.app.extensions["softcard.db"]
+        self.assertTrue(repo.save_usage_settings(db, {"free_credits": 3, "emails": {},
+                                                      "limits": dict(usage.DEFAULTS["limits"], invitation_days=40)}, None, 0))
+        r = self.create(starts=self.later(days=45))
+        self.assertEqual((r.status_code, r.json["field"]), (400, "starts"))
+        self.assertIn("40 days", r.json["error"])
+        slug = self.create().json["slug"]                                 # 30 days ahead
+        self.assertIn("Live until", self.client.get("/dashboard/invitations/" + slug).data.decode())
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(starts=self.later(days=60))).status_code, 400)
+        # On the last day, the end of the day is cut to the time it stops being live.
+        until = db.one("SELECT live_until FROM invitations WHERE slug = %s", (slug,))["live_until"]
+        last = (until + timedelta(hours=6) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")   # an hour before, in UTC+6
+        self.assertEqual(self.client.put("/api/invitations/" + slug, json=self.body(starts=last)).status_code, 200)
+        self.assertEqual(db.one("SELECT ends_at FROM invitations WHERE slug = %s", (slug,))["ends_at"], until)
+        db.run("UPDATE invitations SET live_until = now() - interval '1 minute' WHERE slug = %s", (slug,))
+        self.assertIn("ended", self.app.test_client().get("/i/" + slug).data.decode().lower())
+
     def test_house_party(self):
         r = self.client.post("/api/invitations", json=self.party_body())
         self.assertEqual(r.status_code, 201, r.json)
@@ -3128,7 +3224,6 @@ class InvitationTests(HttpTestCase):
         page = self.app.test_client().get("/i/" + slug).data.decode()
         self.assertIn("Road 5", page)
         self.assertIn("A house party", page)
-        self.assertEqual(self.client.post("/api/invitations", json=self.party_body()).status_code, 403)    # Basic: 1
         self.set_plan("ada@example.com", "premium")
         r = self.client.post("/api/invitations", json=self.party_body(host=""))
         self.assertEqual((r.status_code, r.json["field"]), (400, "host"))
@@ -3328,7 +3423,7 @@ class InvitationTests(HttpTestCase):
     def test_sidebar_shows_invitations(self):
         page = self.client.get("/dashboard/invitations").data.decode()
         self.assertIn('href="/dashboard/invitations" class="active"', page)
-        self.assertIn("Invitations created", page)
+        self.assertIn("Credits left", page)
 
 
 class OverviewTests(HttpTestCase):
@@ -3497,6 +3592,66 @@ class AdminTests(HttpTestCase):
 
     def login(self, client=None, email="boss@example.com", password="first admin password"):
         return self.post("/login", {"email": email, "password": password, "next": "/"}, client)
+
+    def test_usage_settings_and_credit_gifts(self):
+        from softcard import repo
+        db = self.app.extensions["softcard.db"]
+        self.login()
+        page = self.get("/usage").data.decode()
+        self.assertIn("Free credits for every Basic account", page)
+        self.assertIn("Nothing saved yet: 3 free credits", page)
+        self.assertIn("Days a Basic event stays live", page)
+        base = re.search(r'name="base" value="(\d+)"', page).group(1)
+        limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
+                  "event_days": "60", "invitation_days": "120"}
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
+        r = self.post("/usage", dict(limits, base=base, free_credits="7", email_contact_received="1", email_event_joined="1"))
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(repo.usage_settings(db)["data"], {"free_credits": 7, "emails": {
+            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False},
+            "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
+                       "event_days": 60, "invitation_days": 120}})
+        self.assertIn("Live 60 / 120 days", self.get("/usage").data.decode())
+        self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
+        self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
+        self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
+        # A user's page: credits, and a gift.
+        self.register()
+        uid = db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        self.assertIn("7 left of 7", self.get("/users/%d" % uid).data.decode())
+        self.assertEqual(self.post("/users/%d/credits" % uid, {"credits": "0"}).status_code, 302)
+        self.assertEqual(repo.credit_totals(db, uid)["added"], 0)
+        self.post("/users/%d/credits" % uid, {"credits": "2", "note": "Sorry for the trouble"})
+        page = self.get("/users/%d" % uid).data.decode()
+        self.assertIn("9 left of 9", page)
+        self.assertIn("Added by boss@example.com", page)
+        self.assertIn("Sorry for the trouble", page)
+        self.assertIn("9 of 9", self.client.get("/dashboard/events").data.decode())
+        # The user's own Account page: balance and history, without the admin's note or email.
+        repo.add_credits(db, uid, -1, "event", "gone-event")              # an event deleted since
+        page = self.client.get("/account").data.decode()
+        self.assertIn('id="credits"', page)
+        self.assertIn("8 of 9", page)
+        self.assertIn("Gift from Softcard", page)
+        self.assertIn("Event: deleted", page)
+        self.assertNotIn("Free credits on Basic", page)                # only on the Transactions page
+        self.assertIn('href="/account/credits"', page)
+        self.assertNotIn("Sorry for the trouble", page)
+        self.assertNotIn("boss@example.com", page)
+        for i in range(3):
+            repo.add_credits(db, uid, 1, "grant", "note %d" % i)
+        page = self.client.get("/account").data.decode()
+        self.assertEqual(page.count("Gift from Softcard"), 3)            # the newest 3
+        self.assertNotIn("Event: deleted", page)
+        page = self.client.get("/account/credits").data.decode()
+        self.assertEqual(page.count("Gift from Softcard"), 4)            # all of them
+        self.assertIn("Event: deleted", page)
+        self.assertIn("Free credits on Basic", page)
+        self.assertIn("11 of 12", page)
+        self.assertNotIn("note 1", page)
+        self.assertIn('aria-current="page"', page)                       # the sidebar, on Account
 
     def test_forgot_and_reset_admin_password(self):
         self.login()                                                   # a session that must end
@@ -3738,7 +3893,7 @@ class AdminTests(HttpTestCase):
         groups, current, links = menu(self.get("/prices").data.decode())
         self.assertEqual(groups, ["People", "Content", "Settings"])
         self.assertEqual(current, ["Settings"])
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/admins", "/account"])
+        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/articles", "/emails", "/prices", "/ads", "/usage", "/admins", "/account"])
         self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
         self.assertEqual(menu(self.get("/").data.decode())[1], [])
 
@@ -4859,20 +5014,17 @@ class BillingTests(HttpTestCase):
         page = self.app.test_client().get("/p/" + slug).data.decode()
         self.assertNotIn("+44 20 7946 0001", page)
 
-    def test_branding_only_on_basic_profiles(self):
+    def test_no_branding_on_any_profile(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE})
         slug = self.client.get("/dashboard/profiles").data.decode().split('data-slug="')[1][:8]
 
         def page():
             return self.app.test_client().get("/p/" + slug).data.decode()
-        for text in ("Made with", 'href="/register"'):
-            self.assertIn(text, page())
-        self.event("active", "subscription.created")
         for text in ("Made with", 'href="/register"', "Create your own digital card"):
             self.assertNotIn(text, page())
+        self.event("active", "subscription.created")
+        self.assertNotIn("Made with", page())
         self.assertIn("Save contact", page())
-        self.event("canceled", "subscription.canceled", occurred="2027-01-06T10:00:01Z")
-        self.assertIn("Made with", page())
 
     def test_subscription_lifecycle(self):
         self.client.post("/api/profiles", json={"label": "", "data": PROFILE, "photo": jpeg_b64()})
@@ -5455,6 +5607,77 @@ class PricesTests(HttpTestCase):
         self.assertIn("$4<", again.test_client().get("/").data.decode())
         live = self.make_app(**dict(self.PADDLE, PADDLE_ENV="production", PREMIUM_PRICE_MONTHLY="$9"))
         self.assertIn("$9<", live.test_client().get("/").data.decode())
+
+    def credit_webhook(self, user_id, price, txn, quantity=1, event_id=None):
+        import hashlib
+        import hmac
+        import time
+        body = json.dumps({"event_id": event_id or "evt_" + txn, "event_type": "transaction.completed",
+                           "occurred_at": "2030-01-01T10:00:00Z",
+                           "data": {"id": txn, "status": "completed", "created_at": "2030-01-01T10:00:00Z",
+                                    "items": [{"price": {"id": price}, "quantity": quantity}],
+                                    "custom_data": {"user_id": str(user_id), "purpose": "credits"}}}).encode()
+        ts = str(int(time.time()))
+        sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
+        return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
+                                           headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def test_credit_packs(self):
+        self.login()
+        self.register()
+        uid = self.db.one("SELECT id FROM users WHERE email = 'ada@example.com'")["id"]
+        self.assertIn("Credit packs are coming soon", self.client.get("/account").data.decode())
+        self.assertIn("Online payment isn&#39;t available", self.client.get("/checkout?credits=pack1").data.decode())
+        self.add("pack5", "300", None, trial=None)
+        self.add("pack10", "500", None, trial=None, quantity={"minimum": 1, "maximum": 5})
+        self.add("packeur", "500", None, trial=None, currency="EUR")
+        # Refused: a subscription price, no credits, the same price twice, two currencies.
+        self.add("packmonth", "300", "month", trial=None)
+        r = self.check(pack1=price_key("packmonth"), pack1_credits="5")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("A credit pack needs a one-time price", r.data.decode())
+        self.assertIn("enter how many credits it gives", self.check(pack1=price_key("pack5")).data.decode())
+        self.assertIn("used twice", self.check(pack1=price_key("pack5"), pack1_credits="5", pack2=price_key("pack5"),
+                                               pack2_credits="6").data.decode())
+        self.assertIn("same currency", self.check(pack1=price_key("pack5"), pack1_credits="5", pack2=price_key("packeur"),
+                                                  pack2_credits="10").data.decode())
+        # Saved: shown smallest first; a quantity above 1 is fine for packs.
+        page = self.check(pack1=price_key("pack10"), pack1_credits="10", pack2=price_key("pack5"), pack2_credits="5")
+        html = page.data.decode()
+        self.assertIn("10 credits for $5, one time", html)
+        self.assertNotIn("change the quantity", html)
+        self.assertEqual(self.confirm(page).status_code, 302)
+        self.assertIn("5 credits for $3, one time", self.get("/prices").data.decode())
+        account = self.client.get("/account").data.decode()
+        self.assertNotIn("Credit packs are coming soon", account)
+        self.assertLess(account.index('href="/checkout?credits=pack2"'), account.index('href="/checkout?credits=pack1"'))
+        html = self.client.get("/checkout?credits=pack2").data.decode()
+        self.assertIn(price_key("pack5"), html)
+        self.assertIn('"purpose": "credits"', html)
+        self.assertIn("Pay $3", html)
+        self.assertIn("8 after this payment", html)
+        self.assertIn("10 credits for $5", html)                        # the other pack
+        self.assertEqual(self.app.test_client().get("/checkout?credits=pack2").status_code, 302)   # needs a login
+
+        # Paid: the credits come from our prices, once per transaction, times the quantity.
+        self.assertFalse(self.client.get("/api/account/credits?txn=txn_c1abcdefghij").json["added"])
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c1abcdefghij").json["result"], "ok")
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c1abcdefghij", event_id="evt_again").json["result"], "duplicate")
+        self.assertTrue(self.client.get("/api/account/credits?txn=txn_c1abcdefghij").json["added"])
+        self.assertEqual(self.credit_webhook(uid, price_key("pack10"), "txn_c2abcdefghij", quantity=2).json["result"], "ok")
+        self.assertEqual(self.credit_webhook(uid, price_key("month2"), "txn_c3abcdefghij").json["result"], "wrong-price")
+        self.assertEqual(self.credit_webhook(999, price_key("pack5"), "txn_c4abcdefghij").json["result"], "unknown-user")
+        account = self.client.get("/account").data.decode()
+        self.assertIn("28 of 28", account)                              # 3 free + 5 + 2 x 10
+        self.assertEqual(account.count("Bought credits"), 2)
+        # A pack that was replaced still counts: somebody may have been paying it.
+        self.add("pack6", "350", None, trial=None)
+        self.save(pack1=price_key("pack10"), pack1_credits="10", pack2=price_key("pack6"), pack2_credits="6")
+        self.assertEqual(self.credit_webhook(uid, price_key("pack5"), "txn_c5abcdefghij").json["result"], "ok")
+        self.assertIn("33 of 33", self.client.get("/account").data.decode())
+        # Premium needs no credits.
+        self.db.run("UPDATE users SET plan = 'premium' WHERE id = %s", (uid,))
+        self.assertIn("need credits</h2>", self.client.get("/checkout?credits=pack2").data.decode())
 
     def test_wrong_prices_are_refused(self):
         self.login()

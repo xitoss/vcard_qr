@@ -25,7 +25,7 @@ from typing import Any, Dict, List
 
 from flask import Flask, current_app
 
-from . import paddle, pricing, repo, sponsors
+from . import paddle, pricing, repo, sponsors, usage
 
 log = logging.getLogger(__name__)
 
@@ -69,10 +69,12 @@ def _apply_subscription(sub: Dict[str, Any]) -> str:
 
 
 def _apply_payment(txn: Dict[str, Any]) -> str:
-    """A paid transaction: start the sponsorship or subscription it paid for, if that hasn't happened."""
+    """A paid transaction: add the credits, or start the sponsorship or subscription it paid for, if that hasn't happened."""
     if txn.get("status") not in PAID:
         return "not-paid"
-    result = sponsors.handle_transaction("check:%s" % txn.get("id"), "transaction.checked", txn)
+    result = usage.handle_purchase("check:%s" % txn.get("id"), "transaction.checked", txn)
+    if result is None:
+        result = sponsors.handle_transaction("check:%s" % txn.get("id"), "transaction.checked", txn)
     if result is not None:
         return result
     sub_id = str(txn.get("subscription_id") or "")

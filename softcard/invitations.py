@@ -31,9 +31,9 @@
                                                       {company, job_title, diet, vehicle}. A house party that hides
                                                       its address gives it to guests who are coming.
 
-Plans: Basic may create the plan's invitation_quota (1) in total; deleting one doesn't give it back. Premium has no
+Plans: on Basic a new invitation costs a credit (usage.py); deleting one doesn't give it back. Premium has no
 limit. Every invitation's details can be changed invitation_edits times. The design (palette, the order of the scenes
-in the middle, hidden scenes) can be changed any time. "Made with Softcard" is shown on Basic invitations only.
+in the middle, hidden scenes) can be changed any time.
 
 After ends_at the page only says that the invitation has ended. KEEP_DAYS later the replies and photos are deleted
 (forget_old, hourly in the background); the invitation keeps how many people came.
@@ -51,7 +51,7 @@ from urllib.parse import quote
 from flask import Blueprint, Flask, Response, abort, current_app, jsonify, redirect, render_template, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import repo
+from . import repo, usage
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 from .contacts import LINK_RE
 from .events import _input_value, _local, _offset_label, _parse_local, base_url
@@ -186,7 +186,7 @@ def _signer() -> URLSafeTimedSerializer:
 def state(inv: Dict[str, Any], now: Optional[datetime] = None) -> str:
     """open (guests can reply), closed (replies have closed or are switched off) or ended (the page shows nothing)."""
     now = now or datetime.now(timezone.utc)
-    if inv["ends_at"] <= now:
+    if inv["ends_at"] <= now or (inv.get("live_until") and inv["live_until"] <= now):
         return "ended"
     if not inv["replies_on"] or (inv["closes_at"] or inv["starts_at"]) <= now:
         return "closed"
@@ -194,10 +194,8 @@ def state(inv: Dict[str, Any], now: Optional[datetime] = None) -> str:
 
 
 def quota(user: Dict[str, Any]) -> Dict[str, Any]:
-    """How many invitations the account may still create (left None = no limit)."""
-    total = user["plan_info"]["invitation_quota"]
-    used = repo.invitations_created(db(), user["id"])
-    return {"total": total, "used": used, "left": None if total is None else max(0, total - used)}
+    """The account's credits and whether it can create an invitation (usage.for_new)."""
+    return usage.for_new(user, "invitation")
 
 
 def urls(inv: Dict[str, Any]) -> Dict[str, str]:
@@ -261,6 +259,15 @@ def _day_text(value: Optional[datetime], offset: int) -> str:
     return "%d %s %d, %s" % (local.day, local.strftime("%B"), local.year, local.strftime("%H:%M")) if local else ""
 
 
+def _check_live(body: Dict[str, Any], d: Dict[str, Any], until: Optional[datetime]) -> None:
+    """A Basic invitation's date must fall while it is live (usage.check_live). Without an end
+    of its own, the end of the day is shortened to the time it stops being live."""
+    own_end = bool(normalize_text(body.get("ends")))
+    if until is not None and not own_end and d["starts_at"] <= until < d["ends_at"]:
+        d["ends_at"] = until
+    usage.check_live(d["starts_at"], d["ends_at"] if own_end else None, until, "invitation", d["utc_offset"])
+
+
 def photo_keys(content: Dict[str, Any]) -> List[str]:
     """Every photo an invitation's details use."""
     keys = [content.get("photo") or ""] + [s.get("photo") or "" for s in content.get("story") or []]
@@ -301,6 +308,7 @@ def view(inv: Dict[str, Any], edit_limit: int) -> Dict[str, Any]:
     return dict(inv, **urls(inv), state=state(inv), parts=when_parts(inv), kind_name=KINDS[inv["kind"]]["name"],
                 kind_icon=KINDS[inv["kind"]].get("icon", "calendar"),
                 edits_left=max(0, edit_limit - inv["edits"]), palette=palette_of(inv), names=names, host=host_of(inv),
+                live_text=usage.until_text(inv.get("live_until"), inv["utc_offset"]),
                 initials=[(n or "?")[:1].upper() for n in names],
                 day=_local(inv["starts_at"], inv["utc_offset"]),
                 closes_text=_day_text(inv["closes_at"], inv["utc_offset"]), ends_text=_day_text(inv["ends_at"], inv["utc_offset"]),
@@ -605,7 +613,7 @@ def list_page():
 @login_required
 def choose_kind():
     user = current_user()
-    if quota(user)["left"] == 0:
+    if not quota(user)["enough"]:
         return redirect("/dashboard/invitations?quota=1")
     return render_template("app/invitation_new.html", user=user, kinds=KINDS, quota=quota(user))
 
@@ -640,7 +648,7 @@ def new_invitation(kind: str):
     user = current_user()
     if kind not in KINDS or not KINDS[kind]["ready"]:
         abort(404)
-    if quota(user)["left"] == 0:
+    if not quota(user)["enough"]:
         return redirect("/dashboard/invitations?quota=1")
     occasion = request.args.get("occasion", "")
     return _form(user, kind, None, occasion if occasion in OCCASIONS else "opening")
@@ -747,16 +755,16 @@ def api_create():
         return api_error("Choose the type of invitation.", 400, "kind")
     try:
         d = VALIDATORS[kind](body, True)
+        d["live_until"] = usage.live_until(user, "invitation")
+        _check_live(body, d, d["live_until"])
         _check_photos(user, None, d["content"])
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     d["kind"], d["palette"] = kind, _palette(kind, body.get("palette"))
     try:
-        inv = repo.create_invitation(db(), user["id"], user["plan_info"]["invitation_quota"], d)
+        inv = repo.create_invitation(db(), user["id"], usage.cost(user, "invitation"), usage.free_credits(), d)
     except repo.QuotaReached:
-        total = user["plan_info"]["invitation_quota"]
-        return api_error("You have created the %s of the Basic plan. Upgrade to Premium to create more."
-                         % ("invitation" if total == 1 else "%d invitations" % total), 403)
+        return api_error("You have no credits left for a new invitation. Upgrade to Premium to create as many as you like.", 403)
     current_app.logger.info("user %s created invitation %s", user["id"], inv["slug"])
     return jsonify(slug=inv["slug"], page=urls(inv)["page"], link=urls(inv)["link"]), 201
 
@@ -775,6 +783,7 @@ def api_update(slug: str):
         body["occasion"] = inv["content"].get("occasion")         # the occasion stays: the scenes depend on it
     try:
         d = VALIDATORS[inv["kind"]](body, False)
+        _check_live(body, d, inv["live_until"])
         _check_photos(user, inv["id"], d["content"])
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
@@ -879,7 +888,7 @@ def public_invitation(slug: str):
                                         logo=photo_url(inv, c.get("logo") or ""), words=words(inv), icons=WHATSON_ICONS,
                                         party_title=party_title(c) if inv["kind"] == "house_party" else "",
                                         clock=_clock(inv), theme=_theme_url(inv),
-                                        defaults=DEFAULT_TEXT[inv["kind"]], branding=not inv["premium"],
+                                        defaults=DEFAULT_TEXT[inv["kind"]],
                                         people_max=PEOPLE_MAX, preview=request.args.get("preview") == "1",
                                         og_image=base_url() + (cover or "/assets/images/invite/" + PREVIEW_IMAGES[inv["kind"]]),
                                         token=_signer().dumps(slug) if v["state"] == "open" else ""))
@@ -951,7 +960,7 @@ def api_reply(slug: str):
     if result == "kept_max":
         return api_error("This invitation can't take more replies.", 409)
     current_app.logger.info("invitation %s: somebody replied", slug)
-    if inv["notify"] and not limited("event_email", str(inv["user_id"])):
+    if inv["notify"] and usage.email_on("invitation_reply") and not limited("event_email", str(inv["user_id"])):
         owner = repo.get_user(db(), inv["user_id"])
         if owner:
             send_email(owner["email"], "invitation_reply", name=reply["name"], coming=reply["coming"], people=reply["people"],

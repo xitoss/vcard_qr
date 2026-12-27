@@ -81,8 +81,8 @@
   {% endblock %}
 
   {% if side %}
-  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path == '/account' else 'profiles' %}
-  {% set side_quota = side.event_quota %}
+  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'account' if request.path.startswith('/account') else 'profiles' %}
+  {% set cr = side.credits %}
   <div class="app-shell">
     <aside class="app-side" id="site-nav" aria-label="Your account">
       <nav class="side-nav" aria-label="Main">
@@ -102,20 +102,12 @@
           <span class="meter{{ ' full' if side.profiles >= side.max_profiles }}" aria-hidden="true"><span data-meter="{{ (100 * side.profiles / side.max_profiles)|round|int }}"></span></span>
         </div>
         <div class="side-meter">
-          {% if side_quota.total is none %}
-          <p><span>Events</span><strong>No limit</strong></p>
+          {% if cr.total is none %}
+          <p><span>Features</span><strong>No limit, no credits</strong></p>
           {% else %}
-          <p><span>Events created</span><strong>{{ side_quota.used if side_quota.used < side_quota.total else side_quota.total }} of {{ side_quota.total }}</strong></p>
-          <span class="meter{{ ' full' if not side_quota.left }}" aria-hidden="true"><span data-meter="{{ (100 * [side_quota.used, side_quota.total]|min / side_quota.total)|round|int }}"></span></span>
-          {% endif %}
-        </div>
-        {% set iq = side.invitation_quota %}
-        <div class="side-meter">
-          {% if iq.total is none %}
-          <p><span>Invitations</span><strong>No limit</strong></p>
-          {% else %}
-          <p><span>Invitations created</span><strong>{{ [iq.used, iq.total]|min }} of {{ iq.total }}</strong></p>
-          <span class="meter{{ ' full' if not iq.left }}" aria-hidden="true"><span data-meter="{{ (100 * [iq.used, iq.total]|min / iq.total)|round|int }}"></span></span>
+          <p><span>Credits left</span><strong>{{ cr.left }} of {{ cr.total }}</strong></p>
+          <span class="meter{{ ' full' if not cr.left }}" aria-hidden="true"><span data-meter="{{ (100 * [cr.used, cr.total]|min / cr.total)|round|int if cr.total else 100 }}"></span></span>
+          <p class="side-meter-note">Credits pay for every feature except profiles. <a href="/account#credits">Details</a></p>
           {% endif %}
         </div>
         {% if not side.plan.premium %}<a class="btn btn-sm side-upgrade" href="/account#plan">{{ icon("star", "i-sm") }} Upgrade to Premium</a>{% endif %}

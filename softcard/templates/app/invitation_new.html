@@ -26,6 +26,6 @@
     </li>
     {% endfor %}
   </ul>
-  {% if quota.total is not none %}<p class="help mt-2">The Basic plan includes {{ "1 invitation" if quota.total == 1 else quota.total ~ " invitations" }}, and each can be changed {{ user.plan_info.invitation_edits }} times. Premium has no limit.</p>{% endif %}
+  {% if quota.total is not none %}<p class="help mt-2">A new invitation uses {{ quota.cost }} of your {{ quota.left }} credit{{ '' if quota.left == 1 else 's' }}, each can be changed {{ user.plan_info.invitation_edits }} times, and it stays live for {{ quota.days }} days. Premium has no limit.</p>{% endif %}
 </div>
 {% endblock %}

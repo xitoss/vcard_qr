@@ -3,7 +3,7 @@ scoped by user_id, so one account can never read or change another account's
 data. Admin queries (the ADMIN section) are used only by the admin panel."""
 
 import secrets
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from psycopg.types.json import Jsonb
 
@@ -211,6 +211,11 @@ def _sync_premium(conn, user_id: int) -> None:
                  "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
                  "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
                  "WHERE p.user_id = %s", (user_id, user_id))
+    # Premium has no end: what was made on Basic stays live from now on.
+    for table in ("events", "invitations"):
+        conn.execute("UPDATE " + table + " SET live_until = NULL WHERE user_id = %s AND live_until IS NOT NULL AND EXISTS ("
+                     "SELECT 1 FROM users u WHERE u.id = %s AND (u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
+                     "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ")))", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -836,6 +841,17 @@ def saved_price_ids(db: Database, environment: str, kind: str) -> set:
                                         "WHERE environment = %s", (kind, environment))}
 
 
+def saved_pack_credits(db: Database, environment: str, packs: Tuple[str, ...]) -> Dict[str, int]:
+    """price id -> credits of every credit pack ever saved here; the newest save of a price counts."""
+    found: Dict[str, int] = {}
+    for row in db.all("SELECT b.data->k->>'id' AS id, b.data->k->>'credits' AS credits FROM billing_settings b, "
+                      "unnest(%s::text[]) AS k WHERE b.environment = %s AND b.data ? k ORDER BY b.id DESC",
+                      (list(packs), environment)):
+        if row["id"] and str(row["credits"] or "").isdigit() and int(row["credits"]) > 0:
+            found.setdefault(row["id"], int(row["credits"]))
+    return found
+
+
 def save_billing_settings(db: Database, environment: str, data: Dict[str, Any], admin_id: int, base_id: int,
                           env_data: Dict[str, Any]) -> bool:
     """Add a row, which is then in use. base_id is the row the admin was looking
@@ -878,6 +894,84 @@ def save_ad_settings(db: Database, data: Dict[str, Any], admin_id: int, base_id:
             return False
         conn.execute("INSERT INTO ad_settings (data, admin_id) VALUES (%s, %s)", (Jsonb(data), admin_id))
     return True
+
+
+# =================================================================== USAGE
+
+USAGE_SETTINGS_LOCK = 7_301_004            # advisory lock: one save at a time
+
+
+def usage_settings(db: Database) -> Optional[Dict[str, Any]]:
+    """The settings in use: the newest save, or None."""
+    return db.one("SELECT id, data FROM usage_settings ORDER BY id DESC LIMIT 1")
+
+
+def usage_settings_history(db: Database, limit: int = 20) -> List[Dict[str, Any]]:
+    return db.all("SELECT s.data, s.created_at, a.email AS admin_email FROM usage_settings s "
+                  "LEFT JOIN admins a ON a.id = s.admin_id ORDER BY s.id DESC LIMIT %s", (limit,))
+
+
+def save_usage_settings(db: Database, data: Dict[str, Any], admin_id: int, base_id: int) -> bool:
+    """Add a row, which is then in use. base_id is the row the admin was looking
+    at (0 for none): False if somebody else saved since then."""
+    with db.transaction() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (USAGE_SETTINGS_LOCK,))
+        if (conn.execute("SELECT max(id) AS id FROM usage_settings").fetchone()["id"] or 0) != base_id:
+            return False
+        conn.execute("INSERT INTO usage_settings (data, admin_id) VALUES (%s, %s)", (Jsonb(data), admin_id))
+    return True
+
+
+def credit_totals(db: Database, user_id: int) -> Dict[str, int]:
+    """Credits added (gifts, purchases) and used (new events, invitations) by an account."""
+    return db.one("SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::int AS added, "
+                  "coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::int AS used FROM credit_entries WHERE user_id = %s",
+                  (user_id,))
+
+
+def credit_history(db: Database, user_id: int, limit: int = 20) -> List[Dict[str, Any]]:
+    return db.all("SELECT c.delta, c.reason, c.ref, c.created_at, a.email AS admin_email FROM credit_entries c "
+                  "LEFT JOIN admins a ON a.id = c.admin_id WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
+
+
+def own_credit_history(db: Database, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+    """An account's credit entries for its own Account page, newest first, with the title of the event
+    or invitation (None once deleted). No admin details: a gift's note is only for admins."""
+    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title) AS title, "
+                  "(e.id IS NOT NULL OR i.id IS NOT NULL) AS live FROM credit_entries c "
+                  "LEFT JOIN events e ON c.reason = 'event' AND e.slug = c.ref AND e.user_id = c.user_id "
+                  "LEFT JOIN invitations i ON c.reason = 'invitation' AND i.slug = c.ref AND i.user_id = c.user_id "
+                  "WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
+
+
+def has_purchase(db: Database, user_id: int, ref: str) -> bool:
+    return db.one("SELECT 1 AS x FROM credit_entries WHERE user_id = %s AND reason = 'purchase' AND ref = %s",
+                  (user_id, ref)) is not None
+
+
+def add_credits(db: Database, user_id: int, n: int, reason: str, ref: str = "", admin_id: Optional[int] = None) -> bool:
+    """Give an account n credits. False if this purchase was already counted."""
+    row = db.one("INSERT INTO credit_entries (user_id, delta, reason, ref, admin_id) VALUES (%s, %s, %s, %s, %s) "
+                 "ON CONFLICT (ref) WHERE reason = 'purchase' DO NOTHING RETURNING id", (user_id, n, reason, ref, admin_id))
+    return row is not None
+
+
+def _take_credits(conn: Any, user_id: int, cost: Optional[int], free: int) -> None:
+    """Inside a transaction, before creating something: QuotaReached if the account has fewer than `cost`
+    credits left. cost None (Premium) costs nothing. Locks the account, so two tabs can't both spend the last one."""
+    if cost is None:
+        return
+    conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+    have = conn.execute("SELECT coalesce(sum(delta), 0)::int AS n FROM credit_entries WHERE user_id = %s",
+                        (user_id,)).fetchone()["n"]
+    if free + have < cost:
+        raise QuotaReached()
+
+
+def _spend_credits(conn: Any, user_id: int, cost: Optional[int], reason: str, ref: str) -> None:
+    if cost:
+        conn.execute("INSERT INTO credit_entries (user_id, delta, reason, ref) VALUES (%s, %s, %s, %s)",
+                     (user_id, -cost, reason, ref))
 
 
 # ================================================================ SPONSORS
@@ -1322,7 +1416,7 @@ def two_factor_disable(db: Database, table: str, row_id: int) -> Optional[int]:
 # ------------------------------------------------------------------ events
 
 EVENT_COLUMNS = ("e.id, e.user_id, e.slug, e.title, e.host, e.starts_at, e.ends_at, e.utc_offset, e.place, e.online_url, "
-                 "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, "
+                 "e.description, e.max_people, e.closes_at, e.notify, e.edits, e.past_people, e.created_at, e.updated_at, e.live_until, "
                  "e.kind, e.venue, e.price, e.agenda, e.info, e.questions, e.phone_required, e.contact, e.profile_id, "
                  "e.design, e.logo IS NOT NULL AS has_logo, "
                  "e.cover IS NOT NULL AS has_cover, "
@@ -1338,11 +1432,7 @@ def _event_values(d: Dict[str, Any]) -> List[Any]:
 
 
 class QuotaReached(Exception):
-    """The account has used all the events its plan may create."""
-
-
-def events_created(db: Database, user_id: int) -> int:
-    return db.one("SELECT events_created AS n FROM users WHERE id = %s", (user_id,))["n"]
+    """The account hasn't enough credits left for something new (usage.py)."""
 
 
 def list_events(db: Database, user_id: int) -> List[Dict[str, Any]]:
@@ -1376,19 +1466,20 @@ def get_event_cover(db: Database, slug: str) -> Optional[Dict[str, Any]]:
                   "WHERE e.slug = %s AND e.cover IS NOT NULL AND u.disabled_at IS NULL", (slug,))
 
 
-def create_event(db: Database, user_id: int, quota: Optional[int], d: Dict[str, Any], cover: Optional[bytes]) -> Dict[str, Any]:
-    """A new event with a random slug. quota: how many events the plan may create in total (None = no limit)."""
+def create_event(db: Database, user_id: int, cost: Optional[int], free: int, d: Dict[str, Any],
+                 cover: Optional[bytes]) -> Dict[str, Any]:
+    """A new event with a random slug. It costs `cost` credits of an account with `free` free credits
+    (usage.py); None costs nothing (Premium). QuotaReached if there aren't enough left."""
     with db.transaction() as conn:
-        created = conn.execute("SELECT events_created AS n FROM users WHERE id = %s FOR UPDATE", (user_id,)).fetchone()["n"]
-        if quota is not None and created >= quota:
-            raise QuotaReached()
+        _take_credits(conn, user_id, cost, free)
         for _ in range(20):
             slug = new_slug()
             if conn.execute("SELECT 1 FROM events WHERE slug = %s", (slug,)).fetchone():
                 continue
-            conn.execute("INSERT INTO events (user_id, slug, cover, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, "
-                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover] + _event_values(d))
+            conn.execute("INSERT INTO events (user_id, slug, cover, live_until, " + ", ".join(EVENT_FIELDS) + ") VALUES (%s, %s, %s, %s, "
+                         + ", ".join(["%s"] * len(EVENT_FIELDS)) + ")", [user_id, slug, cover, d.get("live_until")] + _event_values(d))
             conn.execute("UPDATE users SET events_created = events_created + 1 WHERE id = %s", (user_id,))
+            _spend_credits(conn, user_id, cost, "event", slug)
             return conn.execute("SELECT " + EVENT_COLUMNS + " FROM events e WHERE e.slug = %s", (slug,)).fetchone()
     raise RuntimeError("could not allocate a unique event slug")
 
@@ -1499,7 +1590,7 @@ def forget_old_guests(db: Database, days: int) -> int:
 # ------------------------------------------------------------- invitations
 
 INVITE_COLUMNS = ("i.id, i.user_id, i.slug, i.kind, i.title, i.content, i.starts_at, i.ends_at, i.closes_at, i.utc_offset, "
-                  "i.palette, i.scenes, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, "
+                  "i.palette, i.scenes, i.replies_on, i.notify, i.edits, i.past_coming, i.created_at, i.updated_at, i.live_until, "
                   "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id) AS replies, "
                   "(SELECT count(*) FROM invitation_replies r WHERE r.invitation_id = i.id AND NOT r.coming) AS declined, "
                   "(SELECT coalesce(sum(r.people), 0) FROM invitation_replies r WHERE r.invitation_id = i.id AND r.coming) AS coming")
@@ -1509,10 +1600,6 @@ STAGED_PHOTOS_MAX = 40          # photos uploaded but not saved with an invitati
 
 def _invite_values(d: Dict[str, Any]) -> List[Any]:
     return [Jsonb(d[k]) if k == "content" else d[k] for k in INVITE_FIELDS]
-
-
-def invitations_created(db: Database, user_id: int) -> int:
-    return db.one("SELECT invitations_created AS n FROM users WHERE id = %s", (user_id,))["n"]
 
 
 def list_invitations(db: Database, user_id: int) -> List[Dict[str, Any]]:
@@ -1557,21 +1644,20 @@ def _attach_photos(conn: Any, user_id: int, invitation_id: int, content: Dict[st
     conn.execute("DELETE FROM invitation_photos WHERE invitation_id = %s AND NOT (key = ANY(%s))", (invitation_id, keys))
 
 
-def create_invitation(db: Database, user_id: int, quota: Optional[int], d: Dict[str, Any]) -> Dict[str, Any]:
-    """A new invitation with a random slug. quota: how many the plan may create in total (None = no limit)."""
+def create_invitation(db: Database, user_id: int, cost: Optional[int], free: int, d: Dict[str, Any]) -> Dict[str, Any]:
+    """A new invitation with a random slug. Costs credits like create_event."""
     with db.transaction() as conn:
-        created = conn.execute("SELECT invitations_created AS n FROM users WHERE id = %s FOR UPDATE", (user_id,)).fetchone()["n"]
-        if quota is not None and created >= quota:
-            raise QuotaReached()
+        _take_credits(conn, user_id, cost, free)
         for _ in range(20):
             slug = new_slug()
             if conn.execute("SELECT 1 FROM invitations WHERE slug = %s", (slug,)).fetchone():
                 continue
-            row = conn.execute("INSERT INTO invitations (user_id, slug, palette, " + ", ".join(INVITE_FIELDS) + ") VALUES (%s, %s, %s, "
+            row = conn.execute("INSERT INTO invitations (user_id, slug, palette, live_until, " + ", ".join(INVITE_FIELDS) + ") VALUES (%s, %s, %s, %s, "
                                + ", ".join(["%s"] * len(INVITE_FIELDS)) + ") RETURNING id",
-                               [user_id, slug, d.get("palette", "")] + _invite_values(d)).fetchone()
+                               [user_id, slug, d.get("palette", ""), d.get("live_until")] + _invite_values(d)).fetchone()
             _attach_photos(conn, user_id, row["id"], d["content"])
             conn.execute("UPDATE users SET invitations_created = invitations_created + 1 WHERE id = %s", (user_id,))
+            _spend_credits(conn, user_id, cost, "invitation", slug)
             return conn.execute("SELECT " + INVITE_COLUMNS + " FROM invitations i WHERE i.id = %s", (row["id"],)).fetchone()
     raise RuntimeError("could not allocate a unique invitation slug")
 

@@ -110,12 +110,12 @@
       </div>
       <label class="p-trap" aria-hidden="true">Leave this empty <input name="company_site" type="text" tabindex="-1" autocomplete="off"></label>
       <button class="btn btn-primary btn-lg" type="submit" id="join-send" data-busy-text="Joining…">{{ icon("check") }} Join</button>
-      <p class="help">The host sees your name, email, phone{% if e.questions %}, answers{% endif %} and message. We email you the details and a link in case you can't come. Your details are deleted 90 days after the event. <a href="/privacy#events" target="_blank" rel="noopener">Privacy</a></p>
+      <p class="help">The host sees your name, email, phone{% if e.questions %}, answers{% endif %} and message. {% if guest_email %}We email you the details and a link in case you can't come.{% else %}After joining, keep your event card: it has the details.{% endif %} Your details are deleted 90 days after the event. <a href="/privacy#events" target="_blank" rel="noopener">Privacy</a></p>
     </form>
     <div class="card-body event-done" id="join-done" role="status" hidden>
       <div class="event-done-icon">{{ icon("check") }}</div>
       <h2>You're on the list</h2>
-      <p>We sent the details to your email, with a link in case you can't come.</p>
+      <p>{% if guest_email %}We sent the details to your email, with a link in case you can't come.{% else %}Save your event card: it has the details. If you can't come, please tell the host.{% endif %}</p>
       <p class="event-online" id="join-online" hidden>{{ icon("globe", "i-sm") }} Online link: <a id="join-online-link" href="#" rel="noopener noreferrer nofollow" target="_blank"></a></p>
       <div class="btn-row btn-row-center">
         <a class="btn btn-primary" id="join-pass" href="#" hidden>{{ icon("id-card", "i-sm") }} Your event card</a>
@@ -130,7 +130,6 @@
     {% endif %}
   </section>
 
-  {% if branding %}<p class="event-brand"><a href="/" target="_blank" rel="noopener">Made with <strong>Softcard</strong></a></p>{% endif %}
 </main>
 {% if e.state == "open" %}<script src="{{ asset('js/event-public.js') }}"></script>{% endif %}
 </body>
