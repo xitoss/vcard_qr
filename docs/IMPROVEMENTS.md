@@ -1154,7 +1154,7 @@ Kept aside for later, to study. Not planned yet.
 
 **V1.3 New accounts for free credits**
 
-- **Today:** each new account gets 3 free credits. An email must be confirmed (code) or come from Google, and sign-ups are limited per visitor address.
+- **Today:** each new account gets the free credits (now 1). An email must be confirmed (code) or come from Google, and sign-ups are limited per visitor address.
 - **Suggestion:** nothing now. Watch the admin numbers: many accounts with one event each and no profile is the sign. Then lower the free credits (a setting) or give the free credits only after the email is confirmed and a first profile exists.
 - **Effect:** low for now. **Effort:** none (setting).
 
