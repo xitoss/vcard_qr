@@ -923,6 +923,16 @@ def credit_history(db: Database, user_id: int, limit: int = 20) -> List[Dict[str
                   "LEFT JOIN admins a ON a.id = c.admin_id WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
 
 
+def own_credit_history(db: Database, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+    """An account's credit entries for its own Account page, newest first, with the title of the event
+    or invitation (None once deleted). No admin details: a gift's note is only for admins."""
+    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title) AS title, "
+                  "(e.id IS NOT NULL OR i.id IS NOT NULL) AS live FROM credit_entries c "
+                  "LEFT JOIN events e ON c.reason = 'event' AND e.slug = c.ref AND e.user_id = c.user_id "
+                  "LEFT JOIN invitations i ON c.reason = 'invitation' AND i.slug = c.ref AND i.user_id = c.user_id "
+                  "WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
+
+
 def add_credits(db: Database, user_id: int, n: int, reason: str, ref: str = "", admin_id: Optional[int] = None) -> bool:
     """Give an account n credits. False if this purchase was already counted."""
     row = db.one("INSERT INTO credit_entries (user_id, delta, reason, ref, admin_id) VALUES (%s, %s, %s, %s, %s) "

@@ -110,6 +110,40 @@
       </div>
     </section>
 
+    <section class="card" id="credits">
+      <div class="card-head"><h2>Credits</h2></div>
+      <div class="card-body stack">
+        {% if credits.premium %}
+          <p>Premium has no limit: new events and invitations don't use credits.</p>
+        {% else %}
+          <dl class="kv">
+            <dt>Left</dt><dd><strong>{{ credits.left }} of {{ credits.total }}</strong></dd>
+            <dt>Used</dt><dd>{{ credits.used }}</dd>
+          </dl>
+          <p class="help">A new event or invitation uses 1 credit. Changing one is free, and deleting one doesn't give its credit back.</p>
+          <div class="note-box">{{ icon("info") }}<span><strong>Credit packs are coming soon.</strong> You'll be able to buy more credits once, with no subscription. Until then, <a href="#plan">Premium</a> has no limit.</span></div>
+        {% endif %}
+        <div class="credit-table">
+          <table>
+            <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Credits</th></tr></thead>
+            <tbody>
+            {% for c in credit_history %}
+              <tr>
+                <td>{{ c.created_at|date }}</td>
+                <td>{% if c.reason == 'event' %}Event: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'invitation' %}Invitation: {{ c.title if c.live else "deleted" }}{% elif c.reason == 'grant' %}Gift from Softcard{% else %}Bought credits{% endif %}</td>
+                <td>{{ "%+d"|format(c.delta) }}</td>
+              </tr>
+            {% endfor %}
+            {% if not credits.premium %}
+              <tr><td>&ndash;</td><td>Free credits on Basic</td><td>+{{ credits.free }}</td></tr>
+            {% endif %}
+            </tbody>
+          </table>
+          {% if credits.premium and not credit_history %}<p class="muted small">No credits used yet.</p>{% endif %}
+        </div>
+      </div>
+    </section>
+
     <section class="card">
       <div class="card-head"><h2>Sign-in methods</h2></div>
       <div class="card-body stack">

@@ -40,7 +40,7 @@ from flask import (Blueprint, abort, current_app, g, jsonify, redirect, render_t
                    session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import google, repo, twofactor
+from . import google, repo, twofactor, usage
 from .mailer import send_email
 from .plans import plan_info
 from .validation import EMAIL_RE, ValidationError
@@ -363,7 +363,8 @@ def account_page():
                            profile_count=repo.count_profiles(db(), user["id"]), news=repo.wants_news(db(), user["id"]),
                            upgrade_url=current_app.config["UPGRADE_URL"], google=google_enabled(),
                            recovery_left=repo.two_factor_recovery_left(db(), "users", user["id"])
-                           if user["totp_on_at"] else 0)
+                           if user["totp_on_at"] else 0,
+                           credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"]))
 
 
 # ----------------------------------------------------------- Google pages

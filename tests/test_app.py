@@ -3629,6 +3629,16 @@ class AdminTests(HttpTestCase):
         self.assertIn("Added by boss@example.com", page)
         self.assertIn("Sorry for the trouble", page)
         self.assertIn("9 of 9", self.client.get("/dashboard/events").data.decode())
+        # The user's own Account page: balance and history, without the admin's note or email.
+        repo.add_credits(db, uid, -1, "event", "gone-event")              # an event deleted since
+        page = self.client.get("/account").data.decode()
+        self.assertIn('id="credits"', page)
+        self.assertIn("8 of 9", page)
+        self.assertIn("Gift from Softcard", page)
+        self.assertIn("Event: deleted", page)
+        self.assertIn("Free credits on Basic", page)
+        self.assertNotIn("Sorry for the trouble", page)
+        self.assertNotIn("boss@example.com", page)
 
     def test_forgot_and_reset_admin_password(self):
         self.login()                                                   # a session that must end
