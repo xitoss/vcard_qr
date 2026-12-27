@@ -6025,6 +6025,7 @@ class JobTests(HttpTestCase):
         self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "paused"}).status_code, 200)
         page = self.app.test_client().get("/jobs/x-%d" % n, follow_redirects=True).data.decode()
         self.assertIn("Applications are paused", page)
+        self.assertNotIn("Made with Softcard", page)                                 # no branding on any plan
         # Reports: one per visitor.
         anon = self.app.test_client()
         self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "nope"}).status_code, 400)
