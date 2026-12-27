@@ -2,6 +2,19 @@
 (function () {
   'use strict';
 
+  // Phones show each table row as a card: every cell gets the name of its column (see admin.css).
+  document.querySelectorAll('table.table').forEach(function (table) {
+    var names = [].map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    if (!names.length) return;
+    table.querySelectorAll('tbody tr').forEach(function (row) {
+      var col = 0;
+      [].forEach.call(row.children, function (cell) {
+        if (!cell.hasAttribute('data-label') && names[col]) cell.setAttribute('data-label', names[col]);
+        col += cell.colSpan || 1;
+      });
+    });
+  });
+
   document.addEventListener('submit', function (event) {
     var button = event.submitter;
     var message = (button && button.getAttribute('data-confirm')) ||
