@@ -1071,30 +1071,80 @@ This part is added to "U. Jobs". Where the two are different, follow this part. 
 
 ### V. Loopholes and profit (from the financial report, 27 December 2026)
 
-The financial report (kept on this PC only) says profit depends most on, in this order: **more free sign-ups, more upgrades to Premium, more yearly plans, then fewer cancellations**. Ads cost more than a customer is worth for now (about $267 to win a customer worth about $70), so growth has to come from the product itself. Each point below was checked against the code on 27 December 2026.
+The financial report (kept on this PC only) says profit depends most on, in this order: **more free sign-ups, more upgrades to Premium, more yearly plans, then fewer cancellations**. Each point was checked against the code on 27 December 2026.
 
-Two things in the report don't match the product, and the owner should decide:
+Free credits for a new account are now **1** (set by the owner under **Settings > Usage**; the code's default is still 3).
 
-- The report says free pages show "Made with Softcard". They don't any more: it was removed on every plan (T), and the landing page promises no branding. Only the footer of a public job page still says "Made with Softcard". V2.3 suggests a way to bring in sign-ups without branding the pages.
-- The report assumes Premium at **$3.99 a month and $39 a year**. Today it is $2.80 and $28. Changing it needs no code: new prices in Paddle, then **Settings > Prices**. At $3.99 and $39, the page will show a saving of about 19%, not "2 months free" (12 × $3.99 = $47.88).
+**To do now, in this order:** V1, V2, V3, V4. The other ideas are kept further down, hidden in a comment, to study later.
 
-**Suggested order** (effect compared with effort): V1.1, V2.1, V2.3, V2.2, V2.4, then the rest.
+#### V1. Trial: events, invitations and jobs follow the Basic rules until the first payment
 
-#### V1. Loopholes
+- **The loophole today:** a trial counts as Premium (`trialing` is in `ACTIVE_SUBSCRIPTION`, [repo.py](../softcard/repo.py)). Events, invitations and jobs made during it use no credits and get no end (`usage.live_until`, [usage.py](../softcard/usage.py)), and starting a trial also removes the end of what was made before (`_sync_premium`). When the trial is cancelled, nothing puts an end back, and without an end the date can be moved anywhere within the 5 changes.
+- **It can be repeated with another email:** the trial is refused only when *the same account* had a subscription before (`offer_to`, [pricing.py](../softcard/pricing.py)). A new account is a new Paddle customer, and as far as we know Paddle doesn't stop the same card on another customer. Email codes, the sign-up limit per visitor address and Paddle asking for a card slow it down, but don't stop it.
+- **The rule:** during the trial, **events, invitations and jobs follow the Basic rules**:
+  - each new one uses a credit (or needs a credit pack);
+  - it ends after the Basic number of days (90, **Settings > Usage**), and its date must fall within them (`check_live`, as on Basic);
+  - starting a trial no longer removes the end of what was made before.
+- **Everything else in Premium stays in the trial:** designs, sections, themes, custom QR, own address, 25 profiles, spreadsheets, statistics charts.
+- **At the first payment** (the subscription becomes `active`) the account is unlimited, as today: what was made before loses its end (the existing step in `_sync_premium`, moved to the first payment). Credits used during the trial are not given back.
+- **Complimentary Premium** (given in the admin panel) stays unlimited at once.
+- **Where:** one check "is this account Premium **and paid**" (a paid subscription: `active` or `past_due`, or complimentary Premium) used by `usage.py` (credits, end date), `events.py`, `invitations.py`, `jobs.py` and `_sync_premium`. The plan box in the sidebar and the create forms say "Trial: uses credits until your first payment".
+- **Text for the customer:** on the checkout and account pages, and in the Terms: "Unlimited events, invitations and jobs start after your first payment. During the free trial they use credits, like on Basic."
+- **Set-up, no code:** create **Premium monthly, no trial** and **Premium yearly, no trial** in Paddle and add them under **Settings > Prices**, so an account can't start a second trial.
+- **What is already made during trials before this release** keeps working as it is.
+- **Tests:** trial → event uses a credit and has an end; trial with 0 credits → asked for credits or the first payment; first payment → ends removed; cancelled trial → items keep their Basic end; complimentary Premium → unlimited.
+- **Measure:** share of trials that become paid (V3).
+- **Size:** medium. **Legal pages:** Terms (trial) change: set the date on release day.
 
-**V1.1 Trial and short Premium: what was made stays live for ever**
+#### V2. Job page: remove "Made with Softcard"
 
-- **Today:** a trial counts as Premium (`trialing` in `ACTIVE_SUBSCRIPTION`, [repo.py](../softcard/repo.py)). Events, invitations and jobs made during it use no credits and get no end (`usage.live_until`, [usage.py](../softcard/usage.py)). Starting Premium also removes the end of what was made on Basic (`_sync_premium`). When Premium ends, nothing puts an end back, and with no end the date can be moved anywhere within the 5 changes. So someone can start a trial, make everything, cancel on day 6, pay nothing, and keep it all live. One paid month ($2.80, or $3.99) does the same.
-- **Change** in `_sync_premium` (when the account stops being Premium) and in a small daily job:
-  - Give every event, invitation and job without an end the Basic end: 90 days (the setting) after it was made, but never before its own date if that date is still to come. Its date can't be moved past that end any more (the existing `check_live`).
-  - **Trial cancelled without any payment:** what was made during the trial also counts against the free credits. Items beyond the credits left are **paused** (their page says "paused by the owner", nothing is deleted) until the owner uses a credit, buys credits or starts Premium. Newest first; an invitation or event whose date is within the next 14 days is never paused.
-  - **Paid Premium that ended:** nothing is paused (they paid), only the end date above.
-  - One email to the owner when the trial ends without payment, listing what will pause and when, with the buttons to keep it (credits or Premium). Sent 2 days before it pauses.
-- **Improves:** upgrades to Premium (trial → paid), credit sales.
-- **Effect:** high. Without it, the trial is the cheapest way to use Softcard.
-- **Effort:** medium (migration for a paused state, `_sync_premium`, the public pages, one email, tests).
-- **Risks:** guests opening a paused link. Keep the page polite, keep everything, and never pause a near date. Accounts made before this change: apply it only to items made after the release.
-- **Measure:** share of trials that become paid, before and after; how many paused items come back (credit or Premium).
+- The footer of the public job page ([job_public.html](../softcard/templates/job_public.html), line 120) still links "Made with Softcard". Every other page lost it (T: no branding on any plan). Remove it; "Report this job" stays.
+- **Size:** small.
+
+#### V3. Analytics in the admin panel: where sign-ups and income come from
+
+- **Today:** there is no record of where a sign-up came from, and no income report in the admin panel (income is only in Paddle).
+- **Where a visitor came from:** on the first visit, remember the source in a first-party cookie for 30 days, and save it on the account at sign-up:
+  - `?ref=...` on Softcard's own links (for example `ref=job`, `ref=event`, `ref=invitation`, `ref=profile`, `ref=friend` for V4);
+  - `?utm_source` / `utm_campaign` from ads (Google Ads adds `gclid`: counted as "Google Ads");
+  - otherwise the site that sent the visitor (Google search, Facebook, WhatsApp, another site) or "direct";
+  - the first page they opened (home, an article, a job, a profile, an event, an invitation, static QR).
+- **Income**, from the Paddle webhooks that already arrive (`subscription.*`, `transaction.completed`): save each payment with its product (monthly, yearly, credit pack, sponsor), amount, currency, Paddle's fee and tax if Paddle sends them, and the buyer's country.
+- **A new admin page (Overview > Analytics)**, per month (and this month so far):
+  - income: total, after Paddle's fee, per product, per source, per country;
+  - sign-ups per source and first page;
+  - the steps: sign-up → first profile / event / invitation / job → trial started → first payment → monthly or yearly → credit packs → cancellations, with the share at each step, per source;
+  - Premium customers now (monthly, yearly, trial, complimentary), MRR, cancellations this month.
+- **Privacy:** a line in the privacy policy (how the visitor found Softcard is saved with the account). First-party only, no outside service, nothing about guests.
+- **Size:** medium (migration: source columns on users, a payments table; the webhook; one admin page).
+
+#### V4. Referral: invite people, get a credit for each month they pay
+
+- **The idea:** every account gets a personal invite link (Account page). When someone signs up with it and **pays** for Premium, the person who invited them gets **1 credit for each month the new customer pays**. Credits cost Softcard nothing, and there is no money to pay out (unlike the affiliate program, P).
+- **How it works:**
+  - the link is `softcard.online/?ref=friend&by=<code>`; the code is saved on the new account at sign-up (V3);
+  - a credit is added when the friend's payment arrives (`transaction.completed` for their subscription), in the credit history with the note "Invited <first name or email start> paid for Premium";
+  - trial days give nothing: only payments count;
+  - the inviter sees how many people joined with their link, how many pay, and the credits earned.
+- **Rules against abuse:** no credit for inviting yourself (the same account, or the same Paddle customer or email); the friend must confirm their email; a refunded payment takes the credit back if it isn't used yet.
+- **Decided:** 1 credit for each month the friend pays.
+- **To decide before building** (see the questions below).
+- **Size:** medium.
+
+**Questions for V4:**
+
+1. A friend who pays **yearly**: 12 credits at once, or 1 a month for 12 months?
+2. Can **Premium** users invite too? They have no use for credits while they're Premium (the credits stay for later), or should they get something else?
+3. A limit, for example at most 10 paying friends, or 50 credits a year?
+4. Do credit packs the friend buys count too, or only Premium?
+5. Should the friend get something for joining with a link (for example 1 extra free credit)?
+
+<!--
+Kept aside for later, to study. Not planned yet.
+
+**Also found: extra profiles stay after a trial.** During a trial up to 25 profiles can be made. When it ends, the Basic limit only stops new ones (profiles.py, create); all 25 stay live without the Premium sections. Idea: profiles beyond the Basic limit pause, newest first, until Premium or until the owner picks which stay.
+
+**Disposable email addresses** aren't blocked at sign-up. A list of throw-away email domains would make repeated accounts harder.
 
 **V1.2 One trial per account: needs the "no trial" prices**
 
@@ -1108,23 +1158,6 @@ Two things in the report don't match the product, and the owner should decide:
 - **Suggestion:** nothing now. Watch the admin numbers: many accounts with one event each and no profile is the sign. Then lower the free credits (a setting) or give the free credits only after the email is confirmed and a first profile exists.
 - **Effect:** low for now. **Effort:** none (setting).
 
-**V1.4 Jobs page: "Made with Softcard"**
-
-- The footer of a public job page ([job_public.html](../softcard/templates/job_public.html)) still says "Made with Softcard", which doesn't match "no branding on any plan". Either remove it, or turn it into the "Post your own job" link of V2.3. **Effort:** small.
-
-#### V2. More profit
-
-**V2.1 Count every step (do this first)**
-
-- **Today:** there is no record of where a sign-up came from, and no funnel. Without it, none of the other changes can be judged.
-- **Change:**
-  - Remember the first page and the source of a new visitor in a short cookie (for example `?ref=invitation`, `?ref=event-card`, `?ref=job`, `?ref=profile`, Google, ads), and save it on the account at sign-up. No outside service, no personal data from guests.
-  - An overview in the admin panel, per month and per source: sign-ups, first profile / event / invitation / job, trial started, first payment, monthly or yearly, credit packs, cancellations, and the share at each step.
-- **Improves:** everything; it turns the report's guesses into real numbers.
-- **Effect:** high (indirect). **Effort:** medium (one column, a cookie, one admin page).
-- **Risks:** privacy policy: a short line on the first-visit source. No cookie banner needed if it is only first-party and only for this.
-- **Measure:** the report's middle scenario: 150 sign-ups in January, 3% to Premium, 30% yearly.
-
 **V2.2 Sell the yearly plan first**
 
 - **Today:** the account page already shows yearly first and marks it as best. The landing page shows the monthly price large and yearly as "or $28/year".
@@ -1132,7 +1165,7 @@ Two things in the report don't match the product, and the owner should decide:
 - **Improves:** share choosing yearly (rank 3).
 - **Effect:** medium. **Effort:** small (templates only).
 - **Risks:** none if both prices stay clearly visible.
-- **Measure:** share of yearly among new Premium (V2.1).
+- **Measure:** share of yearly among new Premium (V3).
 
 **V2.3 Invite guests to make their own, at the right moment, without branding the pages**
 
@@ -1146,7 +1179,7 @@ Two things in the report don't match the product, and the owner should decide:
 - **Improves:** free sign-ups (rank 1).
 - **Effect:** high. **Effort:** small (a line in 5–6 templates and 3 emails).
 - **Risks:** the owner's guests must not feel used: one line, no pop-up, never on the invitation or profile itself, never using the guest's details for marketing.
-- **Measure:** sign-ups per `ref` (V2.1).
+- **Measure:** sign-ups per `ref` (V3).
 
 **V2.4 Trial reminder on day 5**
 
@@ -1171,12 +1204,6 @@ Two things in the report don't match the product, and the owner should decide:
 - **Effect:** medium over time (low before June: few customers yet). **Effort:** medium.
 - **Risks:** must not feel like a trap (Paddle's rules and the owner's own "no tricks").
 
-**V2.7 Give a credit, get a credit**
-
-- **Change:** a personal link on the account page. When a friend signs up with it and makes their first item, both get 1 credit. Credits cost nothing to give, and this needs no payouts (unlike the affiliate program, P). Limit: 10 rewarded friends per account.
-- **Improves:** free sign-ups. **Effect:** medium. **Effort:** medium (uses the credit history that exists).
-- **Risks:** fake accounts for credits: the reward only comes when the friend confirms the email and makes something.
-
 **V2.8 Search pages for invitations, cards and hiring**
 
 - **Today:** articles and the Find jobs pages exist.
@@ -1185,12 +1212,12 @@ Two things in the report don't match the product, and the owner should decide:
 
 **V2.9 One pass for one event or wedding (decide later)**
 
-- The report suggests a one-time pass at about $9.99. But one month of Premium costs less and gives everything, so nobody would buy the pass today. It only makes sense after V1.1, or if Premium is priced higher. **Wait for real numbers** (V2.1) before building it.
+- The report suggests a one-time pass at about $9.99. But one month of Premium costs less and gives everything, so nobody would buy the pass today. It only makes sense after V1.1, or if Premium is priced higher. **Wait for real numbers** (V3) before building it.
 
 **V2.10 No code: settings and set-up**
 
 - Off-server backups: `BACKUP_REMOTE` already exists in `backup.sh`. Set it up with rclone, for example to Cloudflare R2 (10 GB free), as in [infra/README.md](../infra/README.md#backups). One failure could lose all data today.
-- Free credits: test 2 instead of 3 once there are real numbers (**Settings > Usage**).
+- Free credits: already lowered to 1 (**Settings > Usage**); look again once there are real numbers.
 - Reviews: ask the first happy customers for a review (Google or Trustpilot), by a personal email from the owner, not an automatic one.
 - Ask Paddle for a lower fee on small prices (see "Prices, no code needed" above).
-
+-->
