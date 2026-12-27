@@ -20,11 +20,11 @@
     var bars = Array.prototype.slice.call(stage.querySelectorAll('.cv-bar'));
     var pause = document.getElementById('stage-pause');
     var icon = pause.querySelector('path');
-    var step = 1, elapsed = 0, hover = false, paused = false, away = false;
+    var step = 1, elapsed = 0, paused = false, away = false;
 
     var draw = function () {
       var shown = reduce.matches ? 6 : step;
-      stage.className = 'cv-stage cv-s' + shown + (hover || paused || away ? ' cv-hold' : '');
+      stage.className = 'cv-stage cv-s' + shown + (paused || away ? ' cv-hold' : '');
       bars.forEach(function (b, i) {
         b.className = 'cv-bar' + (i + 1 < shown ? ' cv-done' : i + 1 === shown ? ' cv-on' : '');
       });
@@ -32,12 +32,10 @@
       icon.setAttribute('d', paused ? 'M4 2l10 6-10 6z' : 'M3 2h4v12H3zM9 2h4v12H9z');
     };
     setInterval(function () {
-      if (reduce.matches || hover || paused || away) return;
+      if (reduce.matches || paused || away) return;
       elapsed += TICK_MS;
       if (elapsed >= STEP_MS) { elapsed = 0; step = (step % 6) + 1; draw(); }
     }, TICK_MS);
-    stage.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { hover = true; draw(); } });
-    stage.addEventListener('pointerleave', function () { hover = false; draw(); });
     pause.addEventListener('click', function () { paused = !paused; draw(); });
     bars.forEach(function (b) {
       b.addEventListener('click', function () { step = Number(b.getAttribute('data-step')); elapsed = 0; draw(); });
