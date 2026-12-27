@@ -23,7 +23,7 @@
       {% if quota.total is none %}
         <span><strong>No limit</strong> on invitations. Each invitation can be changed {{ edit_limit }} times.</span>
       {% else %}
-        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new invitation uses {{ quota.cost }}.{% if quota.trial %} During the free trial credits are used, as on Basic. No limit after your first payment.{% endif %}</span>
+        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new invitation uses {{ quota.cost }}.{% if quota.trial %} No limit after your first payment.{% endif %}</span>
         <span class="meter{{ ' full' if not quota.enough }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int if quota.total else 100 }}"></span></span>
       {% endif %}
     </div>

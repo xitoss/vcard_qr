@@ -1,0 +1,148 @@
+{% extends "admin/base.html" %}
+{% block title %}Analytics{% endblock %}
+{% macro amounts(rows, key="gross") -%}
+{% for r in rows %}{{ r[key]|money(r.currency) }}{{ ", " if not loop.last }}{% else %}0{% endfor %}
+{%- endmacro %}
+{% macro share(n, of) -%}
+{% if of %}<span class="muted small">{{ (100 * n / of)|round|int }}%</span>{% endif %}
+{%- endmacro %}
+{% set names = {"month": "Premium monthly", "year": "Premium yearly", "credits": "Credit packs", "sponsor": "Sponsors", "other": "Other"} %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Analytics</h1>
+    <p>Where sign-ups and income come from. Sources are counted from the release that added this page: older accounts show as "unknown". Income comes from Paddle's payments; "Earnings" is what Softcard gets after Paddle's fee and tax.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat card">
+      <span class="stat-icon gold">{{ icon("star") }}</span>
+      <span class="stat-label">Paying Premium now</span>
+      <strong class="stat-value">{{ (now.counts.monthly + now.counts.yearly)|num }}</strong>
+      <span class="stat-note">{{ now.counts.monthly|num }} monthly · {{ now.counts.yearly|num }} yearly · {{ now.counts.ending|num }} ending · {{ now.counts.trial|num }} in trial · {{ now.counts.complimentary|num }} complimentary</span>
+    </div>
+    <div class="stat card">
+      <span class="stat-icon">{{ icon("chart") }}</span>
+      <span class="stat-label">Monthly recurring revenue</span>
+      <strong class="stat-value">{{ amounts(now.mrr) }}</strong>
+      <span class="stat-note">Earnings {{ amounts(now.mrr, "earnings") }} · a yearly plan counts as 1/12 a month</span>
+    </div>
+    <div class="stat card">
+      <span class="stat-icon">{{ icon("tag") }}</span>
+      <span class="stat-label">Income this month</span>
+      <strong class="stat-value">{{ amounts(months[0].money) }}</strong>
+      <span class="stat-note">Earnings {{ amounts(months[0].money, "earnings") }}</span>
+    </div>
+  </div>
+
+  <section class="card mt-1">
+    <div class="card-head"><h2>Month by month</h2></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Month</th><th>Sign-ups</th><th>Made something</th><th>Trials</th><th>First payments</th><th>Credit packs</th><th>Cancelled</th><th>Income</th><th>Earnings</th><th>Refunded</th></tr></thead>
+        <tbody>
+        {% for m in months %}
+          <tr{% if m.start == start %} class="row-current"{% endif %}>
+            <td><a href="/analytics?month={{ m.start.strftime('%Y-%m') }}">{{ m.start.strftime("%B %Y") }}</a></td>
+            <td>{{ m.signups|num }}</td>
+            <td>{{ m.made|num }} {{ share(m.made, m.signups) }}</td>
+            <td>{{ m.trials|num }}</td>
+            <td>{{ m.first_paid|num }}</td>
+            <td>{{ m.packs|num }}</td>
+            <td>{{ m.cancelled|num }}</td>
+            <td>{{ amounts(m.money) }}</td>
+            <td>{{ amounts(m.money, "earnings") }}</td>
+            <td>{{ amounts(m.money, "refunds") }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small card-foot">"Made something": accounts of that month with a profile, event, invitation or job. "Trials": subscriptions started. "First payments": accounts whose first Premium payment was that month.</p>
+  </section>
+
+  <h2 class="analytics-h">{{ start.strftime("%B %Y") }}</h2>
+
+  {% set s = month.steps %}
+  <section class="card mt-1">
+    <div class="card-head"><h2>Steps of the accounts made this month</h2></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Step</th><th>Accounts</th><th>Of sign-ups</th></tr></thead>
+        <tbody>
+          <tr><td>Signed up</td><td>{{ s.signups|num }}</td><td></td></tr>
+          <tr><td>Made a profile</td><td>{{ s.profile|num }}</td><td>{{ share(s.profile, s.signups) }}</td></tr>
+          <tr><td>Made an event</td><td>{{ s.event|num }}</td><td>{{ share(s.event, s.signups) }}</td></tr>
+          <tr><td>Made an invitation</td><td>{{ s.invitation|num }}</td><td>{{ share(s.invitation, s.signups) }}</td></tr>
+          <tr><td>Made a job</td><td>{{ s.job|num }}</td><td>{{ share(s.job, s.signups) }}</td></tr>
+          <tr><td>Started a trial</td><td>{{ s.trial|num }}</td><td>{{ share(s.trial, s.signups) }}</td></tr>
+          <tr><td>Paid for Premium</td><td>{{ s.paid|num }}</td><td>{{ share(s.paid, s.signups) }}</td></tr>
+          <tr><td>… first payment yearly</td><td>{{ s.yearly|num }}</td><td>{{ share(s.yearly, s.paid) }} <span class="muted small">of paying</span></td></tr>
+          <tr><td>Bought credits</td><td>{{ s.packs|num }}</td><td>{{ share(s.packs, s.signups) }}</td></tr>
+          <tr><td>Came with an invite link</td><td>{{ s.invited|num }}</td><td>{{ share(s.invited, s.signups) }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card mt-1">
+    <div class="card-head"><h2>Sign-ups by source</h2></div>
+    {% if month.sources %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Source</th><th>Sign-ups</th><th>Started a trial</th><th>Paid for Premium</th></tr></thead>
+        <tbody>
+        {% for r in month.sources %}
+          <tr><td>{{ r.source }}</td><td>{{ r.signups|num }}</td><td>{{ r.trials|num }} {{ share(r.trials, r.signups) }}</td><td>{{ r.paying|num }} {{ share(r.paying, r.signups) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="card-body"><p class="muted">No sign-ups this month.</p></div>{% endif %}
+    <p class="muted small card-foot">google, bing, facebook, whatsapp…: the site that sent the visitor. google-ads: a click on an ad. utm:…: a link with utm_source. softcard:…: Softcard's own links with ?ref=. friend: an invite link. direct: no site sent them (typed, a bookmark, a QR code, an app).</p>
+  </section>
+
+  <section class="card mt-1">
+      <div class="card-head"><h2>Income by product</h2></div>
+      {% if month.products %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Product</th><th>Payments</th><th>Income</th><th>Paddle's fee</th><th>Earnings</th></tr></thead>
+        <tbody>{% for r in month.products %}<tr><td>{{ names.get(r.kind, r.kind) }}</td><td>{{ r.payments|num }}</td><td>{{ r.gross|money(r.currency) }}</td><td>{{ r.fee|money(r.currency) }}</td><td>{{ r.earnings|money(r.currency) }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card-body"><p class="muted">No payments this month.</p></div>{% endif %}
+    </section>
+  <div class="grid-2 mt-1">
+    <section class="card">
+      <div class="card-head"><h2>First page opened</h2></div>
+      {% if month.pages %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Page</th><th>Sign-ups</th></tr></thead>
+        <tbody>{% for r in month.pages %}<tr><td>{{ r.page }}</td><td>{{ r.signups|num }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card-body"><p class="muted">No sign-ups this month.</p></div>{% endif %}
+    </section>
+
+
+    <section class="card">
+      <div class="card-head"><h2>Income by source</h2></div>
+      {% if month.income_sources %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Source of the buyer</th><th>Payments</th><th>Income</th><th>Earnings</th></tr></thead>
+        <tbody>{% for r in month.income_sources %}<tr><td>{{ r.source }}</td><td>{{ r.payments|num }}</td><td>{{ r.gross|money(r.currency) }}</td><td>{{ r.earnings|money(r.currency) }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card-body"><p class="muted">No payments this month.</p></div>{% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Income by country</h2></div>
+      {% if month.countries %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Country</th><th>Payments</th><th>Income</th></tr></thead>
+        <tbody>{% for r in month.countries %}<tr><td>{{ r.country }}</td><td>{{ r.payments|num }}</td><td>{{ r.gross|money(r.currency) }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card-body"><p class="muted">No payments this month.</p></div>{% endif %}
+      <p class="muted small card-foot">"?": Paddle didn't send the country. The API key needs the address.read permission for it.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

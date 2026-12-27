@@ -40,7 +40,7 @@ from flask import (Blueprint, abort, current_app, g, jsonify, redirect, render_t
                    session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import google, repo, twofactor, usage
+from . import google, referrals, repo, twofactor, usage
 from .mailer import send_email
 from .plans import plan_info
 from .validation import EMAIL_RE, ValidationError
@@ -369,7 +369,8 @@ def account_page():
                            recovery_left=repo.two_factor_recovery_left(db(), "users", user["id"])
                            if user["totp_on_at"] else 0,
                            credits=usage.credits(user), credit_history=repo.own_credit_history(db(), user["id"], ACCOUNT_CREDIT_ROWS),
-                           packs=pricing.credit_packs() if current_app.config.get("PADDLE_CLIENT_TOKEN") else [])
+                           packs=pricing.credit_packs() if current_app.config.get("PADDLE_CLIENT_TOKEN") else [],
+                           invite_link=referrals.link_of(user["id"]), invites=referrals.stats(user["id"]))
 
 
 @bp.get("/account/credits")
@@ -490,10 +491,20 @@ def register():
         user = repo.create_user(db(), email, password_hash)
     if not user:
         return api_error("An account with this email already exists. Log in instead.", 409, "email")
+    _save_signup_source(user["id"])
     login_session(user)
     sent = send_verification_code(user)
     current_app.logger.info("registered user %s, verification code %s", user["id"], "sent" if sent else "NOT sent")
     return jsonify(redirect="/verify-email"), 201
+
+
+def _save_signup_source(user_id: int) -> None:
+    """Where the new account came from (analytics.py). A failure never stops the sign-up."""
+    from . import analytics
+    try:
+        analytics.save_signup(user_id)
+    except Exception:
+        current_app.logger.exception("could not save where user %s came from", user_id)
 
 
 @bp.post("/api/auth/login")
@@ -660,6 +671,7 @@ def google_finish():
     if not user:       # the email registered in the meantime: start over, which links the accounts
         session.pop("google_signup", None)
         return api_error("An account with this email was just created. Please sign in with Google again.", 409)
+    _save_signup_source(user["id"])
     current_app.logger.info("registered user %s with Google", user["id"])
     login_session(user)
     return jsonify(redirect="/dashboard"), 201

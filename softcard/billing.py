@@ -32,7 +32,7 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request
 
-from . import paddle, pricing, reconcile, repo, sponsors, usage
+from . import analytics, paddle, pricing, reconcile, referrals, repo, sponsors, usage
 from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
 
 bp = Blueprint("billing", __name__)
@@ -238,6 +238,15 @@ def _user_hint(data: Dict[str, Any]) -> Optional[int]:
     return int(value) if isinstance(value, str) and value.isdigit() else None
 
 
+def record_payment(data: Dict[str, Any]) -> None:
+    """Save the payment for the analytics (V3) and give an inviter their credits (V4). Never stops the webhook:
+    the daily check (reconcile.py) saves a payment that was missed."""
+    try:
+        referrals.credit_for_payment(analytics.record_payment(data))
+    except Exception:
+        current_app.logger.exception("could not save payment %s", data.get("id"))
+
+
 @bp.post("/api/paddle/webhook")
 def paddle_webhook():
     secret = _cfg("PADDLE_WEBHOOK_SECRET")
@@ -258,7 +267,10 @@ def paddle_webhook():
         result = usage.handle_purchase(str(event_id), str(event_type), data)
         if result is None:
             result = sponsors.handle_transaction(str(event_id), str(event_type), data)
+        record_payment(data)
         return jsonify(ok=True, result=result or "ignored")
+    if event_type in ("adjustment.created", "adjustment.updated"):
+        return jsonify(ok=True, result=analytics.handle_adjustment(str(event_id), str(event_type), data))
     if not str(event_type).startswith("subscription."):
         return jsonify(ok=True, result="ignored")
     fields = paddle.subscription_fields(data)

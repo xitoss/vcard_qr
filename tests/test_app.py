@@ -708,6 +708,10 @@ class CacheTests(HttpTestCase):
         return re.search(r'src="(/assets/[^"]+\?v=[0-9a-f]{12})"', html).group(1)
 
     def test_anonymous_visitor(self):
+        first = self.client.get("/")                                    # the first page only remembers where they came from
+        self.assertIn("qrc_from=", first.headers["Set-Cookie"])
+        self.assertNotIn("session", first.headers["Set-Cookie"])
+        self.assertEqual(first.headers["Cache-Control"], self.PRIVATE)
         home = self.client.get("/")
         self.assertEqual(home.headers["Cache-Control"], self.PAGE)
         self.assertNotIn("Set-Cookie", home.headers)
@@ -736,6 +740,7 @@ class CacheTests(HttpTestCase):
         self.register()
         slug = self.create_profile().json["slug"]
         anon = self.app.test_client()
+        anon.get("/p/" + slug, base_url="http://10.0.0.5")              # the first visit sets only the source cookie (no-store)
         page = anon.get("/p/" + slug, base_url="http://10.0.0.5")       # also when reached by the server address
         self.assertEqual(page.headers["Cache-Control"], self.PAGE)
         self.assertNotIn("Set-Cookie", page.headers)
@@ -3895,8 +3900,8 @@ class AdminTests(HttpTestCase):
         groups, current, links = menu(self.get("/prices").data.decode())
         self.assertEqual(groups, ["People", "Content", "Settings"])
         self.assertEqual(current, ["Settings"])
-        self.assertEqual(links, ["/", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/emails", "/prices", "/ads", "/usage",
-                                 "/admins", "/account"])
+        self.assertEqual(links, ["/", "/analytics", "/users", "/sponsors", "/blocked", "/jobs", "/articles", "/emails", "/prices", "/ads",
+                                 "/usage", "/admins", "/account"])
         self.assertIn('href="/prices" class="active" aria-current="page"', self.get("/prices").data.decode())
         self.assertEqual(menu(self.get("/").data.decode())[1], [])
 
@@ -4763,7 +4768,7 @@ class BillingTests(HttpTestCase):
         page = self.client.get("/dashboard/events").data.decode()
         self.assertIn("Premium trial", page)
         self.assertIn("2 of 3", page)                                                  # but credits, as on Basic
-        self.assertIn("During the free trial credits are used", page)
+        self.assertIn("No limit after your first payment", page)
         self.assertIn("Until then, events, invitations and jobs use credits", self.client.get("/account").data.decode())
         self.assertIsNotNone(repo.get_own_event(db, uid, basic)["live_until"])         # a trial doesn't remove the end
         r = create(starts=EventTests.later(days=120), ends="")
@@ -6604,6 +6609,142 @@ class JobSeoAndAdminTests(HttpTestCase):
         self.assertIsNotNone(db.one("SELECT disabled_at FROM users WHERE email = 'ada@example.com'")["disabled_at"])
         self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
         self.assertEqual(self.post("/jobs/%d/nonsense" % n, csrf_from="/jobs").status_code, 404)
+
+
+class AnalyticsReferralTests(HttpTestCase):
+    """Where sign-ups and income come from (V3), and credits for inviting people (V4)."""
+    PADDLE = BillingTests.PADDLE
+    event = BillingTests.event
+    post, get, login, ADMIN = AdminTests.post, AdminTests.get, AdminTests.login, AdminTests.ADMIN
+
+    def setUp(self):
+        super().setUp()
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        self.app = self.make_app(**self.PADDLE)
+        self.client, self.admin = self.app.test_client(), self.app.test_client()
+        self.db = self.app.extensions["softcard.db"]
+        self.seq = 0
+        repo.create_admin(self.db, "boss@example.com", generate_password_hash("first admin password"), "manager")
+
+    def uid(self, email):
+        return self.db.one("SELECT id FROM users WHERE email = %s", (email,))["id"]
+
+    def pay(self, txn, user_id=None, sub_id="sub_01", customer="ctm_01", total="280", earnings="216", purpose=None,
+            event_type="transaction.completed", data=None):
+        import hashlib
+        import hmac
+        import time
+        self.seq += 1
+        payload = data or {"id": txn, "status": "completed", "subscription_id": sub_id, "customer_id": customer,
+                           "billed_at": "2026-12-27T10:00:00Z",
+                           "custom_data": dict({"user_id": str(user_id)} if user_id else {}, **({"purpose": purpose} if purpose else {})),
+                           "address": {"country_code": "MY"},
+                           "items": [{"price": {"id": "pri_month"}, "quantity": 1}],
+                           "details": {"totals": {"total": total, "grand_total": total, "tax": "0", "fee": "64",
+                                                  "earnings": earnings, "currency_code": "USD"}}}
+        body = json.dumps({"event_id": "evt_p%d" % self.seq, "event_type": event_type,
+                           "occurred_at": "2026-12-27T10:00:00Z", "data": payload}).encode()
+        ts = str(int(time.time()))
+        sig = hmac.new(WEBHOOK_SECRET.encode(), ts.encode() + b":" + body, hashlib.sha256).hexdigest()
+        return self.app.test_client().post("/api/paddle/webhook", data=body, content_type="application/json",
+                                           headers={"Paddle-Signature": "ts=%s;h1=%s" % (ts, sig)})
+
+    def test_where_sign_ups_come_from(self):
+        from softcard import analytics
+        own = ("softcard.online",)
+        self.assertEqual(analytics.classify({"ref": "event"}, "", own), ("softcard:event", ""))
+        self.assertEqual(analytics.classify({"gclid": "x", "utm_campaign": "launch"}, "", own), ("google-ads", "launch"))
+        self.assertEqual(analytics.classify({"utm_source": "Newsletter"}, "", own), ("utm:newsletter", ""))
+        self.assertEqual(analytics.classify({}, "https://www.google.com.my/", own), ("google", "www.google.com.my"))
+        self.assertEqual(analytics.classify({}, "https://l.facebook.com/l.php", own), ("facebook", "l.facebook.com"))
+        self.assertEqual(analytics.classify({}, "https://softcard.online/qr", own), ("direct", ""))
+        self.assertEqual(analytics.classify({}, "https://blog.example.org/post", own), ("site", "blog.example.org"))
+        # The first page sets the cookie once; sign-up copies it onto the account.
+        visitor = self.app.test_client()
+        r = visitor.get("/jobs?ref=job", headers={"Referer": "https://www.google.com/"})
+        self.assertIn(analytics.FROM_COOKIE, r.headers.get("Set-Cookie", ""))
+        self.assertIn("no-store", r.headers["Cache-Control"])
+        self.assertNotIn(analytics.FROM_COOKIE, visitor.get("/").headers.get("Set-Cookie", ""))      # only the first page
+        self.assertNotIn(analytics.FROM_COOKIE, self.app.test_client().get("/api/account/plan").headers.get("Set-Cookie", ""))
+        self.register(visitor, email="job@example.com")
+        row = self.db.one("SELECT signup_source, signup_page FROM users WHERE email = 'job@example.com'")
+        self.assertEqual((row["signup_source"], row["signup_page"]), ("softcard:job", "job"))
+        self.register(self.app.test_client(), email="none@example.com")       # no cookie at all
+        self.assertEqual(self.db.one("SELECT signup_source FROM users WHERE email = 'none@example.com'")["signup_source"], "direct")
+
+    def test_payments_and_the_analytics_page(self):
+        self.register()
+        ada = self.uid("ada@example.com")
+        self.event("trialing", "subscription.created")
+        self.assertEqual(self.pay("txn_trial", ada, total="0").status_code, 200)        # the trial's 0 isn't income
+        self.event("active", occurred="2026-12-13T10:00:00Z")
+        self.pay("txn_m1", ada)
+        self.pay("txn_m1", ada)                                                         # counted once
+        self.pay("txn_pack", ada, sub_id=None, purpose="credits", total="499", earnings="424")
+        rows = self.db.all("SELECT paddle_transaction_id AS t, kind, total, earnings, country FROM payments ORDER BY id")
+        self.assertEqual([(r["t"], r["kind"], r["total"], r["country"]) for r in rows],
+                         [("txn_m1", "month", 280, "MY"), ("txn_pack", "credits", 499, "MY")])
+        # A refund marks it.
+        r = self.pay("", event_type="adjustment.created",
+                     data={"id": "adj_1", "action": "refund", "status": "approved", "transaction_id": "txn_m1"})
+        self.assertEqual(r.json["result"], "ok")
+        self.assertIsNotNone(self.db.one("SELECT refunded_at FROM payments WHERE paddle_transaction_id = 'txn_m1'")["refunded_at"])
+        # Managers see it in the admin panel; other roles don't.
+        self.login()
+        page = self.get("/analytics").data.decode()
+        self.assertIn("Month by month", page)
+        self.assertIn("Premium monthly", page)
+        self.assertIn("$2.80", page)
+        self.assertIn("Credit packs", page)
+        self.assertIn("MY", page)
+        self.assertIn('href="/analytics"', page)
+        self.assertIn("Came from", self.get("/users/%d" % ada).data.decode())
+
+    def test_invited_friends_give_credits_while_they_pay(self):
+        from softcard import repo
+        self.register()
+        ada = self.uid("ada@example.com")
+        account = self.client.get("/account").data.decode()
+        code = re.search(r"/r/([a-z0-9]{8})", account).group(1)
+        self.assertIn("Invite friends", account)
+        self.assertEqual(code, re.search(r"/r/([a-z0-9]{8})", self.client.get("/account").data.decode()).group(1))   # stays
+        friend = self.app.test_client()
+        r = friend.get("/r/" + code)
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/"))
+        self.assertIn("friend", r.headers.get("Set-Cookie", ""))
+        self.assertNotIn("qrc_from", self.app.test_client().get("/r/wrongcode").headers.get("Set-Cookie", ""))
+        self.register(friend, email="friend@example.com")
+        bob = self.uid("friend@example.com")
+        self.assertEqual(repo.referred_by(self.db, bob), ada)
+        # The friend's trial gives nothing; each payment does: 1 a month, 12 for a year.
+        self.event("trialing", "subscription.created", sub_id="sub_bob", user_id=str(bob))
+        self.pay("txn_t", bob, sub_id="sub_bob", customer="ctm_bob", total="0")
+        self.assertEqual(repo.credit_balance(self.db, ada), 0)
+        self.event("active", sub_id="sub_bob", user_id=str(bob), occurred="2026-12-13T10:00:00Z")
+        self.pay("txn_b1", bob, sub_id="sub_bob", customer="ctm_bob")
+        self.pay("txn_b1", bob, sub_id="sub_bob", customer="ctm_bob")
+        self.assertEqual(repo.credit_balance(self.db, ada), 1)
+        self.pay("txn_b2", bob, sub_id="sub_bob", customer="ctm_bob")
+        self.assertEqual(repo.credit_balance(self.db, ada), 2)
+        self.db.run("UPDATE subscriptions SET billing_interval = 'year' WHERE paddle_subscription_id = 'sub_bob'")
+        self.pay("txn_b3", bob, sub_id="sub_bob", customer="ctm_bob", total="2800")
+        self.assertEqual(repo.credit_balance(self.db, ada), 14)
+        # A credit pack of the friend doesn't count.
+        self.pay("txn_b4", bob, sub_id=None, customer="ctm_bob", purpose="credits", total="499")
+        self.assertEqual(repo.credit_balance(self.db, ada), 14)
+        page = self.client.get("/account").data.decode()
+        self.assertIn("A friend you invited paid for Premium", page)
+        self.assertRegex(page, r"Credits earned</dt><dd>14<")
+        # A refund takes back what isn't used yet: Ada spends all but 2 of her 17 credits (3 free + 14), then 12 are refunded.
+        self.db.run("INSERT INTO credit_entries (user_id, delta, reason, ref) VALUES (%s, -15, 'event', 'x')", (ada,))
+        self.pay("", event_type="adjustment.updated",
+                 data={"id": "adj_2", "action": "refund", "status": "approved", "transaction_id": "txn_b3"})
+        self.assertEqual(repo.credit_balance(self.db, ada), -3)                          # 2 taken back, 0 left
+        # Paying from the inviter's own Paddle customer gives nothing.
+        self.event("active", sub_id="sub_ada", user_id=str(ada), occurred="2026-12-14T10:00:00Z")
+        self.pay("txn_b6", bob, sub_id="sub_bob", customer="ctm_01")
+        self.assertEqual(repo.credit_balance(self.db, ada), -3)
 
 
 if __name__ == "__main__":

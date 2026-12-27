@@ -145,6 +145,20 @@
       </div>
     </section>
 
+    <section class="card" id="invite">
+      <div class="card-head"><h2>Invite friends</h2></div>
+      <div class="card-body stack">
+        <p>Share your link. When someone signs up with it and pays for Premium, you get <strong>1 credit for every month they pay</strong>: 1 for a monthly payment, 12 for a yearly one. The free trial doesn't count.</p>
+        <div class="link-box"><code>{{ invite_link }}</code><button type="button" class="btn btn-sm" id="invite-copy" data-copy="{{ invite_link }}">{{ icon("copy", "i-sm") }} Copy</button></div>
+        <dl class="kv">
+          <dt>Joined with your link</dt><dd>{{ invites.joined }}</dd>
+          <dt>Paying for Premium</dt><dd>{{ invites.paying }}</dd>
+          <dt>Credits earned</dt><dd>{{ invites.credits }}</dd>
+        </dl>
+        <p class="help">The link works for 30 days after it is opened. Credits from a payment that is refunded are taken back, if they aren't used yet.{% if credits.unlimited %} On Premium you don't need them now: they stay on your account for later.{% endif %}</p>
+      </div>
+    </section>
+
     <section class="card">
       <div class="card-head"><h2>Sign-in methods</h2></div>
       <div class="card-body stack">
