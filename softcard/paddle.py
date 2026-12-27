@@ -120,6 +120,11 @@ def _get(env: str, api_key: str, path: str, entity_id: str) -> Dict[str, Any]:
     return data
 
 
+def get_address(env: str, api_key: str, customer_id: str, address_id: str) -> Dict[str, Any]:
+    """A customer's address (for the country of a payment). The key needs the address.read permission."""
+    return _get(env, api_key, "/customers/%s/addresses" % customer_id, address_id)
+
+
 def get_transaction(env: str, api_key: str, transaction_id: str) -> Dict[str, Any]:
     return _get(env, api_key, "/transactions", transaction_id)
 

@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, repo, seo, sponsors, usage
+from . import admin, ads, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -210,6 +210,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(articles.bp)
     app.register_blueprint(ads.bp)
     app.register_blueprint(mailings.bp)
+    app.register_blueprint(referrals.bp)
+    analytics.init_app(app)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
     admin_app = admin.create_admin_app(app.config, db)

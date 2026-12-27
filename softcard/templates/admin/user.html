@@ -24,6 +24,7 @@
         <div class="card-body">
           <dl class="kv">
             <dt>Joined</dt><dd>{{ user.created_at|datetime }}</dd>
+            <dt>Came from</dt><dd>{{ user.signup_source or "Not known (before this was counted)" }}{% if user.signup_detail and user.signup_source != "friend" %} <span class="muted small">({{ user.signup_detail }})</span>{% endif %}{% if user.signup_page %} <span class="muted small">· first page: {{ user.signup_page }}</span>{% endif %}{% if user.referred_by %} <span class="small">· invited by <a href="/users/{{ user.referred_by }}">{{ user.referred_by_email }}</a></span>{% endif %}</dd>
             <dt>Email</dt><dd>{% if user.email_verified_at %}Verified {{ user.email_verified_at|datetime }}{% else %}<span class="badge badge-danger">Not verified</span>{% endif %}</dd>
             <dt>Signs in with</dt><dd>{{ ((["Password"] if user.has_password else []) + (["Google"] if user.has_google else [])) | join(" and ") or "—" }}</dd>
             <dt>Two-step sign-in</dt><dd>{% if user.totp_on_at %}On since {{ user.totp_on_at|date }}{% else %}Off{% endif %}</dd>
@@ -137,7 +138,7 @@
               <tbody>
               {% for c in credit_history %}
                 <tr>
-                  <td class="credit-what">{{ {"event": "New event", "invitation": "New invitation", "grant": "Added by " ~ (c.admin_email or "a removed admin"), "purchase": "Bought"}[c.reason] }}{% if c.ref %}<div class="small">{{ c.ref }}</div>{% endif %}<div class="muted small">{{ c.created_at|datetime }}</div></td>
+                  <td class="credit-what">{{ {"event": "New event", "invitation": "New invitation", "job": "Published job", "grant": "Added by " ~ (c.admin_email or "a removed admin"), "purchase": "Bought", "referral": "An invited friend paid", "referral_back": "Friend's payment refunded"}.get(c.reason, c.reason) }}{% if c.ref %}<div class="small">{{ c.ref }}</div>{% endif %}<div class="muted small">{{ c.created_at|datetime }}</div></td>
                   <td class="num">{{ "%+d"|format(c.delta) }}</td>
                 </tr>
               {% endfor %}

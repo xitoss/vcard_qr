@@ -58,7 +58,7 @@
             {% if sub.scheduled_cancel_at %}
               <dt>Status</dt><dd>Cancelled. Premium until <strong>{{ sub.scheduled_cancel_at|date }}</strong>.</dd>
             {% elif sub.status == 'trialing' %}
-              <dt>Status</dt><dd>Free trial until <strong>{{ sub.current_period_end|date }}</strong>, then {% if price and price.amount %}{{ price.amount }} per {{ price.per }}{% else %}your payments start{% endif %}.</dd>
+              <dt>Status</dt><dd>Free trial until <strong>{{ sub.current_period_end|date }}</strong>, then {% if price and price.amount %}{{ price.amount }} per {{ price.per }}{% else %}your payments start{% endif %}. Until then, events, invitations and jobs use credits.</dd>
             {% elif sub.current_period_end %}
               <dt>Renews</dt><dd>{{ sub.current_period_end|date }}</dd>
             {% endif %}
@@ -100,7 +100,7 @@
               </div>
               {% endfor %}
             </div>
-            <p class="help">{% if billing.trial_days %}Free for {{ billing.trial_days }} days, then billed {{ billing.prices.month.amount }} per month or {{ billing.prices.year.amount }} per year until you cancel. {% elif billing.trial_used %}You have already had your free trial, so the first payment is taken today. {% endif %}Cancel any time and keep Premium for the time you paid for; payments aren't refundable. They are processed by Paddle, our reseller and merchant of record. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
+            <p class="help">{% if billing.trial_days %}Free for {{ billing.trial_days }} days, then billed {{ billing.prices.month.amount }} per month or {{ billing.prices.year.amount }} per year until you cancel. During the free trial, events, invitations and jobs use credits, as on Basic; unlimited use starts with your first payment. {% elif billing.trial_used %}You have already had your free trial, so the first payment is taken today. {% endif %}Cancel any time and keep Premium for the time you paid for; payments aren't refundable. They are processed by Paddle, our reseller and merchant of record. See the <a href="/terms#subscriptions">terms</a> and <a href="/refunds">refund policy</a>.</p>
           {% elif upgrade_url %}
             <a class="btn btn-primary" href="{{ upgrade_url }}" rel="noopener">{{ icon("star") }} Upgrade to Premium</a>
           {% else %}
@@ -113,7 +113,7 @@
     <section class="card" id="credits">
       <div class="card-head"><h2>Credits</h2><a class="btn btn-sm card-head-end" href="/account/credits">{{ icon("file-text", "i-sm") }} Transactions</a></div>
       <div class="card-body stack">
-        {% if credits.premium %}
+        {% if credits.unlimited %}
           <p>Premium has no limit: no feature uses credits.</p>
         {% else %}
           <dl class="kv">
@@ -130,7 +130,7 @@
               {% endfor %}
             </div>
             <p class="help">A one-time payment, no subscription. Credits don't expire.</p>
-            <p class="help credit-premium">{{ icon("star", "i-sm") }} <span>Or get <a href="#plan">Premium</a>: unlimited use of every feature, no credits needed.</span></p>
+            <p class="help credit-premium">{{ icon("star", "i-sm") }} <span>{% if credits.trial %}After your first Premium payment, no feature needs credits.{% else %}Or get <a href="#plan">Premium</a>: unlimited use of every feature, no credits needed.{% endif %}</span></p>
           </div>
           {% else %}
           <div class="note-box">{{ icon("info") }}<span><strong>Credit packs are coming soon.</strong> You'll be able to buy more credits once, with no subscription. Until then, <a href="#plan">Premium</a> gives unlimited use of every feature, no credits needed.</span></div>
@@ -142,6 +142,20 @@
           {% include "app/_credit_table.html" %}
         </div>
         {% endif %}
+      </div>
+    </section>
+
+    <section class="card" id="invite">
+      <div class="card-head"><h2>Invite friends</h2></div>
+      <div class="card-body stack">
+        <p>Share your link. When someone signs up with it and pays for Premium, you get <strong>1 credit for every month they pay</strong>: 1 for a monthly payment, 12 for a yearly one. The free trial doesn't count.</p>
+        <div class="link-box"><code>{{ invite_link }}</code><button type="button" class="btn btn-sm" id="invite-copy" data-copy="{{ invite_link }}">{{ icon("copy", "i-sm") }} Copy</button></div>
+        <dl class="kv">
+          <dt>Joined with your link</dt><dd>{{ invites.joined }}</dd>
+          <dt>Paying for Premium</dt><dd>{{ invites.paying }}</dd>
+          <dt>Credits earned</dt><dd>{{ invites.credits }}</dd>
+        </dl>
+        <p class="help">The link works for 30 days after it is opened. Credits from a payment that is refunded are taken back, if they aren't used yet.{% if credits.unlimited %} On Premium you don't need them now: they stay on your account for later.{% endif %}</p>
       </div>
     </section>
 

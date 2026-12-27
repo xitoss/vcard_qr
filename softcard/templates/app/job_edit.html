@@ -13,7 +13,7 @@
     {% if published %}
     <p>{% if job.edits_left %}You can change this job <strong>{{ job.edits_left }} more time{{ '' if job.edits_left == 1 else 's' }}</strong>. Each save counts once, so make all your changes before you save. Changing the status doesn't count.{% else %}This job has been changed {{ edit_limit }} times, which is the most.{% endif %}{% if job.live_text %} On Basic it stays live until {{ job.live_text }}, so the last date to apply must be before then.{% endif %}</p>
     {% else %}
-    <p>Fill in what applicants should know. Save a draft to finish later; drafts are free and only you can see them. After publishing, you can change the details {{ edit_limit }} times.{% if quota.total is not none %} Publishing uses <strong>{{ quota.cost }} of your {{ quota.left }}</strong> credit{{ '' if quota.left == 1 else 's' }}.{% endif %}{% if quota.days %} On Basic a job stays live for {{ quota.days }} days after it is published, so the last date to apply must be within them.{% endif %}</p>
+    <p>Fill in what applicants should know. Save a draft to finish later; drafts are free and only you can see them. After publishing, you can change the details {{ edit_limit }} times.{% if quota.total is not none %} Publishing uses <strong>{{ quota.cost }} of your {{ quota.left }}</strong> credit{{ '' if quota.left == 1 else 's' }}.{% endif %}{% if quota.days %} {{ 'During the free trial' if quota.trial else 'On Basic' }} a job stays live for {{ quota.days }} days after it is published, so the last date to apply must be within them.{% endif %}</p>
     {% endif %}
   </div>
 

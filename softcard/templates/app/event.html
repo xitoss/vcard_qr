@@ -143,7 +143,7 @@
 <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
   <div class="modal-head"><h2 id="delete-title">Delete this event?</h2></div>
   <div class="modal-body">
-    <p><strong id="delete-name"></strong> and its guest list will be deleted permanently. Its link and QR code will stop working.{% if not user.plan_info.premium %} Deleting it doesn't give its credit back.{% endif %}</p>
+    <p><strong id="delete-name"></strong> and its guest list will be deleted permanently. Its link and QR code will stop working.{% if not user.plan_info.unlimited %} Deleting it doesn't give its credit back.{% endif %}</p>
   </div>
   <div class="modal-foot">
     <button type="button" class="btn" data-close>Cancel</button>

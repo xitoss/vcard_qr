@@ -202,3 +202,7 @@ fieldset.stack { border: 0; margin: 0; padding: 0; min-width: 0; }
 fieldset.stack > legend { padding: 0; margin-bottom: 4px; }
 fieldset.stack > legend h3 { margin: 0; }
 .admin-reports { margin: 4px 0 0; padding-left: 16px; }
+
+/* Analytics (admin): the month shown in detail */
+.table tr.row-current td { background: var(--brand-50, #eef2ff); }
+.analytics-h { margin: 28px 0 0; }

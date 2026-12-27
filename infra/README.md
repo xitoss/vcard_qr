@@ -270,7 +270,7 @@ Set a calendar reminder a week before the key's expiry date. If it expires anywa
 
 Paddle tells the site about new, renewed, cancelled and failed subscriptions by sending notifications to `https://softcard.online/api/paddle/webhook`. The destination is created **once** and then left alone.
 
-- **Create it:** Events > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`, and `transaction.completed` (sponsorships). Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
+- **Create it:** Events > Notifications > **New destination**. Type: webhook (URL). URL: `https://softcard.online/api/paddle/webhook`. Events: `subscription.created`, `subscription.updated`, `subscription.activated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`, `transaction.completed` (sponsorships, credit packs and the income in **Analytics**), and `adjustment.created` and `adjustment.updated` (refunds: they mark the payment refunded in Analytics and take back credits earned through it by an inviter). Save and put its secret key in `PADDLE_WEBHOOK_SECRET`.
 - **You only need a new secret** if you delete the destination or rotate its secret in Paddle. Then update `PADDLE_WEBHOOK_SECRET` and run `sudo ./deploy.sh`.
 - **Never delete the destination, the product or its prices** while people are subscribed: renewals and cancellations would stop reaching the site.
 
@@ -282,7 +282,7 @@ $body = @{ description = "Softcard production"; type = "url"; api_version = 1
   destination = "https://softcard.online/api/paddle/webhook"
   subscribed_events = @("subscription.created","subscription.updated","subscription.activated","subscription.trialing",
                         "subscription.past_due","subscription.paused","subscription.resumed","subscription.canceled",
-                        "transaction.completed") } | ConvertTo-Json
+                        "transaction.completed","adjustment.created","adjustment.updated") } | ConvertTo-Json
 $r = Invoke-RestMethod -Method Post -Uri "https://api.paddle.com/notification-settings" `
   -Headers @{ Authorization = "Bearer $key" } -ContentType "application/json" -Body $body
 "Webhook secret: " + $r.data.endpoint_secret_key

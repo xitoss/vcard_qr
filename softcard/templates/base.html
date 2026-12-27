@@ -100,7 +100,7 @@
         {% if has_articles() %}<a class="side-extra" href="/articles">{{ icon("file-text") }}<span>Articles</span></a>{% endif %}
       </nav>
       <section class="side-usage" aria-labelledby="side-usage-title">
-        <h2 id="side-usage-title">{% if side.plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic · Free</span>{% endif %} <span class="side-plan-note">Your limits</span></h2>
+        <h2 id="side-usage-title">{% if side.plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium{{ " trial" if side.plan.trial }}</span>{% else %}<span class="badge badge-brand">Basic · Free</span>{% endif %} <span class="side-plan-note">Your limits</span></h2>
         <div class="side-meter">
           <p><span>Profiles</span><strong>{{ side.profiles }} of {{ side.max_profiles }}</strong></p>
           <span class="meter{{ ' full' if side.profiles >= side.max_profiles }}" aria-hidden="true"><span data-meter="{{ (100 * side.profiles / side.max_profiles)|round|int }}"></span></span>
@@ -111,7 +111,7 @@
           {% else %}
           <p><span>Credits left</span><strong>{{ cr.left }} of {{ cr.total }}</strong></p>
           <span class="meter{{ ' full' if not cr.left }}" aria-hidden="true"><span data-meter="{{ (100 * [cr.used, cr.total]|min / cr.total)|round|int if cr.total else 100 }}"></span></span>
-          <p class="side-meter-note">Credits pay for every feature except profiles. <a href="/account#credits">Details</a></p>
+          <p class="side-meter-note">{% if cr.trial %}During the free trial, events, invitations and jobs use credits, until your first payment.{% else %}Credits pay for every feature except profiles.{% endif %} <a href="/account#credits">Details</a></p>
           {% endif %}
         </div>
         {% if not side.plan.premium %}<a class="btn btn-sm side-upgrade" href="/account#plan">{{ icon("star", "i-sm") }} Upgrade to Premium</a>{% endif %}

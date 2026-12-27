@@ -19,11 +19,11 @@
 
   <div class="card plan-strip">
     <div class="copy">
-      {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+      {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium{{ " trial" if plan.trial }}</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
       {% if quota.total is none %}
         <span><strong>No limit</strong> on events. Each event's details can be changed {{ edit_limit }} times.</span>
       {% else %}
-        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new event uses {{ quota.cost }}.</span>
+        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new event uses {{ quota.cost }}.{% if quota.trial %} No limit after your first payment.{% endif %}</span>
         <span class="meter{{ ' full' if not quota.enough }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int if quota.total else 100 }}"></span></span>
       {% endif %}
     </div>
@@ -34,7 +34,7 @@
 
   {% if not quota.enough %}
   <div class="alert alert-warn mt-1" role="status">
-    {{ icon("info") }}<span>You have no credits left for a new event. Deleting an event doesn't give its credit back. <a href="/account#credits">See your credits</a>, or <a href="/account#plan">upgrade to Premium</a> to create as many as you like.</span>
+    {{ icon("info") }}<span>You have no credits left for a new event. Deleting an event doesn't give its credit back. <a href="/account#credits">See your credits</a>{% if quota.trial %}. You can create as many as you like after your first payment.{% else %}, or <a href="/account#plan">upgrade to Premium</a> to create as many as you like.{% endif %}</span>
   </div>
   {% endif %}
 
