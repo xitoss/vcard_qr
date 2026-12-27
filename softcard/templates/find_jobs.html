@@ -16,8 +16,8 @@
 
   <form class="find-form" method="get" action="{{ path }}" id="find-form">
     <div class="find-search card">
-      <div class="field"><label for="q">Job title, skill or company</label><input class="input" id="q" name="q" type="search" value="{{ f.q }}" placeholder="For example: sales, nurse, Excel"></div>
-      <div class="field"><label for="where">City or country</label><input class="input" id="where" name="where" type="search" value="{{ f.where }}" placeholder="For example: Dhaka"></div>
+      <div class="field"><label for="q">Job title, skill or company</label><input class="input" id="q" name="q" type="search" autocomplete="off" value="{{ f.q }}" placeholder="For example: sales, nurse, Excel"></div>
+      <div class="field"><label for="where">City or country</label><input class="input" id="where" name="where" type="search" autocomplete="off" value="{{ f.where }}" placeholder="For example: Dhaka"></div>
       <button class="btn btn-primary" type="submit">{{ icon("check", "i-sm") }} Search</button>
       {% if not preset %}<a class="find-remote-link" href="/jobs/remote">{{ icon("globe", "i-sm") }} Remote jobs</a>{% endif %}
     </div>
@@ -55,7 +55,7 @@
             <label class="visually-hidden" for="cur">Currency</label>
             <select class="select" id="cur" name="cur"><option value="">Currency</option>{% for c in currencies %}<option{% if f.cur == c %} selected{% endif %}>{{ c }}</option>{% endfor %}{% if f.cur and f.cur not in currencies %}<option selected>{{ f.cur }}</option>{% endif %}</select>
             <label class="visually-hidden" for="min">At least</label>
-            <input class="input" id="min" name="min" inputmode="numeric" placeholder="At least" value="{{ f.min if f.min else '' }}">
+            <input class="input" id="min" name="min" autocomplete="off" inputmode="numeric" placeholder="At least" value="{{ f.min if f.min else '' }}">
           </div>
           <p class="help">Choose a currency to set the lowest salary.</p>
           <input type="hidden" name="neg" value="0">

@@ -29,7 +29,7 @@
     </div>
     <div class="field">
       <label for="a-experience">Total experience, in years</label>
-      <input class="input" id="a-experience" name="experience" type="number" min="0" max="60" step="0.5" inputmode="decimal" required aria-describedby="ae-experience" placeholder="0 if none">
+      <input class="input" id="a-experience" name="experience" type="number" autocomplete="off" min="0" max="60" step="0.5" inputmode="decimal" required aria-describedby="ae-experience" placeholder="0 if none">
       <p class="field-error" id="ae-experience" hidden></p>
     </div>
   </div>
@@ -51,10 +51,10 @@
     <p class="help">Up to 3 jobs, the latest first. Leave “To” empty if you still work there.</p>
     {% for i in range(3) %}
     <div class="apply-work" data-work{% if i > 0 %} hidden{% endif %}>
-      <input class="input" id="a-work_{{ i }}_title" name="work_title" type="text" maxlength="80" aria-label="Job {{ i + 1 }}: job title" placeholder="Job title">
-      <input class="input" id="a-work_{{ i }}_company" name="work_company" type="text" maxlength="80" aria-label="Job {{ i + 1 }}: company" placeholder="Company">
-      <label class="apply-month"><span>From</span><input class="input" id="a-work_{{ i }}_from" name="work_from" type="month" aria-label="Job {{ i + 1 }}: from"></label>
-      <label class="apply-month"><span>To</span><input class="input" id="a-work_{{ i }}_to" name="work_to" type="month" aria-label="Job {{ i + 1 }}: to"></label>
+      <input class="input" id="a-work_{{ i }}_title" name="work_title" type="text" autocomplete="off" maxlength="80" aria-label="Job {{ i + 1 }}: job title" placeholder="Job title">
+      <input class="input" id="a-work_{{ i }}_company" name="work_company" type="text" autocomplete="off" maxlength="80" aria-label="Job {{ i + 1 }}: company" placeholder="Company">
+      <label class="apply-month"><span>From</span><input class="input" id="a-work_{{ i }}_from" name="work_from" type="month" autocomplete="off" aria-label="Job {{ i + 1 }}: from"></label>
+      <label class="apply-month"><span>To</span><input class="input" id="a-work_{{ i }}_to" name="work_to" type="month" autocomplete="off" aria-label="Job {{ i + 1 }}: to"></label>
     </div>
     {% endfor %}
     <p class="field-error" id="ae-work" hidden></p>
@@ -65,7 +65,7 @@
   {% if f.skills != 'hidden' %}
   <div class="field">
     <label for="a-skills">Skills{{ opt('skills') }}</label>
-    <input class="input" id="a-skills" name="skills" type="text" maxlength="300" aria-describedby="ae-skills" placeholder="For example: Excel, customer service, driving">
+    <input class="input" id="a-skills" name="skills" type="text" autocomplete="off" maxlength="300" aria-describedby="ae-skills" placeholder="For example: Excel, customer service, driving">
     <p class="field-error" id="ae-skills" hidden></p>
   </div>
   {% endif %}
@@ -73,7 +73,7 @@
   {% if f.profile_link != 'hidden' %}
   <div class="field">
     <label for="a-profile_link">Profile link{{ opt('profile_link') }}</label>
-    <input class="input" id="a-profile_link" name="profile_link" type="url" inputmode="url" maxlength="300" aria-describedby="ah-profile_link ae-profile_link" placeholder="LinkedIn, Softcard, portfolio or an online CV">
+    <input class="input" id="a-profile_link" name="profile_link" type="url" autocomplete="url" inputmode="url" maxlength="300" aria-describedby="ah-profile_link ae-profile_link" placeholder="LinkedIn, Softcard, portfolio or an online CV">
     <p class="help" id="ah-profile_link">There is no file upload: share a link to your CV instead.</p>
     <p class="field-error" id="ae-profile_link" hidden></p>
   </div>
@@ -84,7 +84,7 @@
     {% if f.expected_salary != 'hidden' %}
     <div class="field">
       <label for="a-expected_salary">Expected salary, {{ j.currency }} {{ periods[j.salary_period] }}{{ opt('expected_salary') }}</label>
-      <input class="input" id="a-expected_salary" name="expected_salary" type="number" min="0" step="1" inputmode="numeric" aria-describedby="ae-expected_salary">
+      <input class="input" id="a-expected_salary" name="expected_salary" type="number" autocomplete="off" min="0" step="1" inputmode="numeric" aria-describedby="ae-expected_salary">
       <p class="field-error" id="ae-expected_salary" hidden></p>
     </div>
     {% endif %}
@@ -113,7 +113,7 @@
     </fieldset>
     {% else %}
     <label for="a-{{ qid }}">{{ q.text }}{% if not q.required %} <span class="muted">(optional)</span>{% endif %}</label>
-    <input class="input" id="a-{{ qid }}" name="{{ qid }}" type="{{ 'number' if q.kind == 'number' else 'text' }}"{% if q.kind == 'number' %} step="any" inputmode="decimal"{% endif %} maxlength="300" aria-describedby="ae-{{ qid }}">
+    <input class="input" id="a-{{ qid }}" name="{{ qid }}" type="{{ 'number' if q.kind == 'number' else 'text' }}" autocomplete="off"{% if q.kind == 'number' %} step="any" inputmode="decimal"{% endif %} maxlength="300" aria-describedby="ae-{{ qid }}">
     {% endif %}
     <p class="field-error" id="ae-{{ qid }}" hidden></p>
   </div>
@@ -122,7 +122,7 @@
   {% if f.message != 'hidden' %}
   <div class="field">
     <label for="a-message">Short message{{ opt('message') }}</label>
-    <textarea class="textarea" id="a-message" name="message" rows="3" maxlength="500" aria-describedby="ae-message" placeholder="Why you are a good fit"></textarea>
+    <textarea class="textarea" id="a-message" name="message" rows="3" autocomplete="off" maxlength="500" aria-describedby="ae-message" placeholder="Why you are a good fit"></textarea>
     <p class="field-error" id="ae-message" hidden></p>
   </div>
   {% endif %}

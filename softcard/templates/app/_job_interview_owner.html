@@ -52,17 +52,17 @@
       </fieldset>
       <div class="field" id="place-field">
         <label for="f-place" id="place-label">Place</label>
-        <textarea class="textarea" id="f-place" name="place" rows="2" maxlength="200" aria-describedby="e-place">{{ form.place }}</textarea>
+        <textarea class="textarea" id="f-place" name="place" rows="2" autocomplete="off" maxlength="200" aria-describedby="e-place">{{ form.place }}</textarea>
         <p class="field-error" id="e-place" hidden></p>
       </div>
       <div class="field" id="link-field">
         <label for="f-link">Link to the video call</label>
-        <input class="input" id="f-link" name="link" type="url" maxlength="500" value="{{ form.link }}" placeholder="https://" aria-describedby="e-link">
+        <input class="input" id="f-link" name="link" type="url" autocomplete="off" maxlength="500" value="{{ form.link }}" placeholder="https://" aria-describedby="e-link">
         <p class="field-error" id="e-link" hidden></p>
       </div>
       <div class="field">
         <label for="f-note">Note for the applicant <span class="muted">(optional)</span></label>
-        <textarea class="textarea" id="f-note" name="note" rows="3" maxlength="500" placeholder="For example: bring your certificates, ask for Your Name at the front desk.">{{ form.note }}</textarea>
+        <textarea class="textarea" id="f-note" name="note" rows="3" autocomplete="off" maxlength="500" placeholder="For example: bring your certificates, ask for Your Name at the front desk.">{{ form.note }}</textarea>
         <p class="field-error" id="e-note" hidden></p>
       </div>
       <div class="alert alert-warn" id="interview-clash" role="alert" hidden></div>
