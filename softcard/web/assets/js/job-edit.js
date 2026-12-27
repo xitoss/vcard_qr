@@ -209,6 +209,7 @@
       });
     });
     ['vacancies', 'salary_min', 'salary_max', 'experience'].forEach(function (k) { body[k] = body[k] === '' ? null : Number(body[k]); });
+    if (form.elements.listed) body.listed = form.elements.listed.checked;
     if (logoData) body.logo = logoData;
     if (number && removeLogo) body.remove_logo = true;
     if (!number) body.publish = publish;

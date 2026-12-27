@@ -6367,5 +6367,109 @@ class JobShareTests(HttpTestCase):
         self.assertEqual(anon.get("/j/%d" % d).status_code, 404)
 
 
+class FindJobsTests(HttpTestCase):
+    """Find jobs: only listed, approved, open jobs; search, filters, sorting, pages; fixed pages and indexing."""
+
+    def setUp(self):
+        HttpTestCase.setUp(self)
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+        self.db.run("UPDATE users SET plan = 'premium'")                                 # no credits needed
+
+    def post(self, **extra):
+        body = dict(JobTests.body(JobTests), publish=True)
+        body.update(extra)
+        r = self.client.post("/api/jobs", json=body)
+        self.assertTrue(r.json.get("published"), r.json)
+        return r.json["number"]
+
+    def names(self, html):
+        return re.findall(r'<h3><a href="[^"]+">([^<]+)</a></h3>', html)
+
+    def test_list_filters_and_pages(self):
+        a = self.post(title="Sales executive", city="Dhaka", country="BD", salary_kind="range", salary_min=30000, salary_max=50000,
+                      currency="BDT", experience=2, requirements="- Driving licence\n- Excel")
+        b = self.post(title="Remote designer", workplace="remote", city="", country="", remote_from=["BD", "IN"], job_type="contract",
+                      salary_kind="negotiable", salary_min=None, salary_max=None, experience=0, education="")
+        c = self.post(title="Nurse", city="Chittagong", country="BD", job_type="part_time", salary_kind="fixed", salary_min=20000,
+                      salary_max=None, currency="BDT", experience=5, education="diploma")
+        hidden = self.post(title="Hidden job")
+        unlisted = self.post(title="Unlisted job", listed=False)
+        self.db.run("UPDATE job_posts SET approved_at = now()")
+        self.db.run("UPDATE job_posts SET hidden_at = now() WHERE number = %s", (hidden,))
+        self.post(title="Not approved yet")                                 # approved by the account's earlier jobs ...
+        self.db.run("UPDATE job_posts SET approved_at = NULL WHERE title = 'Not approved yet'")   # ... unless an admin hasn't
+        anon = self.app.test_client()
+        page = anon.get("/jobs").data.decode()
+        self.assertEqual(self.names(page), ["Nurse", "Remote designer", "Sales executive"])
+        self.assertIn("3 jobs", page)
+        self.assertIn('rel="canonical" href="https://softcard.online/jobs"', page)
+        self.assertNotIn('name="robots"', page)
+        get = lambda q: self.names(anon.get("/jobs?" + q).data.decode())
+        self.assertEqual(get("q=excel"), ["Sales executive"])                      # in the requirements
+        self.assertEqual(get("where=dhaka"), ["Sales executive"])
+        self.assertEqual(get("where=remote"), ["Remote designer"])
+        self.assertEqual(get("type=part_time"), ["Nurse"])
+        self.assertEqual(get("workplace=remote"), ["Remote designer"])
+        self.assertEqual(get("country=IN"), ["Remote designer"])                   # open to applicants from India
+        self.assertEqual(get("exp=2"), ["Remote designer", "Sales executive"])
+        self.assertEqual(get("edu=secondary"), ["Remote designer"])
+        self.assertEqual(get("edu=master"), ["Nurse", "Remote designer", "Sales executive"])
+        self.assertEqual(get("cur=BDT&min=40000"), ["Remote designer", "Sales executive"])
+        self.assertEqual(get("cur=BDT&min=40000&neg=0"), ["Sales executive"])
+        self.assertEqual(get("min=40000"), ["Nurse", "Remote designer", "Sales executive"])   # no currency: ignored
+        self.assertEqual(get("sort=deadline"), ["Nurse", "Remote designer", "Sales executive"])
+        filtered = anon.get("/jobs?q=excel").data.decode()
+        self.assertIn('name="robots" content="noindex"', filtered)
+        self.assertIn("Remove filter: “excel”", filtered)
+        self.assertIn("No jobs match", anon.get("/jobs?q=astronaut").data.decode())
+        with mock.patch("softcard.find_jobs.PER_PAGE", 2):
+            p2 = anon.get("/jobs?page=2").data.decode()
+            self.assertEqual(self.names(p2), ["Sales executive"])
+            self.assertIn('rel="canonical" href="https://softcard.online/jobs?page=2"', p2)
+            self.assertIn('<a href="/jobs">1</a>', p2)
+
+    def test_fixed_pages_and_job_page(self):
+        numbers = [self.post(title="Clerk %d" % i, city="Dhaka", country="BD") for i in range(5)]
+        other = self.post(title="Teacher", city="Kuala Lumpur", country="MY", job_type="internship")
+        self.db.run("UPDATE job_posts SET approved_at = now()")
+        anon = self.app.test_client()
+        bd = anon.get("/jobs/bangladesh").data.decode()
+        self.assertIn("Jobs in Bangladesh", bd)
+        self.assertEqual(len(self.names(bd)), 5)
+        self.assertNotIn('name="robots"', bd)                                      # 5 jobs: indexable
+        my = anon.get("/jobs/malaysia").data.decode()
+        self.assertIn('name="robots" content="noindex"', my)                       # fewer than 5
+        self.assertEqual(self.names(anon.get("/jobs/malaysia/kuala-lumpur").data.decode()), ["Teacher"])
+        self.assertIn("Jobs in Kuala Lumpur", anon.get("/jobs/malaysia/kuala-lumpur").data.decode())
+        self.assertEqual(self.names(anon.get("/jobs/internship").data.decode()), ["Teacher"])
+        self.assertIn("Remote jobs", anon.get("/jobs/remote").data.decode())
+        self.assertEqual(anon.get("/jobs/atlantis").status_code, 404)
+        self.assertEqual(anon.get("/jobs/bangladesh/Dhaka").status_code, 404)
+        self.assertIn('href="/jobs/bangladesh/dhaka"', anon.get("/jobs").data.decode())
+        # The job page links back, shows similar jobs and a Share button.
+        page = anon.get("/jobs/x-%d" % numbers[0], follow_redirects=True).data.decode()
+        self.assertIn('href="/jobs/bangladesh/dhaka">Jobs in Dhaka</a>', page)
+        self.assertIn("Similar jobs", page)
+        self.assertIn("Clerk 1", page)
+        self.assertNotIn(">Teacher<", page)
+        self.assertIn('id="share-job"', page)
+        # Switched off: no links to the list, not in it.
+        self.assertEqual(self.client.put("/api/jobs/%d/listed" % numbers[0], json={"listed": False}).status_code, 200)
+        page = anon.get("/jobs/x-%d" % numbers[0], follow_redirects=True).data.decode()
+        self.assertNotIn("Similar jobs", page)
+        self.assertNotIn('id="share-job"', page)
+        self.assertNotIn("Clerk 0", anon.get("/jobs").data.decode())
+        self.assertEqual(self.client.get("/dashboard/jobs/%d" % numbers[0]).status_code, 200)
+        self.assertEqual(self.client.put("/api/jobs/%d/listed" % numbers[0], json={"listed": "yes"}).status_code, 400)
+        other_user = self.app.test_client()
+        self.register(other_user, email="other@example.com")
+        self.assertEqual(other_user.put("/api/jobs/%d/listed" % other, json={"listed": False}).status_code, 404)
+        # Closed jobs leave the list.
+        self.client.put("/api/jobs/%d/status" % other, json={"status": "closed"})
+        self.assertNotIn("Teacher", anon.get("/jobs").data.decode())
+        self.assertIn("Find jobs", anon.get("/").data.decode())
+
+
 if __name__ == "__main__":
     unittest.main()

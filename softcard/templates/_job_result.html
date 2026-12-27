@@ -1,0 +1,10 @@
+{% from "_macros.html" import icon %}
+<li class="job-result">
+  <span class="job-logo-box" aria-hidden="true">{% if s.logo %}<img src="{{ s.logo }}" alt="" width="48" height="48" loading="lazy">{% else %}{{ icon("briefcase") }}{% endif %}</span>
+  <div class="job-result-main">
+    <h3><a href="{{ s.path }}">{{ s.title }}</a></h3>
+    <p class="job-result-company">{{ s.company }}</p>
+    <p class="job-result-facts"><span>{{ icon("map-pin", "i-sm") }} {{ s.location }}</span><span>{{ icon("briefcase", "i-sm") }} {{ s.type_label }}</span><span>{{ icon("tag", "i-sm") }} {{ s.salary }}</span></p>
+    <p class="job-result-dates">Posted {{ s.posted }} · Apply by {{ s.until }}</p>
+  </div>
+</li>

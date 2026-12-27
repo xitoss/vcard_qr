@@ -43,11 +43,13 @@
         {% if user and not user.verified %}
           <button type="button" class="nav-link" data-logout>{{ icon("log-out", "i-sm") }} Log out</button>
         {% elif user %}
+          <a href="/jobs" class="{{ 'active' if path == '/jobs' or (path.startswith('/jobs/') and not path[6:].rstrip('/').split('-')[-1].isdigit()) }}">{{ icon("briefcase", "i-sm") }} Find jobs</a>
           <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">{{ icon("qr", "i-sm") }} Static QR</a>
           {% if articles %}<a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">{{ icon("file-text", "i-sm") }} Articles</a>{% endif %}
         {% else %}
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
+          <a href="/jobs" class="{{ 'active' if path == '/jobs' or (path.startswith('/jobs/') and not path[6:].rstrip('/').split('-')[-1].isdigit()) }}">Find jobs</a>
           <a href="/qr" class="{{ 'active' if path == '/qr' or path.startswith('/qr/') }}">Static QR</a>
           {% if articles %}<a href="/articles" class="{{ 'active' if path.startswith('/articles') }}">Articles</a>{% endif %}
           <a href="/login" class="{{ 'active' if path == '/login' }}">Log in</a>
@@ -93,6 +95,7 @@
         <a href="/dashboard/jobs"{% if side_at == 'jobs' %} class="active" aria-current="page"{% endif %}>{{ icon("briefcase") }}<span>Jobs</span><span class="side-count">{{ side.jobs }}</span></a>
         <a href="/dashboard/contacts"{% if side_at == 'contacts' %} class="active" aria-current="page"{% endif %}>{{ icon("users") }}<span>Contacts</span>{% if side.contacts %}<span class="nav-count"><span class="visually-hidden">new: </span>{{ side.contacts if side.contacts < 100 else "99+" }}</span>{% endif %}</a>
         <a href="/account"{% if side_at == 'account' %} class="active" aria-current="page"{% endif %}>{{ icon("user") }}<span>Account</span></a>
+        <a class="side-extra" href="/jobs">{{ icon("briefcase") }}<span>Find jobs</span></a>
         <a class="side-extra" href="/qr">{{ icon("qr") }}<span>Static QR</span></a>
         {% if has_articles() %}<a class="side-extra" href="/articles">{{ icon("file-text") }}<span>Articles</span></a>{% endif %}
       </nav>
@@ -134,6 +137,7 @@
           <ul>
             <li><a href="/#how">How it works</a></li>
             <li><a href="/#pricing">Pricing</a></li>
+            <li><a href="/jobs">Find jobs</a></li>
             <li><a href="/qr">Static QR generator</a></li>
             {% if has_articles() %}<li><a href="/articles">Articles</a></li>{% endif %}
             <li><a href="/sponsor">{{ "Meet our sponsors" if sponsor_offer.full else "Support us: be a sponsor" }}</a></li>

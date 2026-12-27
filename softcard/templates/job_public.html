@@ -19,6 +19,11 @@
 </head>
 <body class="event-body job-body">
 <main class="event-page job-page" id="main">
+  {% if listed %}
+  <nav class="job-crumbs" aria-label="Breadcrumb">
+    <a href="/jobs">Find jobs</a>{% if place_link %} <span aria-hidden="true">›</span> <a href="{{ place_link.href }}">{{ place_link.label }}</a>{% endif %}
+  </nav>
+  {% endif %}
   {% if owner and j.state == "draft" %}
   <div class="alert alert-warn" role="status">{{ icon("eye") }}<span>Preview of your draft. Only you can see it. <a href="{{ j.page }}">Back to the job</a></span></div>
   {% endif %}
@@ -86,6 +91,24 @@
     </div>
     {% endif %}
   </section>
+
+  {% if listed %}
+  <div class="job-share-row">
+    <button type="button" class="btn btn-sm" id="share-job" data-url="{{ j.link }}" data-title="{{ j.title }} at {{ j.company }}">{{ icon("share", "i-sm") }} Share this job</button>
+    <a class="btn btn-sm btn-ghost" href="/jobs">{{ icon("briefcase", "i-sm") }} More jobs</a>
+  </div>
+  {% if similar %}
+  <section class="card job-similar" aria-labelledby="similar-title">
+    <div class="card-body">
+      <h2 id="similar-title">Similar jobs</h2>
+      <ul class="job-results job-results-sm">
+        {% for s in similar %}{% include "_job_result.html" %}{% endfor %}
+      </ul>
+      {% if place_link %}<p><a href="{{ place_link.href }}">{{ place_link.label }}</a> · <a href="/jobs">All jobs</a></p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+  {% endif %}
 
   <div class="job-safety">
     <p>{{ icon("shield", "i-sm") }} <strong>Never pay money to apply for a job.</strong> Softcard doesn't check employers. If anyone asks you for money, report the job.</p>

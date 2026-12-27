@@ -2152,3 +2152,24 @@ def log_application_message(db: Database, job_id: int, seq: int, label: str) -> 
     """"Email opened" in the owner's history (Softcard can't know whether it was sent)."""
     return db.run("INSERT INTO job_events (application_id, kind, detail) SELECT id, 'message', %s FROM job_applications "
                   "WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL", (label, job_id, seq)) == 1
+
+
+# Find jobs: the public list. A job is listed when it is open, the owner left "Show in Find jobs" on, it is
+# approved (the first job of an account is checked by an admin) and not hidden after reports.
+JOB_LISTED = ("j.status = 'open' AND j.listed AND j.approved_at IS NOT NULL AND j.hidden_at IS NULL AND u.disabled_at IS NULL "
+              "AND j.apply_until > now() AND (j.live_until IS NULL OR j.live_until > now())")
+LIST_COLUMNS = ("j.number, j.title, j.company, j.city, j.country, j.workplace, j.job_type, j.remote_from, j.salary_kind, "
+                "j.salary_min, j.salary_max, j.currency, j.salary_period, j.experience, j.education, j.published_at, "
+                "j.apply_until, j.updated_at, j.utc_offset, j.logo IS NOT NULL AS has_logo, "
+                "left(j.duties, 3000) AS duties, left(j.requirements, 3000) AS requirements")
+
+
+def listed_jobs(db: Database, limit: int) -> List[Dict[str, Any]]:
+    """Every job in Find jobs, newest first."""
+    return db.all("SELECT " + LIST_COLUMNS + " FROM job_posts j JOIN users u ON u.id = j.user_id WHERE " + JOB_LISTED +
+                  " ORDER BY j.published_at DESC, j.number DESC LIMIT %s", (limit,))
+
+
+def job_is_listed(db: Database, number: int) -> bool:
+    return db.one("SELECT 1 AS x FROM job_posts j JOIN users u ON u.id = j.user_id WHERE j.number = %s AND " + JOB_LISTED,
+                  (number,)) is not None

@@ -281,6 +281,12 @@
         </template>
       </div>
     </div>
+    {% if not published %}
+    <div class="card-body job-listed-row">
+      <label class="check job-listed"><input type="checkbox" name="listed"{% if not job or job.listed %} checked{% endif %}>
+        <span><strong>Show in Find jobs and on Google</strong><span class="help">People looking for work can find the job in <a href="/jobs" target="_blank" rel="noopener">Find jobs</a> and in search engines. Off: only people with the link or QR code can find it. You can change this later.</span></span></label>
+    </div>
+    {% endif %}
     <div class="card-foot btn-row">
       {% if published %}
       <button class="btn btn-primary" type="submit" data-publish="0" data-busy-text="Saving…">{{ icon("check") }} Save changes</button>

@@ -516,6 +516,17 @@ def share_data(v: Dict[str, Any], contact: Dict[str, Any]) -> Dict[str, Any]:
             "file": "job-%d" % v["number"]}
 
 
+@bp.put("/api/jobs/<int:number>/listed")
+@api_login_required
+def api_listed(number: int):
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get("listed"), bool):
+        return api_error("Invalid request.", 400)
+    if not (0 < number < NUMBER_MAX and repo.set_job_listed(db(), current_user()["id"], number, body["listed"])):
+        return api_error("This job does not exist.", 404)
+    return jsonify(listed=body["listed"])
+
+
 @bp.get("/j/<int:number>")
 def short_link(number: int):
     """The short link printed on pictures and flyers."""
@@ -675,7 +686,10 @@ def _page_headers(resp: Response, indexable: bool = False) -> Response:
 @bp.get("/jobs/<name>")
 def public_job(name: str):
     match = PATH_RE.match(name)
-    number = int(match.group(1)) if match else 0
+    if not match:
+        from .find_jobs import fixed_page
+        return fixed_page(name)
+    number = int(match.group(1))
     j = repo.get_public_job(db(), number) if 0 < number < NUMBER_MAX else None
     if not j:
         abort(404)
@@ -688,10 +702,14 @@ def public_job(name: str):
         return redirect(v["path"] + ("?" + request.query_string.decode() if request.query_string else ""), 301)
     profile = repo.event_profile(db(), j["user_id"], j["profile_id"])
     from .job_applications import form_token
+    from . import find_jobs
+    listed = v["state"] == "open" and repo.job_is_listed(db(), number)
     resp = Response(render_template("job_public.html", j=v, owner=owner, contact=contact_view(j, profile, True),
                                     reasons=REPORT_REASONS, form=form_of(j), education=EDUCATION, starts=START_CHOICES,
                                     periods=PERIODS, token=form_token(number) if v["state"] == "open" else "",
-                                    confirm_email=_emails_on(), base_url=base_url()))
+                                    confirm_email=_emails_on(), base_url=base_url(), listed=listed,
+                                    similar=find_jobs.similar(j) if listed else [],
+                                    place_link=find_jobs.place_link(j) if listed else None))
     return _page_headers(resp)
 
 

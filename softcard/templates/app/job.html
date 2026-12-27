@@ -124,6 +124,9 @@
       <section class="card" aria-labelledby="settings-title">
         <div class="card-head"><h2 id="settings-title">Settings</h2></div>
         <div class="card-body stack">
+          <label class="check check-top"><input type="checkbox" id="job-listed" data-number="{{ j.number }}"{% if j.listed %} checked{% endif %}><span><strong>Show in Find jobs and on Google</strong><br>Off: only people with the link or QR code can find the job.</span></label>
+          {% if j.listed and j.hidden_at %}<p class="help">Hidden from Find jobs after reports, until Softcard checks it.</p>
+          {% elif j.listed and not j.approved_at and j.state != "draft" %}<p class="help">Waiting for a quick check by Softcard: the first job of an account appears in Find jobs after that. The link already works.</p>{% endif %}
           <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the job</button>
         </div>
       </section>

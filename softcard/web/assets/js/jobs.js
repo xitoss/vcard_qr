@@ -83,4 +83,16 @@
   });
   var shareBtn = page.querySelector('[data-action="share"]');
   if (shareBtn && navigator.share) shareBtn.hidden = false;
+
+  // "Show in Find jobs and on Google": any time, not counted as a change.
+  var listed = document.getElementById('job-listed');
+  if (listed) {
+    listed.addEventListener('change', async function () {
+      var on = listed.checked;
+      try {
+        await QC.api('PUT', '/api/jobs/' + listed.getAttribute('data-number') + '/listed', { listed: on });
+        QC.toast(on ? 'The job is shown in Find jobs and on Google.' : 'Only people with the link or QR code can find the job now.');
+      } catch (err) { listed.checked = !on; QC.toast(err.message, 'error'); }
+    });
+  }
 })();

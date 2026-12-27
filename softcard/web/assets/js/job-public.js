@@ -162,3 +162,22 @@
     if (!r.ok.left) resend.hidden = true;
   });
 })();
+
+// "Share this job" (Find jobs): the phone's share sheet, or copy the link.
+(function () {
+  'use strict';
+  var btn = document.getElementById('share-job');
+  if (!btn) return;
+  btn.addEventListener('click', async function () {
+    var url = btn.getAttribute('data-url'), title = btn.getAttribute('data-title');
+    if (navigator.share) {
+      try { await navigator.share({ title: title, url: url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      var old = btn.innerHTML;
+      btn.textContent = 'Link copied';
+      setTimeout(function () { btn.innerHTML = old; }, 1800);
+    } catch (e) { window.prompt('Copy the link:', url); }
+  });
+})();
