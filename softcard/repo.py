@@ -1991,3 +1991,55 @@ def forget_job_applications(db: Database, keep_days: int) -> Tuple[int, int]:
 # When a published job stopped taking applications: closed by the owner, or its last date (or its end on Basic).
 JOB_ENDED = ("CASE WHEN j.status = 'closed' THEN coalesce(j.closed_at, j.updated_at) "
              "ELSE least(j.apply_until, coalesce(j.live_until, j.apply_until)) END")
+
+
+def list_applications(db: Database, job_id: int) -> List[Dict[str, Any]]:
+    """The confirmed applications of a job, with their latest interview (None if none or cancelled)."""
+    return db.all("SELECT " + APPLICATION_COLUMNS + ", i.starts_at AS interview_at, i.utc_offset AS interview_offset, "
+                  "i.response AS interview_response FROM job_applications a LEFT JOIN LATERAL (SELECT starts_at, utc_offset, "
+                  "response FROM job_interviews WHERE application_id = a.id AND cancelled_at IS NULL ORDER BY id DESC LIMIT 1) i "
+                  "ON true WHERE a.job_id = %s AND a.confirmed_at IS NOT NULL ORDER BY a.id DESC", (job_id,))
+
+
+def get_application(db: Database, job_id: int, seq: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.job_id = %s AND a.seq = %s "
+                  "AND a.confirmed_at IS NOT NULL", (job_id, seq))
+
+
+def mark_application_seen(db: Database, application_id: int) -> None:
+    db.run("UPDATE job_applications SET seen_at = now() WHERE id = %s AND seen_at IS NULL", (application_id,))
+
+
+def update_application(db: Database, job_id: int, seq: int, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The owner's status, rating (or None) and notes; a new status is added to the history."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT id, status FROM job_applications WHERE job_id = %s AND seq = %s AND confirmed_at IS NOT NULL "
+                           "FOR UPDATE", (job_id, seq)).fetchone()
+        if not row:
+            return None
+        if row["status"] == "withdrawn":                      # the applicant's own choice stays
+            changes = {k: v for k, v in changes.items() if k != "status"}
+        sets, params = ["updated_at = now()"], []
+        for key in ("status", "rating", "notes"):
+            if key in changes:
+                sets.append(key + " = %s")
+                params.append(changes[key])
+        conn.execute("UPDATE job_applications SET " + ", ".join(sets) + " WHERE id = %s", params + [row["id"]])
+        if "status" in changes and changes["status"] != row["status"]:
+            _add_status(conn, row["id"], changes["status"], True)
+        return conn.execute("SELECT " + APPLICATION_COLUMNS + " FROM job_applications a WHERE a.id = %s", (row["id"],)).fetchone()
+
+
+def set_applications_status(db: Database, job_id: int, seqs: List[int], status: str) -> int:
+    """Change the status of several applications at once (withdrawn ones stay withdrawn). Returns how many changed."""
+    with db.transaction() as conn:
+        rows = conn.execute("UPDATE job_applications SET status = %s, updated_at = now() WHERE job_id = %s AND seq = ANY(%s) "
+                            "AND confirmed_at IS NOT NULL AND status NOT IN (%s, 'withdrawn') RETURNING id",
+                            (status, job_id, seqs, status)).fetchall()
+        for r in rows:
+            _add_status(conn, r["id"], status, True)
+        return len(rows)
+
+
+def delete_application(db: Database, job_id: int, seq: int) -> bool:
+    return db.run("DELETE FROM job_applications WHERE job_id = %s AND seq = %s", (job_id, seq)) == 1

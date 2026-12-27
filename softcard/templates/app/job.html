@@ -52,7 +52,10 @@
     <div class="stack">
       <section class="card" aria-labelledby="applicants-title">
         <div class="card-head"><h2 id="applicants-title">Applicants</h2></div>
-        <div class="card-body"><p class="muted">{{ "{:,}".format(j.applicants) }} applicant{{ '' if j.applicants == 1 else 's' }} so far.</p></div>
+        <div class="card-body stack">
+          <p class="muted">{{ "{:,}".format(j.applicants) }} applicant{{ '' if j.applicants == 1 else 's' }} so far{% if j.unseen %}, <strong>{{ j.unseen }} new</strong>{% endif %}.</p>
+          {% if j.applicants %}<a class="btn btn-primary" href="/dashboard/jobs/{{ j.number }}/applicants">{{ icon("users", "i-sm") }} See all applicants</a>{% endif %}
+        </div>
       </section>
 
       <section class="card" aria-labelledby="details-title">

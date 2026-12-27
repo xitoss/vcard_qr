@@ -6009,7 +6009,7 @@ class JobApplicationTests(HttpTestCase):
     """Applying for a job: the form settings, the confirm email, the tracking page, withdrawing, clean-up."""
 
     def setUp(self):
-        super().setUp()
+        HttpTestCase.setUp(self)              # also used by JobApplicantTests
         self.register()
         self.db = self.app.extensions["softcard.db"]
         patch = mock.patch("softcard.job_applications.FORM_MIN_SECONDS", -5)
@@ -6133,6 +6133,112 @@ class JobApplicationTests(HttpTestCase):
         with self.app.app_context():
             job_applications.forget_old()
         self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_applications")["n"], 0)
+
+
+class JobApplicantTests(HttpTestCase):
+    """The owner's applicants: the list with filters and sorting, one applicant, bulk changes, delete, the spreadsheet."""
+
+    setUp = JobApplicationTests.setUp
+    token = JobApplicationTests.token
+    apply = JobApplicationTests.apply
+    track_code = JobApplicationTests.track_code
+
+    def add(self, email, **extra):
+        self.assertTrue(self.apply(email=email, **extra).json["confirm"])
+        r = self.app.test_client().post("/api/track/%s/confirm" % self.track_code(email), json={})
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def base(self):
+        return "/dashboard/jobs/%d/applicants" % self.number
+
+    def test_list_filters_and_sorting(self):
+        self.assertIn("No applicants yet", self.client.get(self.base()).data.decode())
+        self.add("a@example.com", name="Applicant Alpha", experience="1", answers=["No", "Day"])
+        self.add("b@example.com", name="Applicant Beta", experience="6", education="master")
+        self.add("c@example.com", name="Applicant Gamma", experience="3")
+        self.assertTrue(self.apply(email="unconfirmed@example.com", name="Not Confirmed").json["confirm"])
+        page = self.client.get(self.base()).data.decode()
+        self.assertIn("3 applicants", page)
+        self.assertNotIn("Not Confirmed", page)
+        self.assertEqual(page.count('class="is-unseen"'), 3)
+        names = lambda html: re.findall(r'class="applicant-name"[^>]*>([^<]+)<', html)
+        self.assertEqual(names(page), ["Applicant Gamma", "Applicant Beta", "Applicant Alpha"])     # newest first
+        self.assertEqual(names(self.client.get(self.base() + "?sort=experience&dir=desc").data.decode()),
+                         ["Applicant Beta", "Applicant Gamma", "Applicant Alpha"])
+        self.assertEqual(names(self.client.get(self.base() + "?sort=name&dir=asc").data.decode()),
+                         ["Applicant Alpha", "Applicant Beta", "Applicant Gamma"])
+        self.assertEqual(names(self.client.get(self.base() + "?exp=3").data.decode()), ["Applicant Gamma", "Applicant Beta"])
+        self.assertEqual(names(self.client.get(self.base() + "?edu=master").data.decode()), ["Applicant Beta"])
+        self.assertEqual(names(self.client.get(self.base() + "?qa0=No").data.decode()), ["Applicant Alpha"])
+        self.assertEqual(names(self.client.get(self.base() + "?q=b%40example").data.decode()), ["Applicant Beta"])
+        self.assertIn("No applicants match", self.client.get(self.base() + "?q=nobody").data.decode())
+        # Other people can't see them.
+        other = self.app.test_client()
+        self.register(other, email="other@example.com")
+        self.assertEqual(other.get(self.base()).status_code, 404)
+        self.assertEqual(other.get(self.base() + "/1").status_code, 404)
+        self.assertEqual(other.put("/api/jobs/%d/applicants/1" % self.number, json={"rating": 3}).status_code, 404)
+        self.assertEqual(other.get(self.base() + ".xlsx").status_code, 404)
+
+    def test_one_applicant_and_changes(self):
+        self.add("a@example.com", name="Applicant Alpha", experience="1")
+        self.add("b@example.com", name="Applicant Beta", experience="6")
+        page = self.client.get(self.base() + "/1?sort=name&dir=asc").data.decode()
+        self.assertIn("Applicant Alpha", page)
+        self.assertIn("/applicants/2?sort=name&amp;dir=asc", page)                  # next keeps the order
+        self.assertIn("1 of 2", page)
+        self.assertNotIn('class="is-unseen"', self.client.get(self.base() + "?q=alpha").data.decode())  # seen now
+        self.assertEqual(self.client.get(self.base() + "/9").status_code, 404)
+        api = "/api/jobs/%d/applicants/1" % self.number
+        r = self.client.put(api, json={"status": "shortlisted", "rating": 4, "notes": "Good answers.\nCall back."})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.json["status_label"], "Shortlisted")
+        for bad in ({"status": "withdrawn"}, {"status": "nope"}, {"rating": 6}, {"rating": True}, {"notes": "x" * 2001}):
+            self.assertEqual(self.client.put(api, json=bad).status_code, 400, bad)
+        self.assertIsNone(self.client.put(api, json={"rating": None}).json["rating"])
+        row = self.db.one("SELECT status, rating, notes FROM job_applications WHERE email = 'a@example.com'")
+        self.assertEqual((row["status"], row["rating"], row["notes"]), ("shortlisted", None, "Good answers.\nCall back."))
+        page = self.client.get(self.base() + "/1").data.decode()
+        self.assertIn("Shortlisted", page)
+        self.assertIn("Good answers.", page)
+        track = self.app.test_client().get("/track/" + self.track_code("a@example.com")).data.decode()
+        self.assertNotIn("Good answers", track)                                    # notes stay private
+        self.assertIn("Shortlisted", track)
+
+    def test_bulk_change_delete_and_spreadsheet(self):
+        for e in ("a", "b", "c"):
+            self.add("%s@example.com" % e, name="Applicant " + e.upper())
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/track/%s/withdraw" % self.track_code("c@example.com"), json={}).status_code, 200)
+        api = "/api/jobs/%d/applicants" % self.number
+        self.assertEqual(self.client.put(api, json={"seqs": [], "status": "shortlisted"}).status_code, 400)
+        self.assertEqual(self.client.put(api, json={"seqs": [1], "status": "withdrawn"}).status_code, 400)
+        r = self.client.put(api, json={"seqs": [1, 2, 3], "status": "not_selected"})
+        self.assertEqual(r.json["changed"], 2)                                       # the withdrawn one stays
+        self.assertEqual(self.client.put(api + "/3", json={"status": "hired"}).status_code, 200)
+        statuses = [r["status"] for r in self.db.all("SELECT status FROM job_applications ORDER BY seq")]
+        self.assertEqual(statuses, ["not_selected", "not_selected", "withdrawn"])
+        page = self.client.get(self.base() + "?status=not_selected").data.decode()
+        self.assertIn("Applicant A", page)
+        self.assertNotIn("Applicant C<", page)
+        # The spreadsheet.
+        r = self.client.get(self.base() + ".xlsx?status=not_selected")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("softcard-applicants-%d.xlsx" % self.number, r.headers["Content-Disposition"])
+        import io, zipfile
+        sheet = zipfile.ZipFile(io.BytesIO(r.data)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("Applicant A", sheet)
+        self.assertIn("Do you have a driving licence?", sheet)
+        self.assertNotIn("Applicant C", sheet)
+        # Delete: the email can apply again.
+        self.assertEqual(self.client.delete(api + "/1", json={}).status_code, 200)
+        self.assertEqual(self.client.delete(api + "/1", json={}).status_code, 404)
+        self.add("a@example.com", name="Applicant A again")
+        self.assertIn("Applicant A again", self.client.get(self.base()).data.decode())
+        # The job page shows the count and the link.
+        page = self.client.get("/dashboard/jobs/%d" % self.number).data.decode()
+        self.assertIn("3 applicants so far", page)
+        self.assertIn("See all applicants", page)
 
 
 if __name__ == "__main__":

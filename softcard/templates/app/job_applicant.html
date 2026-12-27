@@ -1,0 +1,96 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ a.name }} · Applicants · Softcard{% endblock %}
+{% block content %}
+{% set back = "/dashboard/jobs/" ~ j.number ~ "/applicants" ~ ("?" ~ query if query else "") %}
+{% set qs = "?" ~ query if query else "" %}
+<div class="container app-main" id="applicant-page" data-number="{{ j.number }}" data-seq="{{ a.seq }}" data-name="{{ a.name }}">
+  <div class="page-head page-head-row">
+    <div>
+      <a class="back-link" href="{{ back }}">{{ icon("chevron-left", "i-sm") }} Applicants for {{ j.title }}</a>
+      <h1>{{ a.name }}</h1>
+      <p>Application no. {{ a.number }} · Applied {{ a.applied_day }}{% if not a.email_checked %} · <span class="badge badge-warn">Email not confirmed</span>{% endif %}</p>
+    </div>
+    <div class="btn-row applicant-nav">
+      {% if prev_seq %}<a class="btn btn-sm" href="/dashboard/jobs/{{ j.number }}/applicants/{{ prev_seq }}{{ qs }}" rel="prev">{{ icon("chevron-left", "i-sm") }} Previous</a>{% endif %}
+      {% if count %}<span class="muted small">{{ position }} of {{ count }}</span>{% endif %}
+      {% if next_seq %}<a class="btn btn-sm" href="/dashboard/jobs/{{ j.number }}/applicants/{{ next_seq }}{{ qs }}" rel="next">Next <svg class="i i-sm flip" aria-hidden="true"><use href="/assets/images/icons.svg#chevron-left"></use></svg></a>{% endif %}
+    </div>
+  </div>
+
+  <div class="event-layout applicant-layout">
+    <div class="stack">
+      <section class="card" aria-labelledby="details-title">
+        <div class="card-head"><h2 id="details-title">Application</h2></div>
+        <div class="card-body">
+          <dl class="job-facts">
+            {% for label, value in document.applicant %}<dt>{{ label }}</dt><dd>{% if label == "Profile link" %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer nofollow">{{ value }}</a>{% elif label == "Email" %}<a href="mailto:{{ value }}">{{ value }}</a>{% elif label == "Phone" %}<a href="tel:{{ a.tel }}">{{ value }}</a>{% else %}<span class="pre-line">{{ value }}</span>{% endif %}</dd>{% endfor %}
+          </dl>
+        </div>
+      </section>
+      {% block interview_card %}{% include "app/_job_interview_owner.html" ignore missing %}{% endblock %}
+      <section class="card" aria-labelledby="history-title">
+        <div class="card-head"><h2 id="history-title">History</h2></div>
+        <div class="card-body">
+          <ol class="track-steps owner-history">
+            {% for e in events %}<li><strong>{% if e.kind == "status" %}{{ e.label }}{% if not e.by_owner %} <span class="muted">(by the applicant)</span>{% endif %}{% elif e.kind == "message" %}Email opened: {{ e.detail }}{% elif e.kind == "interview" %}{{ e.detail }}{% elif e.kind == "answer" %}Applicant: {{ e.detail }}{% else %}{{ e.detail }}{% endif %}</strong><span>{{ e.when }}</span></li>{% endfor %}
+          </ol>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack applicant-side">
+      <section class="card" aria-labelledby="manage-title">
+        <div class="card-head"><h2 id="manage-title">Status</h2></div>
+        <div class="card-body stack">
+          {% if a.status == "withdrawn" %}
+          <p><span class="badge status-withdrawn">Withdrawn</span> The applicant withdrew this application.</p>
+          {% else %}
+          <div class="field">
+            <label for="status">Status</label>
+            <select class="select" id="status" data-saved="{{ a.status }}">{% for key, (label, _) in statuses.items() if key != 'withdrawn' %}<option value="{{ key }}"{% if a.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            <p class="help">The applicant sees the new status on their tracking page at once.</p>
+          </div>
+          {% endif %}
+          <div class="field">
+            <span class="label" id="rating-label">Your rating</span>
+            <div class="rating" role="radiogroup" aria-labelledby="rating-label" data-rating="{{ a.rating or 0 }}">
+              {% for n in range(1, 6) %}<button type="button" role="radio" aria-checked="{{ 'true' if a.rating == n else 'false' }}" data-star="{{ n }}" aria-label="{{ n }} star{{ '' if n == 1 else 's' }}">★</button>{% endfor %}
+            </div>
+          </div>
+          <div class="field">
+            <label for="notes">Private notes</label>
+            <textarea class="textarea" id="notes" rows="4" maxlength="2000" aria-describedby="notes-help">{{ a.notes }}</textarea>
+            <p class="help" id="notes-help">Only you see notes and ratings. <span id="notes-state" aria-live="polite"></span></p>
+          </div>
+          <div class="btn-row applicant-actions">
+            {% block owner_actions %}{% endblock %}
+            <a class="btn btn-sm" href="tel:{{ a.tel }}">{{ icon("phone", "i-sm") }} Call</a>
+            <a class="btn btn-sm" href="{{ a.wa }}" target="_blank" rel="noopener noreferrer">{{ icon("whatsapp", "i-sm") }} WhatsApp</a>
+            <a class="btn btn-sm" href="mailto:{{ a.email }}">{{ icon("mail", "i-sm") }} Email</a>
+          </div>
+        </div>
+      </section>
+      <section class="card"><div class="card-body stack">
+        <p class="help">A fake application, for example with somebody else's email? Deleting it lets that email apply again.</p>
+        <button type="button" class="btn btn-sm btn-danger-ghost" id="delete-applicant">{{ icon("trash", "i-sm") }} Delete this application</button>
+      </div></section>
+    </aside>
+  </div>
+</div>
+
+<dialog class="modal" id="status-dialog" aria-labelledby="status-dialog-title">
+  <div class="modal-head"><h2 id="status-dialog-title">Change the status?</h2></div>
+  <div class="modal-body"><p>{{ a.name }} will see “Not selected this time” on the tracking page. Continue?</p></div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn btn-primary" id="status-confirm">Continue</button></div>
+</dialog>
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this application?</h2></div>
+  <div class="modal-body"><p>{{ a.name }}'s application is deleted permanently, and their tracking link stops working.</p></div>
+  <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete</button></div>
+</dialog>
+{% block dialogs %}{% endblock %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/job-applicants.js') }}"></script>
+{% endblock %}

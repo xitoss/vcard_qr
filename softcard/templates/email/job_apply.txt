@@ -1,4 +1,5 @@
 {% extends "email/_base.txt" %}
+{% block reason %}You're receiving this email because someone applied for a job on Softcard with {{ to }}.{% endblock %}
 {% block content %}Confirm your application
 
 Hello {{ name }}, thank you for applying for {{ title }} at {{ company }}.

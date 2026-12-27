@@ -7,6 +7,14 @@
   POST   /api/track/<code>/confirm         confirm the application (the button on the tracking page)
   POST   /api/track/<code>/withdraw        withdraw it
 
+The owner (signed in):
+  GET    /dashboard/jobs/<number>/applicants              the list: sort, filter, search, change several statuses
+  GET    /dashboard/jobs/<number>/applicants.xlsx         the same list as a spreadsheet
+  GET    /dashboard/jobs/<number>/applicants/<seq>        one applicant: details, status, rating, notes, history
+  PUT    /api/jobs/<number>/applicants/<seq>              {status?, rating?, notes?}
+  PUT    /api/jobs/<number>/applicants                    {seqs: [...], status}: several at once (no email is sent)
+  DELETE /api/jobs/<number>/applicants/<seq>              delete a fake application (frees the email for the job)
+
 An application reaches the employer once it is confirmed: the applicant opens
 the link in the one email Softcard sends and presses "Confirm my application"
 (a button rather than the link itself, so mail scanners that open links don't
@@ -37,7 +45,8 @@ from flask import Blueprint, Flask, Response, abort, current_app, jsonify, redir
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from . import jobs, repo, usage
-from .auth import api_error, client_ip, current_user, db, limited
+from .auth import api_error, api_login_required, client_ip, current_user, db, limited, login_required
+from .spreadsheet import MIME, xlsx
 from .contacts import LINK_RE
 from .mailer import send_email
 from .validation import ValidationError, check_text, normalize_text, validate_email, validate_multiline, validate_phone, validate_url
@@ -422,6 +431,224 @@ def api_withdraw(code: str):
     if not repo.withdraw_application(db(), a["id"]):
         return api_error("This application can't be withdrawn any more.", 409)
     return jsonify(withdrawn=True)
+
+
+# --------------------------------------------------------------- the owner
+
+SORTS = {"applied": "Applied on", "name": "Name", "experience": "Experience", "salary": "Expected salary", "start": "Can start",
+         "city": "City", "rating": "Rating", "status": "Status"}
+START_ORDER = {key: i for i, key in enumerate(jobs.START_CHOICES)}
+NOTES_LIMIT = 2000
+
+
+def _owner_job(number: int) -> Dict[str, Any]:
+    user = current_user()
+    job = repo.get_own_job(db(), user["id"], number) if 0 < number < jobs.NUMBER_MAX else None
+    if not job:
+        abort(404)
+    return job
+
+
+def row_view(a: Dict[str, Any], job: Dict[str, Any]) -> Dict[str, Any]:
+    d = a["details"] or {}
+    interview = ""
+    if a.get("interview_at"):
+        interview = jobs.day_text(a["interview_at"], a["interview_offset"])
+    return dict(a, number=number_text(job["number"], a["seq"]), status_label=STATUSES[a["status"]][0],
+                years=_years(a["experience"]), salary=d.get("expected_salary"),
+                start_label=jobs.START_CHOICES.get(d.get("start", ""), ""), education_label=jobs.EDUCATION.get(d.get("education", ""), ""),
+                applied_day=jobs.day_text(a["confirmed_at"], job["utc_offset"], False), interview=interview,
+                answers_by_q={x["q"]: x["a"] for x in a["answers"] or []},
+                tel=re.sub(r"[^0-9+]", "", a["phone"]), wa="https://wa.me/" + re.sub(r"[^0-9]", "", a["phone"]))
+
+
+def _filters(args: Any, job: Dict[str, Any]) -> Dict[str, Any]:
+    form = jobs.form_of(job)
+    f = {"status": args.get("status", "") if args.get("status", "") in STATUSES else "",
+         "exp": args.get("exp", "") if args.get("exp", "").isdecimal() else "",
+         "edu": args.get("edu", "") if args.get("edu", "") in jobs.EDUCATION else "",
+         "q": normalize_text(args.get("q", ""))[:100],
+         "sort": args.get("sort", "applied") if args.get("sort", "applied") in SORTS else "applied",
+         "dir": "asc" if args.get("dir") == "asc" else "desc", "answers": {}}
+    for i, q in enumerate(form["questions"]):
+        value = args.get("qa%d" % i, "")
+        if q["kind"] in ("yesno", "choice") and value in (("Yes", "No") if q["kind"] == "yesno" else q["choices"]):
+            f["answers"][q["text"]] = value
+    return f
+
+
+def _query(f: Dict[str, Any], job: Dict[str, Any]) -> str:
+    """The filters as a query string, for links that keep them (previous and next, sorting, export)."""
+    from urllib.parse import urlencode
+    parts = [(k, f[k]) for k in ("status", "exp", "edu", "q") if f[k]]
+    if f["sort"] != "applied" or f["dir"] != "desc":
+        parts += [("sort", f["sort"]), ("dir", f["dir"])]
+    questions = jobs.form_of(job)["questions"]
+    for i, q in enumerate(questions):
+        if q["text"] in f["answers"]:
+            parts.append(("qa%d" % i, f["answers"][q["text"]]))
+    return urlencode(parts)
+
+
+def _apply_filters(rows: List[Dict[str, Any]], f: Dict[str, Any]) -> List[Dict[str, Any]]:
+    out = []
+    q = f["q"].lower()
+    for r in rows:
+        if f["status"] and r["status"] != f["status"]:
+            continue
+        if f["exp"] and r["experience"] < int(f["exp"]):
+            continue
+        if f["edu"] and (r["details"] or {}).get("education") != f["edu"]:
+            continue
+        if any(r["answers_by_q"].get(k) != v for k, v in f["answers"].items()):
+            continue
+        if q and not any(q in str(x).lower() for x in (r["name"], r["email"], r["phone"], r["number"], r["city"])):
+            continue
+        out.append(r)
+    keys = {"applied": lambda r: r["confirmed_at"], "name": lambda r: r["name"].lower(), "experience": lambda r: r["experience"],
+            "salary": lambda r: (r["salary"] is None, r["salary"] or 0), "start": lambda r: START_ORDER.get((r["details"] or {}).get("start"), 99),
+            "city": lambda r: r["city"].lower(), "rating": lambda r: r["rating"] or 0,
+            "status": lambda r: list(STATUSES).index(r["status"])}
+    out.sort(key=keys[f["sort"]], reverse=f["dir"] == "desc")
+    return out
+
+
+def _rows(job: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [row_view(a, job) for a in repo.list_applications(db(), job["id"])]
+
+
+@bp.get("/dashboard/jobs/<int:number>/applicants")
+@login_required
+def applicants_page(number: int):
+    job = _owner_job(number)
+    rows = _rows(job)
+    f = _filters(request.args, job)
+    shown = _apply_filters(rows, f)
+    counts = {key: 0 for key in STATUSES}
+    for r in rows:
+        counts[r["status"]] += 1
+    form = jobs.form_of(job)
+    return render_template("app/job_applicants.html", user=current_user(), j=jobs.view(job, 0), rows=shown, total=len(rows),
+                           counts=counts, statuses=STATUSES, f=f, query=_query(f, job), sorts=SORTS,
+                           questions=[(i, q) for i, q in enumerate(form["questions"]) if q["kind"] in ("yesno", "choice")],
+                           education=jobs.EDUCATION, periods=jobs.PERIODS,
+                           status_query=lambda s: _query(dict(f, status=s), job),
+                           sort_link=lambda key: _query(dict(f, sort=key, dir="asc" if f["sort"] == key and f["dir"] == "desc" else "desc"), job))
+
+
+@bp.get("/dashboard/jobs/<int:number>/applicants.xlsx")
+@login_required
+def applicants_spreadsheet(number: int):
+    job = _owner_job(number)
+    f = _filters(request.args, job)
+    rows = _apply_filters(_rows(job), f)
+    questions = [q["text"] for q in jobs.form_of(job)["questions"]]
+    for r in rows:
+        questions += [x["q"] for x in r["answers"] or [] if x["q"] not in questions]
+    questions = questions[:5]
+
+    def cells(r):
+        d = r["details"] or {}
+        history = "; ".join("%s, %s (%s – %s)" % (w["title"], w["company"], w["from"] or "?", w["to"] or "now")
+                            for w in d.get("work_history") or [])
+        return ((r["number"], r["name"], r["email"], r["phone"], r["city"], r["years"], r["education_label"], history,
+                 d.get("skills", ""), d.get("profile_link", ""), "" if r["salary"] is None else str(r["salary"]), r["start_label"],
+                 d.get("message", "")) + tuple(r["answers_by_q"].get(q, "") for q in questions)
+                + (r["status_label"], str(r["rating"] or ""), r["notes"], r["interview"],
+                   r["confirmed_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M"), "Yes" if r["email_checked"] else "No"))
+    data = xlsx("Applicants", (("Number", 12), ("Name", 26), ("Email", 30), ("Phone", 18), ("City", 16), ("Experience (years)", 10),
+                               ("Education", 20), ("Work history", 40), ("Skills", 30), ("Profile link", 30),
+                               ("Expected salary (%s)" % job["currency"], 14), ("Can start", 14), ("Message", 40))
+                + tuple((q, 24) for q in questions)
+                + (("Status", 14), ("Rating", 8), ("Notes", 40), ("Interview", 24), ("Applied (UTC)", 18), ("Email confirmed", 10)),
+                (cells(r) for r in rows))
+    resp = Response(data, mimetype=MIME)
+    resp.headers["Content-Disposition"] = 'attachment; filename="softcard-applicants-%d.xlsx"' % number
+    return resp
+
+
+@bp.get("/dashboard/jobs/<int:number>/applicants/<int:seq>")
+@login_required
+def applicant_page(number: int, seq: int):
+    job = _owner_job(number)
+    a = repo.get_application(db(), job["id"], seq) if 0 < seq < jobs.NUMBER_MAX else None
+    if not a:
+        abort(404)
+    repo.mark_application_seen(db(), a["id"])
+    f = _filters(request.args, job)
+    order = [r["seq"] for r in _apply_filters(_rows(job), f)]
+    at = order.index(seq) if seq in order else -1
+    prev_seq = order[at - 1] if at > 0 else None
+    next_seq = order[at + 1] if 0 <= at < len(order) - 1 else None
+    events = repo.application_events(db(), a["id"])
+    v = jobs.view(job, 0)
+    return render_template("app/job_applicant.html", user=current_user(), j=v, a=row_view(a, job), statuses=STATUSES,
+                           events=[dict(e, label=STATUSES.get(e["status"], ("", ""))[0], when=jobs.day_text(e["created_at"], job["utc_offset"]))
+                                   for e in events],
+                           query=_query(f, job), prev_seq=prev_seq, next_seq=next_seq, position=at + 1, count=len(order),
+                           document=document_data(job, v, a, ""), periods=jobs.PERIODS, interview=None, interviews=[])
+
+
+def _changes(body: Dict[str, Any]) -> Dict[str, Any]:
+    changes: Dict[str, Any] = {}
+    if "status" in body:
+        if body["status"] not in STATUSES or body["status"] == "withdrawn":
+            raise ValidationError("Choose a status.", "status")
+        changes["status"] = body["status"]
+    if "rating" in body:
+        rating = body["rating"]
+        if rating is not None and (not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 5):
+            raise ValidationError("A rating is from 1 to 5 stars.", "rating")
+        changes["rating"] = rating
+    if "notes" in body:
+        changes["notes"] = validate_multiline("notes", "Your notes", body.get("notes"), NOTES_LIMIT)
+    return changes
+
+
+@bp.put("/api/jobs/<int:number>/applicants/<int:seq>")
+@api_login_required
+def api_update_applicant(number: int, seq: int):
+    user = current_user()
+    job = repo.get_own_job(db(), user["id"], number) if 0 < number < jobs.NUMBER_MAX else None
+    body = _body()
+    if not job or body is None:
+        return api_error("This applicant does not exist.", 404)
+    try:
+        changes = _changes(body)
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    a = repo.update_application(db(), job["id"], seq, changes)
+    if not a:
+        return api_error("This applicant does not exist.", 404)
+    return jsonify(status=a["status"], status_label=STATUSES[a["status"]][0], rating=a["rating"])
+
+
+@bp.put("/api/jobs/<int:number>/applicants")
+@api_login_required
+def api_update_many(number: int):
+    user = current_user()
+    job = repo.get_own_job(db(), user["id"], number) if 0 < number < jobs.NUMBER_MAX else None
+    body = _body() or {}
+    if not job:
+        return api_error("This job does not exist.", 404)
+    seqs = body.get("seqs")
+    if not isinstance(seqs, list) or not seqs or len(seqs) > KEPT_MAX or not all(isinstance(s, int) and not isinstance(s, bool) for s in seqs):
+        return api_error("Choose the applicants first.", 400)
+    if body.get("status") not in STATUSES or body["status"] == "withdrawn":
+        return api_error("Choose a status.", 400, "status")
+    changed = repo.set_applications_status(db(), job["id"], seqs, body["status"])
+    return jsonify(changed=changed)
+
+
+@bp.delete("/api/jobs/<int:number>/applicants/<int:seq>")
+@api_login_required
+def api_delete_applicant(number: int, seq: int):
+    user = current_user()
+    job = repo.get_own_job(db(), user["id"], number) if 0 < number < jobs.NUMBER_MAX else None
+    if not job or not repo.delete_application(db(), job["id"], seq):
+        return api_error("This applicant does not exist.", 404)
+    current_app.logger.info("user %s deleted application %s-%s", user["id"], number, seq)
+    return jsonify(deleted=True)
 
 
 # ------------------------------------------------------------ background
