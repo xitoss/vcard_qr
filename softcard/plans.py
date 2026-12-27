@@ -35,4 +35,5 @@ def plan_info(plan: str, subscription: Optional[Dict[str, Any]] = None) -> Dict:
         "max_profiles": limits["premium_profiles"] if premium else limits["free_profiles"],
         "event_edits": limits["event_edits"],
         "invitation_edits": limits["invitation_edits"],
+        "job_edits": limits["job_edits"],
     }

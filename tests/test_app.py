@@ -3603,17 +3603,18 @@ class AdminTests(HttpTestCase):
         self.assertIn("Days a Basic event stays live", page)
         base = re.search(r'name="base" value="(\d+)"', page).group(1)
         limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
-                  "event_days": "60", "invitation_days": "120"}
+                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30"}
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
         r = self.post("/usage", dict(limits, base=base, free_credits="7", email_contact_received="1", email_event_joined="1"))
         self.assertEqual(r.status_code, 302)
         self.assertEqual(repo.usage_settings(db)["data"], {"free_credits": 7, "emails": {
-            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False},
+            "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False,
+            "job_application": False},
             "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
-                       "event_days": 60, "invitation_days": 120}})
-        self.assertIn("Live 60 / 120 days", self.get("/usage").data.decode())
+                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30}})
+        self.assertIn("Live 60 / 120 / 30 days", self.get("/usage").data.decode())
         self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
         self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
@@ -5884,6 +5885,124 @@ class PricesTests(HttpTestCase):
         for amount, currency, text in ((200, "USD", "$2"), (1050, "USD", "$10.50"), (5, "USD", "$0.05"),
                                        (123456, "EUR", "\u20ac1,234.56"), (1200, "JPY", "JPY 1,200"), (900, "AUD", "AUD 9")):
             self.assertEqual(price_label(amount, currency), text)
+
+
+class JobTests(HttpTestCase):
+    """Jobs: drafts, publishing with credits, changes, status, the public page and reports."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+
+    @staticmethod
+    def later(days=20, hour=23):
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(days=days)).replace(hour=hour, minute=45).strftime("%Y-%m-%dT%H:%M")
+
+    def body(self, **extra):
+        body = {"title": "Office assistant", "company": "Your Company Name", "job_type": "full_time", "workplace": "on_site",
+                "city": "Dhaka", "country": "BD", "vacancies": 2, "salary_kind": "range", "salary_min": 25000,
+                "salary_max": 35000, "currency": "BDT", "salary_period": "month", "experience": 1, "education": "bachelor",
+                "duties": "Answer calls.\n- Keep files\n- Book meetings", "requirements": "- Good English", "benefits": "",
+                "hours": "9:00 to 18:00", "apply_until": self.later(), "utc_offset": 360,
+                "contact": {"name": "Your Name", "email": "hr@example.com", "phone": "+880 1711-000000", "whatsapp_same": True,
+                            "show": {"name": True, "phone": True}}}
+        body.update(extra)
+        return body
+
+    def create(self, publish=True, **extra):
+        return self.client.post("/api/jobs", json=dict(self.body(**extra), publish=publish))
+
+    def test_draft_publish_and_credits(self):
+        r = self.create(publish=False)
+        self.assertEqual(r.status_code, 201, r.json)
+        n = r.json["number"]
+        self.assertFalse(r.json["published"])
+        self.assertIn("3 of 3", self.client.get("/dashboard/jobs").data.decode())         # a draft is free
+        page = "/jobs/office-assistant-your-company-name-dhaka-%d" % n
+        self.assertEqual(self.app.test_client().get(page).status_code, 404)             # drafts are private
+        self.assertIn("Preview of your draft", self.client.get(page).data.decode())
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % n, json={}).status_code, 200)
+        self.assertIn("2 of 3", self.client.get("/dashboard/jobs").data.decode())
+        html = self.app.test_client().get(page).data.decode()
+        self.assertIn("Office assistant", html)
+        self.assertIn("BDT 25,000 – 35,000 a month", html)
+        self.assertIn("Never pay money to apply for a job", html)
+        self.assertIn("<li>Keep files</li>", html)
+        self.assertIn('tel:+8801711000000', html)            # shown
+        self.assertNotIn("hr@example.com", html)              # not chosen for the page
+        # Other words in the address redirect to the current one.
+        r = self.app.test_client().get("/jobs/old-words-%d" % n)
+        self.assertEqual((r.status_code, r.headers["Location"]), (301, page))
+        self.assertEqual(self.app.test_client().get(page).headers["X-Robots-Tag"], "noindex, nofollow")
+        # Credits: published twice uses one; the credit history names the job.
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "closed"}).status_code, 200)
+        self.assertIn("Applications are closed", self.app.test_client().get(page).data.decode())
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % n, json={}).status_code, 200)
+        self.assertIn("2 of 3", self.client.get("/dashboard/jobs").data.decode())
+        self.assertIn("Job: Office assistant", self.client.get("/account/credits").data.decode())
+        for _ in range(2):
+            self.assertTrue(self.create().json["published"])
+        r = self.create()
+        self.assertEqual(r.status_code, 201)
+        self.assertFalse(r.json["published"])                 # saved as a draft, with the reason
+        self.assertIn("no credits left", r.json["error"])
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.post("/api/jobs/%d/publish" % r.json["number"], json={}).status_code, 200)
+
+    def test_validation_and_basic_days(self):
+        cases = [({"title": ""}, "title"), ({"job_type": "x"}, "job_type"), ({"country": ""}, "country"),
+                 ({"country": "ZZ"}, "country"), ({"salary_max": 100}, "salary_max"), ({"currency": "XYZ"}, "currency"),
+                 ({"duties": ""}, "duties"), ({"apply_until": "2020-01-01T10:00"}, "apply_until"),
+                 ({"contact": {"name": "Your Name"}}, "contact_email"), ({"apply_until": self.later(days=120)}, "apply_until")]
+        for extra, field in cases:
+            r = self.create(**extra)
+            self.assertEqual((r.status_code, r.json.get("field")), (400, field), extra)
+        # Remote: no city or country needed; where applicants can be from.
+        r = self.create(workplace="remote", city="", country="", remote_from=["IN", "BD", "BD"], salary_kind="negotiable")
+        self.assertEqual(r.status_code, 201, r.json)
+        html = self.app.test_client().get("/jobs/x-%d" % r.json["number"], follow_redirects=True).data.decode()
+        self.assertIn("Remote: from Bangladesh, India", html)
+        self.assertIn("Negotiable", html)
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.create(apply_until=self.later(days=120)).status_code, 201)
+
+    def test_changes_status_and_reports(self):
+        n = self.create().json["number"]
+        for i in range(5):
+            r = self.client.put("/api/jobs/%d" % n, json=self.body(title="Assistant %d" % i))
+            self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["edits_left"], 0)
+        self.assertEqual(self.client.put("/api/jobs/%d" % n, json=self.body()).status_code, 403)
+        self.assertEqual(self.client.put("/api/jobs/%d/status" % n, json={"status": "paused"}).status_code, 200)
+        page = self.app.test_client().get("/jobs/x-%d" % n, follow_redirects=True).data.decode()
+        self.assertIn("Applications are paused", page)
+        # Reports: one per visitor.
+        anon = self.app.test_client()
+        self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "nope"}).status_code, 400)
+        self.assertEqual(anon.post("/api/jobs/%d/report" % n, json={"reason": "money", "details": "Asked for a fee"}).json,
+                         {"reported": True})
+        self.assertTrue(anon.post("/api/jobs/%d/report" % n, json={"reason": "fake"}).json["again"])
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM job_reports")["n"], 1)
+        # Somebody else can't see or change it.
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.assertEqual(other.get("/dashboard/jobs/%d" % n).status_code, 404)
+        self.assertEqual(other.delete("/api/jobs/%d" % n, json={}).status_code, 404)
+        self.assertEqual(self.client.delete("/api/jobs/%d" % n, json={}).status_code, 200)
+        self.assertEqual(anon.get("/jobs/x-%d" % n).status_code, 404)
+
+    def test_pages(self):
+        self.assertIn("Post your first job", self.client.get("/dashboard/jobs").data.decode())
+        new = self.client.get("/dashboard/jobs/new").data.decode()
+        self.assertIn("Save draft", new)
+        self.assertIn("Bangladesh", new)
+        n = self.create().json["number"]
+        page = self.client.get("/dashboard/jobs/%d" % n).data.decode()
+        self.assertIn("Open for applications", page)
+        self.assertIn("/jobs/office-assistant-your-company-name-dhaka-%d" % n, page)
+        self.assertIn('href="/dashboard/jobs"', self.client.get("/dashboard").data.decode())     # the sidebar
 
 
 if __name__ == "__main__":

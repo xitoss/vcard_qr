@@ -10,8 +10,9 @@ Paddle (handle_purchase; the packs are set in Prices, pricing.PACKS) adds some.
 Deleting doesn't give credits back. Premium accounts use no credits and have no
 limit. Profiles don't use credits: they keep their own limit (LIMITS).
 
-Limits: profiles per account on each plan, changes to an event's or an
-invitation's details, and how long a Basic event or invitation stays live
+Limits: profiles per account on each plan, changes to an event's, an
+invitation's or a published job's details, and how long a Basic event,
+invitation or job stays live
 (days after it was made: its date must fall within them, so it can't be moved
 to be used again). plans.plan_info reads them.
 
@@ -30,7 +31,7 @@ from flask import current_app, g, has_app_context
 from . import repo
 from .validation import ValidationError
 
-COSTS = {"event": 1, "invitation": 1}        # credits per new item
+COSTS = {"event": 1, "invitation": 1, "job": 1}        # credits per new item (a job: when first published)
 MAX_FREE_CREDITS = 1000
 MAX_GRANT = 1000
 
@@ -40,6 +41,7 @@ OPTIONAL_EMAILS = {
     "event_guest": ("Event: somebody joined", "The event's host, when a guest joins (if the host left it on for the event)."),
     "event_joined": ("Event: the guest's confirmation", "The guest, after joining, with a link to their event card."),
     "invitation_reply": ("Invitation: a guest replied", "The host, when a guest replies (if the host left it on for the invitation)."),
+    "job_application": ("Job application confirmations", "The applicant, with the link that confirms the application and tracks it. When off, applications reach the employer at once, marked \"Email not confirmed\"."),
 }
 # key -> (label, smallest, largest, default)
 LIMITS = {
@@ -49,6 +51,8 @@ LIMITS = {
     "invitation_edits": ("Changes to an invitation's details", 0, 100, 5),
     "event_days": ("Days a Basic event stays live", 1, 3650, 90),
     "invitation_days": ("Days a Basic invitation stays live", 1, 3650, 90),
+    "job_edits": ("Changes to a job's details", 0, 100, 5),
+    "job_days": ("Days a Basic job stays live", 1, 3650, 90),
 }
 DEFAULTS = {"free_credits": 3, "emails": {kind: True for kind in OPTIONAL_EMAILS},
             "limits": {key: spec[3] for key, spec in LIMITS.items()}}

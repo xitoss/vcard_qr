@@ -937,10 +937,11 @@ def credit_history(db: Database, user_id: int, limit: int = 20) -> List[Dict[str
 def own_credit_history(db: Database, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
     """An account's credit entries for its own Account page, newest first, with the title of the event
     or invitation (None once deleted). No admin details: a gift's note is only for admins."""
-    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title) AS title, "
-                  "(e.id IS NOT NULL OR i.id IS NOT NULL) AS live FROM credit_entries c "
+    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title, j.title) AS title, "
+                  "(e.id IS NOT NULL OR i.id IS NOT NULL OR j.id IS NOT NULL) AS live FROM credit_entries c "
                   "LEFT JOIN events e ON c.reason = 'event' AND e.slug = c.ref AND e.user_id = c.user_id "
                   "LEFT JOIN invitations i ON c.reason = 'invitation' AND i.slug = c.ref AND i.user_id = c.user_id "
+                  "LEFT JOIN job_posts j ON c.reason = 'job' AND j.number::text = c.ref AND j.user_id = c.user_id "
                   "WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
 
 
@@ -1756,3 +1757,126 @@ def forget_old_invitations(db: Database, days: int) -> int:
         conn.execute("DELETE FROM invitation_photos WHERE invitation_id IN (" + old + ")", (days,))
         conn.execute("DELETE FROM invitation_photos WHERE invitation_id IS NULL AND created_at < now() - interval '1 day'")
         return removed
+
+
+# ==================================================================== JOBS
+
+JOB_FIELDS = ("title", "company", "company_site", "company_about", "job_type", "workplace", "city", "country", "remote_from",
+              "vacancies", "salary_kind", "salary_min", "salary_max", "currency", "salary_period", "experience", "education",
+              "duties", "requirements", "benefits", "hours", "apply_until", "utc_offset", "contact", "profile_id", "form", "listed")
+JOB_JSON = ("contact", "form")
+JOB_COLUMNS = ("j.id, j.number, j.user_id, j.status, " + ", ".join("j." + f for f in JOB_FIELDS) + ", "
+               "j.logo IS NOT NULL AS has_logo, j.approved_at, j.hidden_at, j.edits, j.live_until, j.published_at, "
+               "j.closed_at, j.created_at, j.updated_at, "
+               "(SELECT count(*) FROM job_applications a WHERE a.job_id = j.id AND a.confirmed_at IS NOT NULL) AS applicants, "
+               "(SELECT count(*) FROM job_applications a WHERE a.job_id = j.id AND a.confirmed_at IS NOT NULL "
+               "AND a.seen_at IS NULL) AS unseen")
+DRAFTS_MAX = 20
+
+
+def _job_values(d: Dict[str, Any]) -> List[Any]:
+    return [Jsonb(d[k]) if k in JOB_JSON else d[k] for k in JOB_FIELDS]
+
+
+def list_jobs(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.user_id = %s ORDER BY j.id DESC", (user_id,))
+
+
+def count_jobs(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM job_posts WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_own_job(db: Database, user_id: int, number: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.user_id = %s AND j.number = %s", (user_id, number))
+
+
+def get_public_job(db: Database, number: int) -> Optional[Dict[str, Any]]:
+    """A job for its page, with the owner's plan (None if missing or the owner is suspended). Drafts too: the page
+    shows them only to their owner."""
+    return db.one("SELECT " + JOB_COLUMNS + ", " + PREMIUM_EXPR + " AS premium FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.number = %s AND u.disabled_at IS NULL", (number,))
+
+
+def get_job_logo(db: Database, number: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT j.logo, j.updated_at FROM job_posts j JOIN users u ON u.id = j.user_id "
+                  "WHERE j.number = %s AND j.logo IS NOT NULL AND j.status <> 'draft' AND u.disabled_at IS NULL", (number,))
+
+
+def get_own_job_logo(db: Database, user_id: int, number: int) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT logo, updated_at FROM job_posts WHERE user_id = %s AND number = %s AND logo IS NOT NULL", (user_id, number))
+
+
+def create_job(db: Database, user_id: int, d: Dict[str, Any], logo: Optional[bytes]) -> Any:
+    """A new draft: the row, or "drafts" when the account already has DRAFTS_MAX drafts."""
+    with db.transaction() as conn:
+        conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+        if conn.execute("SELECT count(*) AS n FROM job_posts WHERE user_id = %s AND status = 'draft'",
+                        (user_id,)).fetchone()["n"] >= DRAFTS_MAX:
+            return "drafts"
+        row = conn.execute("INSERT INTO job_posts (user_id, logo, " + ", ".join(JOB_FIELDS) + ") VALUES (%s, %s, "
+                           + ", ".join(["%s"] * len(JOB_FIELDS)) + ") RETURNING number",
+                           [user_id, logo] + _job_values(d)).fetchone()
+        return conn.execute("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.number = %s", (row["number"],)).fetchone()
+
+
+def update_job(db: Database, user_id: int, number: int, edit_limit: int, d: Dict[str, Any], logo: Any) -> Any:
+    """Change the details: the row, "limit" (no changes left) or None. Changes count only once the job was
+    published. logo: bytes, None or KEEP_PHOTO."""
+    sets = [k + " = %s" for k in JOB_FIELDS] + ["edits = edits + (published_at IS NOT NULL)::int", "updated_at = now()"]
+    params: List[Any] = _job_values(d)
+    if logo is not KEEP_PHOTO:
+        sets.append("logo = %s")
+        params.append(logo)
+    with db.transaction() as conn:
+        row = conn.execute("SELECT edits, published_at FROM job_posts WHERE user_id = %s AND number = %s FOR UPDATE",
+                           (user_id, number)).fetchone()
+        if not row:
+            return None
+        if row["published_at"] is not None and row["edits"] >= edit_limit:
+            return "limit"
+        conn.execute("UPDATE job_posts SET " + ", ".join(sets) + " WHERE user_id = %s AND number = %s", params + [user_id, number])
+        return conn.execute("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.number = %s", (number,)).fetchone()
+
+
+def publish_job(db: Database, user_id: int, number: int, cost: Optional[int], free: int, live_until: Any) -> Any:
+    """Draft -> open. The first time, it costs `cost` credits (QuotaReached), sets the posting date and, on
+    Basic, live_until; an account with an approved job gets this one approved too. Returns the row or None."""
+    with db.transaction() as conn:
+        row = conn.execute("SELECT status, published_at FROM job_posts WHERE user_id = %s AND number = %s FOR UPDATE",
+                           (user_id, number)).fetchone()
+        if not row:
+            return None
+        if row["published_at"] is None:
+            _take_credits(conn, user_id, cost, free)
+            trusted = conn.execute("SELECT 1 FROM job_posts WHERE user_id = %s AND approved_at IS NOT NULL LIMIT 1",
+                                   (user_id,)).fetchone() is not None
+            conn.execute("UPDATE job_posts SET status = 'open', published_at = now(), live_until = %s, closed_at = NULL, "
+                         "approved_at = CASE WHEN %s THEN now() END, updated_at = now() WHERE user_id = %s AND number = %s",
+                         (live_until, trusted, user_id, number))
+            _spend_credits(conn, user_id, cost, "job", str(number))
+        else:
+            conn.execute("UPDATE job_posts SET status = 'open', closed_at = NULL, updated_at = now() "
+                         "WHERE user_id = %s AND number = %s", (user_id, number))
+        return conn.execute("SELECT " + JOB_COLUMNS + " FROM job_posts j WHERE j.number = %s", (number,)).fetchone()
+
+
+def set_job_status(db: Database, user_id: int, number: int, status: str) -> Optional[Dict[str, Any]]:
+    """Pause or close a published job (opening again goes through publish_job)."""
+    db.run("UPDATE job_posts SET status = %s, closed_at = CASE WHEN %s = 'closed' THEN now() END, updated_at = now() "
+           "WHERE user_id = %s AND number = %s AND published_at IS NOT NULL", (status, status, user_id, number))
+    return get_own_job(db, user_id, number)
+
+
+def set_job_listed(db: Database, user_id: int, number: int, listed: bool) -> bool:
+    return db.run("UPDATE job_posts SET listed = %s, updated_at = now() WHERE user_id = %s AND number = %s",
+                  (listed, user_id, number)) == 1
+
+
+def delete_job(db: Database, user_id: int, number: int) -> bool:
+    return db.run("DELETE FROM job_posts WHERE user_id = %s AND number = %s", (user_id, number)) == 1
+
+
+def add_job_report(db: Database, job_id: int, visitor: str, reason: str, details: str) -> bool:
+    """False if this visitor already reported the job."""
+    return db.one("INSERT INTO job_reports (job_id, visitor, reason, details) VALUES (%s, %s, %s, %s) "
+                  "ON CONFLICT (job_id, visitor) DO NOTHING RETURNING id", (job_id, visitor, reason, details)) is not None

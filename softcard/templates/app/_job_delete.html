@@ -1,0 +1,11 @@
+{% from "_macros.html" import icon %}
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this job?</h2></div>
+  <div class="modal-body">
+    <p><strong id="delete-name"></strong> and all its applications will be deleted permanently. Its link and QR code will stop working, and applicants can no longer see their status.{% if not user.plan_info.premium %} If it was published, deleting it doesn't give its credit back.{% endif %}</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete job</button>
+  </div>
+</dialog>

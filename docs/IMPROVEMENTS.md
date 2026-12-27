@@ -128,7 +128,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
 | S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
 | T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
-| U | [Jobs](#u-jobs) | Large | To do (step 1 in progress) |
+| U | [Jobs](#u-jobs) | Large | In progress on `feature/jobs` |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | To do |
 
 ### A. Save contact opens directly on the phone
@@ -765,8 +765,9 @@ Basic users get a number of free credits to spend on any feature except profiles
 
 **Plan**
 
-- Tables: `jobs` (the post, contacts with "show on page" switches, form settings and up to 5 questions, status, Find jobs switch, approval, live until, posting and closing dates), `job_slugs` (earlier addresses redirect), `job_applications` (number, hashed tracking code, fields, answers, status, rating, notes; one confirmed application per email per job), `job_events` (status history, with what the applicant sees), `job_interviews`, `job_reports`.
-- Owner pages: `/app/jobs`, `/app/jobs/new`, `/app/jobs/<id>`, `/app/jobs/<id>/applicants`, `/app/jobs/<id>/applicants/<number>`, and Jobs in the dashboard sidebar.
+- Tables (migration 033): `job_posts` (the post; `jobs` was already taken by background tasks; contacts with "show on page" switches, form settings and up to 5 questions, status, Find jobs switch, approval, live until, posting and closing dates), `job_applications` (number, hashed tracking code, fields, answers, status, rating, notes; one confirmed application per email per job), `job_events` (status history, with what the applicant sees), `job_interviews`, `job_reports`.
+- Owner pages: `/dashboard/jobs`, `/dashboard/jobs/new`, `/dashboard/jobs/<number>`, `/dashboard/jobs/<number>/applicants`, `/dashboard/jobs/<number>/applicants/<seq>`, and Jobs in the dashboard sidebar.
+- Addresses: the job number identifies the job, so `/jobs/<any words>-1042` redirects to the current words; no table of old addresses is needed.
 - Public pages: `/jobs/<title-company-city-1042>` (job and form), `/track/<code>`, `/jobs`, `/jobs/<country>[/<city>]`, `/jobs/remote`, `/jobs/<job type>`, `/sitemap-jobs.xml`. Admin: `/admin/jobs`.
 
 ---
