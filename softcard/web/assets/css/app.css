@@ -712,9 +712,10 @@ dialog.modal[open] { animation: pop .18s ease-out; }
 /* =============================================================== account */
 
 .account-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 760px; }
-.kv { display: grid; grid-template-columns: 160px 1fr; gap: 12px 20px; font-size: 14.5px; }
+.kv { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr); gap: 12px 20px; font-size: 14.5px; }
 .kv dt { color: var(--muted); }
-.kv dd { margin: 0; color: var(--ink); font-weight: 500; }
+.kv dd { margin: 0; min-width: 0; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.kv dd code { word-break: break-all; }
 .signin-method { display: flex; align-items: flex-start; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .signin-method > img, .signin-method > .i { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--ink-3); }
 .signin-method > div { flex: 1; min-width: 0; }
