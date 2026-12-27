@@ -272,6 +272,11 @@ def create_admin_app(site_config, db: Database) -> Flask:
     def num(value) -> str:
         return "{:,}".format(value or 0)
 
+    @app.template_filter("money")
+    def money(amount, currency) -> str:
+        """An amount in the lowest unit (cents), as Paddle sends it: 1050, "USD" -> "$10.50"."""
+        return paddle.price_label(int(amount or 0), currency or "USD")
+
     # ------------------------------------------------------------- sign in
 
     @app.route("/login", methods=["GET", "POST"])
@@ -447,6 +452,19 @@ def create_admin_app(site_config, db: Database) -> Flask:
     def overview():
         return render_template("admin/overview.html", stats=repo.stats(db),
                                recent=repo.search_users(db, limit=8), site=site_url())
+
+    # ----------------------------------------------------------- analytics
+
+    @app.get("/analytics")
+    @manager_required
+    def analytics():
+        """Where sign-ups and income come from (analytics.py): the last months, then one month in detail."""
+        from datetime import datetime, timezone
+        months = repo.analytics_months(db, 6)
+        picked = request.args.get("month", "")
+        start = next((m["start"] for m in months if m["start"].strftime("%Y-%m") == picked), months[0]["start"])
+        return render_template("admin/analytics.html", months=months, start=start, month=repo.analytics_month(db, start),
+                               now=repo.analytics_now(db), today=datetime.now(timezone.utc))
 
     # --------------------------------------------------------------- users
 

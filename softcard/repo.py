@@ -200,6 +200,7 @@ def user_for_reset_token(db: Database, token_hash: str) -> Optional[Dict[str, An
 
 
 ACTIVE_SUBSCRIPTION = "status IN ('trialing', 'active', 'past_due')"
+PAID_SUBSCRIPTION = "status = 'active'"      # paid: no credits and no end date (plans.plan_info "unlimited")
 
 
 def _sync_premium(conn, user_id: int) -> None:
@@ -211,11 +212,11 @@ def _sync_premium(conn, user_id: int) -> None:
                  "FROM (SELECT u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
                  "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ") AS now_premium FROM users u WHERE u.id = %s) AS owner "
                  "WHERE p.user_id = %s", (user_id, user_id))
-    # Premium has no end: what was made on Basic stays live from now on.
+    # Paid Premium has no end: what was made on Basic or during the trial stays live from now on.
     for table in ("events", "invitations"):
         conn.execute("UPDATE " + table + " SET live_until = NULL WHERE user_id = %s AND live_until IS NOT NULL AND EXISTS ("
                      "SELECT 1 FROM users u WHERE u.id = %s AND (u.plan = 'premium' OR EXISTS (SELECT 1 FROM subscriptions s "
-                     "WHERE s.user_id = u.id AND s." + ACTIVE_SUBSCRIPTION + ")))", (user_id, user_id))
+                     "WHERE s.user_id = u.id AND s." + PAID_SUBSCRIPTION + ")))", (user_id, user_id))
 
 
 def set_plan(db: Database, user_id: int, plan: str) -> bool:
@@ -598,7 +599,9 @@ def user_summary(db: Database, user_id: int) -> Optional[Dict[str, Any]]:
                u.email_verified_at, u.password_hash IS NOT NULL AS has_password, u.google_sub IS NOT NULL AS has_google,
                count(p.id) AS profiles, count(p.id) FILTER (WHERE p.premium) AS premium_profiles,
                coalesce(sum(p.view_count), 0) AS views, max(p.updated_at) AS last_edit,
-               (SELECT count(*) FROM events e WHERE e.user_id = u.id) AS events, u.events_created
+               (SELECT count(*) FROM events e WHERE e.user_id = u.id) AS events, u.events_created,
+               u.signup_source, u.signup_detail, u.signup_page, u.referred_by,
+               (SELECT r.email FROM users r WHERE r.id = u.referred_by) AS referred_by_email
         FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.id = %s GROUP BY u.id
     """, (user_id,))
@@ -2232,3 +2235,182 @@ def admin_job_counts(db: Database) -> Dict[str, int]:
     return db.one("SELECT (SELECT count(*) FROM job_posts j JOIN users u ON u.id = j.user_id WHERE j.status IN ('open', 'paused') "
                   "AND j.listed AND j.approved_at IS NULL AND j.hidden_at IS NULL AND u.disabled_at IS NULL)::int AS to_check, "
                   "(SELECT count(DISTINCT job_id) FROM job_reports WHERE reviewed_at IS NULL)::int AS reported")
+
+
+# ======================================================= ANALYTICS (V3) AND REFERRALS (V4)
+
+def set_signup_source(db: Database, user_id: int, source: str, detail: str, page: str, referred_by: Optional[int]) -> None:
+    db.run("UPDATE users SET signup_source = %s, signup_detail = %s, signup_page = %s, referred_by = %s WHERE id = %s",
+           (source, detail, page, referred_by, user_id))
+
+
+def user_exists(db: Database, user_id: int) -> bool:
+    return db.one("SELECT 1 AS x FROM users WHERE id = %s", (user_id,)) is not None
+
+
+def subscription_interval(db: Database, paddle_id: str) -> str:
+    row = db.one("SELECT billing_interval FROM subscriptions WHERE paddle_subscription_id = %s", (paddle_id,))
+    return row["billing_interval"] if row else ""
+
+
+def subscription_user(db: Database, paddle_id: str) -> Optional[int]:
+    row = db.one("SELECT user_id FROM subscriptions WHERE paddle_subscription_id = %s", (paddle_id,))
+    return row["user_id"] if row else None
+
+
+def customer_ids(db: Database, user_id: int) -> List[str]:
+    """Paddle customers that have paid for this account."""
+    return [r["c"] for r in db.all("SELECT paddle_customer_id AS c FROM subscriptions WHERE user_id = %s UNION "
+                                   "SELECT paddle_customer_id FROM payments WHERE user_id = %s AND paddle_customer_id <> ''",
+                                   (user_id, user_id))]
+
+
+PAYMENT_FIELDS = ("paddle_transaction_id", "user_id", "kind", "paddle_subscription_id", "paddle_customer_id", "currency",
+                  "total", "tax", "fee", "earnings", "country", "paid_at")
+
+
+def add_payment(db: Database, p: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Save a payment once (by its transaction). The new row, or None if it was saved before."""
+    return db.one("INSERT INTO payments (" + ", ".join(PAYMENT_FIELDS) + ") VALUES (" + ", ".join(["%s"] * len(PAYMENT_FIELDS))
+                  + ") ON CONFLICT (paddle_transaction_id) DO NOTHING RETURNING " + ", ".join(PAYMENT_FIELDS),
+                  tuple(p[k] for k in PAYMENT_FIELDS))
+
+
+def mark_payment_refunded(db: Database, transaction_id: str) -> bool:
+    return db.one("UPDATE payments SET refunded_at = coalesce(refunded_at, now()) WHERE paddle_transaction_id = %s "
+                  "RETURNING id", (transaction_id,)) is not None
+
+
+def ensure_referral_code(db: Database, user_id: int, code: str) -> Optional[str]:
+    """The account's invite code; `code` is used if it has none yet. None when `code` is taken (try another)."""
+    try:
+        row = db.one("UPDATE users SET referral_code = coalesce(referral_code, %s) WHERE id = %s RETURNING referral_code",
+                     (code, user_id))
+    except UniqueViolation:
+        return None
+    return row["referral_code"] if row else None
+
+
+def user_by_referral_code(db: Database, code: str) -> Optional[int]:
+    row = db.one("SELECT id FROM users WHERE referral_code = %s AND disabled_at IS NULL", (code,))
+    return row["id"] if row else None
+
+
+def referred_by(db: Database, user_id: int) -> Optional[int]:
+    row = db.one("SELECT referred_by FROM users WHERE id = %s", (user_id,))
+    return row["referred_by"] if row else None
+
+
+def add_referral_credits(db: Database, user_id: int, n: int, transaction_id: str) -> bool:
+    return db.one("INSERT INTO credit_entries (user_id, delta, reason, ref) VALUES (%s, %s, 'referral', %s) "
+                  "ON CONFLICT (reason, ref) WHERE reason IN ('referral', 'referral_back') DO NOTHING RETURNING id",
+                  (user_id, n, transaction_id)) is not None
+
+
+def referral_entry(db: Database, transaction_id: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT user_id, delta FROM credit_entries WHERE reason = 'referral' AND ref = %s", (transaction_id,))
+
+
+def credit_balance(db: Database, user_id: int) -> int:
+    """The sum of the account's credit entries (without the free credits)."""
+    return db.one("SELECT coalesce(sum(delta), 0)::int AS n FROM credit_entries WHERE user_id = %s", (user_id,))["n"]
+
+
+def take_back_referral(db: Database, user_id: int, n: int, transaction_id: str) -> bool:
+    return db.one("INSERT INTO credit_entries (user_id, delta, reason, ref) VALUES (%s, %s, 'referral_back', %s) "
+                  "ON CONFLICT (reason, ref) WHERE reason IN ('referral', 'referral_back') DO NOTHING RETURNING id",
+                  (user_id, -n, transaction_id)) is not None
+
+
+def referral_stats(db: Database, user_id: int) -> Dict[str, int]:
+    """How many accounts joined with the link, how many of them have paid, and the credits earned."""
+    return db.one("SELECT (SELECT count(*) FROM users WHERE referred_by = %(u)s)::int AS joined, "
+                  "(SELECT count(DISTINCT p.user_id) FROM payments p JOIN users f ON f.id = p.user_id "
+                  " WHERE f.referred_by = %(u)s AND p.kind IN ('month', 'year') AND p.refunded_at IS NULL)::int AS paying, "
+                  "(SELECT coalesce(sum(delta), 0) FROM credit_entries WHERE user_id = %(u)s "
+                  " AND reason IN ('referral', 'referral_back'))::int AS credits", {"u": user_id})
+
+
+def analytics_months(db: Database, months: int = 6) -> List[Dict[str, Any]]:
+    """One row per calendar month (newest first): sign-ups, those who made something, trials, first payments,
+    income (per currency: a list of {currency, gross, earnings, refunds})."""
+    rows = db.all("""
+        WITH m AS (SELECT generate_series(date_trunc('month', now()) - make_interval(months => %s - 1),
+                                          date_trunc('month', now()), interval '1 month') AS start)
+        SELECT m.start,
+          (SELECT count(*) FROM users u WHERE u.created_at >= m.start AND u.created_at < m.start + interval '1 month')::int AS signups,
+          (SELECT count(*) FROM users u WHERE u.created_at >= m.start AND u.created_at < m.start + interval '1 month' AND (
+              EXISTS (SELECT 1 FROM profiles x WHERE x.user_id = u.id) OR EXISTS (SELECT 1 FROM events x WHERE x.user_id = u.id)
+              OR EXISTS (SELECT 1 FROM invitations x WHERE x.user_id = u.id) OR EXISTS (SELECT 1 FROM job_posts x WHERE x.user_id = u.id)))::int AS made,
+          (SELECT count(*) FROM subscriptions s WHERE s.created_at >= m.start AND s.created_at < m.start + interval '1 month')::int AS trials,
+          (SELECT count(*) FROM (SELECT user_id, min(paid_at) AS first FROM payments WHERE kind IN ('month', 'year')
+                                 AND user_id IS NOT NULL GROUP BY user_id) f
+             WHERE f.first >= m.start AND f.first < m.start + interval '1 month')::int AS first_paid,
+          (SELECT count(*) FROM payments p WHERE p.kind = 'credits' AND p.paid_at >= m.start AND p.paid_at < m.start + interval '1 month')::int AS packs,
+          (SELECT count(*) FROM subscriptions s WHERE s.status = 'canceled' AND s.updated_at >= m.start
+             AND s.updated_at < m.start + interval '1 month')::int AS cancelled
+        FROM m ORDER BY m.start DESC""", (months,))
+    money = db.all("SELECT date_trunc('month', paid_at) AS start, currency, sum(total)::bigint AS gross, "
+                   "sum(earnings)::bigint AS earnings, coalesce(sum(total) FILTER (WHERE refunded_at IS NOT NULL), 0)::bigint AS refunds "
+                   "FROM payments WHERE paid_at >= date_trunc('month', now()) - make_interval(months => %s - 1) "
+                   "GROUP BY 1, 2 ORDER BY 2", (months,))
+    for r in rows:
+        r["money"] = [x for x in money if x["start"] == r["start"]]
+    return rows
+
+
+def analytics_month(db: Database, start: Any) -> Dict[str, Any]:
+    """The details of one month (start = its first day): sign-ups and income per source, income per product and
+    per country, and the steps of the accounts that signed up that month."""
+    end = "(%(s)s::timestamptz + interval '1 month')"
+    p = {"s": start}
+    sources = db.all("""
+        SELECT coalesce(nullif(u.signup_source, ''), 'unknown') AS source, count(*)::int AS signups,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id))::int AS trials,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM payments x WHERE x.user_id = u.id AND x.kind IN ('month', 'year')))::int AS paying
+        FROM users u WHERE u.created_at >= %(s)s AND u.created_at < """ + end + """ GROUP BY 1 ORDER BY 2 DESC, 1""", p)
+    income_sources = db.all("""
+        SELECT coalesce(nullif(u.signup_source, ''), 'unknown') AS source, x.currency, count(*)::int AS payments,
+               sum(x.total)::bigint AS gross, sum(x.earnings)::bigint AS earnings
+        FROM payments x LEFT JOIN users u ON u.id = x.user_id
+        WHERE x.paid_at >= %(s)s AND x.paid_at < """ + end + """ GROUP BY 1, 2 ORDER BY 4 DESC""", p)
+    products = db.all("SELECT kind, currency, count(*)::int AS payments, sum(total)::bigint AS gross, sum(fee)::bigint AS fee, "
+                      "sum(tax)::bigint AS tax, sum(earnings)::bigint AS earnings FROM payments WHERE paid_at >= %(s)s AND paid_at < "
+                      + end + " GROUP BY 1, 2 ORDER BY 4 DESC", p)
+    countries = db.all("SELECT coalesce(nullif(country, ''), '?') AS country, currency, count(*)::int AS payments, "
+                       "sum(total)::bigint AS gross FROM payments WHERE paid_at >= %(s)s AND paid_at < " + end
+                       + " GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 30", p)
+    pages = db.all("SELECT coalesce(nullif(signup_page, ''), 'unknown') AS page, count(*)::int AS signups FROM users "
+                   "WHERE created_at >= %(s)s AND created_at < " + end + " GROUP BY 1 ORDER BY 2 DESC", p)
+    steps = db.one("""
+        SELECT count(*)::int AS signups,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM profiles x WHERE x.user_id = u.id))::int AS profile,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM events x WHERE x.user_id = u.id))::int AS event,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM invitations x WHERE x.user_id = u.id))::int AS invitation,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM job_posts x WHERE x.user_id = u.id))::int AS job,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id))::int AS trial,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM payments x WHERE x.user_id = u.id AND x.kind IN ('month', 'year')))::int AS paid,
+          count(*) FILTER (WHERE (SELECT x.kind FROM payments x WHERE x.user_id = u.id AND x.kind IN ('month', 'year')
+                                  ORDER BY x.paid_at LIMIT 1) = 'year')::int AS yearly,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM payments x WHERE x.user_id = u.id AND x.kind = 'credits'))::int AS packs,
+          count(*) FILTER (WHERE u.referred_by IS NOT NULL)::int AS invited
+        FROM users u WHERE u.created_at >= %(s)s AND u.created_at < """ + end, p)
+    return {"sources": sources, "income_sources": income_sources, "products": products, "countries": countries,
+            "pages": pages, "steps": steps}
+
+
+def analytics_now(db: Database) -> Dict[str, Any]:
+    """Premium customers now, and the monthly recurring revenue from their latest payments (per currency)."""
+    counts = db.one("SELECT count(*) FILTER (WHERE status = 'trialing')::int AS trial, "
+                    "count(*) FILTER (WHERE status IN ('active', 'past_due') AND billing_interval = 'month')::int AS monthly, "
+                    "count(*) FILTER (WHERE status IN ('active', 'past_due') AND billing_interval = 'year')::int AS yearly, "
+                    "count(*) FILTER (WHERE status IN ('active', 'past_due') AND scheduled_cancel_at IS NOT NULL)::int AS ending, "
+                    "(SELECT count(*) FROM users WHERE plan = 'premium')::int AS complimentary FROM subscriptions")
+    mrr = db.all("""
+        SELECT currency, sum(CASE WHEN kind = 'year' THEN total / 12.0 ELSE total END)::bigint AS gross,
+               sum(CASE WHEN kind = 'year' THEN earnings / 12.0 ELSE earnings END)::bigint AS earnings
+        FROM (SELECT DISTINCT ON (p.paddle_subscription_id) p.* FROM payments p
+              JOIN subscriptions s ON s.paddle_subscription_id = p.paddle_subscription_id
+              WHERE s.status IN ('active', 'past_due') AND p.kind IN ('month', 'year') AND p.refunded_at IS NULL
+              ORDER BY p.paddle_subscription_id, p.paid_at DESC) last GROUP BY 1 ORDER BY 1""")
+    return {"counts": counts, "mrr": mrr}

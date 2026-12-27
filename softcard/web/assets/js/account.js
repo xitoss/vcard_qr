@@ -58,6 +58,15 @@
     });
   }
 
+  // "Invite friends": copy the invite link.
+  var invite = $('invite-copy');
+  if (invite) {
+    invite.addEventListener('click', async function () {
+      var ok = await QC.copyText(invite.getAttribute('data-copy'));
+      QC.toast(ok ? 'Invite link copied' : 'Could not copy. Select the link and copy it manually.', ok ? '' : 'error');
+    });
+  }
+
   var pwForm = $('password-form');
   if (pwForm) {
     pwForm.addEventListener('submit', function (e) {

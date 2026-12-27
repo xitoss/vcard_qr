@@ -32,6 +32,7 @@ You can do this days before the release. It doesn't change the website.
 - [x] There are five live prices: monthly and yearly **with** the trial, monthly and yearly **without** it, and the sponsorship ([C4](pg_instructions.md#c4-products-and-prices)). Their IDs are in your Live list.
 - [x] The live API key has all five permissions ([A7](pg_instructions.md#a7-create-the-api-key)): Customer portal sessions **Write**, Subscriptions **Write**, Customers **Write**, Prices **Read**, Transactions **Read**. If you can't add the missing ones to your key, create a new key and keep the old one until part 5 is done.
 - [x] The webhook destination has all nine events, `transaction.completed` too ([C7](pg_instructions.md#c7-webhook)).
+- [ ] Since V3/V4: the destination also has `adjustment.created` and `adjustment.updated` (refunds), and the API key may have **Addresses Read** too (the buyer's country in **Analytics**; without it the country shows as "?").
 
 Leave the default payment link as it is. It changes in part 5.
 

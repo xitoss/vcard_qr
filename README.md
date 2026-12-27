@@ -42,6 +42,12 @@ Every account starts on **Basic**. An account is **Premium** while it has an act
 
 The numbers in this table are the defaults: a manager changes them in the admin panel under **Settings > Usage** (profiles per plan, free credits, changes per event or invitation, days a Basic event or invitation stays live). There is no "Made with Softcard" on any plan.
 
+**Analytics (admin panel, managers).** `/analytics` shows where sign-ups and income come from (`softcard/analytics.py`): month by month (sign-ups, accounts that made something, trials, first payments, credit packs, cancellations, income and earnings), and for one month the sign-ups per source and first page, the steps of that month's accounts, and income per product, source and country. The source comes from a first-party cookie (`qrc_from`, 30 days) set on a visitor's first public page: `?ref=` on Softcard's own links, Google Ads (`gclid`), `utm_source`, the referring site, or direct. It is copied onto the account at sign-up. Payments are saved from `transaction.completed` (and the daily check) in `payments`, refunds from `adjustment.*`.
+
+**Invite friends.** Each account has an invite link `/r/<code>` on the Account page (`softcard/referrals.py`). An account made within 30 days of opening it is saved as invited by its owner. Each Premium payment of an invited account gives the inviter 1 credit per month paid (1 for monthly, 12 for yearly); the trial and credit packs give nothing, a payment from the inviter's own Paddle customer gives nothing, and a refund takes back what isn't used yet.
+
+**Free trial.** During the 7-day trial the account has every Premium feature, except that events, invitations and jobs follow the Basic rules: each new one uses a credit and stays live for the Basic number of days. Unlimited use starts with the first payment (the subscription becomes `active`): what was made before then loses its end. Credits used during the trial aren't given back. Complimentary Premium is unlimited at once. A subscription whose payment failed (`past_due`) keeps Premium but uses credits until the payment goes through. In the code: `plan_info["unlimited"]` and `plan_info["trial"]` in `softcard/plans.py`.
+
 The server enforces the plan. `profiles.premium` follows the owner's current Premium status: when Premium ends, premium content and the QR design are kept but hidden (the plain QR code is shown), and they come back when the account is Premium again.
 
 ## The profile page

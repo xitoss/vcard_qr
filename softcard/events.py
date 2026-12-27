@@ -495,7 +495,7 @@ def api_create():
     try:
         e = repo.create_event(db(), user["id"], usage.cost(user, "event"), usage.free_credits(), d, cover)
     except repo.QuotaReached:
-        return api_error("You have no credits left for a new event. Upgrade to Premium to create as many as you like.", 403)
+        return api_error(usage.no_credits(user, "event"), 403)
     if body.get("notify") is False:
         repo.set_event_notify(db(), user["id"], e["slug"], False)
     current_app.logger.info("user %s created event %s", user["id"], e["slug"])

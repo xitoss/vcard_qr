@@ -75,6 +75,8 @@ def _apply_payment(txn: Dict[str, Any]) -> str:
     result = usage.handle_purchase("check:%s" % txn.get("id"), "transaction.checked", txn)
     if result is None:
         result = sponsors.handle_transaction("check:%s" % txn.get("id"), "transaction.checked", txn)
+    from .billing import record_payment
+    record_payment(txn)
     if result is not None:
         return result
     sub_id = str(txn.get("subscription_id") or "")
