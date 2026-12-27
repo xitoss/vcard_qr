@@ -1,8 +1,8 @@
 {% from "_macros.html" import icon, datetime_field %}
 {% extends "base.html" %}
 {% block title %}{{ "Change job" if job else "New job" }} · Softcard{% endblock %}
-{% macro show_switch(key, on) -%}
-<label class="check check-sm job-show"><input type="checkbox" name="show_{{ key }}"{% if on %} checked{% endif %}> Show on job page</label>
+{% macro show_switch(key, on, label) -%}
+<label class="job-chip-check"><input type="checkbox" name="show_{{ key }}"{% if on %} checked{% endif %}> <span>{{ label }}</span></label>
 {%- endmacro %}
 {% block content %}
 {% set published = job and job.published_at %}
@@ -27,7 +27,7 @@
       <h2 class="editor-sub">The job</h2>
       <div class="field">
         <label for="f-title">Job title</label>
-        <input class="input" id="f-title" name="title" type="text" maxlength="{{ limits.title }}" required value="{{ job.title if job }}" aria-describedby="e-title" placeholder="For example: Office assistant, Sales executive">
+        <input class="input" id="f-title" name="title" type="text" autocomplete="off" maxlength="{{ limits.title }}" required value="{{ job.title if job }}" aria-describedby="e-title" placeholder="For example: Office assistant, Sales executive">
         <p class="field-error" id="e-title" hidden></p>
       </div>
       <div class="grid-2">
@@ -58,7 +58,7 @@
       <div class="grid-2">
         <div class="field">
           <label for="f-city">City <span class="muted" data-remote-optional{% if workplace != 'remote' %} hidden{% endif %}>(optional)</span></label>
-          <input class="input" id="f-city" name="city" type="text" maxlength="{{ limits.city }}" value="{{ job.city if job }}" aria-describedby="e-city" placeholder="For example: Dhaka">
+          <input class="input" id="f-city" name="city" type="text" autocomplete="off" maxlength="{{ limits.city }}" value="{{ job.city if job }}" aria-describedby="e-city" placeholder="For example: Dhaka">
           <p class="field-error" id="e-city" hidden></p>
         </div>
         <div class="field">
@@ -171,7 +171,7 @@
       <h2 class="editor-sub">Company</h2>
       <div class="field">
         <label for="f-company">Company name</label>
-        <input class="input" id="f-company" name="company" type="text" maxlength="{{ limits.company }}" required value="{{ job.company if job else company }}" aria-describedby="e-company" placeholder="Your Company Name">
+        <input class="input" id="f-company" name="company" type="text" autocomplete="organization" maxlength="{{ limits.company }}" required value="{{ job.company if job else company }}" aria-describedby="e-company" placeholder="Your Company Name">
         <p class="field-error" id="e-company" hidden></p>
       </div>
       <div class="field">
@@ -189,46 +189,41 @@
       </div>
       <div class="field">
         <label for="f-company_site">Website <span class="muted">(optional)</span></label>
-        <input class="input" id="f-company_site" name="company_site" type="url" inputmode="url" value="{{ job.company_site if job }}" aria-describedby="e-company_site" placeholder="yourcompany.com">
+        <input class="input" id="f-company_site" name="company_site" type="url" autocomplete="url" inputmode="url" value="{{ job.company_site if job }}" aria-describedby="e-company_site" placeholder="yourcompany.com">
         <p class="field-error" id="e-company_site" hidden></p>
       </div>
       <div class="field">
         <label for="f-company_about">About the company <span class="muted">(optional)</span></label>
-        <textarea class="textarea" id="f-company_about" name="company_about" rows="3" maxlength="{{ limits.about }}" aria-describedby="e-company_about">{{ job.company_about if job }}</textarea>
+        <textarea class="textarea" id="f-company_about" name="company_about" rows="3" autocomplete="off" maxlength="{{ limits.about }}" aria-describedby="e-company_about">{{ job.company_about if job }}</textarea>
         <p class="field-error" id="e-company_about" hidden></p>
       </div>
 
       <h2 class="editor-sub">Contact</h2>
-      <p class="help">All the details you fill in are in your messages to applicants and on their tracking page. Choose which ones are also on the job page.</p>
       <div class="grid-2">
         <div class="field">
           <label for="f-contact_name">Contact person</label>
-          <input class="input" id="f-contact_name" name="contact_name" type="text" maxlength="{{ limits.name }}" required value="{{ c.name }}" aria-describedby="e-contact_name" placeholder="Your Name">
-          {{ show_switch("name", show.name) }}
+          <input class="input" id="f-contact_name" name="contact_name" type="text" autocomplete="name" maxlength="{{ limits.name }}" required value="{{ c.name }}" aria-describedby="e-contact_name" placeholder="Your Name">
           <p class="field-error" id="e-contact_name" hidden></p>
         </div>
         <div class="field">
           <label for="f-contact_title">Their job title <span class="muted">(optional)</span></label>
-          <input class="input" id="f-contact_title" name="contact_title" type="text" maxlength="{{ limits.name }}" value="{{ c.title }}" aria-describedby="e-contact_title" placeholder="For example: HR manager">
+          <input class="input" id="f-contact_title" name="contact_title" type="text" autocomplete="organization-title" maxlength="{{ limits.name }}" value="{{ c.title }}" aria-describedby="e-contact_title" placeholder="For example: HR manager">
           <p class="field-error" id="e-contact_title" hidden></p>
         </div>
         <div class="field">
           <label for="f-contact_email">Email</label>
-          <input class="input" id="f-contact_email" name="contact_email" type="email" maxlength="254" required value="{{ c.email if job else user.email }}" aria-describedby="e-contact_email">
-          {{ show_switch("email", show.email) }}
+          <input class="input" id="f-contact_email" name="contact_email" type="email" autocomplete="email" maxlength="254" required value="{{ c.email if job else user.email }}" aria-describedby="e-contact_email">
           <p class="field-error" id="e-contact_email" hidden></p>
         </div>
         <div class="field">
           <label for="f-contact_phone">Tel <span class="muted">(optional)</span></label>
-          <input class="input" id="f-contact_phone" name="contact_phone" type="tel" maxlength="30" value="{{ c.phone }}" aria-describedby="e-contact_phone" placeholder="With the country code, for example +880…">
-          {{ show_switch("phone", show.phone) }}
+          <input class="input" id="f-contact_phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" value="{{ c.phone }}" aria-describedby="e-contact_phone" placeholder="With the country code, for example +880…">
           <p class="field-error" id="e-contact_phone" hidden></p>
         </div>
         <div class="field">
           <label for="f-contact_whatsapp">WhatsApp <span class="muted">(optional)</span></label>
-          <input class="input" id="f-contact_whatsapp" name="contact_whatsapp" type="tel" maxlength="30" value="{{ c.whatsapp if not c.whatsapp_same }}" aria-describedby="e-contact_whatsapp"{% if c.whatsapp_same %} disabled{% endif %}>
+          <input class="input" id="f-contact_whatsapp" name="contact_whatsapp" type="tel" autocomplete="off" maxlength="30" value="{{ c.whatsapp if not c.whatsapp_same }}" aria-describedby="e-contact_whatsapp"{% if c.whatsapp_same %} disabled{% endif %}>
           <label class="check check-sm"><input type="checkbox" id="f-whatsapp_same"{% if c.whatsapp_same %} checked{% endif %}> Same as tel</label>
-          {{ show_switch("whatsapp", show.whatsapp) }}
           <p class="field-error" id="e-contact_whatsapp" hidden></p>
         </div>
         <div class="field">
@@ -237,10 +232,16 @@
             <option value="">None</option>
             {% for p in profiles %}<option value="{{ p.slug }}"{% if job and job.profile_id == p.id %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
           </select>
-          {{ show_switch("profile", show.profile) }}
           <p class="field-error" id="e-profile" hidden></p>
         </div>
       </div>
+      <fieldset class="job-show-set">
+        <legend class="label">Show on the job page</legend>
+        <div class="job-chip-row">
+          {{ show_switch("name", show.name, "Contact person") }}{{ show_switch("email", show.email, "Email") }}{{ show_switch("phone", show.phone, "Tel") }}{{ show_switch("whatsapp", show.whatsapp, "WhatsApp") }}{{ show_switch("profile", show.profile, "Softcard profile") }}
+        </div>
+        <p class="help">Everyone can see what you tick here. Applicants get all your contact details on their tracking page and in your messages.</p>
+      </fieldset>
       <h2 class="editor-sub">Application form</h2>
       <p class="help">Applicants always give their full name, email, phone, current city and total experience. Choose what else to ask. Never ask for money, ID numbers or bank details.</p>
       <div class="job-form-fields">
@@ -284,7 +285,7 @@
     {% if not published %}
     <div class="card-body job-listed-row">
       <label class="check job-listed"><input type="checkbox" name="listed"{% if not job or job.listed %} checked{% endif %}>
-        <span><strong>Show in Find jobs and on Google</strong><span class="help">People looking for work can find the job in <a href="/jobs" target="_blank" rel="noopener">Find jobs</a> and in search engines. Off: only people with the link or QR code can find it. You can change this later.</span></span></label>
+        <span><strong>Show in Find jobs and on Google</strong><span class="help">People looking for work can find the job in <a href="/jobs" target="_blank" rel="noopener">Find jobs</a> and in search engines. Off: only people with the link or QR code can find it. Your first job is checked by Softcard before it appears there. You can change this later.</span></span></label>
     </div>
     {% endif %}
     <div class="card-foot btn-row">

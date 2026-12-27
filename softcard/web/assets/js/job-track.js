@@ -183,17 +183,31 @@
     }
     var x = M + qrSize + 32, width = W - M - x;
     ctx.font = '700 ' + s(22) + 'px ' + FONT;
-    ctx.fillText('Scan the QR code to check your application status', x, top + 20, width);
+    ctx.fillText('Scan the QR code or click the link to check your application status', x, top + 20, width);
+    // The tracking link, blue and underlined. The PDF makes it and the QR code clickable.
+    var links = [[M, top, qrSize, qrSize]], ly = top + 20 + s(38), lsize = s(18);
+    ctx.font = lsize + 'px ' + FONT;
+    ctx.fillStyle = '#1d4ed8';
+    lines(ctx, doc.qr, width).forEach(function (l) {
+      var lw = ctx.measureText(l).width;
+      ctx.fillText(l, x, ly);
+      ctx.fillRect(x, ly + Math.round(lsize * 1.2), lw, 1.5);
+      links.push([x, ly - 4, lw, lsize + 12]);
+      ly += s(26);
+    });
     ctx.font = s(19) + 'px ' + FONT;
     ctx.fillStyle = MUTED;
-    var notes = ['Keep this document private. Anyone who scans the code can see your application status.',
+    out.canvas.links = links;
+    var notes = ['Keep this document private. Anyone with the code or the link can see your application status.',
       'This confirms that the application was submitted. It is not a job offer.', 'Made with Softcard · softcard.online'];
-    var ny = top + 20 + s(42);
+    var ny = ly + s(10);
     notes.forEach(function (t) { lines(ctx, t, width).forEach(function (l) { ctx.fillText(l, x, ny); ny += s(28); }); ny += s(8); });
     return out.canvas;
   }
 
   async function pdf(canvas) {
+    var links = canvas.links || [], kx = 595.28 / canvas.width, ky = 841.89 / canvas.height;
+    var pdfText = function (t) { return '(' + String(t).replace(/[\\()]/g, '\\$&').replace(/[^\x20-\x7e]/g, '') + ')'; };
     var jpeg = new Uint8Array(await (await new Promise(function (ok) { canvas.toBlob(ok, 'image/jpeg', 0.92); })).arrayBuffer());
     var enc = new TextEncoder(), parts = [], length = 0, offsets = [];
     var put = function (x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); length += b.length; };
@@ -208,14 +222,20 @@
     put(new Uint8Array([226, 227, 207, 211, 10]));
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
     obj(2, '<< /Type /Pages /Count 1 /Kids [3 0 R] >>');
-    obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im 5 0 R >> >> /Contents 4 0 R >>');
+    obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im 5 0 R >> >> /Contents 4 0 R' +
+      (links.length ? ' /Annots [' + links.map(function (_, i) { return (6 + i) + ' 0 R'; }).join(' ') + ']' : '') + ' >>');
     obj(4, '<< /Length ' + content.length + ' >>', content);
     obj(5, '<< /Type /XObject /Subtype /Image /Width ' + canvas.width + ' /Height ' + canvas.height +
       ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>', jpeg);
-    var start = length;
-    put('xref\n0 6\n0000000000 65535 f \n');
-    for (var i = 1; i <= 5; i++) put(('000000000' + offsets[i]).slice(-10) + ' 00000 n \n');
-    put('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF\n');
+    links.forEach(function (r, i) {
+      var x1 = (r[0] * kx).toFixed(2), y1 = ((canvas.height - r[1] - r[3]) * ky).toFixed(2);
+      var x2 = ((r[0] + r[2]) * kx).toFixed(2), y2 = ((canvas.height - r[1]) * ky).toFixed(2);
+      obj(6 + i, '<< /Type /Annot /Subtype /Link /Rect [' + x1 + ' ' + y1 + ' ' + x2 + ' ' + y2 + '] /Border [0 0 0] /A << /S /URI /URI ' + pdfText(doc.qr) + ' >> >>');
+    });
+    var count = 6 + links.length, start = length;
+    put('xref\n0 ' + count + '\n0000000000 65535 f \n');
+    for (var i = 1; i < count; i++) put(('000000000' + offsets[i]).slice(-10) + ' 00000 n \n');
+    put('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF\n');
     return new Blob(parts, { type: 'application/pdf' });
   }
 
@@ -236,4 +256,5 @@
     busy(pdfBtn, false);
   });
   window.SoftcardTrack.renderDocument = render;
+  window.SoftcardTrack.makePdf = function () { return pdf(render()); };
 })();

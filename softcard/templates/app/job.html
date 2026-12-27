@@ -19,6 +19,7 @@
 
   {% if error %}<div class="alert alert-warn" role="alert">{{ icon("alert") }}<span>Saved, but not published: {{ error }}</span></div>
   {% elif saved %}<div class="alert alert-ok" role="status">{{ icon("check") }}<span>Saved.</span></div>{% endif %}
+  {% if j.listed and not j.approved_at and not j.hidden_at and j.state in ("open", "paused") %}<div class="alert alert-info" role="status">{{ icon("info") }}<span><strong>Not in Find jobs yet.</strong> The first job of an account is checked by Softcard before it appears in Find jobs and on Google. This usually takes less than a day. The link and QR code already work, so you can share the job now.</span></div>{% endif %}
 
   <section class="card job-status-card" aria-labelledby="status-title">
     <div class="card-body">
@@ -126,7 +127,7 @@
         <div class="card-body stack">
           <label class="check check-top"><input type="checkbox" id="job-listed" data-number="{{ j.number }}"{% if j.listed %} checked{% endif %}><span><strong>Show in Find jobs and on Google</strong><br>Off: only people with the link or QR code can find the job.</span></label>
           {% if j.listed and j.hidden_at %}<p class="help">Hidden from Find jobs after reports, until Softcard checks it.</p>
-          {% elif j.listed and not j.approved_at and j.state != "draft" %}<p class="help">Waiting for a quick check by Softcard: the first job of an account appears in Find jobs after that. The link already works.</p>{% endif %}
+          {% elif j.listed and not j.approved_at and j.state != "draft" %}<p class="help">Waiting for a check by Softcard, see the note at the top.</p>{% endif %}
           <button type="button" class="btn btn-danger-ghost" data-action="delete">{{ icon("trash", "i-sm") }} Delete the job</button>
         </div>
       </section>
