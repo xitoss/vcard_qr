@@ -14,7 +14,7 @@
  * came from, so an area (skin, hair, top, trousers, shoes) can be recoloured. Any head works on any
  * body: the head is bound to the body's bones with the head's own inverse bind matrices.
  *
- * look: { character, gender, head, skin (0-5), hair, hijab (a colour or ''), wheelchair, colour, outfit }
+ * look: { character, gender, head, skin (0-5), hair, hijab (a colour or ''), wheelchair, colour, outfit, theme }
  */
 
 // Skin tones, lightest first. One setting colours the head, neck and hands together.
@@ -759,6 +759,18 @@ export async function start(T, box, opts) {
   disc.position.y = -0.002;
   disc.renderOrder = -1;
   scene.add(disc);
+  var plainFloor = disc.material, place = null, placeName = '';
+  // the theme: its floor and the things around the character (THEMES)
+  function setTheme(name) {
+    if (!THEMES[name]) name = 'simple';
+    if (name === placeName) return;
+    var theme = THEMES[name];
+    if (place) { scene.remove(place); place = null; }
+    disc.material = name === 'simple' ? plainFloor : softDisc(T, theme.floor[0], theme.floor[1]);
+    disc.scale.setScalar(theme.floor[2] / 0.5);
+    if (theme.make) { place = theme.make(shapes); scene.add(place); }
+    placeName = name;
+  }
 
   // ---- loading models: each file once ----
   var files = {};
@@ -852,6 +864,7 @@ export async function start(T, box, opts) {
     look = Object.assign(look, next || {});
     if (look.gender && bodyFor(look).model !== body.model) look.gender = body.model.indexOf('female') === 0 ? 'female' : 'male';
     await setHead(look.head || '');
+    setTheme(look.theme);
     var dressed = Object.assign({}, look, { outfit: look.outfit || character.tint || '' });
     paint(T, [bodyMesh], body, dressed, BODY_SKIN[body.model].concat(body.skin || []), null);
     paint(T, [head], body, dressed, null, HEAD[headName]);
@@ -1029,6 +1042,98 @@ export async function start(T, box, opts) {
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     }
   };
+}
+
+// ---- themes: where the character stands (alive.py THEMES; the page background is in alive.css) ----
+// floor: the soft round floor under the character. Everything else is made from simple shapes, kept
+// behind and beside the character, so it never covers it.
+export var THEMES = {
+  simple: { floor: ['#ffffff', 0.35, 0.5] },
+  office: { floor: ['#d9b98f', 0.75, 0.62], make: office },
+  park: { floor: ['#8cc36b', 0.8, 0.75], make: park }
+};
+// a round soft-edged floor: the colour fades out towards the edge
+function softDisc(T, colour, opacity) {
+  var c = document.createElement('canvas');
+  c.width = c.height = 128;
+  var g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.6, 'rgba(255,255,255,0.85)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: opacity, depthWrite: false, alphaMap: new T.CanvasTexture(c) });
+}
+function office(s) {
+  var g = s.group(), T = s.T;
+  // the window on the wall behind, with the sky in it
+  var w = s.group();
+  s.add(w, s.box(0.62, 0.5, 0.03, 0.01), '#f8f4ee');
+  s.add(w, s.box(0.56, 0.44, 0.012), '#bfe3f5', 0, 0, 0.012);
+  s.add(w, s.box(0.56, 0.018, 0.02), '#f8f4ee', 0, 0, 0.018);
+  s.add(w, s.box(0.018, 0.44, 0.02), '#f8f4ee', 0, 0, 0.018);
+  s.add(w, s.box(0.68, 0.03, 0.08, 0.008), '#efe6d8', 0, -0.26, 0.03);
+  s.add(w, s.ball(0.05), '#ffffff', -0.15, 0.1, 0.014).scale.set(1.6, 0.6, 0.2);
+  s.add(w, s.ball(0.04), '#ffffff', 0.14, -0.08, 0.014).scale.set(1.8, 0.6, 0.2);
+  w.position.set(-0.5, 0.66, -1.1);
+  g.add(w);
+  // the desk with a screen, a lamp and a mug
+  var d = s.group(), wood = '#b98a5e';
+  s.add(d, s.box(0.62, 0.03, 0.3, 0.01), wood, 0, 0.36, 0);
+  [-0.28, 0.28].forEach(function (x) { s.add(d, s.box(0.03, 0.36, 0.26, 0.006), '#9c7148', x, 0.18, 0); });
+  s.add(d, s.box(0.22, 0.14, 0.012, 0.006), '#2b2f3a', 0.06, 0.48, -0.06);
+  s.add(d, s.box(0.2, 0.12, 0.004), '#9ad0ec', 0.06, 0.48, -0.053);
+  s.add(d, s.box(0.02, 0.06, 0.02), '#2b2f3a', 0.06, 0.4, -0.07);
+  s.add(d, s.cylinder(0.022, 0.02, 0.05, 16), '#ffffff', -0.2, 0.4, 0.05);
+  s.add(d, s.cylinder(0.04, 0.05, 0.012, 16), '#334155', -0.17, 0.381, -0.08);
+  s.add(d, s.cylinder(0.006, 0.006, 0.16, 8), '#334155', -0.17, 0.46, -0.08, 0, 0, 0.25);
+  s.add(d, s.cylinder(0.02, 0.05, 0.05, 16), '#f59e0b', -0.2, 0.54, -0.08, 0, 0, -0.5);
+  d.position.set(0.62, 0, -0.62); d.rotation.y = -0.35;
+  g.add(d);
+  // the plant in a pot
+  var p = s.group();
+  s.add(p, s.cylinder(0.075, 0.06, 0.13, 20), '#e2725b', 0, 0.065, 0);
+  s.add(p, s.cylinder(0.078, 0.078, 0.02, 20), '#c95f49', 0, 0.13, 0);
+  [[0, 0.26, 0, 0.09], [-0.05, 0.2, 0.03, 0.07], [0.055, 0.21, -0.02, 0.07], [0.01, 0.33, 0.01, 0.06]].forEach(function (b) {
+    s.add(p, new T.IcosahedronGeometry(b[3], 0), '#3f9b5a', b[0], b[1], b[2]);
+  });
+  p.position.set(-0.5, 0, -0.3);
+  g.add(p);
+  return g;
+}
+function park(s) {
+  var g = s.group(), T = s.T;
+  // the path from the back to the front, fading at both ends
+  var c = document.createElement('canvas');
+  c.width = 16; c.height = 128;
+  var x = c.getContext('2d'), grad = x.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0)'); grad.addColorStop(0.25, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.8, 'rgba(255,255,255,1)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = grad; x.fillRect(0, 0, 16, 128);
+  var path = new T.Mesh(new T.PlaneGeometry(0.46, 3), new T.MeshBasicMaterial({ color: '#eadcb8', transparent: true, depthWrite: false, alphaMap: new T.CanvasTexture(c) }));
+  path.rotation.x = -Math.PI / 2; path.position.set(0, 0.001, -1.1);    // drawn after the grass
+  g.add(path);
+  // trees
+  [[-0.7, -0.9, 1], [0.78, -1.35, 1.15], [-0.25, -2.1, 0.9]].forEach(function (t) {
+    var tree = s.group();
+    s.add(tree, s.cylinder(0.035, 0.05, 0.4, 10), '#8a5a2b', 0, 0.2, 0);
+    [[0, 0.5, 0, 0.2], [-0.12, 0.42, 0.04, 0.14], [0.13, 0.44, -0.02, 0.15], [0.02, 0.64, 0.02, 0.13]].forEach(function (b) {
+      s.add(tree, new T.IcosahedronGeometry(b[3], 1), '#4f9d4a', b[0], b[1], b[2]);
+    });
+    tree.position.set(t[0], 0, t[1]); tree.scale.setScalar(t[2]);
+    g.add(tree);
+  });
+  // a bench
+  var b = s.group(), wood = '#b5733b', iron = '#3a3f4b';
+  s.add(b, s.box(0.5, 0.025, 0.12, 0.006), wood, 0, 0.17, 0);
+  s.add(b, s.box(0.5, 0.06, 0.02, 0.006), wood, 0, 0.27, -0.06);
+  [-0.21, 0.21].forEach(function (x) {
+    s.add(b, s.box(0.02, 0.17, 0.1), iron, x, 0.085, 0);
+    s.add(b, s.box(0.02, 0.14, 0.02), iron, x, 0.24, -0.06);
+  });
+  b.position.set(0.55, 0, -0.55); b.rotation.y = -0.4;
+  g.add(b);
+  // bushes and flowers
+  [[-0.45, -0.35, 0.09], [0.38, 0.05, 0.06]].forEach(function (q) { s.add(g, s.ball(q[2]), '#5aa84f', q[0], q[2] * 0.6, q[1]).scale.y = 0.75; });
+  [[-0.36, -0.22, '#f472b6'], [-0.52, -0.25, '#facc15'], [0.45, 0.12, '#f87171']].forEach(function (f) { s.add(g, s.ball(0.022), f[2], f[0], 0.1, f[1]); });
+  return g;
 }
 
 // ---- hair that shares its colour area with the eyes: the eyes and mouth sit flat on the front of
