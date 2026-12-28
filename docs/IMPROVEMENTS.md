@@ -1225,3 +1225,208 @@ Kept aside for later, to study. Not planned yet.
 - Reviews: ask the first happy customers for a review (Google or Trustpilot), by a personal email from the owner, not an automatic one.
 - Ask Paddle for a lower fee on small prices (see "Prices, no code needed" above).
 -->
+
+### W. Alive profile (Premium)
+
+An **alive profile** is a profile page with a 3D character that stands for the owner and introduces them: "Hi, I'm Your Name. This is my profile. Would you like to know more about me?" Then it shows a menu (photo, about me, contact, skills, work, education, certifications, ...). When the visitor picks something, the character steps aside, points and opens it, and the menu stays on screen for the next choice. Nothing like this exists in Blinq, Popl, HiHello or Linq. It's meant to be the feature people share, and the main reason to choose Premium.
+
+Agreed with the owner on 28 December 2026:
+
+- **It's a separate product**, not a mode of a normal profile. It has its own link, QR code, card and statistics, and normal profiles, their QR codes and visiting cards stay as they are.
+- **Details can be copied from a normal profile** when it's made ("Start from profile: [pick one]" or "Start empty"). After that the two are separate: changing one doesn't change the other. A **Copy again from profile** button brings the details over again, after asking first.
+- **Link:** `/a/<id>`, short so the QR code stays simple when printed small. **Own address** on Premium: `/a/your-name`, with the same rules as `/p/your-name`.
+- **Plans:** Premium (the free trial included) can have **1** alive profile. It can be changed as often as needed (no limit of 5 changes) and deleted, and deleting it frees the place for a new one. The number is a setting under **Settings > Usage** (default 1). Basic: the creator page explains the feature, links to **/sample** and asks for Premium.
+- **When Premium ends:** the page shows the character tired, saying (worded differently each time) "Hi, I'm Your Name. Currently I'm out of energy. Wish me luck so I can be available again." It shows **no contact details**. Its details are kept, and when Premium starts again it comes back as it was.
+- **Wish me luck:** a button on the out-of-energy page, counted once per visitor per day. The owner sees "23 people wished you luck" on the dashboard and in the Premium email. When it's live again, the character thanks them once: "Thanks to the 23 people who wished me luck!"
+- **No voice.** Speech boxes only, no sound.
+- **Characters from a free CC0 pack** (free to use and change, also commercially, no credit needed). There's no designer.
+- **/sample:** a public sample alive profile with "Your Name" and placeholder details, linked from the landing page and the creator page. It isn't counted in statistics.
+
+#### W.1 Character style
+
+- **Pack:** Kenney **Mini Characters** (CC0): 6 male and 6 female models. Its source and licence go in `softcard/web/assets/alive/CREDITS.md`. Check the licence file and the model list when W1 starts.
+- **Head and body:** separate meshes on the same bone names, so **any head works on any body** of the same pack. A swapped head is bound to the body's bones with the head's own inverse bind matrices.
+- **Recolouring by colour area:** skin, hair, top, trousers, shoes. One skin tone setting always colours the head, neck and hands together.
+- **Made in code from simple shapes:** props, hats, the hijab and the wheelchair.
+- **Moves:**
+  - The pack has idle, walk, sit, nod and wheelchair moves.
+  - It has no wave or point, so those are made in code by turning the arm bones.
+  - Every move also works in a wheelchair (walking becomes rolling).
+  - Out of energy: sit down tired. Thank you: a happy nod and a wave.
+- **Hats and hijab:** they hide any hair that would show through. Tall hair is hidden under the hard hat, so it doesn't poke through.
+- **Uniforms are generic:** no real police, army, airline, club or brand badges or logos. The religious leader has no symbol of any faith by default.
+- **Reference:** the owner's `alive-sample/` folder has ideas for props, the hijab, recolouring, the head swap and moves. It's reference only: we follow our own code style and the strict CSP (no CDN, no inline scripts), and the folder is never shipped.
+
+#### W.2 Jobs and characters
+
+**A job is separate from a character.** A job is one line of data that points to a character. A character = an outfit + a prop + its group's signature move. Adding a job never needs a new 3D model.
+
+- **Picking a job:** the owner searches by job title or keyword. They can also type their own title and pick any character, outfit and prop.
+- **Visitors** always see the owner's own job title, never the group name.
+- **No match:** General is used, and only the search text is saved (no user id), so we know which jobs to add next. It's cut to 60 characters and visible to managers in the admin panel.
+- **Normal profiles don't change.** The 16 existing profession ids (`business` … `logistics`, [professions.py](../softcard/professions.py)) are reused as group ids. The new groups live only in the alive job data, so the profession list, drawings and visiting cards of normal profiles stay exactly as they are.
+- **Data:** the groups, characters and job list are one data file (`softcard/alive_jobs.py`), with no database table.
+
+**Outfits (10):** suit, smart (smart casual), casual (hoodie or T-shirt), coat (white coat), hivis (vest and hard hat), sport, chef, overalls, uniform (plain), apron.
+
+Format: name (outfit, prop). The first one in each group is its default.
+
+| # | Group (id) | Characters | Signature move |
+|---|---|---|---|
+| 0 | General (`general`) | General (smart, none) | Waves |
+| 1 | Business & corporate (`business`) | Manager (suit, briefcase); Founder (smart, tablet); Admin/HR (smart, clipboard) | Handshake toward the visitor |
+| 2 | Technology & coding (`technology`) | Developer (casual, laptop); Ethical hacker (casual, laptop with shield); Data/AI (smart, chart screen); IT support (casual, network cable) | Types or taps on the prop |
+| 3 | Finance & accounting (`finance`) | Accountant (suit, calculator); Banker/insurance (suit, folder) | Points at a rising chart |
+| 4 | Legal (`legal`) | Lawyer (suit, law book); Judge (suit, gavel); Notary (suit, stamp) | Opens the book or uses the prop |
+| 5 | Healthcare & medical (`healthcare`) | Doctor (coat, stethoscope and clipboard); Nurse (uniform, clipboard); Dentist (coat, tooth model); Pharmacist (coat, medicine bottle); Vet (coat, pet carrier); Therapist (smart, notebook) | Checks the prop and nods |
+| 6 | Education & training (`education`) | Teacher (smart, pointer); Tutor (casual, book); Lecturer (suit, small board); Trainer (smart, marker) | Points at a small board |
+| 7 | Engineering & construction (`engineering`) | Engineer (hivis, blueprint); Architect (smart, scale model); Factory worker (hivis, wrench) | Shows the prop to the visitor |
+| 8 | Real estate & property (`realestate`) | Agent (suit, house keys); Interior designer (smart, colour samples) | Holds out the prop |
+| 9 | Sales & marketing (`sales`) | Salesperson (suit, phone); Marketer (smart, megaphone) | Gives a thumbs up |
+| 10 | Creative & design (`creative`) | Designer (casual, drawing tablet); Artist (apron, brush); Writer (smart, notebook); Fashion/tailor (smart, tape measure) | Sketches in the air |
+| 11 | Photography & media (`photography`) | Photographer (casual, camera); Videographer (casual, video camera); Journalist (smart, microphone) | Aims the prop, small flash for the camera |
+| 12 | Music & entertainment (`music`) | Guitarist (casual, guitar); Singer (smart, microphone); DJ (casual, headphones); Actor/dancer (casual, spotlight) | Short performance, no sound |
+| 13 | Sports & games (`sports`) | Football player (sport, football); Cricketer (sport, bat); Badminton player (sport, racket); Gym coach (sport, dumbbell); Martial artist (sport, belt); Runner (sport, stopwatch); Chess player (smart, chess board) | Plays with the prop; chess moves a piece |
+| 14 | Food & hospitality (`food`) | Chef (chef, pan); Baker (chef, bread tray); Barista (apron, cup); Waiter (apron, serving tray) | Flips the pan or serves the prop |
+| 15 | Agriculture & farming (`agriculture`) | Farmer (overalls, basket); Gardener (overalls, plant); Fisherman (overalls, net) | Lifts the prop |
+| 16 | Students (`students`, new) | University student (casual, backpack and books); School student (uniform, books); Graduate (smart, graduation cap) | Raises a hand; graduate throws the cap |
+| 17 | Gaming & content creation (`gaming`, new) | Gamer (casual, headset and controller); Streamer (casual, headset); Content creator (casual, ring light) | Plays, then celebrates a win |
+| 18 | Trades & repair (`trades`, new) | Electrician (overalls, tester); Plumber (overalls, pipe wrench); Mechanic (overalls, spanner); Carpenter (overalls, hammer); Cleaner (overalls, mop) | Uses the tool, then thumbs up |
+| 19 | Transport & logistics (`logistics`, already a profession) | Driver (smart, steering wheel); Delivery rider (casual, parcel); Warehouse worker (hivis, box) | Turns the wheel or hands over the prop |
+| 20 | Beauty & personal care (`beauty`, new) | Hairdresser/barber (apron, scissors and comb); Makeup artist (apron, makeup brush); Spa therapist (uniform, towel) | Uses the prop with a flourish |
+| 21 | Shops & small business (`shops`, new) | Shop owner (apron, open sign); Online seller (casual, parcel and phone) | Turns the sign or shows the parcel |
+| 22 | Public service & safety (`public`, new) | Civil servant (smart, folder); Police (uniform, radio); Firefighter (uniform, hose); Military (uniform, plain cap); Security guard (uniform, torch) | Salutes; civil servant nods |
+| 23 | Science & research (`science`, new) | Scientist (coat, flask); Researcher (smart, magnifying glass) | Looks closely at the prop |
+| 24 | Travel & tourism (`travel`, new) | Tour guide (casual, small flag); Pilot (uniform, model plane); Cabin crew (uniform, trolley case); Hotel staff (uniform, service bell) | Shows the way |
+| 25 | Community & faith (`community`, new) | Volunteer (casual, heart sign); Charity worker (smart, donation box); Religious leader (smart, plain book) | Hand on heart |
+| 26 | Home & personal life (`home`, new) | Homemaker (casual, house model); Retired (smart, teacup); Job seeker (smart, CV) | Friendly nod while showing the prop |
+
+That's 90 characters plus General.
+
+**Launch set (30):** General, the default character of all 26 groups, plus Tutor, Ethical hacker and Chess player. The other 61 come after launch (W7). Until one is built, its jobs show the group's default character.
+
+**Job list:** at least 200 job titles in the data file. Each has a title, keywords (common English and Malay words), a group id and a character id, and every character is covered. Examples:
+
+- "white hat hacker", "penetration tester", "cyber security" → Ethical hacker
+- "cikgu", "school teacher" → Teacher
+- "home tutor", "tuition teacher" → Tutor
+- "footballer", "soccer player" → Football player
+- "chess coach" → Chess player
+- "esports player" → Gamer
+- "Grab driver", "lorry driver" → Driver
+
+#### W.3 The creator, with a live 3D preview
+
+1. **Male or female:** two large pictures, nothing preselected. Never guessed from the name or the job.
+2. **Job:** search, or type your own. It's filled in already when copied from a normal profile (from its job title).
+3. **Face and hair:**
+   - the 6 heads for that gender, skin tone (6), hair colour;
+   - a hijab (on every female head) and a wheelchair;
+   - beards and glasses come only on some heads, so they're part of the head choice.
+4. **Outfit colour:** ready-made colours, plus "Match my profile colour" (only when it was copied from a profile: it uses that profile's colour theme).
+5. **Theme, sections and their order, and the owner's own greeting** (W.5, W.6).
+6. **Preview:** the character waves and says the greeting, then **Save**.
+
+Rules:
+
+- **"Surprise me"** changes only the face, hair and colours. It never changes gender, job, skin tone, hijab or wheelchair.
+- **Changing the job** keeps the face, hair, skin tone, hijab and wheelchair.
+- **Changing gender** keeps the job, skin tone, wheelchair and outfit colour.
+- Everything can be changed later. On a phone, the preview stays at the top; on a tablet or laptop it sits beside the choices.
+- Each choice is saved separately. Gender is never shown as text on the public page.
+
+#### W.4 Themes (where the character stands)
+
+All themes use the same soft daylight. The greeting still follows the visitor's clock ("Good morning", "Good evening"). There are no seasons or weather.
+
+**At launch: 3 themes.**
+
+| Theme | What's in it | Suggested for groups |
+|---|---|---|
+| Simple | A soft-coloured floor and background only (the lightest to load) | 10, 12, 14, 17, 18, 20, and General |
+| Office | Desk, window, plant | 1–9, 11, 16, 21, 22, 23 |
+| Park | Trees, bench, path | 13, 15, 19, 24, 25, 26 |
+
+Any theme works with any character. Each theme has a **colour** (the 19 profile colour themes), which sets the menu, the speech boxes and the cards.
+
+**Later, if people ask:** Studio, Clinic, Classroom, Workshop, Stage, Kitchen, Field, City.
+
+#### W.5 What the character presents
+
+The owner chooses which sections to show and in what order: **Photo, About me, Contact (with Save contact), Work** (job title, company), **Experience, Education, Skills, Projects, Certifications, Languages, Links** (website and social networks).
+
+- For each section the character moves aside and opens a panel, using a move that fits: it points at the panel, holds up a card for contact, or nods while reading. Long sections scroll inside the panel.
+- **Save contact** and **Skip to plain view** buttons are always on screen. "Plain view" is the same details as a simple page, for a visitor in a hurry.
+
+#### W.6 What it says: different every time
+
+- A bank of lines for every moment: greeting, the menu question, each section, a nudge when the visitor waits 20 seconds, after Save contact, goodbye, out of energy, and the thank-you after wishes. Each moment has **8–10 wordings**, picked at random, never the same one twice in a row, with the owner's details filled in ("I've been a teacher for 6 years", "Most people call me about ...").
+- The greeting follows the visitor's clock ("Good morning", "Good evening") and a returning visitor gets "Welcome back".
+- The text appears letter by letter in the speech box, and a tap shows it all at once.
+- **No AI:** costs nothing per visit and can never say something wrong. The owner can add **one greeting of their own**, used now and then among the others.
+
+#### W.7 Sharing
+
+- **Link** and **own address**, with a share button on the page.
+- **Alive QR code:** SVG and PNG, with the custom QR design (colours, shapes, logo).
+- **Alive visiting card:** its own design with the character in a pose, a speech box ("Hi, I'm Your Name. Scan me to say hello!"), the name, the job title and the alive QR code. PNG and a print-shop PDF (actual size, bleed, cut marks, 600 dpi, front and back), the same quality as the current cards. The character is taken from the 3D scene as a picture, so it matches what visitors see.
+- **Link preview picture** (for WhatsApp and social media): the character and the name.
+- **Search engines:** off by default, with the same "show in search engines" switch as profiles.
+
+#### W.8 Statistics for the owner
+
+Views, Save contact, which sections visitors open most, and wishes (when out of energy). It's shown on the alive profile's own page and as a total on the dashboard.
+
+#### W.9 Every screen size
+
+The alive profile must work just as well on a **phone, tablet, laptop and wide screen**, in portrait and landscape. Don't build it for phones first and stretch it.
+
+- **Phone (portrait):** the character fills the top of the screen, and the speech box sits just under it. The menu is a row of buttons along the bottom, reachable with a thumb, and sections open as a sheet from the bottom.
+- **Tablet and laptop:** the character stands on one side, with the menu beside it. Sections open as a panel on the other side, so the character stays in view and can point at the panel.
+- **Wide screen:** the scene and the content keep a sensible maximum width, and nothing stretches. The theme's background fills the extra space, so there are no empty bars and the text never runs too wide to read.
+- **Landscape phone:** the same side-by-side layout as a tablet, made smaller.
+- **Scaling:** the camera frames the character for each screen shape, so it's never cut off or too small. Text sizes follow the screen, and speech boxes never cover the character's face.
+- **Controls:** buttons are big enough for a finger and work with a mouse and keyboard (Tab, Enter, Esc closes a section). Hover effects are only extras.
+- **Still picture:** made in the right shape for each layout, so swapping in the 3D doesn't move anything.
+- **Creator:** the live preview stays at the top on a phone, and sits beside the choices on a tablet or laptop.
+- **Tests:** screenshots of /sample at 360×740 (phone), 740×360 (phone landscape), 820×1180 (tablet), 1366×768 (laptop) and 2560×1080 (wide screen).
+
+#### W.10 Loading speed and how it's built
+
+- **First, without 3D:** the name, Save contact, Skip to plain view and a **still picture** of the character. They work before the 3D loads.
+- **Then the 3D** loads and is swapped in without the page jumping (same size box).
+- **Only the chosen character and theme** are loaded. Files are served compressed (zstd or gzip) with long caching (the `?v=<hash>` asset links).
+- **Size limit:** under **1 MB in total** for the first visit. For reference, three.js with its loader is about 204 KB and one character about 15 KB, compressed.
+- **Fallback:** if the 3D fails, takes more than 5 seconds, or runs below 25 frames per second, the page keeps (or goes back to) the still picture.
+- **Battery:** the 3D pauses when the tab is hidden. With "reduce motion", the character stands still.
+- **3D library:** three.js, a fixed version, served from our own server under `assets/vendor/` (strict CSP: `script-src 'self'`, no CDN, no inline scripts). Models are plain `.glb` files with no Draco or meshopt, because their decoders need WebAssembly or workers, which the CSP blocks. The models are small enough without them.
+- **Data:** a new `alive_profiles` table (copied details and the choices: gender, head, skin tone, hair colour, hijab, wheelchair, job title, character, outfit, prop, outfit colour, theme, colour, sections, own greeting), plus `alive_wishes` and `alive_job_misses` (search text, count, last seen). Migrations run by themselves.
+
+#### W.11 Steps
+
+| Step | What | Done when |
+|---|---|---|
+| W1 | 3D page with General, the Simple theme, greeting, menu, sections, Save contact, plain view, still picture first, fallback, `/sample` | `/sample` works on a cheap Android phone, a tablet, a laptop and a wide screen; the name and Save contact show within 2 seconds on slow 4G |
+| W2 | The creator (W.3), job search, copy from a profile, 1 per Premium, delete, own address, out of energy, Wish me luck, the page Basic users see | A Premium account can make, change and delete one, and it goes out of energy when Premium ends |
+| W3 | The 30 launch characters | A screenshot of each, male and female |
+| W4 | Office and Park themes | A screenshot of each |
+| W5 | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
+| W6 | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
+| W7 | After launch: the other 61 characters and more themes, chosen from job searches with no match | A screenshot of each |
+
+#### W.12 Tests
+
+- Every job points to a group and a character that exist. Every character has an outfit, a prop (or "none") and a move.
+- The example searches return the right character. An unknown job gives General and saves only the search text.
+- All 12 heads on every outfit: no gap at the neck, and the skin matches on the head and hands.
+- Every hat on every head, and the hijab on every female head: no hair showing through.
+- Every move works in a wheelchair.
+- Changing job or gender keeps the choices listed in W.3.
+- Existing profiles, drawings and cards for the 16 professions are unchanged.
+- The first visit stays under 1 MB.
+- The 5 screen sizes in W.9 look right: nothing cut off, overlapping or stretched.
+
+#### W.13 Still to decide
+
+- How long the details of an out-of-energy alive profile are kept before they're deleted (for example 12 months).
+- Whether the menu sections are fixed, or the owner can add a section of their own.
