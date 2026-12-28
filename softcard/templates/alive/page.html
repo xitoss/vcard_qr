@@ -7,61 +7,72 @@
   {% set summary = [p.title, p.company]|select|join(" · ") %}
   <title>{{ p.name }} · Alive profile</title>
   <meta name="description" content="{{ summary or p.name }}. Meet my alive profile: a 3D character introduces me.">
-  <meta name="theme-color" content="#cdeee8">
+  <meta name="theme-color" content="#d5f0ea">
   <meta property="og:type" content="profile">
   <meta property="og:title" content="{{ p.name }}">
   <meta property="og:description" content="{{ summary }}">
   <link rel="icon" href="/assets/images/favicon.svg">
   <link rel="stylesheet" href="{{ asset('css/alive.css') }}">
 </head>
-<body class="alive-body theme-{{ p.theme }}">
-<div class="alive" id="alive">
-  <header class="alive-top">
-    <div class="alive-who">
-      <h1>{{ p.name }}</h1>
-      {% if summary %}<p>{{ summary }}</p>{% endif %}
-    </div>
-    <div class="alive-actions">
-      <a class="alive-btn primary" href="{{ links.vcf }}" data-save>{{ icon('user-plus') }}<span>Save contact</span></a>
-      <a class="alive-btn" href="{{ links.plain }}">{{ icon('file-text') }}<span>Plain view</span></a>
-    </div>
-  </header>
+<body class="alive-body theme-{{ p.theme }} is-home">
+{#
+  Two states on <body>:
+    is-home    the character big and greeting, the options beside it
+    is-detail  the character small in the top-left corner (tap it to go back), the chosen section
+               on the main screen, the options folded into the button at the bottom right
+#}
+<div class="alive-stage" id="alive-stage">
+  <img class="alive-still" id="alive-still" src="{{ asset(p.still) }}" alt="" width="540" height="540">
+</div>
+<button type="button" class="alive-corner" id="alive-corner" aria-label="Back to the start" tabindex="-1"></button>
 
-  <div class="alive-stage" id="alive-stage">
-    <img class="alive-still" id="alive-still" src="{{ asset(p.still) }}" alt="" width="540" height="540">
+<div class="alive-actions">
+  <a class="alive-btn primary" href="{{ links.vcf }}" data-save>{{ icon('user-plus') }}<span>Save contact</span></a>
+  <a class="alive-btn alive-plain-link" href="{{ links.plain }}">{{ icon('file-text') }}<span>Plain view</span></a>
+</div>
+
+<div class="alive-bar" id="alive-bar"></div>
+
+<section class="alive-intro" id="alive-intro" aria-labelledby="alive-name">
+  <div class="alive-who">
+    <h1 id="alive-name">{{ p.name }}</h1>
+    {% if summary %}<p>{{ summary }}</p>{% endif %}
   </div>
-
   <div class="alive-say" id="alive-say">
     <p class="alive-say-text" id="alive-say-text" aria-hidden="true">{{ lines.greet[0]|replace("{greet}", "Hello") }}</p>
     <p class="sr-only" id="alive-say-live" aria-live="polite">{{ lines.greet[0]|replace("{greet}", "Hello") }}</p>
   </div>
-
-  <nav class="alive-menu" aria-label="About {{ p.name }}">
+  <nav class="alive-options" id="alive-options" aria-label="About {{ p.name }}">
     <ul>
       {% for s in sections %}
-      <li><button type="button" class="alive-chip" data-open="{{ s.key }}" data-move="{{ s.move }}" aria-controls="alive-panel" aria-expanded="false">{{ section_icon(s.key) }}<span>{{ s.label }}</span></button></li>
+      <li><button type="button" class="alive-option" data-open="{{ s.key }}" data-move="{{ s.move }}">{{ section_icon(s.key) }}<span>{{ s.label }}</span></button></li>
       {% endfor %}
     </ul>
   </nav>
+  <footer class="alive-foot"><a href="/">Sample alive profile · Make your own with Softcard</a></footer>
+</section>
 
-  <div class="alive-panel" id="alive-panel" role="dialog" aria-modal="false" aria-labelledby="alive-panel-title" hidden>
-    <div class="alive-panel-head">
-      <h2 id="alive-panel-title" tabindex="-1"></h2>
-      <button type="button" class="alive-close" id="alive-close" aria-label="Close">{{ icon('x') }}</button>
-    </div>
-    <div class="alive-panel-body">
-      {% for s in sections %}
-      <section class="alive-section" data-section="{{ s.key }}" data-label="{{ s.label }}" hidden>
-        {{ section_body(p, s.key, links) }}
-      </section>
-      {% endfor %}
-    </div>
-  </div>
+<main class="alive-detail" id="alive-detail" hidden>
+  {% for s in sections %}
+  <article class="alive-sheet alive-sheet-{{ s.key }}" data-section="{{ s.key }}" aria-labelledby="h-{{ s.key }}" hidden>
+    <h2 id="h-{{ s.key }}" tabindex="-1">{{ section_icon(s.key) }}{{ s.label }}</h2>
+    {{ section_body(p, s.key, links) }}
+  </article>
+  {% endfor %}
+</main>
 
-  <footer class="alive-foot">
-    <a href="/">Sample alive profile · Make your own with Softcard</a>
-  </footer>
+<button type="button" class="alive-fab" id="alive-fab" aria-expanded="false" aria-controls="alive-menu" hidden>{{ icon('menu') }}<span class="sr-only">More about {{ p.name }}</span></button>
+<div class="alive-menu" id="alive-menu" hidden>
+  <ul>
+    <li><button type="button" class="alive-option alive-option-home" data-home>{{ icon('chevron-left') }}<span>Back to the start</span></button></li>
+    {% for s in sections %}
+    <li><button type="button" class="alive-option" data-open="{{ s.key }}" data-move="{{ s.move }}">{{ section_icon(s.key) }}<span>{{ s.label }}</span></button></li>
+    {% endfor %}
+    <li><a class="alive-option" href="{{ links.plain }}">{{ icon('file-text') }}<span>Plain view</span></a></li>
+  </ul>
 </div>
+<div class="alive-scrim" id="alive-scrim" hidden></div>
+
 <script type="application/json" id="alive-data">{{ {
   "lines": lines,
   "look": p.look,

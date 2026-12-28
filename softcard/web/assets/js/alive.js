@@ -1,10 +1,16 @@
 /*
  * Softcard - the alive profile page (/sample, later /a/<id>).
  *
- * The name, Save contact, Plain view, the menu and a still picture work before any 3D. After the page
- * has loaded, three.js and alive-3d.js are loaded with import() and the 3D character is swapped in,
- * in the same box. The still picture stays when WebGL is missing, the 3D takes more than 5 seconds,
- * or it runs below 25 frames a second.
+ * Two states on <body>:
+ *   is-home    the character big and greeting; the options come in beside it
+ *   is-detail  a chosen section on the main screen. The character moves to the top-left corner
+ *              (tap it to go back) and the options fly into the round button at the bottom right.
+ *              The button opens them again as a menu, with "Back to the start".
+ *
+ * The name, Save contact, Plain view, the options and a still picture work before any 3D. After the
+ * page has loaded, three.js and alive-3d.js are loaded with import() and the 3D character is swapped
+ * in, in the same box. The still picture stays when WebGL is missing, the 3D takes more than
+ * 5 seconds, or it runs below 25 frames a second.
  *
  * Test switches in the address: ?fps=0 skips the frame rate check, ?capture draws the still picture
  * (window.aliveStill = PNG data URL) for assets/alive/still/.
@@ -18,16 +24,15 @@
   var lines = data.lines || {};
   var query = new URLSearchParams(location.search);
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var all = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
-  var stage = document.getElementById('alive-stage');
-  var stillImg = document.getElementById('alive-still');
-  var sayText = document.getElementById('alive-say-text');
-  var sayLive = document.getElementById('alive-say-live');
-  var panel = document.getElementById('alive-panel');
-  var panelTitle = document.getElementById('alive-panel-title');
-  var chips = Array.prototype.slice.call(document.querySelectorAll('[data-open]'));
-  var sections = Array.prototype.slice.call(document.querySelectorAll('.alive-section'));
-  var character = null, opener = null, opened = 0;
+  var body = document.body, stage = $('alive-stage'), stillImg = $('alive-still'), corner = $('alive-corner');
+  var intro = $('alive-intro'), options = $('alive-options'), detail = $('alive-detail'), bar = $('alive-bar');
+  var say_ = $('alive-say'), sayText = $('alive-say-text'), sayLive = $('alive-say-live');
+  var fab = $('alive-fab'), menu = $('alive-menu'), scrim = $('alive-scrim');
+  var sheets = all('.alive-sheet');
+  var character = null, opened = 0, current = null, busy = false;
 
   // ---- what the character says ----
   function greeting() {
@@ -57,49 +62,130 @@
     }, 22);
   }
   // a tap on the speech box shows all of it at once
-  document.getElementById('alive-say').addEventListener('click', function () {
+  say_.addEventListener('click', function () {
     clearInterval(typer);
     sayText.textContent = sayLive.textContent;
   });
+  function go(move) { if (character) character.go(move, 'right'); }
 
-  // The panel opens on the right (side by side) or from the bottom (phone), so the character points right.
-  function go(move) {
-    if (character) character.go(move, 'right');
+  // ---- the character in the corner: one transform from its big box to the round corner button ----
+  function placeCorner() {
+    var w = stage.offsetWidth, h = stage.offsetHeight, size = corner.offsetWidth;
+    if (!w || !h) return;
+    var s = size / Math.min(w, h);
+    stage.style.setProperty('--s', String(s));
+    stage.style.setProperty('--r', (Math.min(w, h) / 2) + 'px');
+    stage.style.setProperty('--tx', (corner.offsetLeft + size / 2 - w * s / 2) + 'px');
+    stage.style.setProperty('--ty', (corner.offsetTop + size / 2 - h * s / 2) + 'px');
+  }
+  window.addEventListener('resize', placeCorner);
+
+  function later(ms, fn) { if (still) fn(); else setTimeout(fn, ms); }
+  function mark(key) {
+    all('[data-open]', menu).forEach(function (b) { b.setAttribute('aria-current', String(b.getAttribute('data-open') === key)); });
+  }
+  function showSheet(key) {
+    sheets.forEach(function (s) { s.hidden = s.getAttribute('data-section') !== key; });
+    var sheet = sheets.filter(function (s) { return !s.hidden; })[0];
+    window.scrollTo(0, 0);
+    if (sheet) sheet.querySelector('h2').focus({ preventScroll: true });
   }
 
-  // ---- the menu and the panel ----
-  function open(chip) {
-    var key = chip.getAttribute('data-open');
-    opener = chip;
+  // ---- home -> a section: the options fly into the round button, the character goes to the corner ----
+  function open(button) {
+    if (busy) return;
+    var key = button.getAttribute('data-open');
     opened++;
-    chips.forEach(function (c) { c.setAttribute('aria-expanded', String(c === chip)); });
-    sections.forEach(function (s) { s.hidden = s.getAttribute('data-section') !== key; });
-    var shown = sections.filter(function (s) { return !s.hidden; })[0];
-    panelTitle.textContent = shown ? shown.getAttribute('data-label') : '';
-    panel.hidden = false;
-    panel.querySelector('.alive-panel-body').scrollTop = 0;
-    document.body.classList.add('alive-open');
-    panelTitle.focus({ preventScroll: true });
+    current = key;
+    mark(key);
     say(pick(key));
-    go(chip.getAttribute('data-move') || 'point');
-  }
-  function close() {
-    if (panel.hidden) return;
-    panel.hidden = true;
-    document.body.classList.remove('alive-open');
-    chips.forEach(function (c) { c.setAttribute('aria-expanded', 'false'); });
-    if (opener) opener.focus({ preventScroll: true });
-    say(pick('menu'));
-    go('idle');
-  }
-  chips.forEach(function (chip) {
-    chip.addEventListener('click', function () {
-      if (chip.getAttribute('aria-expanded') === 'true') close(); else open(chip);
+    go(button.getAttribute('data-move') || 'point');
+    if (body.classList.contains('is-detail')) {
+      closeMenu(false);
+      later(180, function () { showSheet(key); });
+      return;
+    }
+    busy = true;
+    placeCorner();
+    var fx = window.innerWidth - 52, fy = window.innerHeight - 52;
+    all('li', options).forEach(function (li, i) {
+      var r = li.getBoundingClientRect();
+      li.style.setProperty('--fx', (fx - r.left - r.width / 2) + 'px');
+      li.style.setProperty('--fy', (fy - r.top - r.height / 2) + 'px');
+      li.style.transitionDelay = (i * 0.025) + 's';
+      li.classList.add('is-flying');
     });
+    intro.classList.add('is-leaving');
+    body.classList.remove('is-home');
+    body.classList.add('is-detail');
+    bar.appendChild(say_);
+    corner.tabIndex = 0;
+    later(520, function () {
+      intro.hidden = true;
+      intro.classList.remove('is-leaving');
+      all('li', options).forEach(function (li) { li.classList.remove('is-flying'); li.style.transitionDelay = ''; });
+      detail.hidden = false;
+      fab.hidden = false;
+      showSheet(key);
+      busy = false;
+    });
+  }
+
+  // ---- back to the start: the character big again, the options come in again ----
+  function home() {
+    if (busy || !body.classList.contains('is-detail')) return;
+    closeMenu(false);
+    busy = true;
+    detail.hidden = true;
+    fab.hidden = true;
+    body.classList.remove('is-detail');
+    body.classList.add('is-home');
+    corner.tabIndex = -1;
+    options.parentNode.insertBefore(say_, options);
+    window.scrollTo(0, 0);
+    intro.hidden = false;
+    say(pick('menu'));
+    go('hi');
+    later(300, function () {
+      busy = false;
+      var first = options.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+
+  // ---- the round button opens into the menu, and folds back ----
+  var menuTimer = 0;
+  function openMenu() {
+    clearTimeout(menuTimer);
+    menu.hidden = false;
+    scrim.hidden = false;
+    fab.classList.add('is-hidden');
+    fab.setAttribute('aria-expanded', 'true');
+    void menu.offsetWidth;   // start the opening transition from the folded state
+    menu.classList.add('is-open');
+    var first = menu.querySelector('button');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeMenu(focusButton) {
+    if (menu.hidden) return;
+    menu.classList.remove('is-open');
+    scrim.hidden = true;
+    fab.classList.remove('is-hidden');
+    fab.setAttribute('aria-expanded', 'false');
+    menuTimer = setTimeout(function () { menu.hidden = true; }, still ? 0 : 380);
+    if (focusButton) fab.focus({ preventScroll: true });
+  }
+
+  all('[data-open]').forEach(function (b) { b.addEventListener('click', function () { open(b); }); });
+  all('[data-home]').forEach(function (b) { b.addEventListener('click', home); });
+  corner.addEventListener('click', home);
+  fab.addEventListener('click', openMenu);
+  scrim.addEventListener('click', function () { closeMenu(true); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!menu.hidden) closeMenu(true); else home();
   });
-  document.getElementById('alive-close').addEventListener('click', close);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-save]'), function (a) {
+  all('[data-save]').forEach(function (a) {
     a.addEventListener('click', function () { say(pick('saved')); go('thanks'); });
   });
 

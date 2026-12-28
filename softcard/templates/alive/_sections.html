@@ -2,9 +2,14 @@
 {% from "_macros.html" import icon %}
 {% macro section_body(p, key, links) -%}
 {% if key == "photo" %}
-  <div class="alive-photo">
-    {% if p.photo %}<img src="{{ p.photo }}" alt="Photo of {{ p.name }}" width="240" height="240">
-    {% else %}<span class="alive-initials" role="img" aria-label="{{ p.name }}">{{ p.initials }}</span>{% endif %}
+  <div class="alive-idcard">
+    <div class="alive-photo">
+      {% if p.photo %}<img src="{{ p.photo }}" alt="Photo of {{ p.name }}" width="240" height="240">
+      {% else %}<span class="alive-initials" role="img" aria-label="{{ p.name }}">{{ p.initials }}</span>{% endif %}
+    </div>
+    <p class="alive-idcard-name">{{ p.name }}</p>
+    {% if p.title %}<p class="alive-idcard-title">{{ p.title }}</p>{% endif %}
+    {% if p.company %}<p class="alive-idcard-company">{{ icon('building') }}{{ p.company }}</p>{% endif %}
   </div>
 {% elif key == "about" %}
   <p class="alive-text">{{ p.about }}</p>
