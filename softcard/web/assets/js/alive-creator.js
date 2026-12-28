@@ -22,7 +22,7 @@
   var T = null, A = null, character = null, starting = null;
 
   function full() {
-    return Object.assign({}, look, { character: showing(), colour: cfg.colours[choices.accent] || '#0f766e' });
+    return Object.assign({}, look, { character: showing(), theme: choices.theme, colour: cfg.colours[choices.accent] || '#0f766e' });
   }
   // the character the 3D shows: the chosen one when it's built, else its group's first one, else General
   function showing() {
@@ -143,10 +143,13 @@
   }
   characterLabel();
   // a new job: a different character starts again, the same one shows its move
+  // the theme follows the job's suggestion until the owner chooses one
+  var themeChosen = false;
   function pickCharacter(id) {
     var was = showing();
     choices.character = id;
     characterLabel();
+    setTheme(themeChosen ? choices.theme : cfg.theme_for[id] || 'simple');
     if (showing() !== was) restart('work');
     else if (character) character.go('work');
   }
@@ -226,11 +229,23 @@
     b.type = 'button';
     b.className = 'ac-theme';
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(choices.theme === key));
-    b.textContent = cfg.themes[key];
-    b.addEventListener('click', function () { choices.theme = key; });
+    b.setAttribute('data-theme', key);
+    b.innerHTML = '<span class="ac-theme-pic"></span><span></span>';
+    b.lastChild.textContent = cfg.themes[key];
+    b.addEventListener('click', function () { themeChosen = true; setTheme(key); });
     $('ac-themes').appendChild(b);
   });
+  function setTheme(key) {
+    choices.theme = key;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-theme]'), function (b) {
+      b.setAttribute('aria-checked', String(b.getAttribute('data-theme') === key));
+    });
+    $('ac-preview').className = 'ac-preview theme-' + key;
+    var hint = cfg.theme_for[choices.character] || 'simple';
+    $('ac-theme-hint').textContent = 'Suggested for your job: ' + cfg.themes[hint] + '. Any theme works with any character.';
+    refresh();
+  }
+  setTheme(cfg.themes[choices.theme] ? choices.theme : 'simple');
   var labels = {};
   cfg.sections.forEach(function (s) { labels[s.key] = s.label; });
   var order = (choices.sections || []).slice();

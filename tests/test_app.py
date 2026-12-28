@@ -6784,6 +6784,26 @@ class AliveProfile(unittest.TestCase):
             self.assertIn(name, exported, "rebuild three-alive.min.js (see its SOURCE.txt)")
         self.assertTrue((assets / "alive" / "CREDITS.md").is_file())
 
+    def test_themes_and_colours(self):
+        from softcard import alive, alive_jobs
+        from softcard.profile_schema import THEMES as COLOURS
+        assets = ROOT / "softcard" / "web" / "assets"
+        js = (assets / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        css = (assets / "css" / "alive.css").read_text(encoding="utf-8")
+        block = js[js.index("export var THEMES"):js.index("function softDisc")]
+        self.assertEqual(set(re.findall(r"\n  (\w+): \{ floor", block)), set(alive.THEMES))
+        for theme in alive.THEMES:
+            self.assertIn(".theme-%s {" % theme, css)
+            self.assertIn(theme, alive.THEME_COLOURS)
+        for key, colour in COLOURS.items():                       # every profile colour sets the page's accent
+            self.assertRegex(css, r"\.accent-%s\s*\{ --accent: %s;" % (key, colour["main"]))
+        self.assertEqual(alive.suggested_theme("accountant"), "office")
+        self.assertEqual(alive.suggested_theme("footballer"), "park")
+        self.assertEqual(alive.suggested_theme("chef"), "simple")
+        groups = [g for gs in alive.GROUP_THEMES.values() for g in gs]
+        self.assertEqual(len(groups), len(set(groups)))
+        self.assertTrue(set(groups) <= set(alive_jobs.GROUPS))
+
     def test_built_characters_match_the_3d(self):
         from softcard import alive_jobs
         js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
@@ -6962,8 +6982,17 @@ class AliveOwner(HttpTestCase):
             data = json.loads(re.search(r'id="alive-data">(.*?)</script>', visitor.get("/a/" + code).get_data(as_text=True), re.S).group(1))
             self.assertEqual(data["look"]["character"], shown, character)
             self.assertTrue(data["model"].startswith("/assets/alive/chars/%s.glb" % model), data["model"])
+        r = self.save(code, choices={"job_title": "My job", "character": "farmer", "sections": ["photo"], "theme": "park", "accent": "rose"})
+        self.assertEqual(r.status_code, 200, r.json)
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn('class="alive-body theme-park accent-rose is-home"', html)
+        self.assertIn('<meta name="theme-color" content="#dcefe6">', html)
+        self.assertEqual(json.loads(re.search(r'id="alive-data">(.*?)</script>', html, re.S).group(1))["look"]["theme"], "park")
+        self.save(code, choices={"job_title": "My job", "character": "farmer", "sections": ["photo"], "theme": "moon"})
+        self.assertIn("theme-simple", visitor.get("/a/" + code).get_data(as_text=True))
         cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/alive/" + code).get_data(as_text=True), re.S).group(1))
         self.assertEqual(cfg["shown"]["nurse"], "doctor")
+        self.assertEqual(cfg["theme_for"]["nurse"], "office")
         self.assertIn("male_c", cfg["models"])
         self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_job_misses")["n"], 0)
 

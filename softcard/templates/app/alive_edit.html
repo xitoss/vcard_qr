@@ -22,7 +22,7 @@
   </div>
 
   <div class="ac">
-    <div class="ac-preview" aria-label="Preview">
+    <div class="ac-preview" id="ac-preview" aria-label="Preview">
       <div class="ac-stage" id="ac-stage"><p class="ac-wait" id="ac-wait">Choose male or female to see your character.</p></div>
       <p class="ac-say" id="ac-say" aria-live="polite"></p>
       <div class="ac-preview-do">
@@ -126,7 +126,7 @@
           <h2 id="ac-h-page"><span class="ac-num">6</span> Theme, sections and greeting</h2>
           <p class="ac-label" id="ac-l-theme">Theme</p>
           <div class="ac-themes" id="ac-themes" role="radiogroup" aria-labelledby="ac-l-theme"></div>
-          <p class="help">More themes are coming: Office and Park.</p>
+          <p class="help" id="ac-theme-hint"></p>
           <p class="ac-label">Sections, in their order</p>
           <ol class="ac-sections" id="ac-sections"></ol>
           <p class="field-error" data-error="sections" hidden></p>

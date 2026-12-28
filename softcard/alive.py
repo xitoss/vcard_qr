@@ -51,7 +51,21 @@ bp = Blueprint("alive", __name__)
 # police cap with a badge.
 HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
          "female": ["female_b", "female_a", "female_c", "female_d", "female_e", "female_f"]}
-THEMES = {"simple": "Simple"}                  # W4 adds Office and Park
+# Where the character stands (plan W.4): key -> (name, the page colour for the browser bar). alive-3d.js
+# THEMES makes the floor and the things around the character, alive.css the background.
+THEMES = {"simple": "Simple", "office": "Office", "park": "Park"}
+THEME_COLOURS = {"simple": "#d5f0ea", "office": "#efe4d6", "park": "#dcefe6"}
+# The theme suggested for each job group; the owner can choose any theme for any character.
+GROUP_THEMES = {
+    "office": ("business", "technology", "finance", "legal", "healthcare", "education", "engineering", "realestate",
+               "sales", "photography", "students", "shops", "public", "science"),
+    "park": ("sports", "agriculture", "logistics", "travel", "community", "home"),
+}
+
+
+def suggested_theme(character: str) -> str:
+    group = alive_jobs.CHARACTERS[alive_jobs.find(character)][1]
+    return next((t for t, groups in GROUP_THEMES.items() if group in groups), "simple")
 # The body model of each outfit, per gender (alive-3d.js OUTFITS has the same, with the colour areas).
 OUTFIT_MODELS: Dict[str, Dict[str, str]] = {
     "suit": {"male": "male_d", "female": "female_d"},
@@ -198,8 +212,10 @@ def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any]
     if mode == "tired":
         lines = {"greet": alive_lines.filled(profile)["tired"], "wished": alive_lines.LINES["wished"]}
         sections = []
-    look = dict(look, character=alive_jobs.resolve(choices.get("character", "general")))
-    p = dict(profile, theme=choices.get("theme", "simple"), still=still, listed=bool(choices.get("listed")))
+    theme = choices.get("theme") if choices.get("theme") in THEMES else "simple"
+    look = dict(look, character=alive_jobs.resolve(choices.get("character", "general")), theme=theme)
+    p = dict(profile, theme=theme, theme_colour=THEME_COLOURS[theme], still=still, listed=bool(choices.get("listed")),
+             accent=choices.get("accent") if choices.get("accent") in COLOURS else "teal")
     return render_template("alive/page.html", p=p, sections=sections, links=links, lines=lines, look=look,
                            model=_model(look, choices.get("character", "general")), mode=mode, thanks=thanks)
 
@@ -372,6 +388,7 @@ def creator(code: str):
         "models": {m: asset_path("alive/chars/%s.glb" % m) for m in ALL_MODELS},
         "shown": {c: alive_jobs.resolve(c) for c in alive_jobs.CHARACTERS},
         "names": {c: v[0] for c, v in alive_jobs.CHARACTERS.items()},
+        "theme_for": {c: suggested_theme(c) for c in alive_jobs.CHARACTERS},
         "source_accent": d["accent"] if row["source_slug"] else "",
     }
     return render_template("app/alive_edit.html", row=row, config=config)

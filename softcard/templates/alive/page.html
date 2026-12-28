@@ -7,14 +7,14 @@
   {% set summary = [p.title, p.company]|select|join(" · ") %}
   <title>{{ p.name }} · Alive profile</title>
   <meta name="description" content="{{ summary or p.name }}. Meet my alive profile: a 3D character introduces me.">
-  <meta name="theme-color" content="#d5f0ea">
+  <meta name="theme-color" content="{{ p.theme_colour }}">
   <meta property="og:type" content="profile">
   <meta property="og:title" content="{{ p.name }}">
   <meta property="og:description" content="{{ summary }}">
   <link rel="icon" href="/assets/images/favicon.svg">
   <link rel="stylesheet" href="{{ asset('css/alive.css') }}">
 </head>
-<body class="alive-body theme-{{ p.theme }} is-home{{ ' is-tired' if mode == 'tired' }}">
+<body class="alive-body theme-{{ p.theme }} accent-{{ p.accent }} is-home{{ ' is-tired' if mode == 'tired' }}">
 {#
   Two states on <body>:
     is-home    the character big and greeting, the options beside it

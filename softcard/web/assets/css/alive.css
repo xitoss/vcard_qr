@@ -23,7 +23,30 @@ html, body { margin: 0; }
 body.alive-body { min-height: 100vh; min-height: 100dvh; font: 400 16px/1.5 var(--font); color: var(--ink); -webkit-text-size-adjust: 100%; overflow-x: hidden; }
 /* Simple theme: a soft colour and a lighter floor under the character */
 .theme-simple { --bg: #d5f0ea; --bg-image: linear-gradient(180deg, #eef9f6 0%, #d5f0ea 62%, #c4e8df 100%); --floor: rgba(255, 255, 255, .6); }
-body.theme-simple { background: var(--bg); background-image: var(--bg-image); background-attachment: fixed; }
+/* Office: a warm wall and a wooden floor. Park: sky above, grass below (the desk, window, trees and bench are in the 3D) */
+.theme-office { --bg: #efe4d6; --bg-image: linear-gradient(180deg, #f8f2ea 0%, #efe4d6 60%, #e2d0ba 100%); --floor: rgba(217, 185, 143, .7); }
+.theme-park { --bg: #dcefe6; --bg-image: linear-gradient(180deg, #d8eefa 0%, #e6f5ee 52%, #cbe6bd 100%); --floor: rgba(140, 195, 107, .7); }
+body.theme-simple, body.theme-office, body.theme-park { background: var(--bg); background-image: var(--bg-image); background-attachment: fixed; }
+/* The owner's colour (the 19 profile colours, profile_schema.THEMES): the menu, the speech boxes and the cards */
+.accent-teal      { --accent: #0f766e; --accent-ink: #115e59; --accent-soft: #f0fdfa; --accent-line: #b7d6d4; }
+.accent-blue      { --accent: #1d4ed8; --accent-ink: #1e40af; --accent-soft: #eff6ff; --accent-line: #bbcaf3; }
+.accent-indigo    { --accent: #4338ca; --accent-ink: #3730a3; --accent-soft: #eef2ff; --accent-line: #c7c3ef; }
+.accent-violet    { --accent: #6d28d9; --accent-ink: #5b21b6; --accent-soft: #f5f3ff; --accent-line: #d3bef4; }
+.accent-rose      { --accent: #be123c; --accent-ink: #9f1239; --accent-soft: #fff1f2; --accent-line: #ecb8c4; }
+.accent-amber     { --accent: #b45309; --accent-ink: #92400e; --accent-soft: #fffbeb; --accent-line: #e8cbb5; }
+.accent-emerald   { --accent: #047857; --accent-ink: #065f46; --accent-soft: #ecfdf5; --accent-line: #b4d6cd; }
+.accent-slate     { --accent: #0f172a; --accent-ink: #0f172a; --accent-soft: #f1f5f9; --accent-line: #b7b9bf; }
+.accent-navy      { --accent: #1e3a8a; --accent-ink: #172554; --accent-soft: #eff3fb; --accent-line: #bcc4dc; }
+.accent-charcoal  { --accent: #374151; --accent-ink: #1f2937; --accent-soft: #f3f4f6; --accent-line: #c3c6cb; }
+.accent-burgundy  { --accent: #8b1e3f; --accent-ink: #6b1530; --accent-soft: #fbf1f3; --accent-line: #dcbcc5; }
+.accent-forest    { --accent: #2f6b3a; --accent-ink: #1f4a28; --accent-soft: #f0f6f1; --accent-line: #c1d3c4; }
+.accent-steel     { --accent: #2f5d7c; --accent-ink: #1e3f56; --accent-soft: #eef4f8; --accent-line: #c1ced8; }
+.accent-plum      { --accent: #6b2e83; --accent-ink: #4c1d5e; --accent-soft: #f7f0fa; --accent-line: #d3c0da; }
+.accent-clinic    { --accent: #0e6e8c; --accent-ink: #0b4f66; --accent-soft: #eef8fb; --accent-line: #b7d4dc; }
+.accent-olive     { --accent: #5a6b1f; --accent-ink: #3e4a14; --accent-soft: #f5f7ec; --accent-line: #ced3bc; }
+.accent-espresso  { --accent: #7a4a2a; --accent-ink: #4e2e18; --accent-soft: #f8f1eb; --accent-line: #d7c9bf; }
+.accent-sunset    { --accent: #c2410c; --accent-ink: #9a3412; --accent-soft: #fff7ed; --accent-line: #edc6b6; }
+.accent-stone     { --accent: #57534e; --accent-ink: #292524; --accent-soft: #f5f5f4; --accent-line: #cdcbca; }
 
 .i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -138,7 +161,7 @@ body.is-tired { background: #e4e6ea; background-image: linear-gradient(180deg, #
 
 /* ---- the round button at the bottom right, and the menu it opens into ---- */
 .alive-fab { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 7; width: 64px; height: 64px; border-radius: 50%;
-  border: 0; background: var(--accent); color: #fff; box-shadow: 0 10px 28px -8px rgba(15, 118, 110, .7); cursor: pointer; display: grid; place-items: center;
+  border: 0; background: var(--accent); color: #fff; box-shadow: 0 10px 28px -8px rgba(15, 118, 110, .7); box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--accent) 70%, transparent); cursor: pointer; display: grid; place-items: center;
   animation: alive-fab-in .45s cubic-bezier(.3, 1.5, .5, 1) both; transition: transform .2s, opacity .2s; }
 .alive-fab .i { width: 26px; height: 26px; }
 .alive-fab:hover { transform: scale(1.06); }
