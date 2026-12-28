@@ -52,10 +52,20 @@ bp = Blueprint("alive", __name__)
 HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
          "female": ["female_b", "female_a", "female_c", "female_d", "female_e", "female_f"]}
 THEMES = {"simple": "Simple"}                  # W4 adds Office and Park
-# The body model of each built character, per gender (alive-3d.js CHARACTERS has the same, with colour areas).
-MODELS: Dict[str, Dict[str, str]] = {
-    "general": {"male": "male_d", "female": "female_b"},
+# The body model of each outfit, per gender (alive-3d.js OUTFITS has the same, with the colour areas).
+OUTFIT_MODELS: Dict[str, Dict[str, str]] = {
+    "suit": {"male": "male_d", "female": "female_d"},
+    "smart": {"male": "male_d", "female": "female_b"},
+    "casual": {"male": "male_a", "female": "female_a"},
+    "coat": {"male": "male_e", "female": "female_e"},
+    "hivis": {"male": "male_e", "female": "female_f"},
+    "sport": {"male": "male_b", "female": "female_b"},
+    "chef": {"male": "male_e", "female": "female_e"},
+    "overalls": {"male": "male_f", "female": "female_f"},
+    "uniform": {"male": "male_c", "female": "female_d"},
+    "apron": {"male": "male_b", "female": "female_b"},
 }
+ALL_MODELS = sorted({m for g in OUTFIT_MODELS.values() for m in g.values()} | {m for g in HEADS.values() for m in g})
 GREETING_MAX = 160
 THANKS_DAYS = 3                                # how long the thank-you shows after Premium is back
 HEX = re.compile(r"^#[0-9a-f]{6}$")
@@ -66,7 +76,7 @@ SECTIONS: List[Dict[str, str]] = [
     {"key": "photo", "label": "Photo", "move": "point"},
     {"key": "about", "label": "About me", "move": "point"},
     {"key": "contact", "label": "Contact", "move": "card"},
-    {"key": "work", "label": "Work", "move": "point"},
+    {"key": "work", "label": "Work", "move": "work"},
     {"key": "experience", "label": "Experience", "move": "nod"},
     {"key": "education", "label": "Education", "move": "nod"},
     {"key": "skills", "label": "Skills", "move": "point"},
@@ -168,8 +178,9 @@ def _has(profile: Dict[str, Any], key: str) -> bool:
 
 
 def _model(look: Dict[str, Any], character: str) -> str:
-    models = MODELS.get(alive_jobs.resolve(character), MODELS["general"])
-    return "alive/chars/%s.glb" % models["female" if look.get("gender") == "female" else "male"]
+    """The body model the page loads first: the outfit of the character the 3D shows."""
+    outfit = alive_jobs.CHARACTERS[alive_jobs.resolve(character)][2]
+    return "alive/chars/%s.glb" % OUTFIT_MODELS[outfit]["female" if look.get("gender") == "female" else "male"]
 
 
 def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any], links: Dict[str, str],
@@ -358,9 +369,10 @@ def creator(code: str):
                                                     for p in repo.list_profiles(db(), user["id"])],
         "sections": SECTIONS, "themes": THEMES, "heads": HEADS, "colours": {k: v["main"] for k, v in COLOURS.items()},
         "three": asset_path("vendor/three/three-alive.min.js"), "scene": asset_path("js/alive-3d.js"),
-        "models": {m: asset_path("alive/chars/%s.glb" % m) for g in HEADS.values() for m in g},
-        "built": sorted(alive_jobs.BUILT), "source_accent": d["accent"] if row["source_slug"] else "",
-        "character_name": alive_jobs.CHARACTERS[alive_jobs.find(row["choices"].get("character"))][0],
+        "models": {m: asset_path("alive/chars/%s.glb" % m) for m in ALL_MODELS},
+        "shown": {c: alive_jobs.resolve(c) for c in alive_jobs.CHARACTERS},
+        "names": {c: v[0] for c, v in alive_jobs.CHARACTERS.items()},
+        "source_accent": d["accent"] if row["source_slug"] else "",
     }
     return render_template("app/alive_edit.html", row=row, config=config)
 

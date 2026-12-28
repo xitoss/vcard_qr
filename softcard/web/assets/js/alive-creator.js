@@ -22,7 +22,11 @@
   var T = null, A = null, character = null, starting = null;
 
   function full() {
-    return Object.assign({}, look, { character: 'general', colour: cfg.colours[choices.accent] || '#0f766e' });
+    return Object.assign({}, look, { character: showing(), colour: cfg.colours[choices.accent] || '#0f766e' });
+  }
+  // the character the 3D shows: the chosen one when it's built, else its group's first one, else General
+  function showing() {
+    return cfg.shown[choices.character] || 'general';
   }
   function greetingText() {
     var name = $('d-name').value.trim() || 'Your Name';
@@ -45,7 +49,7 @@
     }
     return Promise.resolve();
   }
-  function restart() {
+  function restart(first) {
     if (!look.gender) return;
     if (character) { character.stop(); character = null; }
     $('ac-wait').textContent = 'Loading your character…';
@@ -60,8 +64,8 @@
       $('ac-wait').hidden = true;
       $('ac-surprise').disabled = false;
       $('ac-wave').disabled = false;
-      c.go('hi');
-      say(greetingText());
+      c.go(first || 'hi');
+      if (first !== 'work') say(greetingText());
       drawSwatches();
     }).catch(function () {
       $('ac-wait').textContent = 'This browser can\'t show the 3D preview. Your choices are still saved, and visitors with 3D will see them.';
@@ -132,11 +136,20 @@
 
   // ---- 2. job: search, or type your own; keeps the face, hair, skin tone, hijab and wheelchair ----
   var search = $('ac-job-search'), results = $('ac-results'), searchTimer = 0;
-  function characterLabel(id, name) {
-    var built = cfg.built.indexOf(id) >= 0;
-    $('ac-character').textContent = 'Character: ' + name + (built ? '' : ' (until it\'s ready, General introduces you)');
+  function characterLabel() {
+    var id = choices.character, now = showing();
+    $('ac-character').textContent = 'Character: ' + cfg.names[id] +
+      (now === id ? '' : ' (until it\'s ready, ' + cfg.names[now] + ' introduces you)');
   }
-  characterLabel(choices.character, cfg.character_name);
+  characterLabel();
+  // a new job: a different character starts again, the same one shows its move
+  function pickCharacter(id) {
+    var was = showing();
+    choices.character = id;
+    characterLabel();
+    if (showing() !== was) restart('work');
+    else if (character) character.go('work');
+  }
   search.addEventListener('input', function () {
     clearTimeout(searchTimer);
     var q = search.value.trim();
@@ -151,8 +164,7 @@
           li.textContent = 'No match. General will introduce you, and we\'ll add this job soon.';
           results.appendChild(li);
           jobQuery = q;
-          choices.character = 'general';
-          characterLabel('general', 'General');
+          pickCharacter('general');
           if (!$('ac-job-title').value.trim()) $('ac-job-title').value = q;
         }
         res.jobs.forEach(function (j) {
@@ -162,12 +174,10 @@
           b.querySelector('b').textContent = j.title;
           b.querySelector('span').textContent = j.character_name + ' · ' + j.group_name;
           b.addEventListener('click', function () {
-            choices.character = j.character;
             $('ac-job-title').value = j.title;
-            characterLabel(j.character, j.character_name);
             results.hidden = true;
             search.value = '';
-            if (character) character.go('hi');
+            pickCharacter(j.character);
           });
           li.appendChild(b);
           results.appendChild(li);
