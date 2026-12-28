@@ -6772,22 +6772,38 @@ class AliveProfile(unittest.TestCase):
         from softcard import alive
         assets = ROOT / "softcard" / "web" / "assets"
         js = (assets / "js" / "alive-3d.js").read_text(encoding="utf-8")
-        for character, models in alive.MODELS.items():
-            for model in models.values():
-                self.assertTrue((assets / "alive" / "chars" / (model + ".glb")).is_file(), model)
-                self.assertIn("model: '%s'" % model, js, character)
+        for model in alive.ALL_MODELS:
+            self.assertTrue((assets / "alive" / "chars" / (model + ".glb")).is_file(), model)
+        outfits = js[js.index("export var OUTFITS"):js.index("export var POSES")]
+        for outfit, models in alive.OUTFIT_MODELS.items():
+            block = re.search(r"\n  %s: \{\n    male: \{ model: '(\w+)'.*?\n    female: \{ model: '(\w+)'" % outfit, outfits, re.S)
+            self.assertEqual((block.group(1), block.group(2)), (models["male"], models["female"]), outfit)
         three = (assets / "vendor" / "three" / "three-alive.min.js").read_text(encoding="utf-8")
         exported = set(re.findall(r" as (\w+)", three[three.rindex("export{"):]))
         for name in set(re.findall(r"\bT\.([A-Z]\w+)", js)):
             self.assertIn(name, exported, "rebuild three-alive.min.js (see its SOURCE.txt)")
         self.assertTrue((assets / "alive" / "CREDITS.md").is_file())
 
+    def test_built_characters_match_the_3d(self):
+        from softcard import alive_jobs
+        js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        chars = js[js.index("export var CHARACTERS"):js.index("export function characterOf")]
+        made = dict(re.findall(r"\n  (\w+): \{\s*outfit: '(\w+)'", chars))
+        self.assertEqual(len(alive_jobs.BUILT), 30)
+        self.assertEqual(set(made), set(alive_jobs.BUILT))
+        for cid, outfit in made.items():
+            self.assertEqual(outfit, alive_jobs.CHARACTERS[cid][2], cid)
+        for group in alive_jobs.GROUPS:                             # every group's first character is built
+            self.assertIn(alive_jobs.default_of(group), alive_jobs.BUILT, group)
+        for cid in alive_jobs.CHARACTERS:
+            self.assertIn(alive_jobs.resolve(cid), alive_jobs.BUILT)
+
     def test_first_visit_is_under_1_mb(self):
         import gzip
         from softcard import alive
         assets = ROOT / "softcard" / "web" / "assets"
         files = ["css/alive.css", "js/alive.js", "js/alive-3d.js", "vendor/three/three-alive.min.js",
-                 "alive/chars/%s.glb" % alive.MODELS["general"]["male"], alive.SAMPLE["still"], "images/icons.svg"]
+                 "alive/chars/male_e.glb", "alive/chars/female_f.glb", alive.SAMPLE["still"], "images/icons.svg"]   # a body and another head
         total = sum(len(gzip.compress((assets / f).read_bytes())) for f in files)
         self.assertLess(total + 10_000, 1_000_000)
 
@@ -6838,7 +6854,8 @@ class AliveJobs(unittest.TestCase):
         self.assertEqual(aj.search(""), [])
         self.assertEqual(aj.find("nope"), "general")
         self.assertEqual(aj.resolve("general"), "general")
-        self.assertIn(aj.resolve(aj.search("teacher")[0]["character"]), aj.BUILT)   # not built yet: General
+        self.assertEqual(aj.resolve("teacher"), "teacher")
+        self.assertEqual(aj.resolve("nurse"), "doctor")            # not built yet: the group's first one
 
     def test_heads_match_the_3d(self):
         from softcard import alive
@@ -6932,6 +6949,23 @@ class AliveOwner(HttpTestCase):
         self.assertEqual(visitor.get("/a/" + code).status_code, 404)
         self.assertEqual(self.client.delete("/api/alive/" + code, json={}).status_code, 404)
         self.assertEqual(self.make().status_code, 200)              # a new one after deleting
+
+    def test_the_page_shows_the_job_character(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        visitor = self.app.test_client()
+        for character, gender, shown, model in (("chef", "female", "chef", "female_e"), ("nurse", "male", "doctor", "male_e"),
+                                                ("police", "male", "civil_servant", "male_d"), ("hacker", "female", "hacker", "female_a")):
+            look = {"gender": gender, "head": "female_b" if gender == "female" else "male_d", "skin": 2}
+            r = self.save(code, look=look, choices={"job_title": "My job", "character": character, "sections": ["photo"]}, job_query="")
+            self.assertEqual(r.status_code, 200, r.json)
+            data = json.loads(re.search(r'id="alive-data">(.*?)</script>', visitor.get("/a/" + code).get_data(as_text=True), re.S).group(1))
+            self.assertEqual(data["look"]["character"], shown, character)
+            self.assertTrue(data["model"].startswith("/assets/alive/chars/%s.glb" % model), data["model"])
+        cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/alive/" + code).get_data(as_text=True), re.S).group(1))
+        self.assertEqual(cfg["shown"]["nurse"], "doctor")
+        self.assertIn("male_c", cfg["models"])
+        self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_job_misses")["n"], 0)
 
     def test_own_address_and_copy_again(self):
         self.set_plan("ada@example.com", "premium")

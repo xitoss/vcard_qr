@@ -194,7 +194,9 @@
   try { back = !!localStorage.getItem(seenKey); localStorage.setItem(seenKey, '1'); } catch (e) { /* private mode */ }
   var tired = data.mode === 'tired';
   say(pick(back && !tired && !data.thanks && lines.back ? 'back' : 'greet'));
-  if (!tired) setTimeout(function () { if (!opened) { say(pick('nudge')); go('nod'); } }, 20000);
+  // after the greeting the character shows its signature move once (its job), and again with the nudge
+  if (!tired) setTimeout(function () { if (!opened) go('work'); }, 4200);
+  if (!tired) setTimeout(function () { if (!opened) { say(pick('nudge')); go('work'); } }, 20000);
 
   // ---- out of energy: "Wish me luck", counted once per visitor per day ----
   var wishButton = $('alive-wish');

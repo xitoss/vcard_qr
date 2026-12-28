@@ -140,8 +140,10 @@ CHARACTERS: Dict[str, Tuple[str, str, str, str]] = {
     "job_seeker": ("Job seeker", "home", "smart", "CV"),
 }
 
-# Characters that exist in 3D (alive-3d.js CHARACTERS). W3 adds the 30 launch characters.
-BUILT = frozenset({"general"})
+# Characters that exist in 3D (alive-3d.js CHARACTERS): the launch set (plan W.2) is General, the first
+# character of every group, and Tutor, Ethical hacker and Chess player. W7 adds the other 61.
+BUILT = frozenset({"general"} | {next(c for c, v in CHARACTERS.items() if v[1] == g) for g in GROUPS if g != "general"}
+                  | {"tutor", "hacker", "chess"})
 
 # (job title, character, keywords: common English and Malay words)
 JOBS: List[Tuple[str, str, str]] = [
