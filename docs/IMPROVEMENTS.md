@@ -1225,3 +1225,130 @@ Kept aside for later, to study. Not planned yet.
 - Reviews: ask the first happy customers for a review (Google or Trustpilot), by a personal email from the owner, not an automatic one.
 - Ask Paddle for a lower fee on small prices (see "Prices, no code needed" above).
 -->
+
+### W. Alive profile (Premium)
+
+An **alive profile** is a profile page with a 3D character that stands for the owner and introduces them: "Hi, I'm Your Name. This is my profile. Would you like to know more about me?" Then it shows a menu (photo, about me, contact, skills, work, education, certifications, ...). When the visitor picks something, the character steps aside, points and opens it, and the menu stays on screen for the next choice. Nothing like this exists in Blinq, Popl, HiHello or Linq. It's meant to be the feature people share, and the main reason to choose Premium.
+
+Agreed with the owner on 28 December 2026:
+
+- **It's a separate product**, not a mode of a normal profile. It has its own link, QR code, card and statistics, and normal profiles, their QR codes and visiting cards stay as they are.
+- **Details can be copied from a normal profile** when it's made ("Start from profile: [pick one]" or "Start empty"). After that the two are separate: changing one doesn't change the other. A **Copy again from profile** button brings the details over again, after asking first.
+- **Link:** `/a/<id>`, short so the QR code stays simple when printed small. **Own address** on Premium: `/a/your-name`, with the same rules as `/p/your-name`.
+- **Plans:** Premium (the free trial included) can have **1** alive profile. It can be changed as often as needed (no limit of 5 changes) and deleted, and deleting it frees the place for a new one. The number is a setting under **Settings > Usage** (default 1). Basic: the creator page explains the feature, links to **/sample** and asks for Premium.
+- **When Premium ends:** the page shows the character tired, saying (worded differently each time) "Hi, I'm Your Name. Currently I'm out of energy. Wish me luck so I can be available again." It shows **no contact details**. Its details are kept, and when Premium starts again it comes back as it was.
+- **Wish me luck:** a button on the out-of-energy page, counted once per visitor per day. The owner sees "23 people wished you luck" on the dashboard and in the Premium email. When it's live again, the character thanks them once: "Thanks to the 23 people who wished me luck!"
+- **No voice.** Speech boxes only, no sound.
+- **Characters from free CC0 packs** (free to use and change, also commercially, no credit needed). There's no designer.
+- **/sample:** a public sample alive profile with "Your Name" and placeholder details, linked from the landing page and the creator page. It isn't counted in statistics.
+
+#### W.1 Characters
+
+One character per profession, using the same **15 professions** as the profile drawings ([professions.py](../softcard/professions.py)), plus a general one. Each gets an outfit and a prop from the CC0 packs, plus one "signature" move used when it introduces the owner's work.
+
+| Profession | Outfit and prop | Signature move |
+|---|---|---|
+| General (default) | Smart casual, no prop | Waves |
+| Business & corporate | Suit, briefcase or tablet | Handshake toward the visitor |
+| Technology & coding | Hoodie or casual shirt, laptop | Types on the laptop |
+| Finance & accounting | Shirt and tie, calculator or chart board | Points at a rising chart |
+| Legal | Suit, folder or book | Opens the folder |
+| Healthcare & medical | White coat or scrubs, stethoscope or clipboard | Checks the clipboard |
+| Education & training | Cardigan or shirt, book or pointer | Points at a small board |
+| Engineering & construction | Hard hat and vest, toolbox or blueprint | Unrolls a blueprint |
+| Real estate & property | Blazer, house keys or a small house | Hands over the keys |
+| Sales & marketing | Blazer, megaphone or phone | Gives a thumbs up |
+| Creative & design | Casual, sketchbook or brush | Sketches in the air |
+| Photography & media | Casual, camera | Takes a photo (with a small flash) |
+| Music & entertainment | Casual, guitar or headphones | Plays a short strum |
+| Sports & fitness | Sportswear, ball or dumbbell | Bounces the ball |
+| Food & hospitality | Chef's jacket and hat, pan or tray | Flips the pan |
+| Agriculture & farming | Overalls and hat, basket or plant | Lifts the basket |
+
+**Look:** man or woman, skin tone (6), hair style and hair colour, as far as the packs allow. Every character shares the same base moves: idle (breathing, looking around), wave, talk, point left and right, walk a few steps, sit down tired (out of energy), and a happy jump (thank you).
+
+The exact packs are chosen in step W1, for example Quaternius and Kenney packs, which are CC0. Each model's source and licence is kept in `softcard/web/assets/alive/CREDITS.md`. If a pack doesn't have the right outfit or prop, the closest one is used, or a simple prop is made from basic shapes in the code.
+
+#### W.2 Themes (where the character stands)
+
+The theme is the place behind the character. Each profession suggests one, but any theme works with any character.
+
+| Theme | What's in it | Suggested for |
+|---|---|---|
+| Office | Desk, window, plant | Business, finance, legal, sales |
+| Studio | Shelves, lamps, art on the walls | Creative, photography |
+| Clinic | Light room, cabinet, plant | Healthcare |
+| Classroom | Board, desk, books | Education |
+| Workshop | Workbench, tools, crates | Engineering |
+| Stage | Spotlights, curtain | Music |
+| Kitchen | Counter, pans, shelves | Food |
+| Field | Grass, fence, trees | Agriculture |
+| City | Rooftop, buildings behind | Real estate, technology |
+| Park | Trees, bench, path | Sports, general |
+| Simple | A soft-coloured floor and background only (the lightest to load) | Anyone |
+
+Each theme has a **colour** (the 19 profile colour themes). It sets the menu, the speech boxes and the cards, so the alive profile can match the owner's normal profile.
+
+#### W.3 Seasons (the weather and light in the scene)
+
+| Season | What changes |
+|---|---|
+| Auto (default) | Follows today's date where the visitor is, and the visitor's half of the world |
+| Spring | Fresh green, falling petals, soft light |
+| Summer | Bright sun, warm light, a few birds or butterflies |
+| Rainy | Grey light, rain, ripples on the ground, the character may hold an umbrella |
+| Autumn | Orange light, falling leaves |
+| Winter | Snow falling, white ground, a scarf on the character |
+| Night | Dark blue sky, stars and fireflies, warm lamps |
+
+Outdoor themes show the weather around the character. Indoor themes show it through the window, and the light changes. Later, maybe: festive extras (Eid, Christmas, Lunar New Year, Diwali, Deepavali) as a small decoration on top of any season.
+
+#### W.4 What the character presents
+
+The owner chooses which sections to show and in what order: **Photo, About me, Contact (with Save contact), Work** (job title, company, profession), **Experience, Education, Skills, Projects, Certifications, Languages, Links** (website and social networks).
+
+- For each section the character moves aside and opens a panel, using a move that fits: it points at the panel, holds up a card for contact, or nods while reading. Long sections scroll inside the panel.
+- **Save contact** and **Skip to plain view** buttons are always on screen. "Plain view" is the same details as a simple page, for a visitor in a hurry.
+
+#### W.5 What it says: different every time
+
+- A bank of lines for every moment: greeting, the menu question, each section, a nudge when the visitor waits 20 seconds, after Save contact, goodbye, out of energy, and the thank-you after wishes. Each moment has **8–10 wordings**, picked at random, never the same one twice in a row, with the owner's details filled in ("I've been a teacher for 6 years", "Most people call me about ...").
+- The greeting follows the visitor's clock ("Good morning", "Good evening") and a returning visitor gets "Welcome back".
+- The text appears letter by letter in the speech box, and a tap shows it all at once.
+- **No AI:** costs nothing per visit and can never say something wrong. The owner can add **one greeting of their own**, used now and then among the others.
+
+#### W.6 Sharing
+
+- **Link** and **own address**, with a share button on the page.
+- **Alive QR code:** SVG and PNG, with the custom QR design (colours, shapes, logo).
+- **Alive visiting card:** its own design with the character in a pose, a speech box ("Hi, I'm Your Name. Scan me to say hello!"), the name, the job title and the alive QR code. PNG and a print-shop PDF (actual size, bleed, cut marks, 600 dpi, front and back), the same quality as the current cards. The character is taken from the 3D scene as a picture, so it matches what visitors see.
+- **Link preview picture** (for WhatsApp and social media): the character and the name.
+- **Search engines:** off by default, with the same "show in search engines" switch as profiles.
+
+#### W.7 Statistics for the owner
+
+Views, Save contact, which sections visitors open most, and wishes (when out of energy). It's shown on the alive profile's own page and as a total on the dashboard.
+
+#### W.8 How it's built
+
+- **3D:** three.js, served from our own server (strict CSP, no outside scripts). Characters in glTF (`.glb`), compressed. Size goal: **under 3 MB** for the first character and theme, so it loads on a cheap phone with mobile data.
+- **Fallback:** if a phone or browser can't show 3D, it shows a picture of the character with the same speech boxes and sections. With "reduce motion", the character stands still and nothing falls from the sky.
+- **Battery:** the scene pauses when the tab is hidden and runs slower when nothing moves.
+- **Data:** a new `alive_profiles` table, with the copied details and the choices (character, look, theme, colour, season, sections, own greeting), plus `alive_wishes`. Migrations run by themselves.
+
+#### W.9 Steps
+
+| Step | What | Done when |
+|---|---|---|
+| W1 | Choose the CC0 packs and check the licences. The 3D page with the general character, the Simple theme, the Auto season, the greeting, the menu and the sections, Save contact and plain view, the fallback, and **/sample** | /sample works on a phone and on a laptop |
+| W2 | The creator (copy from a profile or start empty, choose character, look, theme, colour, season, sections, own greeting), the 1 per Premium rule, delete, own address, out of energy, Wish me luck, Basic sees the Premium page | A Premium account can make, change and delete one, and it goes out of energy when Premium ends |
+| W3 | The 15 profession characters with outfits, props and signature moves | Each one shown in a screenshot |
+| W4 | All themes and seasons | Each theme and season shown in a screenshot |
+| W5 | Alive QR code, alive visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
+| W6 | Statistics, the landing page section, the Terms and Privacy text, the release check | Release check passes |
+
+#### W.10 Still to decide
+
+- How long the details of an out-of-energy alive profile are kept before they're deleted (for example 12 months).
+- Whether the menu sections are fixed, or the owner can add a section of their own.
+- Whether festive extras come with W4 or later.
