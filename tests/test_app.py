@@ -518,7 +518,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs, mailings RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs, mailings, alive_job_misses RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -3609,7 +3609,8 @@ class AdminTests(HttpTestCase):
         self.assertIn("Days a Basic event stays live", page)
         base = re.search(r'name="base" value="(\d+)"', page).group(1)
         limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
-                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30"}
+                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30",
+                  "premium_alive": "2"}
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
@@ -3619,8 +3620,9 @@ class AdminTests(HttpTestCase):
             "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False,
             "job_application": False},
             "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
-                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30}})
-        self.assertIn("Live 60 / 120 / 30 days", self.get("/usage").data.decode())
+                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30,
+                       "premium_alive": 2}})
+        self.assertIn("Live 60 / 120 / 30 days<br>Alive profiles 2", self.get("/usage").data.decode())
         self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
         self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
@@ -6815,6 +6817,175 @@ class AlivePages(HttpTestCase):
         resp = self.client.get("/sample/contact.vcf")
         self.assertEqual(resp.headers["Content-Type"], "text/vcard; charset=utf-8")
         self.assertIn("FN:Your Name", resp.get_data(as_text=True))
+
+
+class AliveJobs(unittest.TestCase):
+    def test_job_list(self):
+        from softcard import alive_jobs as aj
+        self.assertGreaterEqual(len(aj.JOBS), 200)
+        used = {c for _, c, _ in aj.JOBS}
+        self.assertEqual(used, set(aj.CHARACTERS))                 # every character has at least one job
+        for title, character, _ in aj.JOBS:
+            self.assertIn(character, aj.CHARACTERS, title)
+        for group in {c[1] for c in aj.CHARACTERS.values()}:
+            self.assertIn(aj.default_of(group), aj.CHARACTERS)
+
+    def test_search(self):
+        from softcard import alive_jobs as aj
+        self.assertEqual(aj.search("cikgu")[0]["character"], aj.search("teacher")[0]["character"])
+        self.assertLessEqual(len(aj.search("e")), aj.MAX_RESULTS)
+        self.assertEqual(aj.search("zorbonaut"), [])
+        self.assertEqual(aj.search(""), [])
+        self.assertEqual(aj.find("nope"), "general")
+        self.assertEqual(aj.resolve("general"), "general")
+        self.assertIn(aj.resolve(aj.search("teacher")[0]["character"]), aj.BUILT)   # not built yet: General
+
+    def test_heads_match_the_3d(self):
+        from softcard import alive
+        js = open(os.path.join(os.path.dirname(__file__), "..", "softcard", "web", "assets", "js", "alive-3d.js"),
+                  encoding="utf-8").read()
+        block = re.search(r"export var HEADS = \{(.*?)\};", js, re.S).group(1)
+        for gender, heads in alive.HEADS.items():
+            self.assertEqual(re.findall(r"'(\w+)'", re.search(gender + r": \[(.*?)\]", block).group(1)), heads)
+
+    def test_count_line(self):
+        from softcard.alive_lines import count_line
+        self.assertNotIn("1 ", count_line("Thanks to the {count} people who wished me luck!", 1))
+        self.assertIn("23", count_line("Thanks to the {count} people who wished me luck!", 23))
+
+
+class AliveOwner(HttpTestCase):
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.slug = self.create_profile().json["slug"]
+
+    def db(self):
+        return self.app.extensions["softcard.db"]
+
+    def make(self, **body):
+        return self.client.post("/api/alive", json=dict({"from": self.slug}, **body))
+
+    def save(self, code, **over):
+        body = {"look": {"gender": "female", "head": "female_d", "skin": 3, "hijab": "#e4d6f7", "wheelchair": True},
+                "choices": {"job_title": "Teacher", "character": "general", "sections": ["contact", "photo"],
+                            "greeting": "Hello there!", "accent": "teal", "listed": False},
+                "details": {"name": "Your Name", "title": "Teacher", "org": "Your Company Name", "email": "you@example.com"},
+                "job_query": "zorbonaut"}
+        body.update(over)
+        return self.client.put("/api/alive/" + code, json=body)
+
+    def test_basic_sees_premium_page(self):
+        html = self.client.get("/dashboard/alive").get_data(as_text=True)
+        self.assertIn('href="/sample"', html)
+        self.assertEqual(self.make().status_code, 403)
+
+    def test_make_save_tired_wish_thanks_delete(self):
+        self.set_plan("ada@example.com", "premium")
+        r = self.make()
+        self.assertEqual(r.status_code, 200, r.json)
+        code = r.json["code"]
+        self.assertEqual(self.make().status_code, 409)              # one per account
+        self.assertEqual(self.client.get("/dashboard/alive/" + code).status_code, 200)
+        r = self.save(code)
+        self.assertEqual(r.status_code, 200, r.json)
+        row = self.db().one("SELECT look, choices, data FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual(row["look"]["hijab"], "#e4d6f7")
+        self.assertEqual(row["choices"]["sections"], ["contact", "photo"])
+        self.assertEqual(row["data"]["name"], "Your Name")
+        self.assertEqual(self.db().one("SELECT count FROM alive_job_misses WHERE query = 'zorbonaut'")["count"], 1)
+        self.assertEqual(self.save(code, look={"gender": "robot"}).status_code, 400)
+        self.assertEqual(self.save(code, choices={"sections": []}).status_code, 400)
+
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGBA", (54, 54), (10, 120, 110, 255)).save(buf, "PNG")
+        png = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        self.assertEqual(self.client.put("/api/alive/%s/still" % code, json={"png": png}).status_code, 200)
+        self.assertEqual(self.client.put("/api/alive/%s/still" % code, json={"png": "data:image/png;base64,AAAA"}).status_code, 400)
+
+        visitor = self.app.test_client()
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn("Your Name", html)
+        self.assertIn("noindex", html)                              # not listed
+        self.assertEqual(visitor.get("/a/%s/still.webp" % code).headers["Content-Type"], "image/webp")
+        self.assertEqual(visitor.get("/a/%s/contact.vcf" % code).status_code, 200)
+        self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 404)   # not out of energy
+
+        self.set_plan("ada@example.com", "free")                    # Premium ended: out of energy
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn("is-tired", html)
+        self.assertIn("alive-wish", html)
+        self.assertEqual(visitor.get("/a/%s/contact.vcf" % code).status_code, 404)
+        self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 200)
+        self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 200)
+        self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_wishes")["n"], 1)   # once a day
+        self.assertEqual(self.save(code).status_code, 403)
+        self.assertIn("Out of energy", self.client.get("/dashboard/alive").get_data(as_text=True))
+
+        self.set_plan("ada@example.com", "premium")                 # back: thanks once, for the pending wishes
+        data = json.loads(re.search(r'id="alive-data">(.*?)</script>', visitor.get("/a/" + code).get_data(as_text=True), re.S).group(1))
+        self.assertEqual(data["thanks"], 1)
+        self.assertEqual(data["mode"], "live")
+
+        self.assertEqual(self.client.delete("/api/alive/" + code, json={}).status_code, 200)
+        self.assertEqual(visitor.get("/a/" + code).status_code, 404)
+        self.assertEqual(self.client.delete("/api/alive/" + code, json={}).status_code, 404)
+        self.assertEqual(self.make().status_code, 200)              # a new one after deleting
+
+    def test_own_address_and_copy_again(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.assertEqual(self.client.put("/api/alive/%s/address" % code, json={"address": code}).status_code, 400)
+        r = self.client.put("/api/alive/%s/address" % code, json={"address": "your-name"})
+        self.assertEqual(r.status_code, 200, r.json)
+        visitor = self.app.test_client()
+        r = visitor.get("/a/" + code)
+        self.assertEqual(r.status_code, 301)
+        self.assertTrue(r.headers["Location"].endswith("/a/your-name"))
+        self.assertEqual(visitor.get("/a/your-name").status_code, 200)
+        self.assertEqual(self.client.delete("/api/alive/%s/address" % code, json={}).status_code, 200)
+        self.assertEqual(visitor.get("/a/your-name").status_code, 404)
+        self.save(code, details={"name": "Someone Else"})
+        r = self.client.post("/api/alive/%s/copy" % code, json={})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["details"]["name"], PROFILE["name"])
+
+    def test_other_users_and_limit(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.set_plan("bob@example.com", "premium")
+        self.assertEqual(other.put("/api/alive/" + code, json={}).status_code, 404)
+        self.assertEqual(other.delete("/api/alive/" + code, json={}).status_code, 404)
+        self.assertEqual(other.get("/dashboard/alive/" + code).status_code, 404)
+        self.assertEqual(other.post("/api/alive", json={"from": self.slug}).status_code, 404)   # not their profile
+        self.assertEqual(other.post("/api/alive", json={}).status_code, 200)                    # start empty
+        r = self.client.get("/api/alive/jobs?q=cikgu")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json["jobs"])
+
+
+class AliveAdmin(HttpTestCase):
+    ADMIN = AdminTests.ADMIN
+    def setUp(self):
+        super().setUp()
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com",
+                          generate_password_hash("first admin password"), "manager")
+        self.admin = self.app.test_client()
+
+    get, post, login = AdminTests.get, AdminTests.post, AdminTests.login
+
+    def test_missed_job_searches(self):
+        self.app.extensions["softcard.db"].run("INSERT INTO alive_job_misses (query, count) VALUES ('zorbonaut', 4)")
+        self.assertNotEqual(self.get("/alive-jobs").status_code, 200)
+        self.login()
+        html = self.get("/alive-jobs").get_data(as_text=True)
+        self.assertIn("zorbonaut", html)
+        self.assertIn("/alive-jobs", self.get("/").get_data(as_text=True))
 
 
 if __name__ == "__main__":

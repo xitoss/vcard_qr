@@ -192,8 +192,23 @@
   // ---- greeting, and a nudge after 20 seconds with nothing opened ----
   var seenKey = 'alive-seen:' + (data.key || location.pathname), back = false;
   try { back = !!localStorage.getItem(seenKey); localStorage.setItem(seenKey, '1'); } catch (e) { /* private mode */ }
-  say(pick(back ? 'back' : 'greet'));
-  setTimeout(function () { if (!opened) { say(pick('nudge')); go('nod'); } }, 20000);
+  var tired = data.mode === 'tired';
+  say(pick(back && !tired && !data.thanks && lines.back ? 'back' : 'greet'));
+  if (!tired) setTimeout(function () { if (!opened) { say(pick('nudge')); go('nod'); } }, 20000);
+
+  // ---- out of energy: "Wish me luck", counted once per visitor per day ----
+  var wishButton = $('alive-wish');
+  if (wishButton) wishButton.addEventListener('click', function () {
+    wishButton.disabled = true;
+    fetch(data.wish, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: '{}' })
+      .catch(function () { return null; })
+      .then(function () {
+        say(pick('wished'));
+        go('thanks');
+        wishButton.querySelector('span').textContent = 'Thank you!';
+        setTimeout(function () { go('tired'); }, 2600);
+      });
+  });
 
   // ---- the 3D character ----
   function keepStill(reason) {
@@ -224,7 +239,7 @@
       }
       // swap in on the next frame, so the canvas has its first picture before it shows
       requestAnimationFrame(function () { stage.classList.add('is-3d'); });
-      go(back ? 'thanks' : 'hi');
+      go(tired ? 'tired' : back ? 'thanks' : 'hi');
       window.aliveCharacter = c;
     }).catch(function () {
       if (!done) { done = true; clearTimeout(timer); keepStill('error'); }

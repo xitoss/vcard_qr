@@ -174,6 +174,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
         "save": RateLimiter(1, 20),            # counts one saved contact per profile and visitor in 20 seconds
         "address": RateLimiter(30, 3600),      # choosing a profile address, per account
+        "alive_wish": RateLimiter(20, 3600),   # "Wish me luck" on alive profiles, per IP
+        "alive_save": RateLimiter(120, 3600),  # saving an alive profile in the creator, per account
         "share_visitor": RateLimiter(30, 3600),    # details sent to profile owners, per IP
         "share_profile": RateLimiter(100, 3600),   # and per profile
         "share_email": RateLimiter(10, 3600),      # emails about them, per owner
@@ -235,6 +237,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     # ------------------------------------------------------------ templates
 
     asset = asset_url_builder(app.config["APP_VERSION"])
+    app.extensions["softcard.asset"] = asset
 
     def account_menu():
         """The account button in the header: the account picture (Account page) or initials, and the name from the email.

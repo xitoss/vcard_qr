@@ -1,30 +1,65 @@
 """Alive profiles (plan W): a profile page with a 3D character that introduces the owner.
 
-Step W1 is the page itself, shown with sample details at /sample. The creator, /a/<id> and the
-Premium rules come in W2.
+They're separate from normal profiles: their own link, details (copied from a profile when made),
+character and limits. Premium (the trial included) can have usage.limits()["premium_alive"] (1).
+When the owner's Premium ends, the page is "out of energy": no details, a tired character and a
+"Wish me luck" button. When Premium starts again it comes back, and thanks the people who wished.
 
-  GET /sample                 the sample alive profile ("Your Name" and placeholder details)
-  GET /sample?view=plain      the same details as a simple page, for a visitor in a hurry
-  GET /sample/contact.vcf     its Save contact file
+  GET    /sample                        the sample alive profile ("Your Name", placeholder details)
+  GET    /sample/contact.vcf            its Save contact file
+  GET    /a/<code or address>           an alive profile (?view=plain: the same details as a simple page)
+  GET    /a/<key>/contact.vcf           its Save contact file (not while out of energy)
+  GET    /a/<key>/photo                 the photo copied from the profile
+  GET    /a/<key>/still.webp            the still picture of the character, made by the creator
+  POST   /a/<key>/wish                  "Wish me luck", once per visitor per day
+  GET    /dashboard/alive               the owner's alive profile, or what Basic users see
+  GET    /dashboard/alive/<code>        the creator (Premium)
+  GET    /api/alive/jobs?q=             job search for the creator (alive_jobs.py)
+  POST   /api/alive                     make one {from: profile slug or ""}
+  PUT    /api/alive/<code>              save {details, look, choices, job_query}
+  POST   /api/alive/<code>/copy         copy the details again from a profile {from}
+  PUT    /api/alive/<code>/still        the still picture {png: data URL}
+  PUT    /api/alive/<code>/address      own address {address} (Premium); DELETE removes it
+  DELETE /api/alive/<code>              delete it, which frees the place for a new one
 
-The page draws the name, Save contact, Plain view, the menu and a still picture of the character
-first. alive.js then loads three.js and alive-3d.js and swaps in the 3D character (same box), or
-keeps the still picture when 3D is missing, slow or "reduce motion" is on.
+The page draws the name, Save contact, Plain view, the options and a still picture first. alive.js
+then loads three.js and alive-3d.js and swaps in the 3D character (same box), or keeps the still
+picture when 3D is missing, slow or "reduce motion" is on.
 """
 
-from typing import Any, Dict, List
+import base64
+import hashlib
+import io
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
 
-from flask import Blueprint, Response, render_template, request
+from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request
+from PIL import Image
+from psycopg.types.json import Jsonb
 
-from . import alive_lines
+from . import alive_jobs, alive_lines, repo, usage
+from .addresses import validate_address
+from .auth import api_error, api_login_required, base_url, client_ip, current_user, db, limited, login_required
+from .profile_schema import THEMES as COLOURS, format_period, initials, validate_profile, visible_profile
+from .validation import ValidationError, check_text, normalize_text
 from .vcard import build_vcard
 
 bp = Blueprint("alive", __name__)
 
-# The model file of each character, per gender (alive-3d.js CHARACTERS has the same, with colour areas).
+# The heads for each gender (alive-3d.js HEADS has the same). male_c is left out: its head wears a
+# police cap with a badge.
+HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
+         "female": ["female_b", "female_a", "female_c", "female_d", "female_e", "female_f"]}
+THEMES = {"simple": "Simple"}                  # W4 adds Office and Park
+# The body model of each built character, per gender (alive-3d.js CHARACTERS has the same, with colour areas).
 MODELS: Dict[str, Dict[str, str]] = {
     "general": {"male": "male_d", "female": "female_b"},
 }
+GREETING_MAX = 160
+THANKS_DAYS = 3                                # how long the thank-you shows after Premium is back
+HEX = re.compile(r"^#[0-9a-f]{6}$")
+STILL_MAX = 300_000                            # bytes of the PNG the creator sends
 
 # The sections an alive profile can show, in their default order (plan W.5).
 SECTIONS: List[Dict[str, str]] = [
@@ -84,40 +119,439 @@ SAMPLE: Dict[str, Any] = {
     "still": "alive/still/sample.webp",
 }
 
+DEFAULT_SECTIONS = [s["key"] for s in SECTIONS]
 
-def _page(profile: Dict[str, Any], links: Dict[str, str]) -> str:
-    sections = [s for s in SECTIONS if _has(profile, s["key"])]
-    if request.args.get("view") == "plain":
-        return render_template("alive/plain.html", p=profile, sections=sections, links=links)
-    look = profile["look"]
-    models = MODELS.get(look.get("character"), MODELS["general"])
-    model = "alive/chars/%s.glb" % models["female" if look.get("gender") == "female" else "male"]
-    return render_template("alive/page.html", p=profile, sections=sections, links=links,
-                           lines=alive_lines.filled(profile), model=model)
+
+# ------------------------------------------------------------ details -> the page
+
+def _years(start: str, end: str, current: bool = False) -> str:
+    a, b = format_period(start or ""), "now" if current else format_period(end or "")
+    return " – ".join(x for x in (a, b) if x)
+
+
+def present(data: Dict[str, Any], choices: Dict[str, Any], photo: str = "") -> Dict[str, Any]:
+    """A normal-profile details dict -> what the alive page shows (the same shape as SAMPLE)."""
+    d = visible_profile(data or {}, True)
+    links = [{"label": i["label"], "url": i["url"]} for i in d["links"]]
+    if d.get("linkedin"):
+        links.insert(0, {"label": "LinkedIn", "url": d["linkedin"]})
+    return {
+        "name": d["name"] or "Your Name",
+        "initials": initials(d["name"] or "Your Name"),
+        "title": choices.get("job_title") or d["title"],
+        "company": d["org"],
+        "about": d["about"] or d["bio"],
+        "phone": d["phone"], "email": d["email"], "website": d["website"],
+        "location": ", ".join(x for x in (d["city"], d["country"]) if x),
+        "photo": photo,
+        "experience": [{"role": e["title"], "place": e["company"], "years": _years(e.get("start"), e.get("end"), e.get("current"))}
+                       for e in d["experience"]],
+        "education": [{"what": ", ".join(x for x in (e.get("degree"), e.get("field")) if x) or e["school"],
+                       "where": e["school"] if (e.get("degree") or e.get("field")) else "", "years": _years(e.get("start"), e.get("end"))}
+                      for e in d["education"]],
+        "skills": list(d["skills"]),
+        "projects": [{"name": e["name"], "text": e.get("description", "")} for e in d["projects"]],
+        "certifications": [{"name": e["name"], "by": e.get("issuer", ""), "year": e.get("year", "")} for e in d["certifications"]],
+        "languages": [{"name": e["name"], "level": e.get("level", "")} for e in d["languages"]],
+        "links": links,
+    }
 
 
 def _has(profile: Dict[str, Any], key: str) -> bool:
     if key == "photo":
-        return True  # the sample shows initials; W2 shows the owner's photo
+        return True                            # initials when there is no photo
     if key == "work":
         return bool(profile.get("title") or profile.get("company"))
     if key == "contact":
-        return bool(profile.get("phone") or profile.get("email"))
+        return bool(profile.get("phone") or profile.get("email") or profile.get("website"))
     return bool(profile.get(key))
+
+
+def _model(look: Dict[str, Any], character: str) -> str:
+    models = MODELS.get(alive_jobs.resolve(character), MODELS["general"])
+    return "alive/chars/%s.glb" % models["female" if look.get("gender") == "female" else "male"]
+
+
+def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any], links: Dict[str, str],
+          still: str, mode: str = "live", thanks: int = 0) -> str:
+    order = [k for k in (choices.get("sections") or DEFAULT_SECTIONS) if k in DEFAULT_SECTIONS]
+    by_key = {s["key"]: s for s in SECTIONS}
+    sections = [by_key[k] for k in order if _has(profile, k)]
+    if mode == "live" and request.args.get("view") == "plain":
+        return render_template("alive/plain.html", p=profile, sections=sections, links=links)
+    lines = alive_lines.filled(profile)
+    if choices.get("greeting"):
+        lines["greet"] = lines["greet"] + [choices["greeting"]]      # the owner's own, now and then
+    if thanks:
+        lines["greet"] = [alive_lines.count_line(l, thanks) for l in alive_lines.LINES["thanks"]]
+    if mode == "tired":
+        lines = {"greet": alive_lines.filled(profile)["tired"], "wished": alive_lines.LINES["wished"]}
+        sections = []
+    look = dict(look, character=alive_jobs.resolve(choices.get("character", "general")))
+    p = dict(profile, theme=choices.get("theme", "simple"), still=still, listed=bool(choices.get("listed")))
+    return render_template("alive/page.html", p=p, sections=sections, links=links, lines=lines, look=look,
+                           model=_model(look, choices.get("character", "general")), mode=mode, thanks=thanks)
 
 
 @bp.get("/sample")
 def sample() -> str:
-    return _page(SAMPLE, {"self": "/sample", "plain": "/sample?view=plain", "vcf": "/sample/contact.vcf"})
+    choices = {"theme": SAMPLE["theme"], "character": "general", "listed": True}
+    return _page(SAMPLE, SAMPLE["look"], choices, {"self": "/sample", "plain": "/sample?view=plain", "vcf": "/sample/contact.vcf"},
+                 asset_path(SAMPLE["still"]))
+
+
+def asset_path(path: str) -> str:
+    return current_app.extensions["softcard.asset"](path)
+
+
+def _vcard(p: Dict[str, Any], uid: str, link: str) -> Response:
+    text = build_vcard({"name": p["name"], "title": p["title"], "org": p["company"], "phone": p["phone"],
+                        "email": p["email"], "website": p["website"] or link}, uid, None)
+    resp = Response(text)
+    resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'inline; filename="%s.vcf"' % (re.sub(r"[^a-z0-9]+", "-", p["name"].lower()).strip("-") or "contact")
+    resp.headers["Cache-Control"] = "private, no-cache"
+    return resp
 
 
 @bp.get("/sample/contact.vcf")
 def sample_vcf() -> Response:
-    p = SAMPLE
-    text = build_vcard({"name": p["name"], "title": p["title"], "org": p["company"], "phone": p["phone"],
-                        "email": p["email"], "website": p["website"]}, "softcard-alive-sample", None)
-    resp = Response(text)
-    resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
-    resp.headers["Content-Disposition"] = 'inline; filename="your-name.vcf"'
+    resp = _vcard(SAMPLE, "softcard-alive-sample", "")
     resp.headers["Cache-Control"] = "public, max-age=3600"
     return resp
+
+
+# ------------------------------------------------------------ the database
+
+COLUMNS = ("a.id, a.user_id, a.code, a.address, a.source_slug, a.data, a.look, a.choices, a.photo IS NOT NULL AS has_photo, "
+           "a.still IS NOT NULL AS has_still, a.thanks_count, a.thanks_from, a.wishes_thanked, a.created_at, a.updated_at")
+
+
+def _public(key: str) -> Optional[Dict[str, Any]]:
+    return db().one("SELECT " + COLUMNS + ", " + repo.PREMIUM_EXPR + " AS premium FROM alive_profiles a JOIN users u ON u.id = a.user_id "
+                    "WHERE (a.address = %s OR a.code = %s) AND u.disabled_at IS NULL ORDER BY a.address = %s DESC LIMIT 1",
+                    (key, key, key))
+
+
+def _own(user_id: int, code: str) -> Optional[Dict[str, Any]]:
+    return db().one("SELECT " + COLUMNS + " FROM alive_profiles a WHERE a.user_id = %s AND a.code = %s", (user_id, code))
+
+
+def _mine(user_id: int) -> List[Dict[str, Any]]:
+    return db().all("SELECT " + COLUMNS + ", (SELECT count(*) FROM alive_wishes w WHERE w.alive_id = a.id "
+                    "AND w.created_at > coalesce(a.wishes_thanked, '-infinity')) AS wishes "
+                    "FROM alive_profiles a WHERE a.user_id = %s ORDER BY a.created_at", (user_id,))
+
+
+def _pending_wishes(alive_id: int, since: Optional[datetime]) -> int:
+    row = db().one("SELECT count(*) AS n FROM alive_wishes WHERE alive_id = %s AND created_at > coalesce(%s, '-infinity'::timestamptz)",
+                   (alive_id, since))
+    return int(row["n"])
+
+
+def _links(row: Dict[str, Any]) -> Dict[str, str]:
+    key = row["address"] or row["code"]
+    return {"self": "/a/%s" % key, "plain": "/a/%s?view=plain" % key, "vcf": "/a/%s/contact.vcf" % key,
+            "photo": "/a/%s/photo" % key, "still": "/a/%s/still.webp" % key, "wish": "/a/%s/wish" % key,
+            "link": "%s/a/%s" % (base_url(), key)}
+
+
+# ------------------------------------------------------------ the public page
+
+@bp.get("/a/<key>")
+def public(key: str):
+    row = _public(key.lower())
+    if not row:
+        abort(404)
+    if row["address"] and key.lower() == row["code"]:
+        return redirect("/a/%s" % row["address"], 301)
+    links = _links(row)
+    profile = present(row["data"], row["choices"], links["photo"] if row["has_photo"] else "")
+    still = links["still"] if row["has_still"] else asset_path(SAMPLE["still"])
+    if not row["premium"]:
+        return _page(profile, row["look"], row["choices"], links, still, mode="tired")
+    thanks = 0
+    pending = _pending_wishes(row["id"], row["wishes_thanked"])
+    if pending:
+        db().run("UPDATE alive_profiles SET thanks_count = %s, thanks_from = now(), wishes_thanked = now() WHERE id = %s",
+                 (pending, row["id"]))
+        thanks = pending
+    elif row["thanks_from"] and row["thanks_from"] > datetime.now(timezone.utc) - timedelta(days=THANKS_DAYS):
+        thanks = row["thanks_count"]
+    return _page(profile, row["look"], row["choices"], links, still, thanks=thanks)
+
+
+@bp.get("/a/<key>/contact.vcf")
+def public_vcf(key: str) -> Response:
+    row = _public(key.lower())
+    if not row or not row["premium"]:
+        abort(404)
+    return _vcard(present(row["data"], row["choices"]), "softcard-alive-%s" % row["code"], _links(row)["link"])
+
+
+def _bytes(key: str, column: str, mimetype: str) -> Response:
+    row = _public(key.lower())
+    if not row:
+        abort(404)
+    blob = db().one("SELECT " + column + " AS b FROM alive_profiles WHERE id = %s", (row["id"],))["b"]
+    if blob is None or (column == "photo" and not row["premium"]):
+        abort(404)
+    resp = Response(bytes(blob), mimetype=mimetype)
+    resp.headers["Cache-Control"] = "public, max-age=300"
+    return resp
+
+
+@bp.get("/a/<key>/photo")
+def public_photo(key: str) -> Response:
+    return _bytes(key, "photo", "image/jpeg")
+
+
+@bp.get("/a/<key>/still.webp")
+def public_still(key: str) -> Response:
+    return _bytes(key, "still", "image/webp")
+
+
+@bp.post("/a/<key>/wish")
+def wish(key: str):
+    """Counted once per visitor per day. The visitor is a hash of the IP and the day, never the IP itself."""
+    row = _public(key.lower())
+    if not row or row["premium"]:
+        return api_error("This alive profile is not out of energy.", 404)
+    if limited("alive_wish", client_ip()):
+        return api_error("Too many wishes for now. Thank you!", 429)
+    day = datetime.now(timezone.utc).date().isoformat()
+    visitor = hashlib.sha256(("%s|%s|%s" % (current_app.secret_key, client_ip(), day)).encode()).hexdigest()[:32]
+    db().run("INSERT INTO alive_wishes (alive_id, visitor) VALUES (%s, %s) ON CONFLICT DO NOTHING", (row["id"], visitor))
+    return jsonify(ok=True)
+
+
+# ------------------------------------------------------------ the owner's pages
+
+def _allowed(user: Dict[str, Any]) -> int:
+    return usage.limits()["premium_alive"] if user["plan_info"]["premium"] else 0
+
+
+@bp.get("/dashboard/alive")
+@login_required
+def dashboard():
+    user = current_user()
+    rows = _mine(user["id"])
+    return render_template("app/alive.html", items=[dict(r, links=_links(r)) for r in rows], premium=user["plan_info"]["premium"],
+                           allowed=_allowed(user), profiles=repo.list_profiles(db(), user["id"]))
+
+
+@bp.get("/dashboard/alive/<code>")
+@login_required
+def creator(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        abort(404)
+    if not user["plan_info"]["premium"]:
+        return redirect("/dashboard/alive")
+    d = visible_profile(row["data"], True)
+    config = {
+        "code": row["code"], "links": _links(row), "address": row["address"] or "",
+        "details": {k: d[k] for k in DETAIL_KEYS},
+        "look": row["look"], "choices": dict(_default_choices(row["data"]), **row["choices"]),
+        "source": row["source_slug"], "profiles": [{"slug": p["slug"], "label": p["label"] or p["data"].get("name") or p["slug"]}
+                                                    for p in repo.list_profiles(db(), user["id"])],
+        "sections": SECTIONS, "themes": THEMES, "heads": HEADS, "colours": {k: v["main"] for k, v in COLOURS.items()},
+        "three": asset_path("vendor/three/three-alive.min.js"), "scene": asset_path("js/alive-3d.js"),
+        "models": {m: asset_path("alive/chars/%s.glb" % m) for g in HEADS.values() for m in g},
+        "built": sorted(alive_jobs.BUILT), "source_accent": d["accent"] if row["source_slug"] else "",
+        "character_name": alive_jobs.CHARACTERS[alive_jobs.find(row["choices"].get("character"))][0],
+    }
+    return render_template("app/alive_edit.html", row=row, config=config)
+
+
+# ------------------------------------------------------------ the creator's API
+
+DETAIL_KEYS = ("name", "title", "org", "bio", "about", "phone", "email", "website", "city", "country")
+
+
+def _default_choices(data: Dict[str, Any]) -> Dict[str, Any]:
+    accent = data.get("accent") if data.get("accent") in COLOURS else "teal"
+    return {"job_title": data.get("title", ""), "character": "general", "theme": "simple", "sections": DEFAULT_SECTIONS,
+            "greeting": "", "accent": accent, "listed": False}
+
+
+def _copy(user_id: int, slug: str) -> Optional[Dict[str, Any]]:
+    profile = repo.get_own_profile(db(), user_id, slug)
+    if not profile:
+        return None
+    photo = repo.get_photo(db(), slug) if profile["has_photo"] else None
+    return {"data": profile["data"], "photo": bytes(photo["photo"]) if photo else None}
+
+
+@bp.get("/api/alive/jobs")
+@api_login_required
+def api_jobs():
+    return jsonify(jobs=alive_jobs.search(request.args.get("q", "")[:80]))
+
+
+@bp.post("/api/alive")
+@api_login_required
+def api_create():
+    user = current_user()
+    if not user["plan_info"]["premium"]:
+        return api_error("Alive profiles are a Premium feature.", 403)
+    if len(_mine(user["id"])) >= _allowed(user):
+        return api_error("You already have your alive profile. Delete it first to make a new one.", 409)
+    body = request.get_json(silent=True) or {}
+    source = body.get("from") or ""
+    data, photo = {}, None
+    if source:
+        copied = _copy(user["id"], str(source))
+        if not copied:
+            return api_error("This profile does not exist.", 404)
+        data, photo = copied["data"], copied["photo"]
+    code = repo.new_slug()
+    db().run("INSERT INTO alive_profiles (user_id, code, source_slug, data, look, choices, photo) VALUES (%s, %s, %s, %s, '{}', %s, %s)",
+             (user["id"], code, source, Jsonb(data), Jsonb(_default_choices(data)), photo))
+    current_app.logger.info("user %s made alive profile %s", user["id"], code)
+    return jsonify(code=code, edit="/dashboard/alive/%s" % code)
+
+
+def clean_look(raw: Any) -> Dict[str, Any]:
+    if not isinstance(raw, dict) or raw.get("gender") not in HEADS:
+        raise ValidationError("Choose male or female.", "gender")
+    gender = raw["gender"]
+    out: Dict[str, Any] = {"gender": gender, "head": raw.get("head") if raw.get("head") in HEADS[gender] else HEADS[gender][0]}
+    skin = raw.get("skin")
+    out["skin"] = skin if isinstance(skin, int) and 0 <= skin <= 5 else 2
+    for key in ("hair", "outfit", "colour"):
+        value = str(raw.get(key) or "").lower()
+        out[key] = value if HEX.match(value) else ""
+    hijab = str(raw.get("hijab") or "").lower()
+    out["hijab"] = hijab if gender == "female" and HEX.match(hijab) else ""
+    out["wheelchair"] = bool(raw.get("wheelchair"))
+    return out
+
+
+def clean_choices(raw: Any) -> Dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValidationError("Invalid choices.")
+    sections = raw.get("sections") if isinstance(raw.get("sections"), list) else DEFAULT_SECTIONS
+    sections = [k for i, k in enumerate(sections) if k in DEFAULT_SECTIONS and k not in sections[:i]]
+    if not sections:
+        raise ValidationError("Show at least one section.", "sections")
+    return {
+        "job_title": check_text("job_title", "Job title", normalize_text(raw.get("job_title")), 100, False),
+        "character": alive_jobs.find(raw.get("character")),
+        "theme": raw.get("theme") if raw.get("theme") in THEMES else "simple",
+        "sections": sections,
+        "greeting": check_text("greeting", "Your own greeting", normalize_text(raw.get("greeting")), GREETING_MAX, False),
+        "accent": raw.get("accent") if raw.get("accent") in COLOURS else "teal",
+        "listed": bool(raw.get("listed")),
+    }
+
+
+@bp.put("/api/alive/<code>")
+@api_login_required
+def api_save(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        return api_error("This alive profile does not exist.", 404)
+    if not user["plan_info"]["premium"]:
+        return api_error("Alive profiles are a Premium feature.", 403)
+    if limited("alive_save", str(user["id"])):
+        return api_error("Too many changes. Please try again later.", 429)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return api_error("Invalid request.", 400)
+    try:
+        details = body.get("details") if isinstance(body.get("details"), dict) else {}
+        merged = dict(row["data"], **{k: details.get(k, "") for k in DETAIL_KEYS})
+        data = validate_profile(merged, True, row["data"])
+        data = dict(row["data"], **{k: data[k] for k in DETAIL_KEYS})
+        look = clean_look(body.get("look"))
+        choices = clean_choices(body.get("choices"))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    query = normalize_text(body.get("job_query"))[:alive_jobs.MISS_LENGTH].lower()
+    if query and choices["character"] == "general" and not alive_jobs.search(query):
+        db().run("INSERT INTO alive_job_misses (query) VALUES (%s) ON CONFLICT (query) DO UPDATE "
+                 "SET count = alive_job_misses.count + 1, last_seen = now()", (query,))
+    db().run("UPDATE alive_profiles SET data = %s, look = %s, choices = %s, updated_at = now() WHERE id = %s",
+             (Jsonb(data), Jsonb(look), Jsonb(choices), row["id"]))
+    return jsonify(saved=True, link=_links(row)["link"])
+
+
+@bp.post("/api/alive/<code>/copy")
+@api_login_required
+def api_copy(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    body = request.get_json(silent=True) or {}
+    if not row:
+        return api_error("This alive profile does not exist.", 404)
+    copied = _copy(user["id"], str(body.get("from") or row["source_slug"]))
+    if not copied:
+        return api_error("Choose the profile to copy from.", 404)
+    db().run("UPDATE alive_profiles SET data = %s, photo = %s, source_slug = %s, updated_at = now() WHERE id = %s",
+             (Jsonb(copied["data"]), copied["photo"], str(body.get("from") or row["source_slug"]), row["id"]))
+    d = visible_profile(copied["data"], True)
+    return jsonify(details={k: d[k] for k in DETAIL_KEYS}, accent=d["accent"])
+
+
+@bp.put("/api/alive/<code>/still")
+@api_login_required
+def api_still(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        return api_error("This alive profile does not exist.", 404)
+    png = (request.get_json(silent=True) or {}).get("png", "")
+    if not isinstance(png, str) or not png.startswith("data:image/png;base64,") or len(png) > STILL_MAX * 4 // 3 + 64:
+        return api_error("The picture is not valid.", 400)
+    try:
+        image = Image.open(io.BytesIO(base64.b64decode(png.split(",", 1)[1], validate=True)))
+        if image.format != "PNG" or image.width > 1080 or image.height > 1080:
+            raise ValueError("size")
+        out = io.BytesIO()
+        image.convert("RGBA").save(out, "WEBP", quality=82, method=4)
+    except Exception:  # noqa: BLE001 - any bad picture is the same answer
+        return api_error("The picture is not valid.", 400)
+    db().run("UPDATE alive_profiles SET still = %s WHERE id = %s", (out.getvalue(), row["id"]))
+    return jsonify(saved=True)
+
+
+@bp.put("/api/alive/<code>/address")
+@api_login_required
+def api_address(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        return api_error("This alive profile does not exist.", 404)
+    if not user["plan_info"]["premium"]:
+        return api_error("Your own address is a Premium feature.", 403)
+    try:
+        address = validate_address((request.get_json(silent=True) or {}).get("address"))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    if limited("address", str(user["id"])):
+        return api_error("Too many tries. Please try again later.", 429, "address")
+    if db().one("SELECT 1 FROM alive_profiles WHERE (address = %s OR code = %s) AND id <> %s", (address, address, row["id"])):
+        return api_error("This address is already taken. Try another one, for example with your middle name or company.", 409, "address")
+    db().run("UPDATE alive_profiles SET address = %s WHERE id = %s", (address, row["id"]))
+    return jsonify(address=address, link="%s/a/%s" % (base_url(), address))
+
+
+@bp.delete("/api/alive/<code>/address")
+@api_login_required
+def api_address_remove(code: str):
+    if not db().run("UPDATE alive_profiles SET address = NULL WHERE user_id = %s AND code = %s", (current_user()["id"], code)):
+        return api_error("This alive profile does not exist.", 404)
+    return jsonify(address="")
+
+
+@bp.delete("/api/alive/<code>")
+@api_login_required
+def api_delete(code: str):
+    user = current_user()
+    if not db().run("DELETE FROM alive_profiles WHERE user_id = %s AND code = %s", (user["id"], code)):
+        return api_error("This alive profile does not exist.", 404)
+    current_app.logger.info("user %s deleted alive profile %s", user["id"], code)
+    return jsonify(deleted=True)

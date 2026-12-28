@@ -60,6 +60,38 @@ LINES: Dict[str, List[str]] = {
         "Lovely, thank you. Say hello any time.",
         "Got it! My details are in your contacts now.",
     ],
+    # out of energy (the owner's Premium ended): no details are shown
+    "tired": [
+        "Hi, I'm {name}. Currently I'm out of energy. Wish me luck so I can be available again.",
+        "Hello, I'm {name}. I'm a little out of energy right now. Wish me luck, and I'll be back soon!",
+        "Oh, hi! I'm {name}. My energy ran out. Could you wish me luck?",
+        "I'm {name}, but I'm out of energy at the moment. A little luck would help me get back up!",
+        "Hi there. {name} here, resting for now. Wish me luck so I can come back.",
+        "Hello! I'm {name}. I need a little rest. Wish me luck, please.",
+        "Hi, I'm {name}. I'm taking a break, out of energy. Your wish could bring me back!",
+        "I'm {name}. Out of energy for now. Wish me luck and check again soon.",
+    ],
+    "wished": [
+        "Thank you! That means a lot.",
+        "Thanks for the luck! I feel better already.",
+        "Aww, thank you! I'll be back soon.",
+        "Thank you so much! See you soon.",
+        "That helps! Thank you, friend.",
+        "Thanks! I'll tell my owner you wished me luck.",
+        "You're kind. Thank you!",
+        "Thank you! Fingers crossed.",
+    ],
+    # back from out of energy: {count} is filled in by alive.py
+    "thanks": [
+        "I'm back! Thanks to the {count} people who wished me luck!",
+        "{greet}! I'm back, thanks to {count} kind people who wished me luck. What would you like to know?",
+        "Guess what? {count} people wished me luck, and here I am again! Thank you!",
+        "I'm full of energy again! Thank you to the {count} people who wished me luck.",
+        "Back again, thanks to {count} wishes of luck! Where shall we start?",
+        "Hello again! {count} people wished me luck, and it worked. Thank you!",
+        "I'm awake! Thank you for the {count} wishes of luck.",
+        "{greet}! Thanks to {count} lucky wishes, I'm back. Have a look around!",
+    ],
     "photo": [
         "This is me!",
         "Here's what I look like in real life.",
@@ -173,6 +205,17 @@ LINES: Dict[str, List[str]] = {
 }
 
 _TOKEN = re.compile(r"\{(\w+)\}")
+
+
+def count_line(line: str, count: int) -> str:
+    """A thank-you line with {count} filled in, worded for one person when only one wished."""
+    if count == 1:
+        for many, one in (("{count} kind people", "one kind person"),
+                          ("{count} lucky wishes", "one lucky wish"), ("{count} wishes", "one wish"),
+                          ("the {count} people", "the one person"), ("{count} people", "one person")):
+            line = line.replace(many, one)
+        line = re.sub(r"(^|[.!?] )one ", lambda m: m.group(1) + "One ", line)
+    return line.replace("{count}", str(count))
 
 
 def filled(details: Dict[str, str]) -> Dict[str, List[str]]:

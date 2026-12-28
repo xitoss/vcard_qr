@@ -1,0 +1,170 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Alive profile creator · Softcard{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ asset('css/alive-creator.css') }}">{% endblock %}
+{% macro field(key, label, kind="text", maxlength=100, ph="", help="") -%}
+<div class="field">
+  <label for="d-{{ key }}">{{ label }}</label>
+  {% if kind == "textarea" %}<textarea class="textarea" id="d-{{ key }}" data-detail="{{ key }}" rows="3" maxlength="{{ maxlength }}" placeholder="{{ ph }}"></textarea>
+  {% else %}<input class="input" id="d-{{ key }}" data-detail="{{ key }}" type="{{ kind }}" maxlength="{{ maxlength }}" placeholder="{{ ph }}" autocomplete="off">{% endif %}
+  {% if help %}<p class="help">{{ help }}</p>{% endif %}
+  <p class="field-error" data-error="{{ key }}" hidden></p>
+</div>
+{%- endmacro %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Alive profile creator</h1>
+      <p>Choose your character and what it presents. The preview shows what visitors will see.</p>
+    </div>
+    <a class="btn" href="{{ config.links.self }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
+  </div>
+
+  <div class="ac">
+    <div class="ac-preview" aria-label="Preview">
+      <div class="ac-stage" id="ac-stage"><p class="ac-wait" id="ac-wait">Choose male or female to see your character.</p></div>
+      <p class="ac-say" id="ac-say" aria-live="polite"></p>
+      <div class="ac-preview-do">
+        <button type="button" class="btn btn-sm" id="ac-surprise" disabled>{{ icon("zap", "i-sm") }} Surprise me</button>
+        <button type="button" class="btn btn-sm" id="ac-wave" disabled>{{ icon("smartphone", "i-sm") }} Say hello</button>
+      </div>
+    </div>
+
+    <div class="ac-choices">
+      <section class="card ac-step" aria-labelledby="ac-h-gender">
+        <div class="card-body">
+          <h2 id="ac-h-gender"><span class="ac-num">1</span> Male or female</h2>
+          <div class="ac-gender" role="radiogroup" aria-labelledby="ac-h-gender">
+            <button type="button" class="ac-big" role="radio" aria-checked="false" data-gender="male">{{ icon("user") }}<span>Male</span></button>
+            <button type="button" class="ac-big" role="radio" aria-checked="false" data-gender="female">{{ icon("user") }}<span>Female</span></button>
+          </div>
+          <p class="help">It's never shown as text on your page.</p>
+          <p class="field-error" data-error="gender" hidden></p>
+        </div>
+      </section>
+
+      <section class="card ac-step" aria-labelledby="ac-h-job">
+        <div class="card-body">
+          <h2 id="ac-h-job"><span class="ac-num">2</span> Your job</h2>
+          <div class="field">
+            <label for="ac-job-search">Search for your job</label>
+            <input class="input" id="ac-job-search" type="search" maxlength="60" placeholder="For example: teacher, accountant, cikgu" autocomplete="off">
+            <ul class="ac-results" id="ac-results" hidden></ul>
+            <p class="help" id="ac-character">Character: General</p>
+          </div>
+          <div class="field">
+            <label for="ac-job-title">Job title on your page</label>
+            <input class="input" id="ac-job-title" type="text" maxlength="100" autocomplete="off" placeholder="Your Job Title">
+            <p class="help">Visitors always see this title, never the name of the character.</p>
+            <p class="field-error" data-error="job_title" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card ac-step" aria-labelledby="ac-h-face">
+        <div class="card-body">
+          <h2 id="ac-h-face"><span class="ac-num">3</span> Face and hair</h2>
+          <p class="ac-label" id="ac-l-head">Face</p>
+          <div class="ac-swatches" id="ac-heads" role="radiogroup" aria-labelledby="ac-l-head"></div>
+          <p class="ac-label" id="ac-l-skin">Skin tone</p>
+          <div class="ac-swatches" id="ac-skin" role="radiogroup" aria-labelledby="ac-l-skin"></div>
+          <p class="ac-label" id="ac-l-hair">Hair colour</p>
+          <div class="ac-swatches" id="ac-hair" role="radiogroup" aria-labelledby="ac-l-hair"></div>
+          <div class="ac-toggles">
+            <label class="check" id="ac-hijab-box"><input type="checkbox" id="ac-hijab"> <span>Hijab</span></label>
+            <label class="check"><input type="checkbox" id="ac-wheelchair"> <span>Wheelchair</span></label>
+          </div>
+          <div id="ac-hijab-colours-box" hidden>
+            <p class="ac-label" id="ac-l-hijab">Hijab colour</p>
+            <div class="ac-swatches" id="ac-hijab-colours" role="radiogroup" aria-labelledby="ac-l-hijab"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card ac-step" aria-labelledby="ac-h-outfit">
+        <div class="card-body">
+          <h2 id="ac-h-outfit"><span class="ac-num">4</span> Outfit colours</h2>
+          <p class="ac-label" id="ac-l-outfit">Outfit</p>
+          <div class="ac-swatches" id="ac-outfit" role="radiogroup" aria-labelledby="ac-l-outfit"></div>
+          <p class="ac-label" id="ac-l-accent">Accent (tie, top or hair band)</p>
+          <div class="ac-swatches" id="ac-accent" role="radiogroup" aria-labelledby="ac-l-accent"></div>
+          {% if config.source %}<button type="button" class="btn btn-sm mt-1" id="ac-match">{{ icon("droplet", "i-sm") }} Match my profile colour</button>{% endif %}
+        </div>
+      </section>
+
+      <section class="card ac-step" aria-labelledby="ac-h-details">
+        <div class="card-body">
+          <h2 id="ac-h-details"><span class="ac-num">5</span> Your details</h2>
+          {% if config.profiles %}
+          <div class="ac-copy">
+            <label class="sr-only" for="ac-copy-from">Copy from</label>
+            <select class="select" id="ac-copy-from">
+              {% for pr in config.profiles %}<option value="{{ pr.slug }}"{% if pr.slug == config.source %} selected{% endif %}>Profile: {{ pr.label }}</option>{% endfor %}
+            </select>
+            <button type="button" class="btn btn-sm" id="ac-copy">{{ icon("copy", "i-sm") }} Copy again from profile</button>
+          </div>
+          <p class="help">Copies the details, the photo, experience, education, skills and the rest again. Your character doesn't change.</p>
+          {% endif %}
+          {{ field("name", "Full name", maxlength=100, ph="Your Name") }}
+          {{ field("org", "Company", maxlength=100, ph="Your Company Name") }}
+          {{ field("bio", "About me", "textarea", 300, help="Two or three short sentences. Your character reads it out.") }}
+          <div class="ac-two">
+            {{ field("phone", "Mobile number", "tel", 30) }}
+            {{ field("email", "Email", "email", 254) }}
+          </div>
+          {{ field("website", "Website", "url", 300, ph="https://") }}
+          <div class="ac-two">
+            {{ field("city", "City", maxlength=100) }}
+            {{ field("country", "Country", maxlength=100) }}
+          </div>
+        </div>
+      </section>
+
+      <section class="card ac-step" aria-labelledby="ac-h-page">
+        <div class="card-body">
+          <h2 id="ac-h-page"><span class="ac-num">6</span> Theme, sections and greeting</h2>
+          <p class="ac-label" id="ac-l-theme">Theme</p>
+          <div class="ac-themes" id="ac-themes" role="radiogroup" aria-labelledby="ac-l-theme"></div>
+          <p class="help">More themes are coming: Office and Park.</p>
+          <p class="ac-label">Sections, in their order</p>
+          <ol class="ac-sections" id="ac-sections"></ol>
+          <p class="field-error" data-error="sections" hidden></p>
+          <div class="field">
+            <label for="ac-greeting">Your own greeting (optional)</label>
+            <input class="input" id="ac-greeting" type="text" maxlength="{{ 160 }}" placeholder="Hi! I'm Your Name. Ask me about my work!" autocomplete="off">
+            <p class="help">Used now and then, among the character's other greetings.</p>
+            <p class="field-error" data-error="greeting" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card ac-step" aria-labelledby="ac-h-link">
+        <div class="card-body">
+          <h2 id="ac-h-link"><span class="ac-num">7</span> Link</h2>
+          <p class="ac-link"><a id="ac-link" href="{{ config.links.self }}" target="_blank" rel="noopener">{{ config.links.link }}</a>
+            <button type="button" class="btn btn-sm btn-ghost btn-icon" id="ac-link-copy" title="Copy link" aria-label="Copy the link">{{ icon("copy", "i-sm") }}</button></p>
+          <div class="field">
+            <label for="ac-address">Your own address</label>
+            <div class="ac-address"><span class="muted">/a/</span><input class="input" id="ac-address" type="text" maxlength="40" placeholder="your-name" autocomplete="off">
+              <button type="button" class="btn btn-sm" id="ac-address-save">Use it</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="ac-address-remove" hidden>Remove</button></div>
+            <p class="field-error" data-error="address" hidden></p>
+          </div>
+          <label class="check"><input type="checkbox" id="ac-listed"> <span>Show in search engines</span></label>
+        </div>
+      </section>
+
+      <div class="ac-save">
+        <p class="field-error" id="ac-error" hidden></p>
+        <button type="button" class="btn btn-primary" id="ac-save">{{ icon("check") }} Save</button>
+        <a class="btn btn-ghost" href="/dashboard/alive">Back</a>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="application/json" id="ac-config">{{ config|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/alive-creator.js') }}"></script>
+{% endblock %}
