@@ -55,6 +55,7 @@ LIMITS = {
     "invitation_days": ("Days a Basic invitation stays live", 1, 3650, 90),
     "job_edits": ("Changes to a job's details", 0, 100, 5),
     "job_days": ("Days a Basic job stays live", 1, 3650, 90),
+    "premium_alive": ("Alive profiles on Premium", 0, 100, 1),
 }
 DEFAULTS = {"free_credits": 3, "emails": {kind: True for kind in OPTIONAL_EMAILS},
             "limits": {key: spec[3] for key, spec in LIMITS.items()}}

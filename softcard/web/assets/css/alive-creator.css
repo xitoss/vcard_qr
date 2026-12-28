@@ -1,0 +1,50 @@
+/* Softcard - the alive profile creator: the live preview stays at the top on a phone, beside the choices on a tablet or laptop. */
+.ac { display: grid; gap: 16px; }
+.ac-preview { position: sticky; top: 8px; z-index: 5; background: linear-gradient(180deg, #eef9f6, #d5f0ea); border-radius: 20px; padding: 10px 12px 12px;
+  box-shadow: 0 10px 30px -18px rgba(11, 18, 32, .35); }
+.ac-stage { position: relative; height: 34vh; min-height: 200px; max-height: 420px; }
+.ac-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s; }
+.ac-stage canvas.is-on { opacity: 1; }
+.ac-wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #475569; font-weight: 600; }
+.ac-say { margin: 4px 0 8px; padding: 8px 12px; background: #fff; border-radius: 14px; font-size: 14px; font-weight: 550; min-height: 2.4em; }
+.ac-say:empty { display: none; }
+.ac-preview-do { display: flex; gap: 8px; flex-wrap: wrap; }
+.ac-choices { display: grid; gap: 14px; }
+.ac-step h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 12px; }
+.ac-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft, #e6f6f2); color: var(--brand, #0f766e); font-size: 14px; flex: none; }
+.ac-gender { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ac-big { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 12px; border-radius: 18px; border: 2px solid #dbe4ee; background: #fff;
+  font: 650 17px/1.2 inherit; color: inherit; cursor: pointer; }
+.ac-big .i { width: 40px; height: 40px; }
+.ac-big[aria-checked="true"] { border-color: var(--brand, #0f766e); background: var(--brand-soft, #e6f6f2); }
+.ac-label { margin: 14px 0 6px; font-weight: 650; font-size: 14px; }
+.ac-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.ac-swatch { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; background: var(--c, #fff); cursor: pointer; padding: 0; }
+.ac-swatch[aria-checked="true"] { box-shadow: 0 0 0 3px var(--brand, #0f766e); }
+.ac-swatch-text { border-radius: 12px; width: 44px; background: #fff; font-weight: 650; color: inherit; }
+.is-off .ac-swatches { opacity: .5; }
+.ac-toggles { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; }
+.ac-results { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid #dbe4ee; border-radius: 14px; max-height: 280px; overflow-y: auto; background: #fff; }
+.ac-results button { width: 100%; text-align: left; display: grid; gap: 2px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; cursor: pointer; font: inherit; color: inherit; }
+.ac-results button:hover, .ac-results button:focus-visible { background: #f1f5f9; }
+.ac-results span { color: #64748b; font-size: 14px; }
+.ac-none { padding: 8px 10px; color: #475569; }
+.ac-copy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ac-copy .select { flex: 1 1 200px; }
+.ac-two { display: grid; gap: 0 12px; }
+.ac-themes { display: flex; gap: 8px; flex-wrap: wrap; }
+.ac-theme { padding: 10px 16px; border-radius: 12px; border: 2px solid #dbe4ee; background: #fff; font: 600 15px inherit; cursor: pointer; color: inherit; }
+.ac-theme[aria-checked="true"] { border-color: var(--brand, #0f766e); background: var(--brand-soft, #e6f6f2); }
+.ac-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ac-sections li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.ac-move { display: flex; gap: 2px; }
+.ac-link { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.ac-address { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ac-address .input { flex: 1 1 160px; }
+.ac-save { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 0; background: linear-gradient(0deg, var(--bg, #f3f5f9) 70%, transparent); }
+@media (min-width: 560px) { .ac-two { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) {
+  .ac { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); align-items: start; }
+  .ac-preview { top: 16px; }
+  .ac-stage { height: 56vh; max-height: 560px; }
+}

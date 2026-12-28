@@ -1,0 +1,88 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Alive profile · Softcard{% endblock %}
+{% block content %}
+{% set plan = user.plan_info %}
+<div class="container app-main">
+  <div class="page-head">
+    <h1>Alive profile</h1>
+    <p>A profile page where a 3D character introduces you: it greets your visitors, shows your details one by one and hands over your contact card. It has its own link and QR code, separate from your normal profiles.</p>
+  </div>
+
+  {% if not premium %}
+  <div class="card alive-upsell">
+    <div class="card-body">
+      <span class="badge badge-premium">{{ icon("star") }} Premium</span>
+      <h2>Make your profile come alive</h2>
+      <p>Choose a character for your job, its face, hair and colours, and the details it presents. Visitors meet it when they scan your code or open your link.</p>
+      <div class="alive-upsell-do">
+        <a class="btn btn-primary" href="/account#plan">{{ icon("star", "i-sm") }} Get Premium</a>
+        <a class="btn" href="/sample" target="_blank" rel="noopener">{{ icon("eye", "i-sm") }} See a sample alive profile</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="event-list mt-2" id="alive-list">
+    {% for a in items %}
+    <li class="card event-row" data-code="{{ a.code }}" data-link="{{ a.links.link }}">
+      <div class="job-logo-box" aria-hidden="true">{{ icon("smartphone") }}</div>
+      <div class="event-main">
+        <h2><a href="{{ a.links.self }}" target="_blank" rel="noopener">{{ a.data.name or "Your alive profile" }}</a>
+          {% if premium %}<span class="badge badge-ok">Live</span>{% else %}<span class="badge badge-warn">Out of energy</span>{% endif %}</h2>
+        <p class="event-when">{{ icon("link", "i-sm") }} {{ a.links.link }}</p>
+        {% if not premium %}
+        <p class="event-when">{{ icon("heart", "i-sm") }} {{ a.wishes }} {{ "person" if a.wishes == 1 else "people" }} wished you luck. Your alive profile shows no details until Premium starts again; then it comes back as it was.</p>
+        {% elif a.thanks_count %}
+        <p class="event-when">{{ icon("heart", "i-sm") }} {{ a.thanks_count }} {{ "person" if a.thanks_count == 1 else "people" }} wished you luck while you were out of energy.</p>
+        {% endif %}
+      </div>
+      <div class="event-do">
+        {% if premium %}<a class="btn btn-sm" href="/dashboard/alive/{{ a.code }}">{{ icon("edit", "i-sm") }} Change</a>{% endif %}
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link">{{ icon("copy", "i-sm") }}</button>
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ a.links.self }}" target="_blank" rel="noopener" title="Open" aria-label="Open your alive profile">{{ icon("external", "i-sm") }}</a>
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete your alive profile">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if premium and items|length < allowed %}
+  <form class="card mt-2" id="alive-new">
+    <div class="card-body">
+      <h2>Make your alive profile</h2>
+      <p class="muted">Copy the details from one of your profiles, or start empty. After that the two are separate: changing one doesn't change the other.</p>
+      <div class="field">
+        <label for="alive-from">Start from</label>
+        <select class="select" id="alive-from">
+          {% for pr in profiles %}<option value="{{ pr.slug }}">Profile: {{ pr.label or pr.data.name or pr.slug }}</option>{% endfor %}
+          <option value="">Start empty</option>
+        </select>
+      </div>
+      <p class="field-error" id="alive-new-error" hidden></p>
+      <button type="submit" class="btn btn-primary">{{ icon("plus", "i-sm") }} Make it</button>
+      <a class="btn btn-ghost" href="/sample" target="_blank" rel="noopener">{{ icon("eye", "i-sm") }} See a sample</a>
+    </div>
+  </form>
+  {% elif premium and allowed %}
+  <p class="muted mt-2">Premium includes {{ allowed }} alive profile{{ "" if allowed == 1 else "s" }}. Change it as often as you like, or delete it to make a new one.</p>
+  {% endif %}
+</div>
+
+<dialog class="modal" id="alive-delete" aria-labelledby="alive-delete-title">
+  <div class="modal-head"><h2 id="alive-delete-title">Delete your alive profile?</h2></div>
+  <div class="modal-body">
+    <p>Its link and QR code stop working, and its details and character are deleted. Your normal profiles don't change, and you can make a new alive profile afterwards.</p>
+    <p class="field-error" id="alive-delete-error" hidden></p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Keep it</button>
+    <button type="button" class="btn btn-danger" id="alive-delete-yes">{{ icon("trash") }} Delete</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/alive-dashboard.js') }}"></script>
+{% endblock %}

@@ -453,6 +453,15 @@ def create_admin_app(site_config, db: Database) -> Flask:
         return render_template("admin/overview.html", stats=repo.stats(db),
                                recent=repo.search_users(db, limit=8), site=site_url())
 
+    # ----------------------------------------------------------- alive profile job searches
+
+    @app.get("/alive-jobs")
+    @manager_required
+    def alive_jobs_missed():
+        """Job searches in the alive profile creator with no match (alive.py), so we know which jobs to add next."""
+        rows = db.all("SELECT query, count, last_seen FROM alive_job_misses ORDER BY count DESC, last_seen DESC LIMIT 200")
+        return render_template("admin/alive_jobs.html", rows=rows)
+
     # ----------------------------------------------------------- analytics
 
     @app.get("/analytics")

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="index, follow">
+  <meta name="robots" content="{{ 'index, follow' if p.listed and mode == 'live' else 'noindex, nofollow' }}">
   {% set summary = [p.title, p.company]|select|join(" · ") %}
   <title>{{ p.name }} · Alive profile</title>
   <meta name="description" content="{{ summary or p.name }}. Meet my alive profile: a 3D character introduces me.">
@@ -14,7 +14,7 @@
   <link rel="icon" href="/assets/images/favicon.svg">
   <link rel="stylesheet" href="{{ asset('css/alive.css') }}">
 </head>
-<body class="alive-body theme-{{ p.theme }} is-home">
+<body class="alive-body theme-{{ p.theme }} is-home{{ ' is-tired' if mode == 'tired' }}">
 {#
   Two states on <body>:
     is-home    the character big and greeting, the options beside it
@@ -22,14 +22,16 @@
                on the main screen, the options folded into the button at the bottom right
 #}
 <div class="alive-stage" id="alive-stage">
-  <img class="alive-still" id="alive-still" src="{{ asset(p.still) }}" alt="" width="540" height="540">
+  <img class="alive-still" id="alive-still" src="{{ p.still }}" alt="" width="540" height="540">
 </div>
 <button type="button" class="alive-corner" id="alive-corner" aria-label="Back to the start" tabindex="-1"></button>
 
+{% if mode != 'tired' %}
 <div class="alive-actions">
   <a class="alive-btn primary" href="{{ links.vcf }}" data-save>{{ icon('user-plus') }}<span>Save contact</span></a>
   <a class="alive-btn alive-plain-link" href="{{ links.plain }}">{{ icon('file-text') }}<span>Plain view</span></a>
 </div>
+{% endif %}
 
 <div class="alive-bar" id="alive-bar"></div>
 
@@ -42,14 +44,17 @@
     <p class="alive-say-text" id="alive-say-text" aria-hidden="true">{{ lines.greet[0]|replace("{greet}", "Hello") }}</p>
     <p class="sr-only" id="alive-say-live" aria-live="polite">{{ lines.greet[0]|replace("{greet}", "Hello") }}</p>
   </div>
-  <nav class="alive-options" id="alive-options" aria-label="About {{ p.name }}">
+  {% if mode == 'tired' %}
+  <button type="button" class="alive-btn primary alive-wish" id="alive-wish">{{ icon('heart') }}<span>Wish me luck</span></button>
+  {% endif %}
+  <nav class="alive-options" id="alive-options" aria-label="About {{ p.name }}"{% if not sections %} hidden{% endif %}>
     <ul>
       {% for s in sections %}
       <li><button type="button" class="alive-option" data-open="{{ s.key }}" data-move="{{ s.move }}">{{ section_icon(s.key) }}<span>{{ s.label }}</span></button></li>
       {% endfor %}
     </ul>
   </nav>
-  <footer class="alive-foot"><a href="/">Sample alive profile · Make your own with Softcard</a></footer>
+  <footer class="alive-foot"><a href="/">{{ 'Sample alive profile · ' if links.self == '/sample' }}Make your own with Softcard</a></footer>
 </section>
 
 <main class="alive-detail" id="alive-detail" hidden>
@@ -75,11 +80,14 @@
 
 <script type="application/json" id="alive-data">{{ {
   "lines": lines,
-  "look": p.look,
+  "look": look,
   "three": asset("vendor/three/three-alive.min.js"),
   "scene": asset("js/alive-3d.js"),
   "model": asset(model),
-  "key": links.self
+  "key": links.self,
+  "mode": mode,
+  "thanks": thanks,
+  "wish": links.wish or ""
 }|tojson }}</script>
 <script src="{{ asset('js/alive.js') }}"></script>
 </body>
