@@ -34,6 +34,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **No "Made with Softcard" on job pages (V2).** The public job page's footer only has "Report this job" now, as no page on any plan carries Softcard branding | `feature/trial-basic-rules` | — |
 | **Analytics in the admin panel (V3).** A new **Analytics** page for managers: where sign-ups come from (Google, Google Ads, Facebook, WhatsApp, other sites, Softcard's own `?ref=` links, invite links, direct) and which page they opened first; month by month sign-ups, accounts that made something, trials, first payments, credit packs, cancellations and income; for one month the steps from sign-up to payment, and income per product, source and country; Premium customers now and MRR. A user's page shows where they came from. Payments are saved from Paddle's webhooks | `feature/trial-basic-rules` | Migration 034 runs by itself. The privacy policy changed (how you found Softcard, payments): set its date on release day. In Paddle, add `adjustment.created` and `adjustment.updated` to the webhook destination; optional: **Addresses Read** on the API key for the country |
 | **Invite friends (V4).** An invite link on the Account page. When an invited account pays for Premium, the inviter gets 1 credit per month paid (12 for a yearly payment). The trial and credit packs give nothing, the inviter's own Paddle customer gives nothing, and a refund takes back unused credits. The page shows how many joined, how many pay and the credits earned | `feature/trial-basic-rules` | Same migration (034) |
+| **Alive profile, step W1** (W): `/sample` shows a 3D character (General, Simple theme) that greets the visitor, talks in speech boxes (8 wordings per moment) and opens 11 sections from a menu, pointing at them or holding up a contact card. Save contact and Plain view work before any 3D; a still picture shows first and stays when WebGL is missing, slow (5 s) or below 25 frames a second. Own layouts for portrait and landscape, from phone to wide screen. three.js 0.180.0 and the Kenney Mini Characters (CC0) are served from our own server. First visit about 195 KB compressed | `feature/alive-w1` | — (`/sample` isn't linked anywhere yet; that's W6) |
 
 ## Released in 2.0.14
 
@@ -1406,7 +1407,7 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 
 | Step | What | Done when |
 |---|---|---|
-| W1 | 3D page with General, the Simple theme, greeting, menu, sections, Save contact, plain view, still picture first, fallback, `/sample` | `/sample` works on a cheap Android phone, a tablet, a laptop and a wide screen; the name and Save contact show within 2 seconds on slow 4G |
+| W1 (done) | 3D page with General, the Simple theme, greeting, menu, sections, Save contact, plain view, still picture first, fallback, `/sample` | `/sample` works on a cheap Android phone, a tablet, a laptop and a wide screen; the name and Save contact show within 2 seconds on slow 4G |
 | W2 | The creator (W.3), job search, copy from a profile, 1 per Premium, delete, own address, out of energy, Wish me luck, the page Basic users see | A Premium account can make, change and delete one, and it goes out of energy when Premium ends |
 | W3 | The 30 launch characters | A screenshot of each, male and female |
 | W4 | Office and Park themes | A screenshot of each |
