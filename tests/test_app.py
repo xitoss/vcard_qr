@@ -6747,5 +6747,75 @@ class AnalyticsReferralTests(HttpTestCase):
         self.assertEqual(repo.credit_balance(self.db, ada), -3)
 
 
+class AliveProfile(unittest.TestCase):
+    """The alive profile (plan W): speech lines, 3D files and the first-visit size."""
+
+    def test_every_moment_has_8_to_10_lines(self):
+        from softcard import alive, alive_lines
+        for moment, lines in alive_lines.LINES.items():
+            self.assertTrue(8 <= len(lines) <= 10, moment)
+            self.assertEqual(len(set(lines)), len(lines), moment)
+        for s in alive.SECTIONS:
+            self.assertIn(s["key"], alive_lines.LINES, s["key"])
+
+    def test_lines_are_filled_and_need_their_details(self):
+        from softcard import alive_lines
+        out = alive_lines.filled({"name": "Your Name", "title": "", "company": ""})
+        self.assertTrue(all("{" not in l.replace("{greet}", "") for ls in out.values() for l in ls))
+        self.assertFalse(any("Your Company Name" in l or " at ." in l for l in out["work"]))
+        self.assertTrue(out["work"])                             # the lines without a detail are kept
+        self.assertTrue(any("{greet}" in l for l in out["greet"]))  # filled in on the page
+
+    def test_models_and_three_parts_exist(self):
+        from softcard import alive
+        assets = ROOT / "softcard" / "web" / "assets"
+        js = (assets / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        for character, models in alive.MODELS.items():
+            for model in models.values():
+                self.assertTrue((assets / "alive" / "chars" / (model + ".glb")).is_file(), model)
+                self.assertIn("model: '%s'" % model, js, character)
+        three = (assets / "vendor" / "three" / "three-alive.min.js").read_text(encoding="utf-8")
+        exported = set(re.findall(r" as (\w+)", three[three.rindex("export{"):]))
+        for name in set(re.findall(r"\bT\.([A-Z]\w+)", js)):
+            self.assertIn(name, exported, "rebuild three-alive.min.js (see its SOURCE.txt)")
+        self.assertTrue((assets / "alive" / "CREDITS.md").is_file())
+
+    def test_first_visit_is_under_1_mb(self):
+        import gzip
+        from softcard import alive
+        assets = ROOT / "softcard" / "web" / "assets"
+        files = ["css/alive.css", "js/alive.js", "js/alive-3d.js", "vendor/three/three-alive.min.js",
+                 "alive/chars/%s.glb" % alive.MODELS["general"]["male"], alive.SAMPLE["still"], "images/icons.svg"]
+        total = sum(len(gzip.compress((assets / f).read_bytes())) for f in files)
+        self.assertLess(total + 10_000, 1_000_000)
+
+
+class AlivePages(HttpTestCase):
+    def test_sample_page(self):
+        resp = self.client.get("/sample")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("script-src 'self'", resp.headers["Content-Security-Policy"])
+        for tag in re.findall(r"<script[^>]*>", html):           # no inline scripts: a file or JSON data only
+            self.assertTrue("src=" in tag or 'type="application/json"' in tag, tag)
+        for text in ("Your Name", 'href="/sample/contact.vcf"', 'href="/sample?view=plain"', "alive/still/sample.webp",
+                     'data-open="contact"', "alive-data"):
+            self.assertIn(text, html)
+        data = json.loads(re.search(r'id="alive-data">(.*?)</script>', html, re.S).group(1))
+        self.assertTrue(data["model"].startswith("/assets/alive/chars/male_d.glb?v="))
+        self.assertTrue(data["three"].startswith("/assets/vendor/three/three-alive.min.js?v="))
+        for path in (data["model"], data["three"], data["scene"]):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
+    def test_plain_view_and_contact(self):
+        html = self.client.get("/sample?view=plain").get_data(as_text=True)
+        self.assertIn("noindex", html)
+        self.assertEqual(html.count('class="alive-card"'), 11)
+        self.assertIn("you@example.com", html)
+        resp = self.client.get("/sample/contact.vcf")
+        self.assertEqual(resp.headers["Content-Type"], "text/vcard; charset=utf-8")
+        self.assertIn("FN:Your Name", resp.get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()

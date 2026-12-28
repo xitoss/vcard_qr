@@ -1,0 +1,55 @@
+{# The alive profile's sections, shared by the 3D page (one at a time in the panel) and the plain view (all). #}
+{% from "_macros.html" import icon %}
+{% macro section_body(p, key, links) -%}
+{% if key == "photo" %}
+  <div class="alive-photo">
+    {% if p.photo %}<img src="{{ p.photo }}" alt="Photo of {{ p.name }}" width="240" height="240">
+    {% else %}<span class="alive-initials" role="img" aria-label="{{ p.name }}">{{ p.initials }}</span>{% endif %}
+  </div>
+{% elif key == "about" %}
+  <p class="alive-text">{{ p.about }}</p>
+{% elif key == "contact" %}
+  <ul class="alive-list alive-contact">
+    {% if p.phone %}<li><a href="tel:{{ p.phone|replace(' ', '') }}">{{ icon('phone') }}<span>{{ p.phone }}</span></a></li>{% endif %}
+    {% if p.email %}<li><a href="mailto:{{ p.email }}">{{ icon('mail') }}<span>{{ p.email }}</span></a></li>{% endif %}
+    {% if p.website %}<li><a href="{{ p.website }}" rel="noopener nofollow" target="_blank">{{ icon('globe') }}<span>{{ p.website|replace('https://', '') }}</span></a></li>{% endif %}
+    {% if p.location %}<li><span class="alive-row">{{ icon('map-pin') }}<span>{{ p.location }}</span></span></li>{% endif %}
+  </ul>
+  <a class="alive-btn primary alive-save-inline" href="{{ links.vcf }}" data-save>{{ icon('user-plus') }}Save contact</a>
+{% elif key == "work" %}
+  <p class="alive-big">{{ p.title }}</p>
+  {% if p.company %}<p class="alive-muted">{{ icon('building') }} {{ p.company }}</p>{% endif %}
+{% elif key == "experience" %}
+  <ol class="alive-list alive-steps">
+    {% for e in p.experience %}<li><b>{{ e.role }}</b><span>{{ e.place }}</span><small>{{ e.years }}</small></li>{% endfor %}
+  </ol>
+{% elif key == "education" %}
+  <ol class="alive-list alive-steps">
+    {% for e in p.education %}<li><b>{{ e.what }}</b><span>{{ e.where }}</span><small>{{ e.years }}</small></li>{% endfor %}
+  </ol>
+{% elif key == "skills" %}
+  <ul class="alive-chips">{% for s in p.skills %}<li>{{ s }}</li>{% endfor %}</ul>
+{% elif key == "projects" %}
+  <ul class="alive-list alive-steps">
+    {% for e in p.projects %}<li><b>{{ e.name }}</b><span>{{ e.text }}</span></li>{% endfor %}
+  </ul>
+{% elif key == "certifications" %}
+  <ul class="alive-list alive-steps">
+    {% for e in p.certifications %}<li><b>{{ e.name }}</b><span>{{ e.by }}</span><small>{{ e.year }}</small></li>{% endfor %}
+  </ul>
+{% elif key == "languages" %}
+  <ul class="alive-list alive-pairs">
+    {% for e in p.languages %}<li><b>{{ e.name }}</b><span>{{ e.level }}</span></li>{% endfor %}
+  </ul>
+{% elif key == "links" %}
+  <ul class="alive-list alive-contact">
+    {% for e in p.links %}<li><a href="{{ e.url }}" rel="noopener nofollow" target="_blank">{{ icon('linkedin' if 'linkedin' in e.url else 'link') }}<span>{{ e.label }}</span></a></li>{% endfor %}
+  </ul>
+{% endif %}
+{%- endmacro %}
+
+{% macro section_icon(key) -%}
+{{ icon({"photo": "image", "about": "user", "contact": "id-card", "work": "briefcase", "experience": "building",
+         "education": "graduation", "skills": "star", "projects": "folder", "certifications": "award",
+         "languages": "languages", "links": "link"}[key]) }}
+{%- endmacro %}

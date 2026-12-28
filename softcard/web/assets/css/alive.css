@@ -1,0 +1,175 @@
+/*
+ * Softcard - the alive profile page (plan W.9: every screen size).
+ *   Portrait (phone, tablet): top bar, the character, the speech box, then the menu along the bottom.
+ *                     A section opens as a sheet above the menu, and the character moves up, smaller,
+ *                     so it stays in view.
+ *   Landscape (laptop, tablet, phone): the character on the left; name, speech box, menu and the
+ *                     open section on the right, so the character stays in view and points at it.
+ *   Wide screen: the same, kept to a maximum width; the theme's background fills the rest.
+ */
+:root {
+  --ink: #0b1220; --ink-2: #334155; --muted: #64748b; --line: #dbe4ee; --surface: #fff;
+  --accent: #0f766e; --accent-ink: #115e59; --accent-soft: #e6f6f2; --accent-line: #b7e6dc;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --shadow: 0 1px 2px rgba(11, 18, 32, .05), 0 10px 30px -12px rgba(11, 18, 32, .22);
+  --menu-h: calc(68px + env(safe-area-inset-bottom));
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body.alive-body { font: 400 16px/1.5 var(--font); color: var(--ink); background: var(--bg, #e6f6f2); -webkit-text-size-adjust: 100%; }
+/* Simple theme: a soft colour and a lighter floor under the character */
+.theme-simple { --bg: linear-gradient(180deg, #eef9f6 0%, #d5f0ea 62%, #c4e8df 100%); --floor: rgba(255, 255, 255, .6); }
+body.theme-simple { background: #d5f0ea; background-image: var(--bg); background-attachment: fixed; }
+
+.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+h1, h2 { margin: 0; line-height: 1.2; letter-spacing: -.01em; }
+a { color: var(--accent-ink); }
+
+/* ---- buttons ---- */
+.alive-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 15px/1 var(--font); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.alive-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.alive-btn:hover { border-color: var(--accent-line); }
+.alive-btn.primary:hover { background: var(--accent-ink); }
+
+/* ---- page grid: phone first, but every size has its own layout below ---- */
+.alive { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas: "top" "stage" "say" "panel" "menu" "foot"; padding: 0 0 env(safe-area-inset-bottom); }
+body.alive-open .alive { grid-template-rows: auto minmax(120px, 1fr) auto auto auto 0; }
+.alive-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 16px 8px; }
+.alive-who h1 { font-size: clamp(20px, 5vw, 32px); font-weight: 750; }
+.alive-who p { margin: 2px 0 0; color: var(--ink-2); font-size: clamp(14px, 3.6vw, 17px); }
+.alive-actions { display: flex; gap: 8px; flex: none; }
+
+/* the character: still picture first, the 3D canvas takes its place in the same box */
+.alive-stage { grid-area: stage; position: relative; min-height: 180px; }
+.alive-stage::after { content: ""; position: absolute; left: 50%; bottom: 3%; width: min(70%, 420px); aspect-ratio: 4 / 1; transform: translateX(-50%);
+  border-radius: 50%; background: radial-gradient(closest-side, var(--floor, rgba(255, 255, 255, .5)), transparent); z-index: 0; }
+.alive-still, .alive-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; transition: opacity .35s ease; }
+.alive-still { object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.alive-canvas { opacity: 0; display: block; }
+.alive-stage.is-3d .alive-canvas { opacity: 1; }
+.alive-stage.is-3d .alive-still { opacity: 0; }
+.alive-stage.is-3d::after { display: none; }
+
+/* the speech box, with its tail pointing at the character */
+.alive-say { grid-area: say; position: relative; margin: 4px 16px 10px; padding: 12px 16px; background: var(--surface); border-radius: 18px;
+  box-shadow: var(--shadow); cursor: pointer; min-height: 3.6em; }
+.alive-say::before { content: ""; position: absolute; left: 50%; top: -8px; width: 16px; height: 16px; background: var(--surface); transform: translateX(-50%) rotate(45deg); border-radius: 3px; }
+.alive-say-text { position: relative; margin: 0; font-size: clamp(15px, 4vw, 18px); font-weight: 550; }
+
+/* the menu: one row along the bottom on a phone, reachable with a thumb */
+.alive-menu { grid-area: menu; min-height: var(--menu-h); }
+.alive-menu ul { list-style: none; margin: 0; padding: 10px 16px 14px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.alive-menu ul::-webkit-scrollbar { display: none; }
+.alive-menu li { flex: none; }
+.alive-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--accent-line);
+  background: rgba(255, 255, 255, .85); color: var(--ink); font: 600 15px/1 var(--font); cursor: pointer; white-space: nowrap; scroll-snap-align: start; }
+.alive-chip .i { color: var(--accent); }
+.alive-chip:hover { background: #fff; border-color: var(--accent); }
+.alive-chip[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.alive-chip[aria-expanded="true"] .i { color: #fff; }
+
+/* the open section: a sheet above the menu, the character stays in view above it */
+.alive-panel { grid-area: panel; min-height: 0; max-height: 58dvh; display: flex; flex-direction: column; margin: 0 8px;
+  background: var(--surface); border-radius: 22px 22px 0 0; box-shadow: 0 -12px 40px -16px rgba(11, 18, 32, .35); animation: alive-up .25s ease; }
+body.alive-open .alive-say { margin-bottom: 8px; }
+.alive-panel[hidden] { display: none; }
+@keyframes alive-up { from { transform: translateY(24px); opacity: 0; } }
+.alive-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 8px 20px; }
+.alive-panel-head h2 { font-size: 20px; outline: none; }
+.alive-close { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.alive-panel-body { overflow-y: auto; padding: 4px 20px 20px; overscroll-behavior: contain; }
+.alive-foot { grid-area: foot; text-align: center; font-size: 13px; padding: 0 16px 8px; }
+.alive-foot a { color: var(--ink-2); }
+body.alive-open .alive-foot { display: none; }
+
+/* ---- section contents ---- */
+.alive-text { margin: 0; font-size: 17px; color: var(--ink-2); }
+.alive-big { margin: 0; font-size: 22px; font-weight: 700; }
+.alive-muted { margin: 4px 0 0; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+.alive-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.alive-contact a, .alive-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px;
+  color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.alive-contact a:hover { border-color: var(--accent); }
+.alive-contact .i { color: var(--accent); }
+.alive-save-inline { margin-top: 14px; width: 100%; }
+.alive-steps li { display: grid; gap: 2px; padding: 10px 14px; border-left: 3px solid var(--accent-line); }
+.alive-steps span { color: var(--ink-2); }
+.alive-steps small { color: var(--muted); font-size: 14px; }
+.alive-pairs li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.alive-pairs span { color: var(--ink-2); }
+.alive-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.alive-chips li { padding: 8px 14px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.alive-photo { display: grid; place-items: center; padding: 8px 0; }
+.alive-photo img { width: min(240px, 60vw); height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 24px; }
+.alive-initials { width: min(200px, 50vw); aspect-ratio: 1; border-radius: 28px; display: grid; place-items: center; background: var(--accent-soft);
+  color: var(--accent-ink); font-size: clamp(48px, 14vw, 72px); font-weight: 750; letter-spacing: .02em; }
+
+/* small phones: the buttons in the top bar keep only their icons */
+@media (max-width: 420px) {
+  .alive-actions .alive-btn { width: 44px; padding: 0; }
+  .alive-actions .alive-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+
+/* portrait tablets: the menu wraps, and the page keeps a readable width */
+@media (orientation: portrait) and (min-width: 720px) {
+  .alive { max-width: 880px; margin: 0 auto; }
+  .alive-menu ul { flex-wrap: wrap; justify-content: center; overflow: visible; }
+  .alive-say { margin-left: 24px; margin-right: 24px; }
+  .alive-panel { margin: 0 24px; }
+  .alive-panel { max-height: 50dvh; }
+}
+
+/* ---- landscape (laptop, tablet, phone): side by side ---- */
+@media (orientation: landscape) and (min-width: 560px) {
+  .alive { max-width: 1440px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 480px); column-gap: clamp(16px, 3vw, 48px);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "stage top" "stage say" "stage menu" "stage panel" "stage foot"; }
+  body.alive-open .alive { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+  .alive-top { padding: clamp(16px, 4vh, 40px) 0 8px; flex-wrap: wrap; }
+  .alive-stage { min-height: 0; }
+  .alive-say { margin: 8px 0 12px; }
+  .alive-say::before { left: -7px; top: 22px; transform: rotate(45deg); }
+  .alive-menu { min-height: 0; }
+  .alive-menu ul { padding: 0 0 12px; flex-wrap: wrap; overflow: visible; }
+  .alive-panel { margin: 0 0 12px; border-radius: 22px; box-shadow: var(--shadow); animation-name: alive-in; align-self: start; max-height: 100%; }
+  @keyframes alive-in { from { transform: translateX(16px); opacity: 0; } }
+  body.alive-open .alive-foot { display: block; }
+  .alive-foot { text-align: left; padding: 0 0 12px; }
+}
+/* short screens side by side (landscape phone): the menu goes back to one row */
+@media (orientation: landscape) and (max-height: 520px) {
+  .alive-top { padding-top: 10px; }
+  .alive-who h1 { font-size: 20px; }
+  .alive-who p { font-size: 14px; }
+  .alive-actions .alive-btn { width: 44px; padding: 0; }
+  .alive-actions .alive-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .alive-say { padding: 8px 12px; min-height: 0; margin: 4px 0 8px; }
+  .alive-say-text { font-size: 15px; }
+  .alive-menu ul { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; }
+  .alive-foot { display: none; }
+  .alive, body.alive-open .alive { grid-template-rows: auto auto auto minmax(0, 1fr) 0; }
+  body.alive-open .alive-foot { display: none; }
+}
+/* wide screens: bigger text, and the content never runs too wide */
+@media (min-width: 1600px) {
+  .alive { grid-template-columns: minmax(0, 1.3fr) minmax(380px, 540px); }
+  .alive-say-text { font-size: 20px; }
+}
+
+/* ---- plain view ---- */
+.alive-plain-page { max-width: 720px; margin: 0 auto; padding: 0 16px 24px; display: grid; gap: 14px; }
+.alive-plain-page .alive-top { padding: max(20px, env(safe-area-inset-top)) 0 8px; flex-wrap: wrap; }
+.alive-card { background: var(--surface); border-radius: 20px; padding: 18px 20px; box-shadow: var(--shadow); }
+.alive-card h2 { font-size: 18px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.alive-card h2 .i { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .alive-panel, .alive-still, .alive-canvas { animation: none; transition: none; }
+}
