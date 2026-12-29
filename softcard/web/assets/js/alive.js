@@ -92,9 +92,18 @@
   }
 
   // ---- home -> a section: the options fly into the round button, the character goes to the corner ----
+  // statistics for the owner: which sections visitors open (once each per page view, only numbers)
+  var counted = {};
+  function countOpen(key) {
+    if (counted[key] || !data.open || data.mode !== 'live') return;
+    counted[key] = true;
+    fetch(data.open, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ section: key }), keepalive: true }).catch(function () { /* only a number */ });
+  }
   function open(button) {
     if (busy) return;
     var key = button.getAttribute('data-open');
+    countOpen(key);
     opened++;
     current = key;
     mark(key);

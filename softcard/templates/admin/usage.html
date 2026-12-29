@@ -63,7 +63,7 @@
             <td>{{ h.created_at|datetime }}<div class="small muted">By {{ h.admin_email or "a removed admin" }}</div></td>
             <td class="num">{{ h.data.free_credits }}</td>
             {% set l = dict(defaults, **(h.data.limits or {})) %}
-            <td class="muted small">Profiles {{ l.free_profiles }} / {{ l.premium_profiles }}<br>Changes {{ l.event_edits }} / {{ l.invitation_edits }} / {{ l.job_edits }}<br>Live {{ l.event_days }} / {{ l.invitation_days }} / {{ l.job_days }} days<br>Alive profiles {{ l.premium_alive }}</td>
+            <td class="muted small">Profiles {{ l.free_profiles }} / {{ l.premium_profiles }}<br>Changes {{ l.event_edits }} / {{ l.invitation_edits }} / {{ l.job_edits }}<br>Live {{ l.event_days }} / {{ l.invitation_days }} / {{ l.job_days }} days<br>Animated Profiles {{ l.premium_alive }}</td>
             <td class="muted">{{ email_names(h.data.emails) or "None" }}</td>
           </tr>
         {% endfor %}

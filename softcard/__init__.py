@@ -72,6 +72,9 @@ FAQ = (
     ("What is a live invitation?", "An invitation page for a wedding, engagement, birthday, house party or business occasion. As "
      "your guests scroll, the scenes move and change, and they reply with the Join button. After the date, the page only says "
      "that the invitation has ended."),
+    ("What is an Animated Profile?", "A separate page where a 3D character, chosen for your job, introduces you and shows your "
+     "details when visitors tap. It has its own link, QR code and visiting card. Premium includes one. If Premium ends, the page "
+     "goes out of energy: it shows no details until Premium starts again, and visitors can wish you luck."),
     ("Who can see my events and invitations?", "Only people who have the link or the QR code. They are never shown in search "
      "engines. Your guests' replies are only visible to you."),
     ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
@@ -175,6 +178,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "save": RateLimiter(1, 20),            # counts one saved contact per profile and visitor in 20 seconds
         "address": RateLimiter(30, 3600),      # choosing a profile address, per account
         "alive_wish": RateLimiter(20, 3600),   # "Wish me luck" on alive profiles, per IP
+        "alive_open": RateLimiter(200, 3600),  # sections opened on alive profiles, counted per IP
         "alive_save": RateLimiter(120, 3600),  # saving an alive profile in the creator, per account
         "share_visitor": RateLimiter(30, 3600),    # details sent to profile owners, per IP
         "share_profile": RateLimiter(100, 3600),   # and per profile

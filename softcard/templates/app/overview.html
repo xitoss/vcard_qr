@@ -19,12 +19,12 @@
     <a class="card stat-tile ov-tile" href="/dashboard/profiles">
       <span class="stat-tile-label">{{ icon("eye") }} Profile views</span>
       <strong>{{ number(totals.views) }}</strong>
-      <small>All your profiles, in total</small>
+      <small>{% if animated %}All your profiles, plus {{ number(animated.views) }} on your Animated Profile{% else %}All your profiles, in total{% endif %}</small>
     </a>
     <a class="card stat-tile ov-tile" href="/dashboard/profiles">
       <span class="stat-tile-label">{{ icon("user-plus") }} Contact saves</span>
       <strong>{{ number(totals.saves) }}</strong>
-      <small>Uses of “Save contact”</small>
+      <small>{% if animated %}Plus {{ number(animated.saves) }} on your Animated Profile{% else %}Uses of “Save contact”{% endif %}</small>
     </a>
     <a class="card stat-tile ov-tile" href="/dashboard/contacts">
       <span class="stat-tile-label">{{ icon("users") }} Contacts received</span>

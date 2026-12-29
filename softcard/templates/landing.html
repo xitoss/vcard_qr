@@ -91,12 +91,34 @@
       <p>Start with your business card. When you need it, the same account gives you event pages and invitations, each with its own private link and QR code.</p>
     </div>
     <div class="all-in-one" data-rv-group>
+      <a class="aio aio-wide" href="#animated"><span class="aio-icon">{{ icon("smartphone") }}</span><b>Animated Profile <em class="badge badge-ok">New</em></b><small>A 3D character, chosen for your job, introduces you and shows your details. With Premium.</small></a>
       <a class="aio" href="#designs"><span class="aio-icon">{{ icon("id-card") }}</span><b>Profiles</b><small>A page about you, with a one-tap "Save contact" button.</small></a>
       <a class="aio" href="#cards"><span class="aio-icon">{{ icon("printer") }}</span><b>Visiting cards</b><small>Ready for the print shop, with your QR code on it.</small></a>
       <a class="aio" href="#contacts"><span class="aio-icon">{{ icon("users") }}</span><b>Contacts</b><small>People you meet share their details with you.</small></a>
       <a class="aio" href="#events"><span class="aio-icon">{{ icon("calendar") }}</span><b>Events</b><small>A private event page, a guest list and a flyer.</small></a>
       <a class="aio" href="#invitations"><span class="aio-icon">{{ icon("heart") }}</span><b>Invitations</b><small>Live invitations that move as your guests scroll.</small></a>
       <a class="aio" href="/qr"><span class="aio-icon">{{ icon("qr") }}</span><b>Free QR codes</b><small>For Wi-Fi, a link or a contact, no account needed.</small></a>
+    </div>
+  </div>
+</section>
+
+<section class="section lp-animated" id="animated">
+  <div class="container both-ways">
+    <div data-rv>
+      <span class="kicker">New · Animated Profile</span>
+      <h2>A profile that says hello</h2>
+      <p class="both-lead">Pick a character for your job, from a teacher to a chef or a developer. When people scan your code, it waves, says your name and asks what they'd like to know. Then it shows them your photo, contact, work and more, one tap at a time.</p>
+      <ul class="both-points">
+        <li>{{ icon("users") }}<span><strong>A character like you.</strong> Choose the face, skin tone, hair colour and outfit colour, a hijab or a wheelchair, and a scene: plain, office or park.</span></li>
+        <li>{{ icon("qr") }}<span><strong>Its own link, QR code and card.</strong> A visiting card with your character on it, ready for the print shop, and a link preview with your character for WhatsApp.</span></li>
+        <li>{{ icon("zap") }}<span><strong>Quick on any screen.</strong> Phone, tablet, laptop or wide screen, with a plain view for anyone who prefers simple text.</span></li>
+      </ul>
+      <p class="both-note"><a class="btn btn-primary" href="/sample" target="_blank" rel="noopener">{{ icon("eye", "i-sm") }} See a sample</a> <span>One Animated Profile comes with <a href="#pricing">Premium</a>.</span></p>
+    </div>
+    <div class="animated-art" data-rv>
+      {% for key, name in [("home", "The character says hello and offers sections"), ("photo", "The photo card, with the character in the corner"), ("contact", "The contact details, ready to save")] %}
+      <img class="animated-phone animated-{{ key }}" src="{{ asset('images/landing/animated-' ~ key ~ '.webp') }}" alt="Animated Profile on a phone: {{ name }}" width="390" height="780" loading="lazy">
+      {% endfor %}
     </div>
   </div>
 </section>
@@ -363,6 +385,7 @@
           <li>{{ icon("check") }} Telegram, all social networks and custom links</li>
           <li>{{ icon("check") }} Work phone, second email and full address</li>
           <li>{{ icon("check") }} Ten more profile designs, {{ accents|length }} themes and a drawing for your profession</li>
+          <li>{{ icon("check") }} An Animated Profile: a 3D character introduces you</li>
           <li>{{ icon("check") }} Your own profile address, such as /p/your-name</li>
           <li>{{ icon("check") }} Custom QR codes: your colours, shapes and logo</li>
           <li>{{ icon("check") }} Ten more visiting card designs</li>

@@ -73,7 +73,7 @@
     g.fill();
     g.font = '600 28px ' + font;
     g.fillStyle = '#334155';
-    g.fillText('Meet my alive profile', x + 42, 488, maxW - 42);
+    g.fillText('Meet my Animated Profile', x + 42, 488, maxW - 42);
     return c.toDataURL('image/jpeg', 0.88);
   }
 
@@ -331,7 +331,7 @@
         $('ac-address').value = res.address;
         $('ac-address-remove').hidden = false;
         setLink(res.link);
-        QC.toast('Your alive profile now has its own address.');
+        QC.toast('Your Animated Profile now has its own address.');
       } catch (err) { fieldErr(err.field || 'address', err.message); }
     });
   });
@@ -372,7 +372,7 @@
           character.go('thanks');
         }
         say('Saved! ' + greetingText());
-        QC.toast('Saved. Your alive profile is up to date.');
+        QC.toast('Saved. Your Animated Profile is up to date.');
         setLink(res.link);
       } catch (err) {
         if (err.field && document.querySelector('[data-error="' + err.field + '"]')) fieldErr(err.field, err.message);

@@ -389,3 +389,16 @@ html:not(.lp-js) .lp .steps::before { transform: scaleX(1); }
   .lp-marquee ul[aria-hidden] { display: none; }
   .lp .steps::before { transform: none; transition: none; }
 }
+
+/* Animated Profile: three phone screens, the middle one in front */
+.lp .animated-art { position: relative; display: flex; justify-content: center; align-items: center; min-height: 440px; }
+.lp .animated-phone { width: min(30%, 210px); height: auto; aspect-ratio: 1 / 2; border-radius: 26px; border: 6px solid #0f172a;
+  box-shadow: 0 24px 50px -20px rgba(15, 23, 42, .45); background: #d5f0ea; }
+.lp .animated-home { position: relative; z-index: 2; width: min(36%, 250px); }
+.lp .animated-photo { transform: translateX(18%) rotate(-6deg) scale(.92); }
+.lp .animated-contact { transform: translateX(-18%) rotate(6deg) scale(.92); order: 3; }
+.lp .animated-home { order: 2; }
+.lp .lp-animated .both-note { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 560px) { .lp .animated-art { min-height: 0; } .lp .animated-phone { border-width: 4px; border-radius: 18px; } }
+.lp .aio-wide { grid-column: 1 / -1; border-color: var(--brand-100); background: linear-gradient(90deg, var(--brand-50), var(--surface) 70%); }
+.lp .aio-wide em { margin-left: 6px; font-style: normal; vertical-align: 2px; }

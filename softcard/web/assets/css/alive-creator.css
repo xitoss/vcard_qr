@@ -53,3 +53,12 @@
   .ac-preview { top: 16px; }
   .ac-stage { height: 56vh; max-height: 560px; }
 }
+
+/* Statistics on /dashboard/alive */
+.alive-stat-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+.alive-stat-tiles .stat-tile { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; }
+.alive-stats-h { font-size: 15px; margin: 0 0 8px; }
+.alive-opens { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.alive-opens li { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 12px; font-size: 14px; }
+.alive-opens .meter { width: auto; }
+@media (max-width: 640px) { .alive-stat-tiles { grid-template-columns: 1fr; } }

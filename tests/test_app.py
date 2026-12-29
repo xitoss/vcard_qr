@@ -587,7 +587,8 @@ class PagesTests(HttpTestCase):
         html = self.client.get("/").data.decode()
         for part in ('id="everything"', 'id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="events"',
                      '3 free credits</strong> for any feature', 'id="invitations"', 'No Softcard branding, on any plan', 'id="features"', 'id="how"', 'id="paths"',
-                     'id="pricing"', 'id="faq"', "What is a live invitation?"):
+                     'id="pricing"', 'id="faq"', "What is a live invitation?", 'id="animated"', 'href="/sample"',
+                     "What is an Animated Profile?", "An Animated Profile: a 3D character introduces you"):
             self.assertIn(part, html)
         for i, step in enumerate(("Create your profile", "Share it by QR code", "Customize as you need", "Scan the QR, the profile opens",
                      "Save the contact, get theirs", "Cards, signatures and more"), 1):    # the cover tells the profile story
@@ -3622,7 +3623,7 @@ class AdminTests(HttpTestCase):
             "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
                        "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30,
                        "premium_alive": 2}})
-        self.assertIn("Live 60 / 120 / 30 days<br>Alive profiles 2", self.get("/usage").data.decode())
+        self.assertIn("Live 60 / 120 / 30 days<br>Animated Profiles 2", self.get("/usage").data.decode())
         self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
         self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
@@ -7083,6 +7084,35 @@ class AliveOwner(HttpTestCase):
         self.set_plan("ada@example.com", "free")
         self.assertEqual(self.client.get("/dashboard/alive/%s/share" % code).status_code, 302)
         self.assertEqual(self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#000000"}).status_code, 403)
+
+    def test_statistics(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.save(code)
+        self.client.get("/a/" + code)                                     # the owner: not counted
+        visitor = self.app.test_client()
+        visitor.get("/a/" + code)
+        visitor.get("/a/" + code, headers={"User-Agent": "WhatsApp/2.23"})   # a link preview: not counted
+        visitor.get("/a/%s/contact.vcf" % code)
+        visitor.get("/a/%s/contact.vcf" % code)                       # asked twice at once: counted once
+        self.assertEqual(visitor.post("/a/%s/open" % code, json={"section": "contact"}).status_code, 200)
+        visitor.post("/a/%s/open" % code, json={"section": "contact"})
+        visitor.post("/a/%s/open" % code, json={"section": "photo"})
+        self.assertEqual(visitor.post("/a/%s/open" % code, json={"section": "nothing"}).status_code, 404)
+        self.client.post("/a/%s/open" % code, json={"section": "photo"})           # the owner
+        row = self.db().one("SELECT view_count, save_count, opens FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual((row["view_count"], row["save_count"]), (1, 1))
+        self.assertEqual(row["opens"], {"contact": 2, "photo": 1})
+        self.assertEqual(self.db().one("SELECT sum(views) AS v FROM alive_daily")["v"], 1)
+        html = self.client.get("/dashboard/alive").get_data(as_text=True)
+        self.assertIn("Sections visitors open most", html)
+        self.assertIn("1 in the last 30 days", html)
+        self.assertIn("Contact</span>", html)
+        html = self.client.get("/dashboard").get_data(as_text=True)
+        self.assertIn("plus 1 on your Animated Profile", html)
+        self.assertIn("Plus 1 on your Animated Profile", html)
+        self.set_plan("ada@example.com", "free")                        # out of energy: no sections to open
+        self.assertEqual(visitor.post("/a/%s/open" % code, json={"section": "contact"}).status_code, 404)
 
 
 class AliveAdmin(HttpTestCase):
