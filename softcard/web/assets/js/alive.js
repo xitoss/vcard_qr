@@ -188,6 +188,16 @@
   all('[data-save]').forEach(function (a) {
     a.addEventListener('click', function () { say(pick('saved')); go('thanks'); });
   });
+  // share: the phone's share sheet, or copy the link where there is none
+  all('[data-share]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var url = location.origin + location.pathname, title = document.title;
+      if (navigator.share) { navigator.share({ title: title, url: url }).catch(function () { /* closed */ }); return; }
+      var done = function () { say('Link copied. Send it to anyone!'); go('thanks'); };
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, function () { say(url); });
+      else say(url);
+    });
+  });
 
   // ---- greeting, and a nudge after 20 seconds with nothing opened ----
   var seenKey = 'alive-seen:' + (data.key || location.pathname), back = false;

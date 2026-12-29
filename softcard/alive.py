@@ -11,14 +11,18 @@ When the owner's Premium ends, the page is "out of energy": no details, a tired 
   GET    /a/<key>/contact.vcf           its Save contact file (not while out of energy)
   GET    /a/<key>/photo                 the photo copied from the profile
   GET    /a/<key>/still.webp            the still picture of the character, made by the creator
+  GET    /a/<key>/preview.jpg           the link preview picture (WhatsApp, social media), made by the creator
   POST   /a/<key>/wish                  "Wish me luck", once per visitor per day
   GET    /dashboard/alive               the owner's alive profile, or what Basic users see
   GET    /dashboard/alive/<code>        the creator (Premium)
+  GET    /dashboard/alive/<code>/share  share it: the alive QR code, the link and the alive visiting card
   GET    /api/alive/jobs?q=             job search for the creator (alive_jobs.py)
   POST   /api/alive                     make one {from: profile slug or ""}
   PUT    /api/alive/<code>              save {details, look, choices, job_query}
   POST   /api/alive/<code>/copy         copy the details again from a profile {from}
   PUT    /api/alive/<code>/still        the still picture {png: data URL}
+  PUT    /api/alive/<code>/preview      the link preview picture {jpeg: data URL}
+  PUT    /api/alive/<code>/qr-design    the alive QR code's design {fg, bg, eye, body, frame, ball, logo, logo_size}
   PUT    /api/alive/<code>/address      own address {address} (Premium); DELETE removes it
   DELETE /api/alive/<code>              delete it, which frees the place for a new one
 
@@ -41,9 +45,10 @@ from psycopg.types.json import Jsonb
 from . import alive_jobs, alive_lines, repo, usage
 from .addresses import validate_address
 from .auth import api_error, api_login_required, base_url, client_ip, current_user, db, limited, login_required
-from .profile_schema import THEMES as COLOURS, format_period, initials, validate_profile, visible_profile
+from .profile_schema import THEMES as COLOURS, display_url, format_period, initials, validate_profile, visible_profile
+from .qr_design import validate_design
 from .validation import ValidationError, check_text, normalize_text
-from .vcard import build_vcard
+from .vcard import build_vcard, file_slug
 
 bp = Blueprint("alive", __name__)
 
@@ -84,6 +89,8 @@ GREETING_MAX = 160
 THANKS_DAYS = 3                                # how long the thank-you shows after Premium is back
 HEX = re.compile(r"^#[0-9a-f]{6}$")
 STILL_MAX = 300_000                            # bytes of the PNG the creator sends
+PREVIEW_SIZE = (1200, 630)                     # the link preview picture
+PREVIEW_MAX = 600_000                          # bytes of the JPEG the creator sends
 
 # The sections an alive profile can show, in their default order (plan W.5).
 SECTIONS: List[Dict[str, str]] = [
@@ -198,7 +205,7 @@ def _model(look: Dict[str, Any], character: str) -> str:
 
 
 def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any], links: Dict[str, str],
-          still: str, mode: str = "live", thanks: int = 0) -> str:
+          still: str, mode: str = "live", thanks: int = 0, og_image: str = "") -> str:
     order = [k for k in (choices.get("sections") or DEFAULT_SECTIONS) if k in DEFAULT_SECTIONS]
     by_key = {s["key"]: s for s in SECTIONS}
     sections = [by_key[k] for k in order if _has(profile, k)]
@@ -217,7 +224,8 @@ def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any]
     p = dict(profile, theme=theme, theme_colour=THEME_COLOURS[theme], still=still, listed=bool(choices.get("listed")),
              accent=choices.get("accent") if choices.get("accent") in COLOURS else "teal")
     return render_template("alive/page.html", p=p, sections=sections, links=links, lines=lines, look=look,
-                           model=_model(look, choices.get("character", "general")), mode=mode, thanks=thanks)
+                           model=_model(look, choices.get("character", "general")), mode=mode, thanks=thanks,
+                           og_image=og_image)
 
 
 @bp.get("/sample")
@@ -251,7 +259,8 @@ def sample_vcf() -> Response:
 # ------------------------------------------------------------ the database
 
 COLUMNS = ("a.id, a.user_id, a.code, a.address, a.source_slug, a.data, a.look, a.choices, a.photo IS NOT NULL AS has_photo, "
-           "a.still IS NOT NULL AS has_still, a.thanks_count, a.thanks_from, a.wishes_thanked, a.created_at, a.updated_at")
+           "a.still IS NOT NULL AS has_still, a.preview IS NOT NULL AS has_preview, a.qr_design, "
+           "a.thanks_count, a.thanks_from, a.wishes_thanked, a.created_at, a.updated_at")
 
 
 def _public(key: str) -> Optional[Dict[str, Any]]:
@@ -280,6 +289,7 @@ def _links(row: Dict[str, Any]) -> Dict[str, str]:
     key = row["address"] or row["code"]
     return {"self": "/a/%s" % key, "plain": "/a/%s?view=plain" % key, "vcf": "/a/%s/contact.vcf" % key,
             "photo": "/a/%s/photo" % key, "still": "/a/%s/still.webp" % key, "wish": "/a/%s/wish" % key,
+            "preview": "/a/%s/preview.jpg" % key,
             "link": "%s/a/%s" % (base_url(), key)}
 
 
@@ -295,8 +305,9 @@ def public(key: str):
     links = _links(row)
     profile = present(row["data"], row["choices"], links["photo"] if row["has_photo"] else "")
     still = links["still"] if row["has_still"] else asset_path(SAMPLE["still"])
+    og_image = base_url() + (links["preview"] if row["has_preview"] else still)
     if not row["premium"]:
-        return _page(profile, row["look"], row["choices"], links, still, mode="tired")
+        return _page(profile, row["look"], row["choices"], links, still, mode="tired", og_image=og_image)
     thanks = 0
     pending = _pending_wishes(row["id"], row["wishes_thanked"])
     if pending:
@@ -305,7 +316,7 @@ def public(key: str):
         thanks = pending
     elif row["thanks_from"] and row["thanks_from"] > datetime.now(timezone.utc) - timedelta(days=THANKS_DAYS):
         thanks = row["thanks_count"]
-    return _page(profile, row["look"], row["choices"], links, still, thanks=thanks)
+    return _page(profile, row["look"], row["choices"], links, still, thanks=thanks, og_image=og_image)
 
 
 @bp.get("/a/<key>/contact.vcf")
@@ -336,6 +347,11 @@ def public_photo(key: str) -> Response:
 @bp.get("/a/<key>/still.webp")
 def public_still(key: str) -> Response:
     return _bytes(key, "still", "image/webp")
+
+
+@bp.get("/a/<key>/preview.jpg")
+def public_preview(key: str) -> Response:
+    return _bytes(key, "preview", "image/jpeg")
 
 
 @bp.post("/a/<key>/wish")
@@ -392,6 +408,35 @@ def creator(code: str):
         "source_accent": d["accent"] if row["source_slug"] else "",
     }
     return render_template("app/alive_edit.html", row=row, config=config)
+
+
+@bp.get("/dashboard/alive/<code>/share")
+@login_required
+def share(code: str):
+    """The alive QR code, the link and the alive visiting card (drawn in the browser)."""
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        abort(404)
+    if not user["plan_info"]["premium"]:
+        return redirect("/dashboard/alive")
+    d, choices, look = row["data"], row["choices"] or {}, row["look"] or {}
+    links = _links(row)
+    accent = choices.get("accent") if choices.get("accent") in COLOURS else "teal"
+    theme = choices.get("theme") if choices.get("theme") in THEMES else "simple"
+    character = alive_jobs.resolve(choices.get("character", "general"))
+    job = alive_jobs.CHARACTERS.get(choices.get("character", "general"), alive_jobs.CHARACTERS["general"])[0]
+    config = {
+        "code": row["code"], "link": links["link"], "shown": display_url(links["link"]), "address": row["address"] or "",
+        "name": d.get("name", ""), "title": choices.get("job_title") or d.get("title") or job, "org": d.get("org", ""),
+        "file": file_slug(d.get("name") or "alive-profile"), "design": row["qr_design"] or {},
+        "accent": {k: COLOURS[accent][k] for k in ("main", "deep", "soft", "line")}, "theme": theme,
+        "look": dict(look, character=character, theme=theme),
+        "three": asset_path("vendor/three/three-alive.min.js"), "scene": asset_path("js/alive-3d.js"),
+        "models": {m: asset_path("alive/chars/%s.glb" % m) for m in ALL_MODELS},
+        "model": asset_path(_model(look, choices.get("character", "general"))),
+    }
+    return render_template("app/alive_share.html", row=row, config=config, links=links)
 
 
 # ------------------------------------------------------------ the creator's API
@@ -532,19 +577,61 @@ def api_still(code: str):
     row = _own(user["id"], code)
     if not row:
         return api_error("This alive profile does not exist.", 404)
-    png = (request.get_json(silent=True) or {}).get("png", "")
-    if not isinstance(png, str) or not png.startswith("data:image/png;base64,") or len(png) > STILL_MAX * 4 // 3 + 64:
+    image = _picture((request.get_json(silent=True) or {}).get("png"), "png", STILL_MAX)
+    if not image or image.width > 1080 or image.height > 1080:
         return api_error("The picture is not valid.", 400)
-    try:
-        image = Image.open(io.BytesIO(base64.b64decode(png.split(",", 1)[1], validate=True)))
-        if image.format != "PNG" or image.width > 1080 or image.height > 1080:
-            raise ValueError("size")
-        out = io.BytesIO()
-        image.convert("RGBA").save(out, "WEBP", quality=82, method=4)
-    except Exception:  # noqa: BLE001 - any bad picture is the same answer
-        return api_error("The picture is not valid.", 400)
+    out = io.BytesIO()
+    image.convert("RGBA").save(out, "WEBP", quality=82, method=4)
     db().run("UPDATE alive_profiles SET still = %s WHERE id = %s", (out.getvalue(), row["id"]))
     return jsonify(saved=True)
+
+
+def _picture(data_url: Any, kind: str, max_bytes: int) -> Optional[Image.Image]:
+    """A picture the creator made, from a data URL (kind: png or jpeg), or None. It's decoded and saved again."""
+    prefix = "data:image/%s;base64," % kind
+    if not isinstance(data_url, str) or not data_url.startswith(prefix) or len(data_url) > max_bytes * 4 // 3 + 64:
+        return None
+    try:
+        image = Image.open(io.BytesIO(base64.b64decode(data_url[len(prefix):], validate=True)))
+        if image.format != {"png": "PNG", "jpeg": "JPEG"}[kind]:
+            return None
+        image.load()
+        return image
+    except Exception:  # noqa: BLE001 - any bad picture is the same answer
+        return None
+
+
+@bp.put("/api/alive/<code>/preview")
+@api_login_required
+def api_preview(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        return api_error("This alive profile does not exist.", 404)
+    image = _picture((request.get_json(silent=True) or {}).get("jpeg"), "jpeg", PREVIEW_MAX)
+    if not image or image.size != PREVIEW_SIZE:
+        return api_error("The picture is not valid.", 400)
+    out = io.BytesIO()
+    image.convert("RGB").save(out, "JPEG", quality=86, optimize=True, progressive=True)
+    db().run("UPDATE alive_profiles SET preview = %s WHERE id = %s", (out.getvalue(), row["id"]))
+    return jsonify(saved=True)
+
+
+@bp.put("/api/alive/<code>/qr-design")
+@api_login_required
+def api_qr_design(code: str):
+    user = current_user()
+    row = _own(user["id"], code)
+    if not row:
+        return api_error("This alive profile does not exist.", 404)
+    if not user["plan_info"]["premium"]:
+        return api_error("Alive profiles are a Premium feature.", 403)
+    try:
+        design = validate_design(request.get_json(silent=True))
+    except ValidationError as exc:
+        return api_error(exc.message, 400, exc.field)
+    db().run("UPDATE alive_profiles SET qr_design = %s WHERE id = %s", (Jsonb(design), row["id"]))
+    return jsonify(design=design)
 
 
 @bp.put("/api/alive/<code>/address")

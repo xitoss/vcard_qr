@@ -3,7 +3,7 @@
  *
  * alive.js (the public page) and alive-creator.js (the creator) load this module and three.js
  * (assets/vendor/three) with import(), so both keep their ?v=<hash> links, then call
- * start(THREE, box, options). It returns { canvas, go(move, side), update(look), snapshot(), draw(s), stop() }.
+ * start(THREE, box, options). It returns { canvas, go(move, side), update(look), snapshot(o), draw(s), stop() }.
  *
  * Moves: 'idle', 'hi' (wave), 'point' (towards the open section), 'nod', 'card' (holds up a contact
  * card), 'thanks' (nod and wave), 'tired' (sits down), 'work' (the character's signature move, with
@@ -1015,21 +1015,33 @@ export async function start(T, box, opts) {
     update: function (next) {
       return apply(next).then(function () { render(0); });
     },
-    // a 540 x 540 PNG of the character standing, for the still picture (same FRAME)
-    snapshot: function () {
-      var was = { move: move, still: still };
-      move = 'idle';
+    // A picture of the character, by default a 540 x 540 PNG standing, for the still picture (same FRAME).
+    // o: { width, height, move (a pose, e.g. 'hi'), bare (only the character: no floor or theme), canvas
+    // (return a copy on a canvas instead of a data URL) }. Used for the visiting card and the link preview.
+    snapshot: function (o) {
+      o = o || {};
+      var w = o.width || 540, h = o.height || 540;
+      var was = { move: move, still: still, t0: t0 }, hidden = [disc, floor, place].filter(Boolean);
+      move = o.move || 'idle';
       still = true;
+      if (o.bare) hidden.forEach(function (m) { m.visible = false; });
       renderer.setPixelRatio(1);
-      renderer.setSize(540, 540, false);
-      frame(540, 540);
+      renderer.setSize(w, h, false);
+      frame(w, h);
       render(0);
-      var url = canvas.toDataURL('image/png');
-      still = was.still;
-      move = was.move;
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      var out;
+      if (o.canvas) {
+        out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        out.getContext('2d').drawImage(canvas, 0, 0);
+      } else {
+        out = canvas.toDataURL('image/png');
+      }
+      hidden.forEach(function (m) { m.visible = true; });
+      still = was.still; move = was.move; t0 = was.t0;
+      renderer.setPixelRatio(Math.min(opts.capture ? 1 : 2, window.devicePixelRatio || 1));
       size();
-      return url;
+      return out;
     },
     draw: function (seconds) {
       for (var i = 0; i < Math.round(seconds / 0.04); i++) render(0.04);
@@ -1046,11 +1058,12 @@ export async function start(T, box, opts) {
 
 // ---- themes: where the character stands (alive.py THEMES; the page background is in alive.css) ----
 // floor: the soft round floor under the character. Everything else is made from simple shapes, kept
-// behind and beside the character, so it never covers it.
+// behind and beside the character, so it never covers it. back: the page background, top to bottom
+// (the same as alive.css), for pictures drawn in the browser: the visiting card and the link preview.
 export var THEMES = {
-  simple: { floor: ['#ffffff', 0.35, 0.5] },
-  office: { floor: ['#d9b98f', 0.75, 0.62], make: office },
-  park: { floor: ['#8cc36b', 0.8, 0.75], make: park }
+  simple: { floor: ['#ffffff', 0.35, 0.5], back: ['#eef9f6', '#d5f0ea', '#c4e8df'] },
+  office: { floor: ['#d9b98f', 0.75, 0.62], back: ['#f8f2ea', '#efe4d6', '#e2d0ba'], make: office },
+  park: { floor: ['#8cc36b', 0.8, 0.75], back: ['#d8eefa', '#e6f5ee', '#cbe6bd'], make: park }
 };
 // a round soft-edged floor: the colour fades out towards the edge
 function softDisc(T, colour, opacity) {

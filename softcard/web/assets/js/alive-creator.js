@@ -42,6 +42,41 @@
     if (input) input.setAttribute('aria-invalid', 'true');
   }
 
+  // ---- the link preview picture (WhatsApp, social media): the character waving in its theme, and the name ----
+  function previewPicture() {
+    var W = 1200, H = 630, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d'), back = (A.THEMES[choices.theme] || A.THEMES.simple).back;
+    var grad = g.createLinearGradient(0, 0, 0, H);
+    back.forEach(function (colour, i) { grad.addColorStop(i / (back.length - 1), colour); });
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+    g.drawImage(character.snapshot({ width: 600, height: 630, move: 'hi', canvas: true }), 0, 0);
+    var accent = cfg.colours[choices.accent] || '#0f766e', x = 640, maxW = W - x - 60;
+    var name = $('d-name').value.trim() || 'Your Name', title = $('ac-job-title').value.trim();
+    var font = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    var size = 76;
+    g.font = '800 ' + size + 'px ' + font;
+    while (size > 40 && g.measureText(name).width > maxW) { size -= 4; g.font = '800 ' + size + 'px ' + font; }
+    g.fillStyle = '#0b1220';
+    g.textBaseline = 'alphabetic';
+    var y = title ? 300 : 330;
+    g.fillText(name, x, y, maxW);
+    if (title) {
+      g.font = '600 36px ' + font;
+      g.fillStyle = accent;
+      g.fillText(title, x, y + 58, maxW);
+    }
+    g.fillStyle = accent;
+    g.beginPath();
+    g.arc(x + 14, 478, 14, 0, Math.PI * 2);
+    g.fill();
+    g.font = '600 28px ' + font;
+    g.fillStyle = '#334155';
+    g.fillText('Meet my alive profile', x + 42, 488, maxW - 42);
+    return c.toDataURL('image/jpeg', 0.88);
+  }
+
   // ---- the preview ----
   function load3d() {
     if (!T) {
@@ -333,6 +368,7 @@
         var res = await QC.api('PUT', '/api/alive/' + cfg.code, { details: details, look: full(), choices: choices, job_query: jobQuery });
         if (character) {
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/still', { png: character.snapshot() }); } catch (e) { /* the sample picture stays */ }
+          try { await QC.api('PUT', '/api/alive/' + cfg.code + '/preview', { jpeg: previewPicture() }); } catch (e) { /* the still picture is used */ }
           character.go('thanks');
         }
         say('Saved! ' + greetingText());
