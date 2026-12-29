@@ -20,7 +20,7 @@
   <link rel="icon" href="/assets/images/favicon.svg">
   <link rel="stylesheet" href="{{ asset('css/alive.css') }}">
 </head>
-<body class="alive-body theme-{{ p.theme }} accent-{{ p.accent }} is-home{{ ' is-tired' if mode == 'tired' }}">
+<body class="alive-body theme-{{ p.theme }}{{ ' theme-dark' if p.dark }} accent-{{ p.accent }} is-home{{ ' is-tired' if mode == 'tired' }}">
 {#
   Two states on <body>:
     is-home    the character big and greeting, the options beside it

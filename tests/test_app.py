@@ -6796,10 +6796,16 @@ class AliveProfile(unittest.TestCase):
         for theme in alive.THEMES:
             self.assertIn(".theme-%s {" % theme, css)
             self.assertIn(theme, alive.THEME_COLOURS)
+            self.assertIn('[data-theme="%s"]' % theme if theme != "simple" else ".ac-theme-pic",
+                          (assets / "css" / "alive-creator.css").read_text(encoding="utf-8"))
+        self.assertEqual(set(re.findall(r"\n  (\w+): \{[^\n]*dark: true", block)), set(alive.DARK_THEMES))
         for key, colour in COLOURS.items():                       # every profile colour sets the page's accent
             self.assertRegex(css, r"\.accent-%s\s*\{ --accent: %s;" % (key, colour["main"]))
         self.assertEqual(alive.suggested_theme("accountant"), "office")
-        self.assertEqual(alive.suggested_theme("footballer"), "park")
+        self.assertEqual(alive.suggested_theme("footballer"), "stadium")
+        self.assertEqual(alive.suggested_theme("developer"), "terminal")
+        self.assertEqual(alive.suggested_theme("doctor"), "lab")
+        self.assertEqual(alive.suggested_theme("farmer"), "park")
         self.assertEqual(alive.suggested_theme("chef"), "simple")
         groups = [g for gs in alive.GROUP_THEMES.values() for g in gs]
         self.assertEqual(len(groups), len(set(groups)))
@@ -6993,7 +6999,7 @@ class AliveOwner(HttpTestCase):
         self.assertIn("theme-simple", visitor.get("/a/" + code).get_data(as_text=True))
         cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/alive/" + code).get_data(as_text=True), re.S).group(1))
         self.assertEqual(cfg["shown"]["nurse"], "doctor")
-        self.assertEqual(cfg["theme_for"]["nurse"], "office")
+        self.assertEqual(cfg["theme_for"]["nurse"], "lab")
         self.assertIn("male_c", cfg["models"])
         self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_job_misses")["n"], 0)
 

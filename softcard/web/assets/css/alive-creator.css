@@ -39,6 +39,10 @@
 .ac-theme-pic { width: 84px; height: 52px; border-radius: 9px; background: linear-gradient(180deg, #eef9f6, #c4e8df); }
 [data-theme="office"] .ac-theme-pic, .ac-preview.theme-office { background: linear-gradient(180deg, #f8f2ea 0%, #efe4d6 60%, #e2d0ba 100%); }
 [data-theme="park"] .ac-theme-pic, .ac-preview.theme-park { background: linear-gradient(180deg, #d8eefa 0%, #e6f5ee 52%, #cbe6bd 100%); }
+[data-theme="terminal"] .ac-theme-pic, .ac-preview.theme-terminal { background: linear-gradient(180deg, #0b1220 0%, #111827 55%, #1e293b 100%); }
+[data-theme="space"] .ac-theme-pic, .ac-preview.theme-space { background: linear-gradient(180deg, #0b1026 0%, #1e1b4b 55%, #312e81 100%); }
+[data-theme="lab"] .ac-theme-pic, .ac-preview.theme-lab { background: linear-gradient(180deg, #f8fafc 0%, #e0f2fe 55%, #dbeafe 100%); }
+[data-theme="stadium"] .ac-theme-pic, .ac-preview.theme-stadium { background: linear-gradient(180deg, #bfdbfe 0%, #dbeafe 50%, #86c98a 100%); }
 .ac-theme[aria-checked="true"] { border-color: var(--brand, #0f766e); background: var(--brand-soft, #e6f6f2); }
 .ac-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ac-sections li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid #e2e8f0; border-radius: 12px; }

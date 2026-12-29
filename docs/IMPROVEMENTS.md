@@ -1345,13 +1345,19 @@ Rules:
 
 All themes use the same soft daylight. The greeting still follows the visitor's clock ("Good morning", "Good evening"). There are no seasons or weather.
 
-**At launch: 3 themes.**
+**At launch: 7 themes** (Terminal, Lab, Stadium and Space added in W6.1, on 29 December 2026).
 
 | Theme | What's in it | Suggested for groups |
 |---|---|---|
 | Simple | A soft-coloured floor and background only (the lightest to load) | 10, 12, 14, 17, 18, 20, and General |
 | Office | Desk, window, plant | 1–9, 11, 16, 21, 22, 23 |
-| Park | Trees, bench, path | 13, 15, 19, 24, 25, 26 |
+| Park | Trees, bench, path | Agriculture, logistics, travel, community, home |
+| Terminal (dark) | A desk with two screens of code, a server rack with lights, neon lines | Technology |
+| Lab | A lab bench with flasks and a microscope, a shelf of jars, a molecule | Healthcare, science |
+| Stadium | A pitch with lines, a goal, stands in the character's colour, floodlights | Sports |
+| Space (dark) | Stars, a planet with a ring, the moon, a rocket, a moon-rock floor with craters | None: anyone can choose it |
+
+Office is now suggested for business, finance, legal, education, engineering, real estate, sales, photography, students, shops and public jobs (technology, healthcare and science moved to their own themes). On Terminal and Space the name and job title on the page are white, and the visiting card and link preview use light text. In landscape the 3D scene fades out at its right edge.
 
 Any theme works with any character. Each theme has a **colour** (the 19 profile colour themes), which sets the menu, the speech boxes and the cards.
 
@@ -1418,6 +1424,7 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 | W4 (done) | Office and Park themes | A screenshot of each |
 | W5 (done) | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
 | W6 (done) | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
+| W6.1 (done) | Terminal, Lab, Stadium and Space themes | A screenshot of each |
 | W7 | After launch: the other 61 characters and more themes, chosen from job searches with no match | A screenshot of each |
 
 #### W.12 Tests
