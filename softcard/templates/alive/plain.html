@@ -28,7 +28,7 @@
     {{ section_body(p, s.key, links) }}
   </section>
   {% endfor %}
-  <footer class="alive-foot"><a href="/">Sample Animated Profile · Make your own with Softcard</a></footer>
+  {% if links.self == '/sample' %}<footer class="alive-foot"><a href="/">Sample Animated Profile · Make your own with Softcard</a></footer>{% endif %}
 </main>
 </body>
 </html>

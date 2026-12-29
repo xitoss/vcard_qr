@@ -1,5 +1,5 @@
 /*
- * Softcard - /dashboard/alive: make the alive profile (from a profile or empty), copy its link, delete it.
+ * Softcard - /dashboard/animated-profile: make the alive profile (from a profile or empty), copy its link, delete it.
  */
 (function () {
   'use strict';

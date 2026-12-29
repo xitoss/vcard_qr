@@ -6920,7 +6920,7 @@ class AliveOwner(HttpTestCase):
         return self.client.put("/api/alive/" + code, json=body)
 
     def test_basic_sees_premium_page(self):
-        html = self.client.get("/dashboard/alive").get_data(as_text=True)
+        html = self.client.get("/dashboard/animated-profile").get_data(as_text=True)
         self.assertIn('href="/sample"', html)
         self.assertEqual(self.make().status_code, 403)
 
@@ -6930,7 +6930,7 @@ class AliveOwner(HttpTestCase):
         self.assertEqual(r.status_code, 200, r.json)
         code = r.json["code"]
         self.assertEqual(self.make().status_code, 409)              # one per account
-        self.assertEqual(self.client.get("/dashboard/alive/" + code).status_code, 200)
+        self.assertEqual(self.client.get("/dashboard/animated-profile/" + code).status_code, 200)
         r = self.save(code)
         self.assertEqual(r.status_code, 200, r.json)
         row = self.db().one("SELECT look, choices, data FROM alive_profiles WHERE code = %s", (code,))
@@ -6952,6 +6952,9 @@ class AliveOwner(HttpTestCase):
         html = visitor.get("/a/" + code).get_data(as_text=True)
         self.assertIn("Your Name", html)
         self.assertIn("noindex", html)                              # not listed
+        self.assertNotIn("Make your own with Softcard", html)       # no branding on a page that is paid for
+        self.assertNotIn("Make your own with Softcard", visitor.get("/a/%s?view=plain" % code).get_data(as_text=True))
+        self.assertIn("Make your own with Softcard", visitor.get("/sample").get_data(as_text=True))
         self.assertEqual(visitor.get("/a/%s/still.webp" % code).headers["Content-Type"], "image/webp")
         self.assertEqual(visitor.get("/a/%s/contact.vcf" % code).status_code, 200)
         self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 404)   # not out of energy
@@ -6959,13 +6962,14 @@ class AliveOwner(HttpTestCase):
         self.set_plan("ada@example.com", "free")                    # Premium ended: out of energy
         html = visitor.get("/a/" + code).get_data(as_text=True)
         self.assertIn("is-tired", html)
+        self.assertIn("Make your own with Softcard", html)          # not paid for: the branding may show
         self.assertIn("alive-wish", html)
         self.assertEqual(visitor.get("/a/%s/contact.vcf" % code).status_code, 404)
         self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 200)
         self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 200)
         self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_wishes")["n"], 1)   # once a day
         self.assertEqual(self.save(code).status_code, 403)
-        self.assertIn("Out of energy", self.client.get("/dashboard/alive").get_data(as_text=True))
+        self.assertIn("Out of energy", self.client.get("/dashboard/animated-profile").get_data(as_text=True))
 
         self.set_plan("ada@example.com", "premium")                 # back: thanks once, for the pending wishes
         data = json.loads(re.search(r'id="alive-data">(.*?)</script>', visitor.get("/a/" + code).get_data(as_text=True), re.S).group(1))
@@ -6997,7 +7001,7 @@ class AliveOwner(HttpTestCase):
         self.assertEqual(json.loads(re.search(r'id="alive-data">(.*?)</script>', html, re.S).group(1))["look"]["theme"], "park")
         self.save(code, choices={"job_title": "My job", "character": "farmer", "sections": ["photo"], "theme": "moon"})
         self.assertIn("theme-simple", visitor.get("/a/" + code).get_data(as_text=True))
-        cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/alive/" + code).get_data(as_text=True), re.S).group(1))
+        cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/animated-profile/" + code).get_data(as_text=True), re.S).group(1))
         self.assertEqual(cfg["shown"]["nurse"], "doctor")
         self.assertEqual(cfg["theme_for"]["nurse"], "lab")
         self.assertIn("male_c", cfg["models"])
@@ -7029,7 +7033,7 @@ class AliveOwner(HttpTestCase):
         self.set_plan("bob@example.com", "premium")
         self.assertEqual(other.put("/api/alive/" + code, json={}).status_code, 404)
         self.assertEqual(other.delete("/api/alive/" + code, json={}).status_code, 404)
-        self.assertEqual(other.get("/dashboard/alive/" + code).status_code, 404)
+        self.assertEqual(other.get("/dashboard/animated-profile/" + code).status_code, 404)
         self.assertEqual(other.post("/api/alive", json={"from": self.slug}).status_code, 404)   # not their profile
         self.assertEqual(other.post("/api/alive", json={}).status_code, 200)                    # start empty
         r = self.client.get("/api/alive/jobs?q=cikgu")
@@ -7041,7 +7045,7 @@ class AliveOwner(HttpTestCase):
         code = self.make().json["code"]
         self.save(code, choices={"job_title": "Teacher", "character": "teacher", "sections": ["contact"], "accent": "rose",
                                  "theme": "park", "listed": False})
-        r = self.client.get("/dashboard/alive/%s/share" % code)
+        r = self.client.get("/dashboard/animated-profile/%s/share" % code)
         self.assertEqual(r.status_code, 200)
         html = r.get_data(as_text=True)
         self.assertIn('id="as-config"', html)
@@ -7049,7 +7053,24 @@ class AliveOwner(HttpTestCase):
         self.assertIn("card-print.js", html)
         self.assertIn('"title": "Teacher"', html)
         self.assertIn('"theme": "park"', html)
-        self.assertIn("/dashboard/alive/%s/share" % code, self.client.get("/dashboard/alive").get_data(as_text=True))
+        self.assertIn("/dashboard/animated-profile/%s/share" % code, self.client.get("/dashboard/animated-profile").get_data(as_text=True))
+        for key in ("simple", "classic", "terminal"):                         # the visiting card designs
+            self.assertIn('name="card-style" value="%s"' % key, html)
+        self.assertIn("card-designs.js", html)
+        # the old addresses lead to the new ones
+        r = self.client.get("/dashboard/alive/%s/share" % code)
+        self.assertEqual(r.status_code, 301)
+        self.assertTrue(r.headers["Location"].endswith("/dashboard/animated-profile/%s/share" % code))
+        self.assertTrue(self.client.get("/dashboard/alive").headers["Location"].endswith("/dashboard/animated-profile"))
+        # the card details: department, address and blood group, from the creator
+        r = self.save(code, details={"name": "Your Name", "department": "Sales", "street": "1 Example Street", "city": "Your City",
+                                     "country": "Your Country", "blood_group": "o+"})
+        self.assertEqual(r.status_code, 200, r.json)
+        html = self.client.get("/dashboard/animated-profile/%s/share" % code).get_data(as_text=True)
+        self.assertIn('"blood_group": "O+"', html)
+        self.assertIn('"address": "1 Example Street, Your City, Your Country"', html)
+        self.assertIn('"department": "Sales"', html)
+        self.assertEqual(self.save(code, details={"name": "Your Name", "blood_group": "Z"}).status_code, 400)
 
         # the QR design: checked like a profile's, and kept
         r = self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#123456", "body": "dots"})
@@ -7084,11 +7105,11 @@ class AliveOwner(HttpTestCase):
         other = self.app.test_client()
         self.register(other, email="bob@example.com")
         self.set_plan("bob@example.com", "premium")
-        self.assertEqual(other.get("/dashboard/alive/%s/share" % code).status_code, 404)
+        self.assertEqual(other.get("/dashboard/animated-profile/%s/share" % code).status_code, 404)
         self.assertEqual(other.put("/api/alive/%s/qr-design" % code, json={}).status_code, 404)
         self.assertEqual(other.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(1200, 630)}).status_code, 404)
         self.set_plan("ada@example.com", "free")
-        self.assertEqual(self.client.get("/dashboard/alive/%s/share" % code).status_code, 302)
+        self.assertEqual(self.client.get("/dashboard/animated-profile/%s/share" % code).status_code, 302)
         self.assertEqual(self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#000000"}).status_code, 403)
 
     def test_statistics(self):
@@ -7110,7 +7131,7 @@ class AliveOwner(HttpTestCase):
         self.assertEqual((row["view_count"], row["save_count"]), (1, 1))
         self.assertEqual(row["opens"], {"contact": 2, "photo": 1})
         self.assertEqual(self.db().one("SELECT sum(views) AS v FROM alive_daily")["v"], 1)
-        html = self.client.get("/dashboard/alive").get_data(as_text=True)
+        html = self.client.get("/dashboard/animated-profile").get_data(as_text=True)
         self.assertIn("Sections visitors open most", html)
         self.assertIn("1 in the last 30 days", html)
         self.assertIn("Contact</span>", html)

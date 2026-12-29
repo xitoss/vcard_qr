@@ -5,9 +5,9 @@
 {% block content %}
 <div class="container app-main">
   <div class="page-head">
-    <a class="crumbs" href="/dashboard/alive">{{ icon("chevron-left", "i-sm") }} Animated Profile</a>
+    <a class="crumbs" href="/dashboard/animated-profile">{{ icon("chevron-left", "i-sm") }} Animated Profile</a>
     <h1>Share your Animated Profile</h1>
-    <p>The QR code, the link and the visiting card of your Animated Profile. They all open it, so they stay up to date when you <a href="/dashboard/alive/{{ config.code }}">change it</a>.</p>
+    <p>The QR code, the link and the visiting card of your Animated Profile. They all open it, so they stay up to date when you <a href="/dashboard/animated-profile/{{ config.code }}">change it</a>.</p>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Share options">
@@ -49,8 +49,8 @@
             <button type="button" class="btn" id="link-share" hidden>{{ icon("share", "i-sm") }} Share</button>
             <a class="btn" href="{{ links.self }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
           </div>
-          <p class="help">{% if config.address %}This is your own address. Your QR codes use it too, so if you change the address, print new codes.{% else %}Want your name in the link, such as /a/your-name? Choose your own address in the <a href="/dashboard/alive/{{ config.code }}#link">creator</a>.{% endif %}</p>
-          <p class="help">When you send the link in WhatsApp or post it online, the preview shows your character and your name. Whether search engines may show the page is set in the <a href="/dashboard/alive/{{ config.code }}#link">creator</a>{{ " (shown now)" if row.choices.listed else " (not shown now)" }}.</p>
+          <p class="help">{% if config.address %}This is your own address. Your QR codes use it too, so if you change the address, print new codes.{% else %}Want your name in the link, such as /a/your-name? Choose your own address in the <a href="/dashboard/animated-profile/{{ config.code }}#link">creator</a>.{% endif %}</p>
+          <p class="help">When you send the link in WhatsApp or post it online, the preview shows your character and your name. Whether search engines may show the page is set in the <a href="/dashboard/animated-profile/{{ config.code }}#link">creator</a>{{ " (shown now)" if row.choices.listed else " (not shown now)" }}.</p>
         </div>
       </section>
     </div>
@@ -73,6 +73,16 @@
 
       <aside class="card vc-panel">
         <div class="card-body stack">
+          <fieldset class="vc-styles vc-designs">
+            <legend>Design</legend>
+            {% for key, name, paid in card_designs %}
+            <label class="vc-design">
+              <input type="radio" name="card-style" value="{{ key }}"{{ ' data-default' if key == 'classic' }}>
+              <canvas class="vc-mini" data-card-thumb="{{ key }}" width="315" height="180" aria-hidden="true"></canvas>
+              <span class="vc-design-name">{{ name }}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
           <div class="stack vc-actions">
             <button type="button" class="btn btn-primary btn-block" data-card-download="print" data-busy-text="Preparing…" disabled>{{ icon("download") }} Download for printing (PDF)</button>
             <p class="help">Send this file to a print shop. It has both sides at the exact size, 3.5 × 2 in (88.9 × 50.8 mm), with bleed and cut marks. Ask for double-sided printing at 100% size, and for one test card first: scan its codes before you order the rest.</p>
@@ -83,7 +93,7 @@
             </div>
             <button type="button" class="btn btn-block" id="card-share" data-busy-text="Preparing…" hidden>{{ icon("share") }} Share image</button>
           </div>
-          <p class="help">The character is your animated character, waving, so the card matches what people see when they scan it. The images are PNG files, for sharing online. To change the name, job title or colour, <a href="/dashboard/alive/{{ config.code }}">change your Animated Profile</a>.</p>
+          <p class="help">A visiting card with your details. Its QR codes open your Animated Profile, and on the back your character invites people to scan. The images are PNG files, for sharing online. To change the details or the colour, <a href="/dashboard/animated-profile/{{ config.code }}">change your Animated Profile</a>.</p>
         </div>
       </aside>
     </div>

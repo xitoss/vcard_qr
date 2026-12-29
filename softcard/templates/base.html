@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon, logo_link, favicon_links %}<!DOCTYPE html>
+{% from "_macros.html" import icon, animated_icon, logo_link, favicon_links %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -83,14 +83,14 @@
   {% endblock %}
 
   {% if side %}
-  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'jobs' if request.path.startswith('/dashboard/jobs') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'alive' if request.path.startswith('/dashboard/alive') else 'account' if request.path.startswith('/account') else 'profiles' %}
+  {% set side_at = 'overview' if request.path == '/dashboard' else 'events' if request.path.startswith('/dashboard/events') else 'invitations' if request.path.startswith('/dashboard/invitations') else 'jobs' if request.path.startswith('/dashboard/jobs') else 'contacts' if request.path.startswith('/dashboard/contacts') else 'alive' if request.path.startswith('/dashboard/animated-profile') else 'account' if request.path.startswith('/account') else 'profiles' %}
   {% set cr = side.credits %}
   <div class="app-shell">
     <aside class="app-side" id="site-nav" aria-label="Your account">
       <nav class="side-nav" aria-label="Main">
         <a href="/dashboard"{% if side_at == 'overview' %} class="active" aria-current="page"{% endif %}>{{ icon("chart") }}<span>Dashboard</span></a>
         <a href="/dashboard/profiles"{% if side_at == 'profiles' %} class="active" aria-current="page"{% endif %}>{{ icon("id-card") }}<span>Profiles</span><span class="side-count">{{ side.profiles }}</span></a>
-        <a href="/dashboard/alive"{% if side_at == 'alive' %} class="active" aria-current="page"{% endif %}>{{ icon("smartphone") }}<span>Animated Profile</span></a>
+        <a href="/dashboard/animated-profile"{% if side_at == 'alive' %} class="active" aria-current="page"{% endif %}>{{ animated_icon() }}<span>Animated Profile</span></a>
         <a href="/dashboard/events"{% if side_at == 'events' %} class="active" aria-current="page"{% endif %}>{{ icon("calendar") }}<span>Events</span><span class="side-count">{{ side.events }}</span></a>
         <a href="/dashboard/invitations"{% if side_at == 'invitations' %} class="active" aria-current="page"{% endif %}>{{ icon("mail") }}<span>Invitations</span><span class="side-count">{{ side.invitations }}</span></a>
         <a href="/dashboard/jobs"{% if side_at == 'jobs' %} class="active" aria-current="page"{% endif %}>{{ icon("briefcase") }}<span>Jobs</span><span class="side-count">{{ side.jobs }}</span></a>
@@ -150,7 +150,7 @@
             {% if user and user.verified %}
             <li><a href="/dashboard">Dashboard</a></li>
             <li><a href="/dashboard/profiles">My profiles</a></li>
-            <li><a href="/dashboard/alive">Animated Profile</a></li>
+            <li><a href="/dashboard/animated-profile">Animated Profile</a></li>
             <li><a href="/dashboard/events">Events</a></li>
             <li><a href="/dashboard/invitations">Invitations</a></li>
             <li><a href="/dashboard/jobs">Jobs</a></li>

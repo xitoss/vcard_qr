@@ -1606,3 +1606,18 @@ a.invite-kind:hover { border-color: var(--brand-600); box-shadow: var(--shadow-m
 @media (max-width: 900px) {
   .find-filters .btn-row { position: sticky; bottom: -24px; background: #fff; padding: 12px 0 16px; margin-top: auto; border-top: 1px solid var(--line); }
 }
+
+/* The Animated Profile's icon (_macros.html animated_icon): blinks, nods and talks now and then */
+.i-animated .ia-head, .i-animated .ia-eye { transform-box: fill-box; }
+.i-animated .ia-eye { transform-origin: 50% 50%; }
+.i-animated .ia-head { transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .i-animated .ia-eye { animation: ia-blink 4.5s infinite; }
+  .i-animated .ia-head { animation: ia-nod 6s infinite; }
+  .i-animated .ia-hand { animation: ia-talk 6s infinite; }
+  .i-animated .ia-far { animation-delay: .15s; }
+  a:hover > .i-animated .ia-hand { animation-duration: 1.5s; }
+}
+@keyframes ia-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes ia-nod { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(-6deg); } 84% { transform: rotate(4deg); } 90% { transform: rotate(0); } }
+@keyframes ia-talk { 0%, 68%, 100% { opacity: .35; } 74%, 86% { opacity: 1; } 80% { opacity: .5; } }

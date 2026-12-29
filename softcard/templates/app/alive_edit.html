@@ -19,7 +19,7 @@
       <p>Choose your character and what it presents. The preview shows what visitors will see.</p>
     </div>
     <div class="btn-row">
-      <a class="btn" href="/dashboard/alive/{{ config.code }}/share">{{ icon("share", "i-sm") }} QR code and card</a>
+      <a class="btn" href="/dashboard/animated-profile/{{ config.code }}/share">{{ icon("share", "i-sm") }} QR code and card</a>
       <a class="btn" href="{{ config.links.self }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
     </div>
   </div>
@@ -110,16 +110,33 @@
           <p class="help">Copies the details, the photo, experience, education, skills and the rest again. Your character doesn't change.</p>
           {% endif %}
           {{ field("name", "Full name", maxlength=100, ph="Your Name") }}
-          {{ field("org", "Company", maxlength=100, ph="Your Company Name") }}
+          <div class="ac-two">
+            {{ field("org", "Company", maxlength=100, ph="Your Company Name") }}
+            {{ field("department", "Department", maxlength=100) }}
+          </div>
           {{ field("bio", "About me", "textarea", 300, help="Two or three short sentences. Your character reads it out.") }}
           <div class="ac-two">
             {{ field("phone", "Mobile number", "tel", 30) }}
             {{ field("email", "Email", "email", 254) }}
           </div>
           {{ field("website", "Website", "url", 300, ph="https://") }}
+          {{ field("street", "Street address", maxlength=200) }}
           <div class="ac-two">
             {{ field("city", "City", maxlength=100) }}
+            {{ field("postal_code", "Postal code", maxlength=20) }}
+          </div>
+          <div class="ac-two">
+            {{ field("region", "State / region", maxlength=100) }}
             {{ field("country", "Country", maxlength=100) }}
+          </div>
+          <div class="field">
+            <label for="d-blood_group">Blood group</label>
+            <select class="select" id="d-blood_group" data-detail="blood_group">
+              <option value="">Not shown</option>
+              {% for b in blood_groups %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+            </select>
+            <p class="help">Shown on your visiting card, if you choose one.</p>
+            <p class="field-error" data-error="blood_group" hidden></p>
           </div>
         </div>
       </section>
@@ -161,7 +178,7 @@
       <div class="ac-save">
         <p class="field-error" id="ac-error" hidden></p>
         <button type="button" class="btn btn-primary" id="ac-save">{{ icon("check") }} Save</button>
-        <a class="btn btn-ghost" href="/dashboard/alive">Back</a>
+        <a class="btn btn-ghost" href="/dashboard/animated-profile">Back</a>
       </div>
     </div>
   </div>

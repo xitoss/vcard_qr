@@ -1,3 +1,9 @@
+{# The Animated Profile's icon: a little character that blinks, nods and talks now and then (app.css, still with
+   "reduce motion"). Drawn inline, because a sprite's <use> can't be animated from the page's CSS. #}
+{% macro animated_icon(cls="") -%}
+<svg class="i i-animated {{ cls }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g class="ia-head"><rect x="3" y="7" width="13" height="13" rx="3"/><path d="M7 7l1.2-2.2L9.5 7M10 7l1.2-2.2L12.5 7"/><path class="ia-eye" d="M7.5 12.5v1"/><path class="ia-eye" d="M11.5 12.5v1"/><path d="M7.5 16.5c1.2 1 2.8 1 4 0"/></g><path class="ia-hand" d="M19 10.5a4.5 4.5 0 0 1 0 6"/><path class="ia-hand ia-far" d="M21.5 8.5a7.5 7.5 0 0 1 0 10"/></svg>
+{%- endmacro %}
+
 {% macro icon(name, cls="") -%}
 <svg class="i {{ cls }}" aria-hidden="true" focusable="false"><use href="/assets/images/icons.svg#{{ name }}"></use></svg>
 {%- endmacro %}
