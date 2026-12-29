@@ -1414,7 +1414,7 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 | W2 (done) | The creator (W.3), job search, copy from a profile, 1 per Premium, delete, own address, out of energy, Wish me luck, the page Basic users see | A Premium account can make, change and delete one, and it goes out of energy when Premium ends |
 | W3 (done) | The 30 launch characters | A screenshot of each, male and female |
 | W4 (done) | Office and Park themes | A screenshot of each |
-| W5 | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
+| W5 (done) | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
 | W6 | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
 | W7 | After launch: the other 61 characters and more themes, chosen from job searches with no match | A screenshot of each |
 

@@ -7029,6 +7029,61 @@ class AliveOwner(HttpTestCase):
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json["jobs"])
 
+    def test_share_page_qr_design_and_preview(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.save(code, choices={"job_title": "Teacher", "character": "teacher", "sections": ["contact"], "accent": "rose",
+                                 "theme": "park", "listed": False})
+        r = self.client.get("/dashboard/alive/%s/share" % code)
+        self.assertEqual(r.status_code, 200)
+        html = r.get_data(as_text=True)
+        self.assertIn('id="as-config"', html)
+        self.assertIn("alive-share.js", html)
+        self.assertIn("card-print.js", html)
+        self.assertIn('"title": "Teacher"', html)
+        self.assertIn('"theme": "park"', html)
+        self.assertIn("/dashboard/alive/%s/share" % code, self.client.get("/dashboard/alive").get_data(as_text=True))
+
+        # the QR design: checked like a profile's, and kept
+        r = self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#123456", "body": "dots"})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["design"]["fg"], "#123456")
+        self.assertEqual(self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "red; x"}).status_code, 400)
+        row = self.db().one("SELECT qr_design FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual(row["qr_design"]["body"], "dots")
+
+        # the link preview picture: exactly 1200 x 630, then served and named in the page
+        from PIL import Image
+        def jpeg(w, h):
+            buf = io.BytesIO()
+            Image.new("RGB", (w, h), (200, 230, 220)).save(buf, "JPEG")
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        visitor = self.app.test_client()
+        self.assertEqual(visitor.get("/a/%s/preview.jpg" % code).status_code, 404)
+        self.assertNotIn("preview.jpg", visitor.get("/a/" + code).get_data(as_text=True))
+        self.assertEqual(self.client.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(600, 315)}).status_code, 400)
+        self.assertEqual(self.client.put("/api/alive/%s/preview" % code, json={"jpeg": "data:image/jpeg;base64,AAAA"}).status_code, 400)
+        self.assertEqual(self.client.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(1200, 630)}).status_code, 200)
+        r = visitor.get("/a/%s/preview.jpg" % code)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["Content-Type"], "image/jpeg")
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn('/a/%s/preview.jpg">' % code, html)
+        self.assertIn('og:image:width" content="1200"', html)
+        self.assertIn("summary_large_image", html)
+        self.assertIn("data-share", html)
+
+        # someone else, and Basic
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.set_plan("bob@example.com", "premium")
+        self.assertEqual(other.get("/dashboard/alive/%s/share" % code).status_code, 404)
+        self.assertEqual(other.put("/api/alive/%s/qr-design" % code, json={}).status_code, 404)
+        self.assertEqual(other.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(1200, 630)}).status_code, 404)
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(self.client.get("/dashboard/alive/%s/share" % code).status_code, 302)
+        self.assertEqual(self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#000000"}).status_code, 403)
+
 
 class AliveAdmin(HttpTestCase):
     ADMIN = AdminTests.ADMIN

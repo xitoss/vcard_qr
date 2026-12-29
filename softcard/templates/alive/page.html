@@ -11,6 +11,12 @@
   <meta property="og:type" content="profile">
   <meta property="og:title" content="{{ p.name }}">
   <meta property="og:description" content="{{ summary }}">
+  {% if og_image %}
+  <meta property="og:image" content="{{ og_image }}">
+  {% if og_image.endswith('preview.jpg') %}<meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">{% endif %}
+  <meta name="twitter:card" content="summary_large_image">
+  {% endif %}
   <link rel="icon" href="/assets/images/favicon.svg">
   <link rel="stylesheet" href="{{ asset('css/alive.css') }}">
 </head>
@@ -30,6 +36,7 @@
 <div class="alive-actions">
   <a class="alive-btn primary" href="{{ links.vcf }}" data-save>{{ icon('user-plus') }}<span>Save contact</span></a>
   <a class="alive-btn alive-plain-link" href="{{ links.plain }}">{{ icon('file-text') }}<span>Plain view</span></a>
+  <button class="alive-btn alive-share" type="button" data-share aria-label="Share this profile">{{ icon('share') }}</button>
 </div>
 {% endif %}
 

@@ -18,7 +18,10 @@
       <h1>Alive profile creator</h1>
       <p>Choose your character and what it presents. The preview shows what visitors will see.</p>
     </div>
-    <a class="btn" href="{{ config.links.self }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
+    <div class="btn-row">
+      <a class="btn" href="/dashboard/alive/{{ config.code }}/share">{{ icon("share", "i-sm") }} QR code and card</a>
+      <a class="btn" href="{{ config.links.self }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
+    </div>
   </div>
 
   <div class="ac">
@@ -139,7 +142,7 @@
         </div>
       </section>
 
-      <section class="card ac-step" aria-labelledby="ac-h-link">
+      <section class="card ac-step" id="link" aria-labelledby="ac-h-link">
         <div class="card-body">
           <h2 id="ac-h-link"><span class="ac-num">7</span> Link</h2>
           <p class="ac-link"><a id="ac-link" href="{{ config.links.self }}" target="_blank" rel="noopener">{{ config.links.link }}</a>

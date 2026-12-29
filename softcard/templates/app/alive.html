@@ -39,7 +39,8 @@
         {% endif %}
       </div>
       <div class="event-do">
-        {% if premium %}<a class="btn btn-sm" href="/dashboard/alive/{{ a.code }}">{{ icon("edit", "i-sm") }} Change</a>{% endif %}
+        {% if premium %}<a class="btn btn-sm" href="/dashboard/alive/{{ a.code }}">{{ icon("edit", "i-sm") }} Change</a>
+        <a class="btn btn-sm" href="/dashboard/alive/{{ a.code }}/share">{{ icon("share", "i-sm") }} Share</a>{% endif %}
         <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link">{{ icon("copy", "i-sm") }}</button>
         <a class="btn btn-sm btn-ghost btn-icon" href="{{ a.links.self }}" target="_blank" rel="noopener" title="Open" aria-label="Open your alive profile">{{ icon("external", "i-sm") }}</a>
         <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete your alive profile">{{ icon("trash", "i-sm") }}</button>
