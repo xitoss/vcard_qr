@@ -45,7 +45,9 @@ from psycopg.types.json import Jsonb
 from . import alive_jobs, alive_lines, repo, usage
 from .addresses import validate_address
 from .auth import api_error, api_login_required, base_url, client_ip, current_user, db, limited, login_required
-from .profile_schema import BLOOD_GROUPS, THEMES as COLOURS, display_url, full_address, format_period, initials, validate_profile, visible_profile
+from .photo import process_photo
+from .profile_schema import (BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, SKILLS_MAX, THEMES as COLOURS, display_url, full_address,
+                             format_period, initials, validate_profile, visible_profile)
 from .profiles import BOT_RE, CARD_DESIGNS
 from .qr_design import validate_design
 from .validation import ValidationError, check_text, normalize_text
@@ -480,6 +482,8 @@ def creator(code: str):
         "names": {c: v[0] for c, v in alive_jobs.CHARACTERS.items()},
         "theme_for": {c: suggested_theme(c) for c in alive_jobs.CHARACTERS},
         "source_accent": d["accent"] if row["source_slug"] else "",
+        "content": {k: d[k] for k in CONTENT_KEYS}, "lists": LIST_SPECS, "levels": LANGUAGE_LEVELS, "skills_max": SKILLS_MAX,
+        "photo": _photo_link(row), "initials": initials(d.get("name", "")),
     }
     return render_template("app/alive_edit.html", row=row, config=config, blood_groups=BLOOD_GROUPS)
 
@@ -526,6 +530,15 @@ def share(code: str):
 
 DETAIL_KEYS = ("name", "title", "org", "department", "bio", "about", "phone", "email", "website", "street", "city",
                "postal_code", "region", "country", "blood_group")
+# the sections edited in step 6 of the creator: the lists and the skills
+CONTENT_KEYS = tuple(LISTS) + ("skills",)
+# what the creator needs to draw each list's fields: (key, kind, label, limit, required)
+LIST_SPECS = {s: {"item": v["item"], "max": v["max"], "fields": [[k] + list(f) for k, f in v["fields"].items()]} for s, v in LISTS.items()}
+
+
+def _photo_link(row: Dict[str, Any]) -> str:
+    """The photo for the creator, with the save time so a new photo isn't taken from the cache."""
+    return "%s?v=%d" % (_links(row)["photo"], int(row["updated_at"].timestamp())) if row["has_photo"] else ""
 
 
 def _default_choices(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -620,12 +633,15 @@ def api_save(code: str):
     if not isinstance(body, dict):
         return api_error("Invalid request.", 400)
     try:
+        # only what the creator sent changes: a detail without a field there keeps its stored value
         details = body.get("details") if isinstance(body.get("details"), dict) else {}
-        merged = dict(row["data"], **{k: details.get(k, "") for k in DETAIL_KEYS})
-        data = validate_profile(merged, True, row["data"])
-        data = dict(row["data"], **{k: data[k] for k in DETAIL_KEYS})
+        content = body.get("content") if isinstance(body.get("content"), dict) else {}
+        sent = dict({k: details[k] for k in DETAIL_KEYS if k in details}, **{k: content[k] for k in CONTENT_KEYS if k in content})
+        data = validate_profile(dict(row["data"], **sent), True, row["data"])
+        data = dict(row["data"], **{k: data[k] for k in DETAIL_KEYS + CONTENT_KEYS})
         look = clean_look(body.get("look"))
         choices = clean_choices(body.get("choices"))
+        photo = process_photo(body.get("photo")) if body.get("photo") else None
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     query = normalize_text(body.get("job_query"))[:alive_jobs.MISS_LENGTH].lower()
@@ -634,7 +650,10 @@ def api_save(code: str):
                  "SET count = alive_job_misses.count + 1, last_seen = now()", (query,))
     db().run("UPDATE alive_profiles SET data = %s, look = %s, choices = %s, updated_at = now() WHERE id = %s",
              (Jsonb(data), Jsonb(look), Jsonb(choices), row["id"]))
-    return jsonify(saved=True, link=_links(row)["link"])
+    if photo or body.get("remove_photo") is True:
+        db().run("UPDATE alive_profiles SET photo = %s WHERE id = %s", (photo, row["id"]))
+    row = _own(user["id"], code)
+    return jsonify(saved=True, link=_links(row)["link"], photo=_photo_link(row))
 
 
 @bp.post("/api/alive/<code>/copy")
@@ -651,7 +670,9 @@ def api_copy(code: str):
     db().run("UPDATE alive_profiles SET data = %s, photo = %s, source_slug = %s, updated_at = now() WHERE id = %s",
              (Jsonb(copied["data"]), copied["photo"], str(body.get("from") or row["source_slug"]), row["id"]))
     d = visible_profile(copied["data"], True)
-    return jsonify(details={k: d[k] for k in DETAIL_KEYS}, accent=d["accent"])
+    row = _own(user["id"], code)
+    return jsonify(details={k: d[k] for k in DETAIL_KEYS}, content={k: d[k] for k in CONTENT_KEYS}, accent=d["accent"],
+                   photo=_photo_link(row))
 
 
 @bp.put("/api/alive/<code>/still")

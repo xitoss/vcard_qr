@@ -101,13 +101,13 @@
           <h2 id="ac-h-details"><span class="ac-num">5</span> Your details</h2>
           {% if config.profiles %}
           <div class="ac-copy">
-            <label class="sr-only" for="ac-copy-from">Copy from</label>
+            <label class="visually-hidden" for="ac-copy-from">Copy from</label>
             <select class="select" id="ac-copy-from">
               {% for pr in config.profiles %}<option value="{{ pr.slug }}"{% if pr.slug == config.source %} selected{% endif %}>Profile: {{ pr.label }}</option>{% endfor %}
             </select>
             <button type="button" class="btn btn-sm" id="ac-copy">{{ icon("copy", "i-sm") }} Copy again from profile</button>
           </div>
-          <p class="help">Copies the details, the photo, experience, education, skills and the rest again. Your character doesn't change.</p>
+          <p class="help">Copies the details, the photo, and what's in the sections in step 6 again. Your character doesn't change.</p>
           {% endif %}
           {{ field("name", "Full name", maxlength=100, ph="Your Name") }}
           <div class="ac-two">
@@ -148,6 +148,7 @@
           <div class="ac-themes" id="ac-themes" role="radiogroup" aria-labelledby="ac-l-theme"></div>
           <p class="help" id="ac-theme-hint"></p>
           <p class="ac-label">Sections, in their order</p>
+          <p class="help">Tick the sections visitors can open. Click Edit to see and change what each one holds.</p>
           <ol class="ac-sections" id="ac-sections"></ol>
           <p class="field-error" data-error="sections" hidden></p>
           <div class="field">
@@ -186,5 +187,6 @@
 <script type="application/json" id="ac-config">{{ config|tojson }}</script>
 {% endblock %}
 {% block scripts %}
+<script src="{{ asset('js/image.js') }}"></script>
 <script src="{{ asset('js/alive-creator.js') }}"></script>
 {% endblock %}

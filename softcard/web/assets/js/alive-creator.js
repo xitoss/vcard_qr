@@ -32,6 +32,10 @@
     var name = $('d-name').value.trim() || 'Your Name';
     return choices.greeting || ('Hi, I\'m ' + name + '. This is my profile. Would you like to know more about me?');
   }
+  function initialsOf(name) {
+    var p = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return p.length ? (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() : '?';
+  }
   function say(text) { $('ac-say').textContent = text; }
   function fieldErr(field, message) {
     var el = document.querySelector('[data-error="' + field + '"]');
@@ -253,7 +257,12 @@
         var res = await QC.api('POST', '/api/alive/' + cfg.code + '/copy', { from: $('ac-copy-from').value });
         fillDetails(res.details);
         cfg.source_accent = res.accent;
-        QC.toast('Copied the details again.');
+        content = res.content;
+        about = res.details.about || '';
+        photo = { src: res.photo, upload: null, remove: false, busy: false };
+        cfg.initials = initialsOf(res.details.name);
+        drawSections();
+        QC.toast('Copied the details, photo and sections again.');
       } catch (err) { QC.toast(err.message, 'error'); }
     });
   });
@@ -281,34 +290,344 @@
     refresh();
   }
   setTheme(cfg.themes[choices.theme] ? choices.theme : 'simple');
+  // Each section row: show it or not, its order, what it holds, and an editor under it.
+  // The lists, skills, about and photo are saved with the rest; contact and work come from step 5.
   var labels = {};
   cfg.sections.forEach(function (s) { labels[s.key] = s.label; });
   var order = (choices.sections || []).slice();
   cfg.sections.forEach(function (s) { if (order.indexOf(s.key) < 0) order.push(s.key); });
   var shown = {};
   (choices.sections || []).forEach(function (k) { shown[k] = true; });
+  var content = JSON.parse(JSON.stringify(cfg.content));
+  var about = cfg.details.about || '';
+  var photo = { src: cfg.photo, upload: null, remove: false, busy: false };
+  var opened = {};
+  var NAMES = { experience: ['position', 'positions'], education: ['school', 'schools'], projects: ['project', 'projects'],
+    certifications: ['certification', 'certifications'], languages: ['language', 'languages'], links: ['link', 'links'], skills: ['skill', 'skills'] };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var EMPTY = 'Empty, so visitors don\'t see it';
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function filled(item) {
+    return Object.keys(item).some(function (k) { return typeof item[k] === 'string' && item[k].trim(); });
+  }
+  function photoSrc() { return photo.upload ? photo.upload.dataUrl : (photo.remove ? '' : photo.src); }
+  function summary(key) {
+    var v = function (id) { return ($(id) && $(id).value.trim()) || ''; };
+    if (key === 'photo') return photoSrc() ? 'Your photo' : 'No photo, so your initials show';
+    if (key === 'about') return about.trim() ? about.trim().slice(0, 60) + (about.trim().length > 60 ? '…' : '') : EMPTY;
+    if (key === 'contact') {
+      var c = [['d-phone', 'phone'], ['d-email', 'email'], ['d-website', 'website']].filter(function (p) { return v(p[0]); })
+        .map(function (p) { return p[1]; });
+      return c.length ? 'Your ' + c.join(', ') + ', from step 5' : EMPTY;
+    }
+    if (key === 'work') return v('ac-job-title') || v('d-org') ? [v('ac-job-title'), v('d-org')].filter(Boolean).join(' · ') + ', from step 5' : EMPTY;
+    var n = (content[key] || []).filter(function (x) { return key === 'skills' ? String(x).trim() : filled(x); }).length;
+    return n ? n + ' ' + NAMES[key][n === 1 ? 0 : 1] : EMPTY;
+  }
+  function refreshSummary(key) {
+    var s = document.querySelector('[data-summary="' + key + '"]');
+    if (s) s.textContent = summary(key);
+  }
+  function refreshAll() { order.forEach(refreshSummary); }
+  ['d-phone', 'd-email', 'd-website', 'd-org', 'ac-job-title'].forEach(function (id) {
+    if ($(id)) $(id).addEventListener('input', function () { refreshSummary('contact'); refreshSummary('work'); });
+  });
+
+  // ---- the editors ----
+  function input(kind, value, limit, label) {
+    var e;
+    if (kind === 'multiline') { e = el('textarea', 'textarea'); e.rows = 3; }
+    else { e = el('input', 'input'); e.type = kind === 'url' ? 'url' : 'text'; e.autocomplete = 'off'; }
+    if (kind === 'url') e.placeholder = 'https://';
+    if (kind === 'year') { e.inputMode = 'numeric'; e.maxLength = 4; e.placeholder = 'Year'; }
+    else if (limit) e.maxLength = limit;
+    e.value = value || '';
+    e.setAttribute('aria-label', label);
+    return e;
+  }
+  function itemEditor(section, spec, item, i, box) {
+    var list = content[section], card = el('fieldset', 'ac-item');
+    var head = el('div', 'ac-item-head');
+    head.appendChild(el('legend', '', spec.item + ' ' + (i + 1)));
+    var remove = el('button', 'btn btn-sm btn-ghost', 'Remove');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove ' + spec.item.toLowerCase() + ' ' + (i + 1));
+    remove.addEventListener('click', function () { list.splice(i, 1); listEditor(section, box); refreshSummary(section); });
+    head.appendChild(remove);
+    card.appendChild(head);
+    var grid = el('div', 'ac-item-grid');
+    spec.fields.forEach(function (f) {
+      var key = f[0], kind = f[1], label = f[2] + (f[4] ? '' : ' (optional)'), id = 'ac-' + section + '-' + i + '-' + key;
+      var field = el('div', 'field' + (kind === 'multiline' ? ' ac-wide' : ''));
+      if (kind === 'bool') {
+        var check = el('label', 'check'), box2 = el('input');
+        box2.type = 'checkbox';
+        box2.checked = !!item[key];
+        box2.addEventListener('change', function () { item[key] = box2.checked; listEditor(section, box); });
+        check.appendChild(box2);
+        check.appendChild(el('span', '', f[2]));
+        field.appendChild(check);
+      } else {
+        var lab = el('label', '', label);
+        lab.htmlFor = id;
+        field.appendChild(lab);
+        var control;
+        if (kind === 'period') {
+          control = el('div', 'ac-period');
+          var m = /^(\d{4})(?:-(\d{2}))?$/.exec(item[key] || '') || [], month = el('select', 'select'), year = input('year', m[1], 4, f[2] + ' year');
+          month.id = id;
+          month.setAttribute('aria-label', f[2] + ' month');
+          [''].concat(MONTHS).forEach(function (name, n) {
+            var o = el('option', '', name || 'Month');
+            o.value = n ? (n < 10 ? '0' : '') + n : '';
+            month.appendChild(o);
+          });
+          month.value = m[2] || '';
+          var both = function () { item[key] = year.value.trim() ? year.value.trim() + (month.value ? '-' + month.value : '') : ''; };
+          month.addEventListener('change', both);
+          year.addEventListener('input', both);
+          if (key === 'end' && item.current) { month.disabled = year.disabled = true; }
+          control.appendChild(month);
+          control.appendChild(year);
+        } else if (kind === 'choice') {
+          control = el('select', 'select');
+          control.id = id;
+          [''].concat(cfg.levels).forEach(function (name) { var o = el('option', '', name || 'Choose a level'); o.value = name; control.appendChild(o); });
+          control.value = item[key] || '';
+          control.addEventListener('change', function () { item[key] = control.value; });
+        } else {
+          control = input(kind, item[key], f[3], f[2]);
+          control.id = id;
+          control.addEventListener('input', function () { item[key] = control.value; refreshSummary(section); });
+        }
+        field.appendChild(control);
+      }
+      var err = el('p', 'field-error');
+      err.setAttribute('data-error', section + '.' + i + '.' + key);
+      err.hidden = true;
+      field.appendChild(err);
+      grid.appendChild(field);
+    });
+    card.appendChild(grid);
+    return card;
+  }
+  function listEditor(section, box) {
+    var spec = cfg.lists[section], list = content[section];
+    box.textContent = '';
+    list.forEach(function (item, i) { box.appendChild(itemEditor(section, spec, item, i, box)); });
+    var add = el('button', 'btn btn-sm', '+ Add ' + NAMES[section][0]);
+    add.type = 'button';
+    add.disabled = list.length >= spec.max;
+    add.addEventListener('click', function () {
+      var item = {};
+      spec.fields.forEach(function (f) { item[f[0]] = f[1] === 'bool' ? false : ''; });
+      list.push(item);
+      listEditor(section, box);
+      var first = box.querySelectorAll('.ac-item')[list.length - 1].querySelector('input, select, textarea');
+      if (first) first.focus();
+    });
+    var foot = el('div', 'ac-item-foot');
+    foot.appendChild(add);
+    foot.appendChild(el('span', 'help', list.length + ' of ' + spec.max));
+    box.appendChild(foot);
+    var err = el('p', 'field-error');
+    err.setAttribute('data-error', section);
+    err.hidden = true;
+    box.appendChild(err);
+  }
+  function skillsEditor(box) {
+    box.textContent = '';
+    var tags = el('div', 'tags'), add = el('input');
+    content.skills.forEach(function (skill, i) {
+      var tag = el('span', 'tag'), x = el('button', '', '×');
+      tag.appendChild(el('span', '', skill));
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Remove ' + skill);
+      x.addEventListener('click', function () { content.skills.splice(i, 1); skillsEditor(box); refreshSummary('skills'); box.querySelector('input').focus(); });
+      tag.appendChild(x);
+      tags.appendChild(tag);
+    });
+    add.type = 'text';
+    add.id = 'ac-skill-add';
+    add.maxLength = 40;
+    add.autocomplete = 'off';
+    add.placeholder = content.skills.length ? 'Add another skill' : 'For example: Project management';
+    add.setAttribute('aria-label', 'Add a skill');
+    add.disabled = content.skills.length >= cfg.skills_max;
+    var take = function () {
+      var changed = false;
+      add.value.split(',').forEach(function (raw) {
+        var s = raw.replace(/\s+/g, ' ').trim();
+        if (s && content.skills.length < cfg.skills_max && !content.skills.some(function (k) { return k.toLowerCase() === s.toLowerCase(); })) {
+          content.skills.push(s); changed = true;
+        }
+      });
+      add.value = '';
+      if (changed) { skillsEditor(box); refreshSummary('skills'); box.querySelector('input').focus(); }
+    };
+    add.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); take(); }
+      else if (e.key === 'Backspace' && !add.value && content.skills.length) { content.skills.pop(); skillsEditor(box); refreshSummary('skills'); box.querySelector('input').focus(); }
+    });
+    add.addEventListener('blur', function () { if (add.value.trim()) take(); });
+    tags.appendChild(add);
+    tags.addEventListener('click', function (e) { if (e.target === tags) add.focus(); });
+    box.appendChild(tags);
+    box.appendChild(el('p', 'help', 'Press Enter after each skill. ' + content.skills.length + ' of ' + cfg.skills_max + '.'));
+    var err = el('p', 'field-error');
+    err.setAttribute('data-error', 'skills');
+    err.hidden = true;
+    box.appendChild(err);
+  }
+  function photoEditor(box) {
+    box.textContent = '';
+    var row = el('div', 'ac-photo'), pic = el('div', 'ac-photo-pic'), src = photoSrc();
+    if (src) { var img = el('img'); img.src = src; img.alt = 'Your photo'; pic.appendChild(img); }
+    else pic.textContent = cfg.initials && cfg.initials !== '?' ? cfg.initials : '?';
+    row.appendChild(pic);
+    var buttons = el('div', 'ac-photo-buttons'), file = el('input'), choose = el('label', 'btn btn-sm', src ? 'Change photo' : 'Upload photo');
+    file.type = 'file';
+    file.accept = 'image/jpeg,image/png,image/webp';
+    file.id = 'ac-photo-file';
+    file.className = 'visually-hidden';
+    choose.htmlFor = file.id;
+    file.addEventListener('change', async function () {
+      var f = file.files && file.files[0];
+      if (!f || photo.busy) return;
+      photo.busy = true;
+      choose.textContent = 'Preparing…';
+      try {
+        photo.upload = await QC.image.processPhoto(f);
+        photo.remove = false;
+      } catch (err) { QC.toast(err.message || 'This photo can\'t be used.', 'error'); }
+      photo.busy = false;
+      photoEditor(box);
+      refreshSummary('photo');
+    });
+    buttons.appendChild(file);
+    buttons.appendChild(choose);
+    if (src) {
+      var remove = el('button', 'btn btn-sm btn-ghost', 'Remove');
+      remove.type = 'button';
+      remove.addEventListener('click', function () { photo.upload = null; photo.remove = true; photoEditor(box); refreshSummary('photo'); });
+      buttons.appendChild(remove);
+    }
+    row.appendChild(buttons);
+    box.appendChild(row);
+    box.appendChild(el('p', 'help', 'A square photo of your face works best. It shows on your page and your visiting card. Saved when you click Save.'));
+    var err = el('p', 'field-error');
+    err.setAttribute('data-error', 'photo');
+    err.hidden = true;
+    box.appendChild(err);
+  }
+  function aboutEditor(box) {
+    box.textContent = '';
+    var lab = el('label', '', 'About you, in more detail');
+    lab.htmlFor = 'ac-about';
+    var t = el('textarea', 'textarea');
+    t.id = 'ac-about';
+    t.rows = 6;
+    t.maxLength = 3000;
+    t.value = about;
+    t.addEventListener('input', function () { about = t.value; refreshSummary('about'); });
+    var field = el('div', 'field');
+    field.appendChild(lab);
+    field.appendChild(t);
+    field.appendChild(el('p', 'help', 'Shown when a visitor opens About me. The short bio in step 5 is what your character reads out.'));
+    var err = el('p', 'field-error');
+    err.setAttribute('data-error', 'about');
+    err.hidden = true;
+    field.appendChild(err);
+    box.appendChild(field);
+  }
+  function stepFive(box, what) {
+    box.textContent = '';
+    var p = el('p', 'help', what + ' come from step 5, Your details. ');
+    var go = el('button', 'btn btn-sm btn-ghost', 'Go to your details');
+    go.type = 'button';
+    go.addEventListener('click', function () {
+      $('ac-h-details').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      var first = $(what === 'Your job title and company' ? 'ac-job-title' : 'd-phone');
+      if (first) first.focus({ preventScroll: true });
+    });
+    p.appendChild(go);
+    box.appendChild(p);
+  }
+  function editor(key, box) {
+    if (key === 'photo') photoEditor(box);
+    else if (key === 'about') aboutEditor(box);
+    else if (key === 'contact') stepFive(box, 'Your phone, email and website');
+    else if (key === 'work') stepFive(box, 'Your job title and company');
+    else if (key === 'skills') skillsEditor(box);
+    else listEditor(key, box);
+  }
+
   function drawSections() {
     var list = $('ac-sections');
     list.textContent = '';
     order.forEach(function (key, i) {
-      var li = document.createElement('li');
-      li.innerHTML = '<label class="check"><input type="checkbox"> <span></span></label><span class="ac-move">' +
-        '<button type="button" class="btn btn-sm btn-ghost btn-icon" data-up>↑</button><button type="button" class="btn btn-sm btn-ghost btn-icon" data-down>↓</button></span>';
-      li.querySelector('span').textContent = labels[key];
-      var box = li.querySelector('input');
+      var li = el('li', 'ac-sec' + (opened[key] ? ' is-open' : ''));
+      var row = el('div', 'ac-sec-row');
+      var check = el('label', 'check ac-sec-name'), box = el('input'), text = el('span');
+      box.type = 'checkbox';
       box.checked = !!shown[key];
+      box.setAttribute('aria-label', 'Show ' + labels[key]);
       box.addEventListener('change', function () { shown[key] = box.checked; });
-      var up = li.querySelector('[data-up]'), down = li.querySelector('[data-down]');
+      text.appendChild(el('b', '', labels[key]));
+      var sum = el('small', 'ac-sum', summary(key));
+      sum.setAttribute('data-summary', key);
+      text.appendChild(sum);
+      check.appendChild(box);
+      check.appendChild(text);
+      row.appendChild(check);
+      var tools = el('span', 'ac-move');
+      var edit = el('button', 'btn btn-sm', opened[key] ? 'Done' : 'Edit');
+      edit.type = 'button';
+      edit.setAttribute('aria-expanded', String(!!opened[key]));
+      edit.setAttribute('aria-controls', 'ac-ed-' + key);
+      edit.setAttribute('aria-label', (opened[key] ? 'Close ' : 'Edit ') + labels[key]);
+      edit.addEventListener('click', function () {
+        opened[key] = !opened[key];
+        drawSections();
+        var again = document.querySelector('[aria-controls="ac-ed-' + key + '"]');
+        if (again) again.focus();
+      });
+      var up = el('button', 'btn btn-sm btn-ghost btn-icon', '↑'), down = el('button', 'btn btn-sm btn-ghost btn-icon', '↓');
+      up.type = down.type = 'button';
       up.setAttribute('aria-label', 'Move ' + labels[key] + ' up');
       down.setAttribute('aria-label', 'Move ' + labels[key] + ' down');
       up.disabled = i === 0;
       down.disabled = i === order.length - 1;
-      up.addEventListener('click', function () { order.splice(i - 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i - 1].querySelector('[data-up]').focus(); });
-      down.addEventListener('click', function () { order.splice(i + 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i + 1].querySelector('[data-down]').focus(); });
+      up.addEventListener('click', function () { order.splice(i - 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i - 1].querySelector('[aria-label^="Move"]').focus(); });
+      down.addEventListener('click', function () { order.splice(i + 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i + 1].querySelector('[aria-label$="down"]').focus(); });
+      tools.appendChild(edit);
+      tools.appendChild(up);
+      tools.appendChild(down);
+      row.appendChild(tools);
+      li.appendChild(row);
+      var panel = el('div', 'ac-sec-edit');
+      panel.id = 'ac-ed-' + key;
+      panel.hidden = !opened[key];
+      if (opened[key]) editor(key, panel);
+      li.appendChild(panel);
       list.appendChild(li);
     });
   }
   drawSections();
+  // a save error in a section: open it, then show the message there
+  function openFor(field) {
+    var key = String(field || '').split('.')[0];
+    if (order.indexOf(key) < 0 || key === 'contact' || key === 'work') return;
+    if (!opened[key]) { opened[key] = true; drawSections(); }
+    var box = document.querySelector('[data-error="' + field + '"]');
+    if (box) box.closest('.field, .ac-sec-edit').scrollIntoView({ block: 'center' });
+  }
   $('ac-greeting').value = choices.greeting || '';
   $('ac-listed').checked = !!choices.listed;
 
@@ -358,14 +677,22 @@
         $('ac-h-gender').scrollIntoView({ block: 'center' });
         return;
       }
+      if (photo.busy) { QC.toast('Please wait until the photo is ready.', 'error'); return; }
       var details = {};
       Array.prototype.forEach.call(document.querySelectorAll('[data-detail]'), function (el) { details[el.getAttribute('data-detail')] = el.value; });
+      details.about = about;
       choices.job_title = $('ac-job-title').value;
       choices.greeting = $('ac-greeting').value;
       choices.listed = $('ac-listed').checked;
       choices.sections = order.filter(function (k) { return shown[k]; });
       try {
-        var res = await QC.api('PUT', '/api/alive/' + cfg.code, { details: details, look: full(), choices: choices, job_query: jobQuery });
+        var body = { details: details, content: content, look: full(), choices: choices, job_query: jobQuery };
+        if (photo.upload) body.photo = photo.upload.base64;
+        else if (photo.remove) body.remove_photo = true;
+        var res = await QC.api('PUT', '/api/alive/' + cfg.code, body);
+        photo = { src: res.photo, upload: null, remove: false, busy: false };
+        cfg.initials = initialsOf(details.name);
+        drawSections();
         if (character) {
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/still', { png: character.snapshot() }); } catch (e) { /* the sample picture stays */ }
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/preview', { jpeg: previewPicture() }); } catch (e) { /* the still picture is used */ }
@@ -375,6 +702,7 @@
         QC.toast('Saved. Your Animated Profile is up to date.');
         setLink(res.link);
       } catch (err) {
+        openFor(err.field);
         if (err.field && document.querySelector('[data-error="' + err.field + '"]')) fieldErr(err.field, err.message);
         else { error.textContent = err.message; error.hidden = false; }
       }
