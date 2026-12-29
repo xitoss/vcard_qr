@@ -768,7 +768,7 @@ export async function start(T, box, opts) {
     if (place) { scene.remove(place); place = null; }
     disc.material = name === 'simple' ? plainFloor : softDisc(T, theme.floor[0], theme.floor[1]);
     disc.scale.setScalar(theme.floor[2] / 0.5);
-    if (theme.make) { place = theme.make(shapes); scene.add(place); }
+    if (theme.make) { place = theme.make(shapes, look); scene.add(place); }
     placeName = name;
   }
 
@@ -1063,7 +1063,11 @@ export async function start(T, box, opts) {
 export var THEMES = {
   simple: { floor: ['#ffffff', 0.35, 0.5], back: ['#eef9f6', '#d5f0ea', '#c4e8df'] },
   office: { floor: ['#d9b98f', 0.75, 0.62], back: ['#f8f2ea', '#efe4d6', '#e2d0ba'], make: office },
-  park: { floor: ['#8cc36b', 0.8, 0.75], back: ['#d8eefa', '#e6f5ee', '#cbe6bd'], make: park }
+  park: { floor: ['#8cc36b', 0.8, 0.75], back: ['#d8eefa', '#e6f5ee', '#cbe6bd'], make: park },
+  terminal: { floor: ['#334155', 0.85, 0.62], back: ['#0b1220', '#111827', '#1e293b'], make: terminal, dark: true },
+  space: { floor: ['#94a3b8', 0.9, 0.72], back: ['#0b1026', '#1e1b4b', '#312e81'], make: space, dark: true },
+  lab: { floor: ['#e2e8f0', 0.9, 0.62], back: ['#f8fafc', '#e0f2fe', '#dbeafe'], make: lab },
+  stadium: { floor: ['#4caf50', 0.85, 1.1], back: ['#bfdbfe', '#dbeafe', '#86c98a'], make: stadium }
 };
 // a round soft-edged floor: the colour fades out towards the edge
 function softDisc(T, colour, opacity) {
@@ -1146,6 +1150,163 @@ function park(s) {
   // bushes and flowers
   [[-0.45, -0.35, 0.09], [0.38, 0.05, 0.06]].forEach(function (q) { s.add(g, s.ball(q[2]), '#5aa84f', q[0], q[2] * 0.6, q[1]).scale.y = 0.75; });
   [[-0.36, -0.22, '#f472b6'], [-0.52, -0.25, '#facc15'], [0.45, 0.12, '#f87171']].forEach(function (f) { s.add(g, s.ball(0.022), f[2], f[0], 0.1, f[1]); });
+  return g;
+}
+
+// a thing that shines (screens, neon, flames): it keeps its colour in the dark
+function glow(m, colour, strength) {
+  m.material.emissive.set(colour);
+  m.material.emissiveIntensity = strength == null ? 0.9 : strength;
+  m.castShadow = false;
+  return m;
+}
+// a fixed scatter of numbers between 0 and 1 (the same picture every time)
+function scatter(n, seed) {
+  var out = [], x = seed || 7;
+  for (var i = 0; i < n; i++) { x = (x * 9301 + 49297) % 233280; out.push(x / 233280); }
+  return out;
+}
+// a flat shape on the ground, drawn after the floor
+function onGround(s, geometry, colour, x, z, ry) {
+  var m = new s.T.Mesh(geometry, new s.T.MeshBasicMaterial({ color: colour, depthWrite: false }));
+  m.rotation.set(-Math.PI / 2, 0, ry || 0);
+  m.position.set(x || 0, 0.001, z || 0);
+  return m;
+}
+function terminal(s) {
+  var g = s.group();
+  // the desk with two screens full of code, a keyboard and a mug
+  var d = s.group(), dark = '#1f2633', code = ['#22c55e', '#4ade80', '#38bdf8', '#a3e635', '#22c55e', '#f472b6', '#4ade80'];
+  s.add(d, s.box(0.66, 0.03, 0.3, 0.01), '#2a3140', 0, 0.36, 0);
+  [-0.3, 0.3].forEach(function (x) { s.add(d, s.box(0.03, 0.36, 0.26, 0.006), '#151a23', x, 0.18, 0); });
+  [[-0.1, 0.25], [0.17, -0.25]].forEach(function (m, n) {
+    var screen = s.group();
+    s.add(screen, s.box(0.24, 0.16, 0.012, 0.006), '#0b0f17', 0, 0, 0);
+    glow(s.add(screen, s.box(0.222, 0.142, 0.003), '#05080d', 0, 0, 0.007), '#04110a', 1);
+    var r = scatter(7, 11 + n);
+    for (var i = 0; i < 7; i++) {
+      var w = 0.05 + r[i] * 0.12;
+      glow(s.add(screen, s.box(w, 0.008, 0.002, 0.001), code[(i + n) % code.length], -0.095 + w / 2 + (i % 3) * 0.012, 0.055 - i * 0.017, 0.0095), code[(i + n) % code.length]);
+    }
+    s.add(screen, s.box(0.02, 0.06, 0.02), '#0b0f17', 0, -0.1, -0.01);
+    screen.position.set(m[0], 0.5, -0.06); screen.rotation.y = m[1];
+    d.add(screen);
+  });
+  s.add(d, s.box(0.2, 0.012, 0.07, 0.004), dark, 0.02, 0.383, 0.07);
+  glow(s.add(d, s.box(0.18, 0.003, 0.05, 0.001), '#0ea5e9', 0.02, 0.39, 0.07), '#0369a1', 0.6);
+  s.add(d, s.cylinder(0.022, 0.02, 0.05, 16), '#e2e8f0', -0.24, 0.4, 0.05);
+  d.position.set(0.62, 0, -0.62); d.rotation.y = -0.35;
+  g.add(d);
+  // a server rack with blinking lights on the left
+  var rack = s.group();
+  s.add(rack, s.box(0.26, 0.78, 0.22, 0.01), '#161b24', 0, 0.39, 0);
+  for (var i = 0; i < 7; i++) {
+    s.add(rack, s.box(0.22, 0.06, 0.005, 0.003), '#252c3a', 0, 0.12 + i * 0.09, 0.111);
+    glow(s.add(rack, s.ball(0.008), i % 3 ? '#22c55e' : '#38bdf8', -0.08, 0.12 + i * 0.09, 0.116), i % 3 ? '#22c55e' : '#38bdf8', 1.4);
+    glow(s.add(rack, s.ball(0.008), i % 2 ? '#f59e0b' : '#22c55e', -0.055, 0.12 + i * 0.09, 0.116), i % 2 ? '#f59e0b' : '#22c55e', 1.4);
+  }
+  rack.position.set(-0.62, 0, -0.55); rack.rotation.y = 0.35;
+  g.add(rack);
+  // a neon line on the wall behind
+  glow(s.add(g, s.box(1.0, 0.018, 0.018, 0.008), '#22d3ee', 0, 1.0, -1.4), '#22d3ee', 1.6);
+  glow(s.add(g, s.box(0.6, 0.012, 0.012, 0.005), '#a855f7', 0.15, 0.94, -1.38), '#a855f7', 1.6);
+  return g;
+}
+function space(s) {
+  var g = s.group(), T = s.T;
+  // stars far behind, a planet with a ring and a moon
+  var r = scatter(90, 3);
+  for (var i = 0; i < 30; i++) {
+    glow(s.add(g, s.ball(0.006 + r[i + 60] * 0.008), '#ffffff', -1.8 + r[i] * 3.6, 0.25 + r[i + 30] * 1.5, -2.6 - r[i + 60] * 0.6), '#ffffff', 1);
+  }
+  var planet = s.group();
+  s.add(planet, s.ball(0.2), '#f59e0b');
+  s.add(planet, s.ring(0.3, 0.018), '#fcd34d', 0, 0, 0, Math.PI / 2.4, 0, 0.3);
+  planet.position.set(-0.72, 0.82, -1.7);
+  g.add(planet);
+  glow(s.add(g, s.ball(0.07), '#e2e8f0', 0.85, 1.25, -1.9), '#94a3b8', 0.4);
+  // a small rocket on the right
+  var rk = s.group();
+  s.add(rk, s.cylinder(0.07, 0.07, 0.32, 24), '#f8fafc', 0, 0.26, 0);
+  s.add(rk, s.cylinder(0, 0.07, 0.14, 24), '#ef4444', 0, 0.49, 0);
+  s.add(rk, s.ball(0.03), '#38bdf8', 0, 0.32, 0.062);
+  [0, 2.094, 4.189].forEach(function (a) {
+    var fin = s.add(rk, s.box(0.012, 0.11, 0.08, 0.004), '#ef4444', Math.sin(a) * 0.075, 0.13, Math.cos(a) * 0.075);
+    fin.rotation.y = a;
+  });
+  glow(s.add(rk, s.cylinder(0.05, 0.015, 0.1, 16), '#fb923c', 0, 0.06, 0), '#f97316', 1.4);
+  rk.position.set(0.66, 0, -0.62); rk.rotation.z = -0.08;
+  g.add(rk);
+  // craters on the moon-rock floor
+  [[-0.42, -0.25, 0.07], [0.32, 0.12, 0.05], [-0.1, -0.55, 0.05]].forEach(function (c) {
+    g.add(onGround(s, new T.CircleGeometry(c[2], 24), '#7c8798', c[0], c[1]));
+  });
+  return g;
+}
+function lab(s) {
+  var g = s.group();
+  // the lab bench with flasks and a microscope
+  var b = s.group();
+  s.add(b, s.box(0.66, 0.03, 0.3, 0.008), '#f1f5f9', 0, 0.36, 0);
+  s.add(b, s.box(0.62, 0.34, 0.26, 0.01), '#cbd5e1', 0, 0.17, 0);
+  s.add(b, s.box(0.005, 0.28, 0.005), '#94a3b8', 0, 0.17, 0.131);
+  [['#22c55e', -0.22, 0.045, 0.1], ['#3b82f6', -0.12, 0.035, 0.13], ['#ec4899', -0.02, 0.04, 0.09]].forEach(function (f) {
+    var flask = s.group();
+    var glass = s.add(flask, s.ball(f[2]), '#e0f2fe', 0, f[2], 0);
+    glass.material.transparent = true; glass.material.opacity = 0.45;
+    glow(s.add(flask, s.ball(f[2] * 0.78), f[0], 0, f[2] * 0.8, 0), f[0], 0.35).scale.y = 0.7;
+    var neck = s.add(flask, s.cylinder(0.012, 0.012, f[3], 12), '#e0f2fe', 0, f[2] * 1.8 + f[3] / 2, 0);
+    neck.material.transparent = true; neck.material.opacity = 0.5;
+    flask.position.set(f[1], 0.375, 0.02);
+    b.add(flask);
+  });
+  var m = s.group(), metal = '#475569';
+  s.add(m, s.box(0.09, 0.015, 0.08, 0.004), metal, 0, 0.008, 0);
+  s.add(m, s.box(0.018, 0.14, 0.018, 0.004), metal, 0, 0.08, -0.03);
+  s.add(m, s.cylinder(0.018, 0.022, 0.09, 16), '#1e293b', 0, 0.15, 0.0, -0.5);
+  s.add(m, s.box(0.06, 0.008, 0.05, 0.002), '#94a3b8', 0, 0.06, 0.005);
+  m.position.set(0.18, 0.375, 0);
+  b.add(m);
+  b.position.set(0.62, 0, -0.62); b.rotation.y = -0.35;
+  g.add(b);
+  // a shelf of jars on the wall, and a poster of a molecule
+  var sh = s.group();
+  s.add(sh, s.box(0.56, 0.02, 0.12, 0.005), '#e2e8f0', 0, 0, 0);
+  [['#fde68a', -0.2], ['#bbf7d0', -0.08], ['#bfdbfe', 0.04], ['#fbcfe8', 0.16]].forEach(function (j) {
+    s.add(sh, s.cylinder(0.035, 0.035, 0.09, 16), j[0], j[1], 0.055, 0);
+    s.add(sh, s.cylinder(0.037, 0.037, 0.02, 16), '#64748b', j[1], 0.11, 0);
+  });
+  sh.position.set(-0.5, 0.68, -1.1);
+  g.add(sh);
+  var mol = s.group();
+  [[0, 0, '#0ea5e9'], [0.09, 0.06, '#f43f5e'], [-0.09, 0.06, '#f43f5e'], [0, -0.1, '#22c55e']].forEach(function (a) { s.add(mol, s.ball(0.03), a[2], a[0], a[1], 0); });
+  [[0.045, 0.03, -0.6], [-0.045, 0.03, 0.6], [0, -0.05, 0]].forEach(function (l) { s.add(mol, s.cylinder(0.007, 0.007, 0.1, 8), '#94a3b8', l[0], l[1], -0.01, 0, 0, Math.PI / 2 + l[2] - (l[2] ? 0 : Math.PI / 2)); });
+  mol.position.set(0.3, 0.84, -1.3);
+  g.add(mol);
+  return g;
+}
+function stadium(s, look) {
+  var g = s.group(), T = s.T, seat = (look && look.colour) || '#1d4ed8';
+  // pitch lines: the halfway line, the centre circle and the spot
+  g.add(onGround(s, new T.PlaneGeometry(3.2, 0.025), '#f8fafc', 0, -0.35));
+  g.add(onGround(s, new T.RingGeometry(0.42, 0.445, 48), '#f8fafc', 0, -0.35));
+  g.add(onGround(s, new T.CircleGeometry(0.025, 16), '#f8fafc', 0, -0.35));
+  // the goal on the left, at an angle
+  var goal = s.group(), white = '#f8fafc';
+  [-0.32, 0.32].forEach(function (x) { s.add(goal, s.cylinder(0.014, 0.014, 0.4, 10), white, x, 0.2, 0); });
+  s.add(goal, s.cylinder(0.014, 0.014, 0.66, 10), white, 0, 0.4, 0, 0, 0, Math.PI / 2);
+  var net = s.add(goal, s.box(0.64, 0.38, 0.2, 0.01), '#e2e8f0', 0, 0.19, -0.11);
+  net.material.transparent = true; net.material.opacity = 0.35; net.castShadow = false;
+  goal.position.set(-0.7, 0, -0.85); goal.rotation.y = 0.5;
+  g.add(goal);
+  // the stands far behind, in the owner's colour, with floodlights
+  for (var i = 0; i < 4; i++) {
+    s.add(g, s.box(2.7, 0.12, 0.3, 0.04), i % 2 ? seat : '#cbd5e1', 0, 0.06 + i * 0.12, -2.6 - i * 0.3);
+  }
+  [-1.2, 1.2].forEach(function (x) {
+    s.add(g, s.cylinder(0.018, 0.024, 1.5, 10), '#64748b', x, 0.75, -2.4);
+    glow(s.add(g, s.box(0.24, 0.1, 0.04, 0.008), '#fef9c3', x, 1.5, -2.38), '#fef08a', 1.2);
+  });
   return g;
 }
 

@@ -74,7 +74,7 @@
 
   // ------------------------------------------------------------ the visiting card
   var A = null, picture = null;      // picture: the character waving, on a transparent canvas
-  var back = ['#eef9f6', '#d5f0ea', '#c4e8df'];
+  var back = ['#eef9f6', '#d5f0ea', '#c4e8df'], dark = false;   // dark: Terminal and Space, with light text
 
   function text(ctx, value, x, y, o) {
     var size = o.size;
@@ -148,10 +148,10 @@
     hello.forEach(function (l, i) { ctx.fillText(l, bx + 28, by + 58 + i * 40); });
     // name and job title, beside the code
     var q = 176, qx = W - q - 54, qy = H - q - 54, tx = 430, maxW = qx - tx - 40;
-    text(ctx, cfg.name || 'Your Name', tx, 392, { size: 44, weight: 800, min: 24, maxW: maxW, color: '#0f172a' });
-    if (cfg.title) text(ctx, cfg.title, tx, 434, { size: 25, weight: 600, min: 15, maxW: maxW, color: a.main });
-    if (cfg.org) text(ctx, cfg.org, tx, 470, { size: 21, min: 14, maxW: maxW, color: '#475569' });
-    text(ctx, cfg.shown, tx, 548, { size: 18, weight: 600, min: 12, maxW: maxW, color: '#334155' });
+    text(ctx, cfg.name || 'Your Name', tx, 392, { size: 44, weight: 800, min: 24, maxW: maxW, color: dark ? '#f8fafc' : '#0f172a' });
+    if (cfg.title) text(ctx, cfg.title, tx, 434, { size: 25, weight: 600, min: 15, maxW: maxW, color: dark ? a.line : a.main });
+    if (cfg.org) text(ctx, cfg.org, tx, 470, { size: 21, min: 14, maxW: maxW, color: dark ? '#cbd5e1' : '#475569' });
+    text(ctx, cfg.shown, tx, 548, { size: 18, weight: 600, min: 12, maxW: maxW, color: dark ? '#e2e8f0' : '#334155' });
     qrTile(ctx, qx, qy, q, 12);
   }
 
@@ -237,6 +237,7 @@
       var m = await Promise.all([import(cfg.three), import(cfg.scene)]);
       A = m[1];
       back = (A.THEMES[cfg.theme] || A.THEMES.simple).back;
+      dark = !!(A.THEMES[cfg.theme] || {}).dark;
       var c = await A.start(m[0], box, { look: cfg.look, urls: cfg.models, still: true, capture: { width: 900, height: 1200 } });
       box.appendChild(c.canvas);
       picture = c.snapshot({ width: 900, height: 1200, move: 'hi', bare: true, canvas: true });

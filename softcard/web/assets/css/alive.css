@@ -26,6 +26,14 @@ body.alive-body { min-height: 100vh; min-height: 100dvh; font: 400 16px/1.5 var(
 /* Office: a warm wall and a wooden floor. Park: sky above, grass below (the desk, window, trees and bench are in the 3D) */
 .theme-office { --bg: #efe4d6; --bg-image: linear-gradient(180deg, #f8f2ea 0%, #efe4d6 60%, #e2d0ba 100%); --floor: rgba(217, 185, 143, .7); }
 .theme-park { --bg: #dcefe6; --bg-image: linear-gradient(180deg, #d8eefa 0%, #e6f5ee 52%, #cbe6bd 100%); --floor: rgba(140, 195, 107, .7); }
+/* Terminal and Space are dark: the text on the background turns light (the cards and the speech box stay white) */
+.theme-terminal { --bg: #111827; --bg-image: linear-gradient(180deg, #0b1220 0%, #111827 55%, #1e293b 100%); --floor: rgba(51, 65, 85, .85); }
+.theme-space { --bg: #1e1b4b; --bg-image: linear-gradient(180deg, #0b1026 0%, #1e1b4b 55%, #312e81 100%); --floor: rgba(148, 163, 184, .9); }
+.theme-lab { --bg: #e0f2fe; --bg-image: linear-gradient(180deg, #f8fafc 0%, #e0f2fe 55%, #dbeafe 100%); --floor: rgba(226, 232, 240, .9); }
+.theme-stadium { --bg: #dbeafe; --bg-image: linear-gradient(180deg, #bfdbfe 0%, #dbeafe 50%, #86c98a 100%); --floor: rgba(76, 175, 80, .85); }
+.theme-dark .alive-who h1, .theme-dark .alive-who p, .theme-dark .alive-foot a { color: #f1f5f9; }
+.theme-dark .alive-who p { opacity: .85; }
+body.theme-terminal, body.theme-space, body.theme-lab, body.theme-stadium,
 body.theme-simple, body.theme-office, body.theme-park { background: var(--bg); background-image: var(--bg-image); background-attachment: fixed; }
 /* The owner's colour (the 19 profile colours, profile_schema.THEMES): the menu, the speech boxes and the cards */
 .accent-teal      { --accent: #0f766e; --accent-ink: #115e59; --accent-soft: #f0fdfa; --accent-line: #b7d6d4; }
@@ -190,6 +198,8 @@ body.is-tired { background: #e4e6ea; background-image: linear-gradient(180deg, #
 
 /* ---- landscape (laptop, tablet, phone): the character on the left, the options on the right ---- */
 @media (orientation: landscape) and (min-width: 560px) {
+  /* the scene fades out at its right edge, so a theme's stands or desk don't stop with a hard line */
+  .is-home .alive-canvas { -webkit-mask-image: linear-gradient(90deg, #000 78%, transparent 100%); mask-image: linear-gradient(90deg, #000 78%, transparent 100%); }
   :root { --stage-w: 52vw; --stage-h: 100dvh; --corner: 120px; }
   .alive-intro { margin-left: 52vw; min-height: 100vh; min-height: 100dvh; max-width: 640px; padding: 96px clamp(16px, 4vw, 56px) 32px clamp(8px, 2vw, 24px);
     display: flex; flex-direction: column; justify-content: center; }

@@ -46,7 +46,7 @@
   function previewPicture() {
     var W = 1200, H = 630, c = document.createElement('canvas');
     c.width = W; c.height = H;
-    var g = c.getContext('2d'), back = (A.THEMES[choices.theme] || A.THEMES.simple).back;
+    var g = c.getContext('2d'), theme = A.THEMES[choices.theme] || A.THEMES.simple, back = theme.back, dark = !!theme.dark;
     var grad = g.createLinearGradient(0, 0, 0, H);
     back.forEach(function (colour, i) { grad.addColorStop(i / (back.length - 1), colour); });
     g.fillStyle = grad;
@@ -58,13 +58,13 @@
     var size = 76;
     g.font = '800 ' + size + 'px ' + font;
     while (size > 40 && g.measureText(name).width > maxW) { size -= 4; g.font = '800 ' + size + 'px ' + font; }
-    g.fillStyle = '#0b1220';
+    g.fillStyle = dark ? '#f8fafc' : '#0b1220';
     g.textBaseline = 'alphabetic';
     var y = title ? 300 : 330;
     g.fillText(name, x, y, maxW);
     if (title) {
       g.font = '600 36px ' + font;
-      g.fillStyle = accent;
+      g.fillStyle = dark ? '#cbd5e1' : accent;
       g.fillText(title, x, y + 58, maxW);
     }
     g.fillStyle = accent;
@@ -72,7 +72,7 @@
     g.arc(x + 14, 478, 14, 0, Math.PI * 2);
     g.fill();
     g.font = '600 28px ' + font;
-    g.fillStyle = '#334155';
+    g.fillStyle = dark ? '#e2e8f0' : '#334155';
     g.fillText('Meet my Animated Profile', x + 42, 488, maxW - 42);
     return c.toDataURL('image/jpeg', 0.88);
   }

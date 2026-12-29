@@ -59,13 +59,19 @@ HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
          "female": ["female_b", "female_a", "female_c", "female_d", "female_e", "female_f"]}
 # Where the character stands (plan W.4): key -> (name, the page colour for the browser bar). alive-3d.js
 # THEMES makes the floor and the things around the character, alive.css the background.
-THEMES = {"simple": "Simple", "office": "Office", "park": "Park"}
-THEME_COLOURS = {"simple": "#d5f0ea", "office": "#efe4d6", "park": "#dcefe6"}
+THEMES = {"simple": "Simple", "office": "Office", "park": "Park", "terminal": "Terminal", "lab": "Lab",
+          "stadium": "Stadium", "space": "Space"}
+THEME_COLOURS = {"simple": "#d5f0ea", "office": "#efe4d6", "park": "#dcefe6", "terminal": "#111827", "lab": "#e0f2fe",
+                 "stadium": "#dbeafe", "space": "#1e1b4b"}
+DARK_THEMES = ("terminal", "space")          # light text on the page background
 # The theme suggested for each job group; the owner can choose any theme for any character.
 GROUP_THEMES = {
-    "office": ("business", "technology", "finance", "legal", "healthcare", "education", "engineering", "realestate",
-               "sales", "photography", "students", "shops", "public", "science"),
-    "park": ("sports", "agriculture", "logistics", "travel", "community", "home"),
+    "office": ("business", "finance", "legal", "education", "engineering", "realestate",
+               "sales", "photography", "students", "shops", "public"),
+    "park": ("agriculture", "logistics", "travel", "community", "home"),
+    "terminal": ("technology",),
+    "lab": ("healthcare", "science"),
+    "stadium": ("sports",),
 }
 
 
@@ -222,7 +228,7 @@ def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any]
         sections = []
     theme = choices.get("theme") if choices.get("theme") in THEMES else "simple"
     look = dict(look, character=alive_jobs.resolve(choices.get("character", "general")), theme=theme)
-    p = dict(profile, theme=theme, theme_colour=THEME_COLOURS[theme], still=still, listed=bool(choices.get("listed")),
+    p = dict(profile, theme=theme, theme_colour=THEME_COLOURS[theme], dark=theme in DARK_THEMES, still=still, listed=bool(choices.get("listed")),
              accent=choices.get("accent") if choices.get("accent") in COLOURS else "teal")
     return render_template("alive/page.html", p=p, sections=sections, links=links, lines=lines, look=look,
                            model=_model(look, choices.get("character", "general")), mode=mode, thanks=thanks,
