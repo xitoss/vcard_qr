@@ -1,5 +1,7 @@
 /*
  * Softcard - the alive profile creator (/dashboard/animated-profile/<code>), with a live 3D preview.
+ * Three tabs: Details (one group at a time: basics, contact, about, the lists), Character, and Page
+ * (theme, sections, greeting, link). One Save button sends everything.
  *
  * Rules (plan W.3):
  *   - Male or female: nothing is chosen at first, and it's never guessed.
@@ -244,7 +246,7 @@
   $('ac-wave').addEventListener('click', function () { if (character) character.go('hi'); say(greetingText()); });
   if ($('ac-match')) $('ac-match').addEventListener('click', function () { if (cfg.source_accent) { choices.accent = cfg.source_accent; refresh(); } });
 
-  // ---- 5. details ----
+  // ---- Details ----
   function fillDetails(d) {
     Array.prototype.forEach.call(document.querySelectorAll('[data-detail]'), function (el) { el.value = d[el.getAttribute('data-detail')] || ''; });
   }
@@ -258,16 +260,15 @@
         fillDetails(res.details);
         cfg.source_accent = res.accent;
         content = res.content;
-        about = res.details.about || '';
-        photo = { src: res.photo, upload: null, remove: false, busy: false };
+        images = { photo: image(res.photo), logo: image(res.logo) };
         cfg.initials = initialsOf(res.details.name);
-        drawSections();
-        QC.toast('Copied the details, photo and sections again.');
+        drawEditors();
+        QC.toast('Copied your details, photo and logo again.');
       } catch (err) { QC.toast(err.message, 'error'); }
     });
   });
 
-  // ---- 6. theme, sections, greeting ----
+  // ---- Page: theme ----
   Object.keys(cfg.themes).forEach(function (key) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -290,8 +291,7 @@
     refresh();
   }
   setTheme(cfg.themes[choices.theme] ? choices.theme : 'simple');
-  // Each section row: show it or not, its order, what it holds, and an editor under it.
-  // The lists, skills, about and photo are saved with the rest; contact and work come from step 5.
+  // ---- Details: the groups and their editors; Page: the sections visitors can open ----
   var labels = {};
   cfg.sections.forEach(function (s) { labels[s.key] = s.label; });
   var order = (choices.sections || []).slice();
@@ -299,13 +299,18 @@
   var shown = {};
   (choices.sections || []).forEach(function (k) { shown[k] = true; });
   var content = JSON.parse(JSON.stringify(cfg.content));
-  var about = cfg.details.about || '';
-  var photo = { src: cfg.photo, upload: null, remove: false, busy: false };
-  var opened = {};
+  function image(src) { return { src: src || '', upload: null, remove: false, busy: false }; }
+  var images = { photo: image(cfg.photo), logo: image(cfg.logo) };
   var NAMES = { experience: ['position', 'positions'], education: ['school', 'schools'], projects: ['project', 'projects'],
     certifications: ['certification', 'certifications'], languages: ['language', 'languages'], links: ['link', 'links'], skills: ['skill', 'skills'] };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var EMPTY = 'Empty, so visitors don\'t see it';
+  // the groups in the Details menu, and where each page section is filled in
+  var MENU = [['basics', 'Basics', 'id-card'], ['contact', 'Contact', 'phone'], ['about', 'About me', 'info'], ['experience', 'Experience', 'briefcase'],
+    ['education', 'Education', 'graduation'], ['skills', 'Skills', 'star'], ['projects', 'Projects', 'folder'],
+    ['certifications', 'Certifications', 'award'], ['languages', 'Languages', 'languages'], ['links', 'Links', 'link']];
+  var PANE_OF = { photo: 'basics', work: 'basics', contact: 'contact', about: 'about' };
+  var BASICS = ['name', 'job_title', 'org', 'department', 'bio', 'photo', 'logo'];
+  var CONTACT = ['phone', 'email', 'website', 'street', 'city', 'postal_code', 'region', 'country', 'blood_group'];
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -313,31 +318,114 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  function svg(name) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    s.setAttribute('class', 'i i-sm');
+    s.setAttribute('aria-hidden', 'true');
+    u.setAttribute('href', '/assets/images/icons.svg#' + name);
+    s.appendChild(u);
+    return s;
+  }
+  function errorBox(field) {
+    var e = el('p', 'field-error');
+    e.setAttribute('data-error', field);
+    e.hidden = true;
+    return e;
+  }
   function filled(item) {
     return Object.keys(item).some(function (k) { return typeof item[k] === 'string' && item[k].trim(); });
   }
-  function photoSrc() { return photo.upload ? photo.upload.dataUrl : (photo.remove ? '' : photo.src); }
+  function imageSrc(kind) { var m = images[kind]; return m.upload ? m.upload.dataUrl : (m.remove ? '' : m.src); }
+  function val(id) { return ($(id) && $(id).value.trim()) || ''; }
+  function count(key) {
+    return (content[key] || []).filter(function (x) { return key === 'skills' ? String(x).trim() : filled(x); }).length;
+  }
+  function short(text) { return text.length > 50 ? text.slice(0, 50) + '…' : text; }
+  // what a page section holds, in short (the Page tab), or '' when it's empty
   function summary(key) {
-    var v = function (id) { return ($(id) && $(id).value.trim()) || ''; };
-    if (key === 'photo') return photoSrc() ? 'Your photo' : 'No photo, so your initials show';
-    if (key === 'about') return about.trim() ? about.trim().slice(0, 60) + (about.trim().length > 60 ? '…' : '') : EMPTY;
+    if (key === 'photo') return imageSrc('photo') ? 'Your photo' : 'Your initials (no photo)';
+    if (key === 'about') return short(val('d-about') || val('d-bio'));
     if (key === 'contact') {
-      var c = [['d-phone', 'phone'], ['d-email', 'email'], ['d-website', 'website']].filter(function (p) { return v(p[0]); })
-        .map(function (p) { return p[1]; });
-      return c.length ? 'Your ' + c.join(', ') + ', from step 5' : EMPTY;
+      return [['d-phone', 'phone'], ['d-email', 'email'], ['d-website', 'website']].filter(function (p) { return val(p[0]); })
+        .map(function (p) { return p[1]; }).join(', ');
     }
-    if (key === 'work') return v('ac-job-title') || v('d-org') ? [v('ac-job-title'), v('d-org')].filter(Boolean).join(' · ') + ', from step 5' : EMPTY;
-    var n = (content[key] || []).filter(function (x) { return key === 'skills' ? String(x).trim() : filled(x); }).length;
-    return n ? n + ' ' + NAMES[key][n === 1 ? 0 : 1] : EMPTY;
+    if (key === 'work') return [val('ac-job-title'), val('d-org')].filter(Boolean).join(' · ');
+    var n = count(key);
+    return n ? n + ' ' + NAMES[key][n === 1 ? 0 : 1] : '';
   }
-  function refreshSummary(key) {
-    var s = document.querySelector('[data-summary="' + key + '"]');
-    if (s) s.textContent = summary(key);
+  // the small text under each Details menu item
+  function menuNote(key) {
+    if (key === 'basics') return val('d-name') || 'Name, photo, logo';
+    if (key === 'contact') return summary('contact') || 'Empty';
+    if (key === 'about') return val('d-about') ? 'Written' : 'Empty';
+    var n = count(key);
+    return n ? n + ' ' + NAMES[key][n === 1 ? 0 : 1] : 'Empty';
   }
-  function refreshAll() { order.forEach(refreshSummary); }
-  ['d-phone', 'd-email', 'd-website', 'd-org', 'ac-job-title'].forEach(function (id) {
-    if ($(id)) $(id).addEventListener('input', function () { refreshSummary('contact'); refreshSummary('work'); });
+  function refreshNotes() {
+    MENU.forEach(function (m) { var n = document.querySelector('[data-note="' + m[0] + '"]'); if (n) n.textContent = menuNote(m[0]); });
+    order.forEach(function (k) {
+      var s = document.querySelector('[data-summary="' + k + '"]');
+      if (s) { var t = summary(k); s.textContent = t || 'Empty, so visitors don\'t see it'; s.classList.toggle('is-empty', !t); }
+    });
+  }
+
+  // ---- the three tabs ----
+  var TABS = ['details', 'character', 'page'];
+  function showTab(name, focus) {
+    TABS.forEach(function (t) {
+      var on = t === name, tab = $('ac-tab-' + t);
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      $('ac-p-' + t).hidden = !on;
+    });
+    if (focus) $('ac-tab-' + name).focus();
+    try { history.replaceState(null, '', '#' + name); } catch (e) { /* not needed */ }
+  }
+  TABS.forEach(function (t, i) {
+    var tab = $('ac-tab-' + t);
+    tab.addEventListener('click', function () { showTab(t); });
+    tab.addEventListener('keydown', function (e) {
+      var to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      showTab(TABS[(to + TABS.length) % TABS.length], true);
+    });
   });
+
+  // ---- the Details menu: one group at a time ----
+  function showPane(key, focus) {
+    Array.prototype.forEach.call(document.querySelectorAll('.ac-pane'), function (p) { p.hidden = p.getAttribute('data-pane') !== key; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (b) {
+      if (b.getAttribute('data-menu') === key) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    var b = document.querySelector('[data-menu="' + key + '"]');
+    var ul = b && b.closest('ul');
+    if (ul && ul.scrollWidth > ul.clientWidth) ul.scrollLeft = b.parentNode.offsetLeft - 16;
+    if (focus) { var h = $('ac-h-' + key); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+  }
+  MENU.forEach(function (m) {
+    var li = el('li'), b = el('button', 'ac-menu-item');
+    b.type = 'button';
+    b.setAttribute('data-menu', m[0]);
+    b.appendChild(svg(m[2]));
+    var t = el('span', 'ac-menu-text');
+    t.appendChild(el('b', '', m[1]));
+    var note = el('small', '', '');
+    note.setAttribute('data-note', m[0]);
+    t.appendChild(note);
+    b.appendChild(t);
+    var dot = el('span', 'ac-menu-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    b.appendChild(dot);
+    b.addEventListener('click', function () { showPane(m[0], true); });
+    li.appendChild(b);
+    $('ac-menu').appendChild(li);
+  });
+  function goTo(key) {           // from a page section in the Page tab to where it's filled in
+    showTab('details');
+    showPane(PANE_OF[key] || key, true);
+    $('ac-p-details').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }
 
   // ---- the editors ----
   function input(kind, value, limit, label) {
@@ -358,7 +446,7 @@
     var remove = el('button', 'btn btn-sm btn-ghost', 'Remove');
     remove.type = 'button';
     remove.setAttribute('aria-label', 'Remove ' + spec.item.toLowerCase() + ' ' + (i + 1));
-    remove.addEventListener('click', function () { list.splice(i, 1); listEditor(section, box); refreshSummary(section); });
+    remove.addEventListener('click', function () { list.splice(i, 1); listEditor(section, box); changed(); });
     head.appendChild(remove);
     card.appendChild(head);
     var grid = el('div', 'ac-item-grid');
@@ -366,11 +454,11 @@
       var key = f[0], kind = f[1], label = f[2] + (f[4] ? '' : ' (optional)'), id = 'ac-' + section + '-' + i + '-' + key;
       var field = el('div', 'field' + (kind === 'multiline' ? ' ac-wide' : ''));
       if (kind === 'bool') {
-        var check = el('label', 'check'), box2 = el('input');
-        box2.type = 'checkbox';
-        box2.checked = !!item[key];
-        box2.addEventListener('change', function () { item[key] = box2.checked; listEditor(section, box); });
-        check.appendChild(box2);
+        var check = el('label', 'check'), tick = el('input');
+        tick.type = 'checkbox';
+        tick.checked = !!item[key];
+        tick.addEventListener('change', function () { item[key] = tick.checked; listEditor(section, box); });
+        check.appendChild(tick);
         check.appendChild(el('span', '', f[2]));
         field.appendChild(check);
       } else {
@@ -404,14 +492,11 @@
         } else {
           control = input(kind, item[key], f[3], f[2]);
           control.id = id;
-          control.addEventListener('input', function () { item[key] = control.value; refreshSummary(section); });
+          control.addEventListener('input', function () { item[key] = control.value; refreshNotes(); });
         }
         field.appendChild(control);
       }
-      var err = el('p', 'field-error');
-      err.setAttribute('data-error', section + '.' + i + '.' + key);
-      err.hidden = true;
-      field.appendChild(err);
+      field.appendChild(errorBox(section + '.' + i + '.' + key));
       grid.appendChild(field);
     });
     card.appendChild(grid);
@@ -420,6 +505,7 @@
   function listEditor(section, box) {
     var spec = cfg.lists[section], list = content[section];
     box.textContent = '';
+    if (!list.length) box.appendChild(el('p', 'help ac-empty', 'Nothing here yet, so visitors don\'t see this section. Add your first ' + NAMES[section][0] + '.'));
     list.forEach(function (item, i) { box.appendChild(itemEditor(section, spec, item, i, box)); });
     var add = el('button', 'btn btn-sm', '+ Add ' + NAMES[section][0]);
     add.type = 'button';
@@ -429,6 +515,7 @@
       spec.fields.forEach(function (f) { item[f[0]] = f[1] === 'bool' ? false : ''; });
       list.push(item);
       listEditor(section, box);
+      changed();
       var first = box.querySelectorAll('.ac-item')[list.length - 1].querySelector('input, select, textarea');
       if (first) first.focus();
     });
@@ -436,10 +523,7 @@
     foot.appendChild(add);
     foot.appendChild(el('span', 'help', list.length + ' of ' + spec.max));
     box.appendChild(foot);
-    var err = el('p', 'field-error');
-    err.setAttribute('data-error', section);
-    err.hidden = true;
-    box.appendChild(err);
+    box.appendChild(errorBox(section));
   }
   function skillsEditor(box) {
     box.textContent = '';
@@ -449,7 +533,7 @@
       tag.appendChild(el('span', '', skill));
       x.type = 'button';
       x.setAttribute('aria-label', 'Remove ' + skill);
-      x.addEventListener('click', function () { content.skills.splice(i, 1); skillsEditor(box); refreshSummary('skills'); box.querySelector('input').focus(); });
+      x.addEventListener('click', function () { content.skills.splice(i, 1); skillsEditor(box); changed(); box.querySelector('input').focus(); });
       tag.appendChild(x);
       tags.appendChild(tag);
     });
@@ -461,177 +545,163 @@
     add.setAttribute('aria-label', 'Add a skill');
     add.disabled = content.skills.length >= cfg.skills_max;
     var take = function () {
-      var changed = false;
+      var more = false;
       add.value.split(',').forEach(function (raw) {
         var s = raw.replace(/\s+/g, ' ').trim();
         if (s && content.skills.length < cfg.skills_max && !content.skills.some(function (k) { return k.toLowerCase() === s.toLowerCase(); })) {
-          content.skills.push(s); changed = true;
+          content.skills.push(s); more = true;
         }
       });
       add.value = '';
-      if (changed) { skillsEditor(box); refreshSummary('skills'); box.querySelector('input').focus(); }
+      if (more) { skillsEditor(box); changed(); box.querySelector('input').focus(); }
     };
     add.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); take(); }
-      else if (e.key === 'Backspace' && !add.value && content.skills.length) { content.skills.pop(); skillsEditor(box); refreshSummary('skills'); box.querySelector('input').focus(); }
+      else if (e.key === 'Backspace' && !add.value && content.skills.length) { content.skills.pop(); skillsEditor(box); changed(); box.querySelector('input').focus(); }
     });
     add.addEventListener('blur', function () { if (add.value.trim()) take(); });
     tags.appendChild(add);
     tags.addEventListener('click', function (e) { if (e.target === tags) add.focus(); });
     box.appendChild(tags);
     box.appendChild(el('p', 'help', 'Press Enter after each skill. ' + content.skills.length + ' of ' + cfg.skills_max + '.'));
-    var err = el('p', 'field-error');
-    err.setAttribute('data-error', 'skills');
-    err.hidden = true;
-    box.appendChild(err);
+    box.appendChild(errorBox('skills'));
   }
-  function photoEditor(box) {
+  // the photo or the company logo: a picture, Upload or Change, and Remove
+  function imageEditor(kind, box) {
+    var m = images[kind], logo = kind === 'logo', src = imageSrc(kind), word = logo ? 'logo' : 'photo';
     box.textContent = '';
-    var row = el('div', 'ac-photo'), pic = el('div', 'ac-photo-pic'), src = photoSrc();
-    if (src) { var img = el('img'); img.src = src; img.alt = 'Your photo'; pic.appendChild(img); }
-    else pic.textContent = cfg.initials && cfg.initials !== '?' ? cfg.initials : '?';
+    box.appendChild(el('p', 'ac-label', logo ? 'Company logo' : 'Photo'));
+    var row = el('div', 'ac-photo'), pic = el('div', logo ? 'ac-logo-pic' : 'ac-photo-pic');
+    if (src) { var img = el('img'); img.src = src; img.alt = logo ? 'Your company logo' : 'Your photo'; pic.appendChild(img); }
+    else pic.textContent = logo ? 'No logo' : (cfg.initials && cfg.initials !== '?' ? cfg.initials : '?');
     row.appendChild(pic);
-    var buttons = el('div', 'ac-photo-buttons'), file = el('input'), choose = el('label', 'btn btn-sm', src ? 'Change photo' : 'Upload photo');
+    var buttons = el('div', 'ac-photo-buttons'), file = el('input'), choose = el('label', 'btn btn-sm', m.busy ? 'Preparing…' : (src ? 'Change' : 'Upload'));
     file.type = 'file';
     file.accept = 'image/jpeg,image/png,image/webp';
-    file.id = 'ac-photo-file';
+    file.id = 'ac-' + kind + '-file';
     file.className = 'visually-hidden';
     choose.htmlFor = file.id;
     file.addEventListener('change', async function () {
       var f = file.files && file.files[0];
-      if (!f || photo.busy) return;
-      photo.busy = true;
-      choose.textContent = 'Preparing…';
+      if (!f || m.busy) return;
+      m.busy = true;
+      imageEditor(kind, box);
       try {
-        photo.upload = await QC.image.processPhoto(f);
-        photo.remove = false;
-      } catch (err) { QC.toast(err.message || 'This photo can\'t be used.', 'error'); }
-      photo.busy = false;
-      photoEditor(box);
-      refreshSummary('photo');
+        m.upload = logo ? await QC.image.processLogo(f, 400) : await QC.image.processPhoto(f);
+        m.remove = false;
+        changed();
+      } catch (err) { QC.toast(err.message || 'This ' + word + ' can\'t be used.', 'error'); }
+      m.busy = false;
+      imageEditor(kind, box);
     });
     buttons.appendChild(file);
     buttons.appendChild(choose);
     if (src) {
       var remove = el('button', 'btn btn-sm btn-ghost', 'Remove');
       remove.type = 'button';
-      remove.addEventListener('click', function () { photo.upload = null; photo.remove = true; photoEditor(box); refreshSummary('photo'); });
+      remove.setAttribute('aria-label', 'Remove the ' + word);
+      remove.addEventListener('click', function () { m.upload = null; m.remove = true; imageEditor(kind, box); changed(); });
       buttons.appendChild(remove);
     }
     row.appendChild(buttons);
     box.appendChild(row);
-    box.appendChild(el('p', 'help', 'A square photo of your face works best. It shows on your page and your visiting card. Saved when you click Save.'));
-    var err = el('p', 'field-error');
-    err.setAttribute('data-error', 'photo');
-    err.hidden = true;
-    box.appendChild(err);
+    box.appendChild(el('p', 'help', logo ? 'On your visiting card and with your work. A PNG with a clear background looks best.'
+      : 'A square photo of your face works best.'));
+    box.appendChild(errorBox(kind));
   }
-  function aboutEditor(box) {
-    box.textContent = '';
-    var lab = el('label', '', 'About you, in more detail');
-    lab.htmlFor = 'ac-about';
-    var t = el('textarea', 'textarea');
-    t.id = 'ac-about';
-    t.rows = 6;
-    t.maxLength = 3000;
-    t.value = about;
-    t.addEventListener('input', function () { about = t.value; refreshSummary('about'); });
-    var field = el('div', 'field');
-    field.appendChild(lab);
-    field.appendChild(t);
-    field.appendChild(el('p', 'help', 'Shown when a visitor opens About me. The short bio in step 5 is what your character reads out.'));
-    var err = el('p', 'field-error');
-    err.setAttribute('data-error', 'about');
-    err.hidden = true;
-    field.appendChild(err);
-    box.appendChild(field);
-  }
-  function stepFive(box, what) {
-    box.textContent = '';
-    var p = el('p', 'help', what + ' come from step 5, Your details. ');
-    var go = el('button', 'btn btn-sm btn-ghost', 'Go to your details');
-    go.type = 'button';
-    go.addEventListener('click', function () {
-      $('ac-h-details').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-      var first = $(what === 'Your job title and company' ? 'ac-job-title' : 'd-phone');
-      if (first) first.focus({ preventScroll: true });
-    });
-    p.appendChild(go);
-    box.appendChild(p);
-  }
-  function editor(key, box) {
-    if (key === 'photo') photoEditor(box);
-    else if (key === 'about') aboutEditor(box);
-    else if (key === 'contact') stepFive(box, 'Your phone, email and website');
-    else if (key === 'work') stepFive(box, 'Your job title and company');
-    else if (key === 'skills') skillsEditor(box);
-    else listEditor(key, box);
+  function drawEditors() {
+    imageEditor('photo', $('ac-photo-box'));
+    imageEditor('logo', $('ac-logo-box'));
+    Object.keys(cfg.lists).forEach(function (k) { listEditor(k, $('ac-ed-' + k)); });
+    skillsEditor($('ac-ed-skills'));
+    refreshNotes();
   }
 
+  // ---- the Page tab: which sections visitors can open, and their order ----
   function drawSections() {
     var list = $('ac-sections');
     list.textContent = '';
     order.forEach(function (key, i) {
-      var li = el('li', 'ac-sec' + (opened[key] ? ' is-open' : ''));
-      var row = el('div', 'ac-sec-row');
-      var check = el('label', 'check ac-sec-name'), box = el('input'), text = el('span');
+      var li = el('li', 'ac-sec'), check = el('label', 'check ac-sec-name'), box = el('input'), text = el('span');
       box.type = 'checkbox';
       box.checked = !!shown[key];
-      box.setAttribute('aria-label', 'Show ' + labels[key]);
-      box.addEventListener('change', function () { shown[key] = box.checked; });
+      box.addEventListener('change', function () { shown[key] = box.checked; changed(); });
       text.appendChild(el('b', '', labels[key]));
-      var sum = el('small', 'ac-sum', summary(key));
+      var sum = el('small', 'ac-sum');
       sum.setAttribute('data-summary', key);
       text.appendChild(sum);
       check.appendChild(box);
       check.appendChild(text);
-      row.appendChild(check);
+      li.appendChild(check);
       var tools = el('span', 'ac-move');
-      var edit = el('button', 'btn btn-sm', opened[key] ? 'Done' : 'Edit');
+      var edit = el('button', 'btn btn-sm btn-ghost', 'Edit');
       edit.type = 'button';
-      edit.setAttribute('aria-expanded', String(!!opened[key]));
-      edit.setAttribute('aria-controls', 'ac-ed-' + key);
-      edit.setAttribute('aria-label', (opened[key] ? 'Close ' : 'Edit ') + labels[key]);
-      edit.addEventListener('click', function () {
-        opened[key] = !opened[key];
-        drawSections();
-        var again = document.querySelector('[aria-controls="ac-ed-' + key + '"]');
-        if (again) again.focus();
-      });
+      edit.setAttribute('aria-label', 'Edit ' + labels[key] + ' in Details');
+      edit.addEventListener('click', function () { goTo(key); });
       var up = el('button', 'btn btn-sm btn-ghost btn-icon', '↑'), down = el('button', 'btn btn-sm btn-ghost btn-icon', '↓');
       up.type = down.type = 'button';
+      up.setAttribute('data-up', '');
+      down.setAttribute('data-down', '');
       up.setAttribute('aria-label', 'Move ' + labels[key] + ' up');
       down.setAttribute('aria-label', 'Move ' + labels[key] + ' down');
       up.disabled = i === 0;
       down.disabled = i === order.length - 1;
-      up.addEventListener('click', function () { order.splice(i - 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i - 1].querySelector('[aria-label^="Move"]').focus(); });
-      down.addEventListener('click', function () { order.splice(i + 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i + 1].querySelector('[aria-label$="down"]').focus(); });
+      up.addEventListener('click', function () { order.splice(i - 1, 0, order.splice(i, 1)[0]); drawSections(); changed(); list.children[i - 1].querySelector('[data-up]').focus(); });
+      down.addEventListener('click', function () { order.splice(i + 1, 0, order.splice(i, 1)[0]); drawSections(); changed(); list.children[i + 1].querySelector('[data-down]').focus(); });
       tools.appendChild(edit);
       tools.appendChild(up);
       tools.appendChild(down);
-      row.appendChild(tools);
-      li.appendChild(row);
-      var panel = el('div', 'ac-sec-edit');
-      panel.id = 'ac-ed-' + key;
-      panel.hidden = !opened[key];
-      if (opened[key]) editor(key, panel);
-      li.appendChild(panel);
+      li.appendChild(tools);
       list.appendChild(li);
     });
+    refreshNotes();
   }
   drawSections();
-  // a save error in a section: open it, then show the message there
-  function openFor(field) {
-    var key = String(field || '').split('.')[0];
-    if (order.indexOf(key) < 0 || key === 'contact' || key === 'work') return;
-    if (!opened[key]) { opened[key] = true; drawSections(); }
-    var box = document.querySelector('[data-error="' + field + '"]');
-    if (box) box.closest('.field, .ac-sec-edit').scrollIntoView({ block: 'center' });
-  }
+  drawEditors();
   $('ac-greeting').value = choices.greeting || '';
   $('ac-listed').checked = !!choices.listed;
 
-  // ---- 7. link and own address ----
+  // ---- unsaved changes ----
+  var dirty = false;
+  function changed() {
+    dirty = true;
+    $('ac-dirty').hidden = false;
+    refreshNotes();
+  }
+  document.querySelector('.ac-choices').addEventListener('input', function (e) {
+    if (e.target.id !== 'ac-job-search' && e.target.id !== 'ac-address' && e.target.id !== 'ac-skill-add' && e.target.type !== 'file') changed();
+  });
+  document.querySelector('.ac-choices').addEventListener('change', function (e) {
+    if (e.target.tagName === 'SELECT' && e.target.id !== 'ac-copy-from') changed();
+  });
+  document.querySelector('.ac').addEventListener('click', function (e) {
+    if (e.target.closest('.ac-swatch, [data-gender], .ac-theme, .ac-results button, #ac-surprise, #ac-match')) changed();
+  });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // a save error: show the tab and the group it's in, with a red dot in the menu
+  function openFor(field) {
+    var key = String(field || '').split('.')[0];
+    if (key === 'gender') { showTab('character'); return; }
+    if (['greeting', 'sections', 'address', 'listed', 'theme'].indexOf(key) >= 0) { showTab('page'); return; }
+    var group = BASICS.indexOf(key) >= 0 ? 'basics' : CONTACT.indexOf(key) >= 0 ? 'contact' : key;
+    var item = document.querySelector('[data-menu="' + group + '"]');
+    if (!item) return;
+    showTab('details');
+    showPane(group);
+    item.classList.add('has-error');
+  }
+  function clearDots() {
+    Array.prototype.forEach.call(document.querySelectorAll('.ac-menu-item.has-error'), function (b) { b.classList.remove('has-error'); });
+  }
+
+  // first: the Page tab for #link (from the share page) or #page; the Character tab until male or female is chosen
+  var start = location.hash.replace('#', '');
+  showPane('basics');
+  showTab(start === 'link' ? 'page' : TABS.indexOf(start) >= 0 ? start : look.gender ? 'details' : 'character');
+  if (start === 'link') setTimeout(function () { $('link').scrollIntoView({ block: 'start' }); }, 0);
+
+  // ---- Page: link and own address ----
   $('ac-address').value = cfg.address;
   $('ac-address-remove').hidden = !cfg.address;
   $('ac-link-copy').addEventListener('click', function () {
@@ -671,28 +741,34 @@
     var button = this, error = $('ac-error');
     QC.busy(button, async function () {
       QC.clearErrors(document);
+      clearDots();
       error.hidden = true;
       if (!look.gender) {
+        openFor('gender');
         fieldErr('gender', 'Choose male or female.');
         $('ac-h-gender').scrollIntoView({ block: 'center' });
         return;
       }
-      if (photo.busy) { QC.toast('Please wait until the photo is ready.', 'error'); return; }
+      if (images.photo.busy || images.logo.busy) { QC.toast('Please wait until the picture is ready.', 'error'); return; }
       var details = {};
       Array.prototype.forEach.call(document.querySelectorAll('[data-detail]'), function (el) { details[el.getAttribute('data-detail')] = el.value; });
-      details.about = about;
       choices.job_title = $('ac-job-title').value;
       choices.greeting = $('ac-greeting').value;
       choices.listed = $('ac-listed').checked;
       choices.sections = order.filter(function (k) { return shown[k]; });
       try {
         var body = { details: details, content: content, look: full(), choices: choices, job_query: jobQuery };
-        if (photo.upload) body.photo = photo.upload.base64;
-        else if (photo.remove) body.remove_photo = true;
+        if (images.photo.upload) body.photo = images.photo.upload.base64;
+        else if (images.photo.remove) body.remove_photo = true;
+        if (images.logo.upload) body.logo = images.logo.upload.dataUrl;
+        else if (images.logo.remove) body.remove_logo = true;
         var res = await QC.api('PUT', '/api/alive/' + cfg.code, body);
-        photo = { src: res.photo, upload: null, remove: false, busy: false };
+        images = { photo: image(res.photo), logo: image(res.logo) };
         cfg.initials = initialsOf(details.name);
-        drawSections();
+        imageEditor('photo', $('ac-photo-box'));
+        imageEditor('logo', $('ac-logo-box'));
+        dirty = false;
+        $('ac-dirty').hidden = true;
         if (character) {
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/still', { png: character.snapshot() }); } catch (e) { /* the sample picture stays */ }
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/preview', { jpeg: previewPicture() }); } catch (e) { /* the still picture is used */ }
@@ -703,8 +779,11 @@
         setLink(res.link);
       } catch (err) {
         openFor(err.field);
-        if (err.field && document.querySelector('[data-error="' + err.field + '"]')) fieldErr(err.field, err.message);
-        else { error.textContent = err.message; error.hidden = false; }
+        if (err.field && document.querySelector('[data-error="' + err.field + '"]')) {
+          fieldErr(err.field, err.message);
+          var box = document.querySelector('[data-error="' + err.field + '"]');
+          (box.closest('.field') || box).scrollIntoView({ block: 'center' });
+        } else { error.textContent = err.message; error.hidden = false; }
       }
     });
   });

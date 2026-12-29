@@ -6955,6 +6955,28 @@ class AliveOwner(HttpTestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("experience", r.json["content"])
 
+    def test_company_logo(self):
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put("/api/profiles/" + self.slug, json={"label": "Work", "data": PROFILE, "logo": png_data_url()}).status_code, 200)
+        code = self.make().json["code"]                                  # copied with the profile
+        visitor = self.app.test_client()
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).headers["Content-Type"], "image/png")
+        self.assertIn("/a/%s/logo.png" % code, visitor.get("/a/" + code).get_data(as_text=True))
+        share = self.client.get("/dashboard/animated-profile/%s/share" % code).get_data(as_text=True)
+        self.assertIn('"logo": "/a/%s/logo.png"' % code, share)          # on the visiting card
+        r = self.save(code, remove_logo=True)
+        self.assertEqual((r.status_code, r.json["logo"]), (200, ""))
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).status_code, 404)
+        r = self.save(code, logo=png_data_url((300, 120)))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertIn("/logo.png?v=", r.json["logo"])
+        self.assertEqual(self.save(code, logo="data:image/svg+xml;base64,PHN2Zz4=").json["field"], "logo")
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).status_code, 404)    # out of energy: no logo
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/alive/%s/copy" % code, json={"from": self.slug})
+        self.assertIn("/logo.png?v=", r.json["logo"])
+
     def test_basic_sees_premium_page(self):
         html = self.client.get("/dashboard/animated-profile").get_data(as_text=True)
         self.assertIn('href="/sample"', html)

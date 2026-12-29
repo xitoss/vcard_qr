@@ -98,7 +98,7 @@
     });
   }
   function options() {
-    return { card: Object.assign({}, card, { qr_design: design }), photo: images.photo, brand: null, qrLogo: logo,
+    return { card: Object.assign({}, card, { qr_design: design }), photo: images.photo, brand: images.brand, qrLogo: logo,
              back: 'profile', backText: '' };
   }
   function character(ctx, x, y, w) {
@@ -266,11 +266,11 @@
 
   renderQr();
   renderCard();
-  Promise.all([loadLogo(), load(card.photo).then(function (img) { images.photo = img; }), takePicture().catch(function () {
+  Promise.all([loadLogo(), load(card.photo).then(function (img) { images.photo = img; }), load(card.logo).then(function (img) { images.brand = img; }), takePicture().catch(function () {
     $('card-wait').textContent = 'Your character couldn\'t be drawn in this browser, so the card shows without it.';
     return 'failed';
   })]).then(function (r) {
-    if (r[2] !== 'failed') $('card-wait').hidden = true;
+    if (r[3] !== 'failed') $('card-wait').hidden = true;
     renderCard();
     buttons.forEach(function (b) { b.disabled = false; });
   });
