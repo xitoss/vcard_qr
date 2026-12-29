@@ -6806,7 +6806,13 @@ class AliveProfile(unittest.TestCase):
         self.assertEqual(alive.suggested_theme("developer"), "terminal")
         self.assertEqual(alive.suggested_theme("doctor"), "lab")
         self.assertEqual(alive.suggested_theme("farmer"), "park")
-        self.assertEqual(alive.suggested_theme("chef"), "simple")
+        self.assertEqual(alive.suggested_theme("chef"), "kitchen")
+        self.assertEqual(alive.suggested_theme("teacher"), "classroom")
+        self.assertEqual(alive.suggested_theme("plumber"), "workshop")
+        self.assertEqual(alive.suggested_theme("singer"), "studio")
+        self.assertEqual(alive.suggested_theme("tour_guide"), "park")
+        self.assertEqual(alive.suggested_theme("hairdresser"), "simple")
+        self.assertEqual(len(alive.THEMES), 11)
         groups = [g for gs in alive.GROUP_THEMES.values() for g in gs]
         self.assertEqual(len(groups), len(set(groups)))
         self.assertTrue(set(groups) <= set(alive_jobs.GROUPS))
@@ -6816,7 +6822,7 @@ class AliveProfile(unittest.TestCase):
         js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
         chars = js[js.index("export var CHARACTERS"):js.index("export function characterOf")]
         made = dict(re.findall(r"\n  (\w+): \{\s*outfit: '(\w+)'", chars))
-        self.assertEqual(len(alive_jobs.BUILT), 30)
+        self.assertEqual(len(alive_jobs.BUILT), 91)                # all of them since W7
         self.assertEqual(set(made), set(alive_jobs.BUILT))
         for cid, outfit in made.items():
             self.assertEqual(outfit, alive_jobs.CHARACTERS[cid][2], cid)
@@ -6882,7 +6888,8 @@ class AliveJobs(unittest.TestCase):
         self.assertEqual(aj.find("nope"), "general")
         self.assertEqual(aj.resolve("general"), "general")
         self.assertEqual(aj.resolve("teacher"), "teacher")
-        self.assertEqual(aj.resolve("nurse"), "doctor")            # not built yet: the group's first one
+        self.assertEqual(aj.resolve("nurse"), "nurse")             # built in W7
+        self.assertEqual(aj.resolve("nobody"), "general")
 
     def test_heads_match_the_3d(self):
         from softcard import alive
@@ -7043,8 +7050,8 @@ class AliveOwner(HttpTestCase):
         self.set_plan("ada@example.com", "premium")
         code = self.make().json["code"]
         visitor = self.app.test_client()
-        for character, gender, shown, model in (("chef", "female", "chef", "female_e"), ("nurse", "male", "doctor", "male_e"),
-                                                ("police", "male", "civil_servant", "male_d"), ("hacker", "female", "hacker", "female_a")):
+        for character, gender, shown, model in (("chef", "female", "chef", "female_e"), ("nurse", "male", "nurse", "male_c"),
+                                                ("police", "male", "police", "male_c"), ("hacker", "female", "hacker", "female_a")):
             look = {"gender": gender, "head": "female_b" if gender == "female" else "male_d", "skin": 2}
             r = self.save(code, look=look, choices={"job_title": "My job", "character": character, "sections": ["photo"]}, job_query="")
             self.assertEqual(r.status_code, 200, r.json)
@@ -7060,7 +7067,7 @@ class AliveOwner(HttpTestCase):
         self.save(code, choices={"job_title": "My job", "character": "farmer", "sections": ["photo"], "theme": "moon"})
         self.assertIn("theme-simple", visitor.get("/a/" + code).get_data(as_text=True))
         cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/animated-profile/" + code).get_data(as_text=True), re.S).group(1))
-        self.assertEqual(cfg["shown"]["nurse"], "doctor")
+        self.assertEqual(cfg["shown"]["nurse"], "nurse")                # every job has its own character since W7
         self.assertEqual(cfg["theme_for"]["nurse"], "lab")
         self.assertIn("male_c", cfg["models"])
         self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_job_misses")["n"], 0)

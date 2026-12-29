@@ -31,10 +31,15 @@ body.alive-body { min-height: 100vh; min-height: 100dvh; font: 400 16px/1.5 var(
 .theme-space { --bg: #1e1b4b; --bg-image: linear-gradient(180deg, #0b1026 0%, #1e1b4b 55%, #312e81 100%); --floor: rgba(148, 163, 184, .9); }
 .theme-lab { --bg: #e0f2fe; --bg-image: linear-gradient(180deg, #f8fafc 0%, #e0f2fe 55%, #dbeafe 100%); --floor: rgba(226, 232, 240, .9); }
 .theme-stadium { --bg: #dbeafe; --bg-image: linear-gradient(180deg, #bfdbfe 0%, #dbeafe 50%, #86c98a 100%); --floor: rgba(76, 175, 80, .85); }
+/* Classroom, Kitchen, Workshop and Studio: a wall colour and a floor (the board, counter, bench and lights are in the 3D) */
+.theme-classroom { --bg: #f5ecd7; --bg-image: linear-gradient(180deg, #fdf6e3 0%, #f5ecd7 60%, #e7d5b5 100%); --floor: rgba(201, 164, 122, .7); }
+.theme-kitchen { --bg: #eef2f7; --bg-image: linear-gradient(180deg, #f8fafc 0%, #eef2f7 60%, #dbe3ec 100%); --floor: rgba(203, 213, 225, .85); }
+.theme-workshop { --bg: #e7dccd; --bg-image: linear-gradient(180deg, #f3ece3 0%, #e7dccd 60%, #cdb89c 100%); --floor: rgba(168, 134, 92, .75); }
+.theme-studio { --bg: #ede9fe; --bg-image: linear-gradient(180deg, #f5f3ff 0%, #ede9fe 60%, #ddd6fe 100%); --floor: rgba(75, 85, 99, .5); }
 .theme-dark .alive-who h1, .theme-dark .alive-who p, .theme-dark .alive-foot a { color: #f1f5f9; }
 .theme-dark .alive-who p { opacity: .85; }
-body.theme-terminal, body.theme-space, body.theme-lab, body.theme-stadium,
-body.theme-simple, body.theme-office, body.theme-park { background: var(--bg); background-image: var(--bg-image); background-attachment: fixed; }
+body.theme-terminal, body.theme-space, body.theme-lab, body.theme-stadium, body.theme-classroom, body.theme-kitchen,
+body.theme-workshop, body.theme-studio, body.theme-simple, body.theme-office, body.theme-park { background: var(--bg); background-image: var(--bg-image); background-attachment: fixed; }
 /* The owner's colour (the 19 profile colours, profile_schema.THEMES): the menu, the speech boxes and the cards */
 .accent-teal      { --accent: #0f766e; --accent-ink: #115e59; --accent-soft: #f0fdfa; --accent-line: #b7d6d4; }
 .accent-blue      { --accent: #1d4ed8; --accent-ink: #1e40af; --accent-soft: #eff6ff; --accent-line: #bbcaf3; }

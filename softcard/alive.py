@@ -63,14 +63,19 @@ HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
 # Where the character stands (plan W.4): key -> (name, the page colour for the browser bar). alive-3d.js
 # THEMES makes the floor and the things around the character, alive.css the background.
 THEMES = {"simple": "Simple", "office": "Office", "park": "Park", "terminal": "Terminal", "lab": "Lab",
-          "stadium": "Stadium", "space": "Space"}
+          "stadium": "Stadium", "space": "Space", "classroom": "Classroom", "kitchen": "Kitchen",
+          "workshop": "Workshop", "studio": "Studio"}
 THEME_COLOURS = {"simple": "#d5f0ea", "office": "#efe4d6", "park": "#dcefe6", "terminal": "#111827", "lab": "#e0f2fe",
-                 "stadium": "#dbeafe", "space": "#1e1b4b"}
+                 "stadium": "#dbeafe", "space": "#1e1b4b", "classroom": "#f5ecd7", "kitchen": "#eef2f7",
+                 "workshop": "#e7dccd", "studio": "#ede9fe"}
 DARK_THEMES = ("terminal", "space")          # light text on the page background
 # The theme suggested for each job group; the owner can choose any theme for any character.
 GROUP_THEMES = {
-    "office": ("business", "finance", "legal", "education", "engineering", "realestate",
-               "sales", "photography", "students", "shops", "public"),
+    "office": ("business", "finance", "legal", "engineering", "realestate", "sales", "shops", "public"),
+    "classroom": ("education", "students"),
+    "kitchen": ("food",),
+    "workshop": ("trades",),
+    "studio": ("music", "creative", "photography", "gaming"),
     "park": ("agriculture", "logistics", "travel", "community", "home"),
     "terminal": ("technology",),
     "lab": ("healthcare", "science"),

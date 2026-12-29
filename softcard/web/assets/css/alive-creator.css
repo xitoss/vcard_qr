@@ -43,6 +43,10 @@
 [data-theme="space"] .ac-theme-pic, .ac-preview.theme-space { background: linear-gradient(180deg, #0b1026 0%, #1e1b4b 55%, #312e81 100%); }
 [data-theme="lab"] .ac-theme-pic, .ac-preview.theme-lab { background: linear-gradient(180deg, #f8fafc 0%, #e0f2fe 55%, #dbeafe 100%); }
 [data-theme="stadium"] .ac-theme-pic, .ac-preview.theme-stadium { background: linear-gradient(180deg, #bfdbfe 0%, #dbeafe 50%, #86c98a 100%); }
+[data-theme="classroom"] .ac-theme-pic, .ac-preview.theme-classroom { background: linear-gradient(180deg, #fdf6e3 0%, #f5ecd7 60%, #e7d5b5 100%); }
+[data-theme="kitchen"] .ac-theme-pic, .ac-preview.theme-kitchen { background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 60%, #dbe3ec 100%); }
+[data-theme="workshop"] .ac-theme-pic, .ac-preview.theme-workshop { background: linear-gradient(180deg, #f3ece3 0%, #e7dccd 60%, #cdb89c 100%); }
+[data-theme="studio"] .ac-theme-pic, .ac-preview.theme-studio { background: linear-gradient(180deg, #f5f3ff 0%, #ede9fe 60%, #ddd6fe 100%); }
 .ac-theme[aria-checked="true"] { border-color: var(--brand, #0f766e); background: var(--brand-soft, #e6f6f2); }
 .ac-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ac-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }

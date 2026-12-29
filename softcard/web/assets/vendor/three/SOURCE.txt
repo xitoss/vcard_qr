@@ -8,6 +8,6 @@ three.js part in alive-3d.js: list the names in entry.js below, then run
 
 entry.js:
 /* three.js 0.180.0 (MIT), only the parts the Softcard alive profile uses. Built with esbuild, see SOURCE.txt. */
-export { AnimationMixer,BoxGeometry,BufferAttribute,CanvasTexture,CircleGeometry,Clock,Color,CylinderGeometry,DirectionalLight,ExtrudeGeometry,Group,HemisphereLight,IcosahedronGeometry,Mesh,MeshBasicMaterial,MeshStandardMaterial,PCFSoftShadowMap,Path,PerspectiveCamera,PlaneGeometry,RingGeometry,SRGBColorSpace,Scene,ShadowMaterial,Shape,Skeleton,SphereGeometry,TorusGeometry,Vector3,WebGLRenderer } from './package/build/three.module.js';
+export { AnimationMixer,BoxGeometry,BufferAttribute,CanvasTexture,CircleGeometry,Clock,Color,ConeGeometry,CylinderGeometry,DirectionalLight,ExtrudeGeometry,Group,HemisphereLight,IcosahedronGeometry,Mesh,MeshBasicMaterial,MeshStandardMaterial,PCFSoftShadowMap,Path,PerspectiveCamera,PlaneGeometry,RingGeometry,SRGBColorSpace,Scene,ShadowMaterial,Shape,Skeleton,SphereGeometry,TorusGeometry,Vector3,WebGLRenderer } from './package/build/three.module.js';
 export { GLTFLoader } from './package/examples/jsm/loaders/GLTFLoader.js';
 export { RoundedBoxGeometry } from './package/examples/jsm/geometries/RoundedBoxGeometry.js';
