@@ -5,8 +5,8 @@ signature move, so adding a job never needs a new 3D model. The 16 profession id
 (professions.py) are reused as group ids; the new groups live only here, so normal profiles,
 their drawings and visiting cards don't change.
 
-Only the characters in BUILT exist in 3D so far. A job whose character isn't built yet shows its
-group's default character, or General (resolve()).
+BUILT names the characters that exist in 3D: since W7, all of them. A character added here before
+its 3D is made shows its group's default character, or General (resolve()).
 """
 
 import re
@@ -140,10 +140,9 @@ CHARACTERS: Dict[str, Tuple[str, str, str, str]] = {
     "job_seeker": ("Job seeker", "home", "smart", "CV"),
 }
 
-# Characters that exist in 3D (alive-3d.js CHARACTERS): the launch set (plan W.2) is General, the first
-# character of every group, and Tutor, Ethical hacker and Chess player. W7 adds the other 61.
-BUILT = frozenset({"general"} | {next(c for c, v in CHARACTERS.items() if v[1] == g) for g in GROUPS if g != "general"}
-                  | {"tutor", "hacker", "chess"})
+# Characters that exist in 3D (alive-3d.js CHARACTERS). The launch set (plan W.2) was General, the first
+# character of every group, and Tutor, Ethical hacker and Chess player; W7 made the other 61.
+BUILT = frozenset(CHARACTERS)
 
 # (job title, character, keywords: common English and Malay words)
 JOBS: List[Tuple[str, str, str]] = [

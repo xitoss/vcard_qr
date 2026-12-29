@@ -38,6 +38,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Alive profile, step W2** (W): Dashboard > Alive profile. Premium accounts (trial included) make 1 (set in Settings > Usage), copied from a profile or started empty. The creator: male or female, job search (205 jobs in English and Malay, every one shows General until W3), 5 male and 6 female faces, skin, hair colour, hijab, wheelchair, outfit colour or "Match my profile colour", sections and their order, own greeting, details with Copy again, own address `/a/your-name`, listed or not; the live preview saves a still picture. When Premium ends the page goes out of energy (no contact, Wish me luck once a visitor a day) and thanks the wishers when it comes back. Job searches with no match show to managers in the admin panel (Alive job searches). Basic users see a Premium page with a link to `/sample` | `feature/alive-w2` | — |
 | **Alive profile, step W3** (W): the 30 launch characters, male and female: General, the first character of every group, plus Tutor, Ethical hacker and Chess player. 10 outfits made from the Kenney bodies by recolouring (suit, smart, casual, white coat, hi-vis with hard hat, sport, chef with chef's hat, overalls, plain uniform with no badge, apron), each character with its own prop from simple shapes and its group's signature move (a handshake, typing, unrolling a blueprint, flipping a pan, turning the OPEN sign…). The move plays after the greeting, with the 20-second nudge and on Work. Hats hide only the hair above the face; the hood and the hijab hide all of it; every move works in a wheelchair. Jobs whose character comes later show their group's first one, and the creator says so. The page loads only the body of its outfit | `feature/alive-w3` | — |
 | **Alive profile, step W4** (W): the Office (window, desk with a screen and lamp, plant, wooden floor) and Park (trees, bench, path, bushes and flowers, grass) themes, made from simple shapes behind and beside the character, with matching page backgrounds. The creator suggests the theme for the job (W.4 table) until the owner picks one, and the preview changes at once. The chosen colour (all 19 profile colours) now sets the page's menu, speech boxes, buttons and cards | `feature/alive-w4` | — |
+| **Animated Profile, step W7** (W): all 91 characters are built, so every job shows its own character (the 61 new ones each with their own prop and move, which also work in a wheelchair). 4 more themes, 11 in all: Classroom (chalkboard, desk with books and a globe), Kitchen (tiles, a shelf of jars, a counter with a stove), Workshop (a pegboard of tools, a workbench with a toolbox) and Studio (wall panels in the owner's colour, a big light, a speaker and a microphone). They are suggested for education and students, food, trades, and music, creative, photography and gaming; saved themes don't change | `feature/alive-w7` | — |
 
 ## Released in 2.0.14
 
@@ -1309,7 +1310,7 @@ Format: name (outfit, prop). The first one in each group is its default.
 
 That's 90 characters plus General.
 
-**Launch set (30):** General, the default character of all 26 groups, plus Tutor, Ethical hacker and Chess player. The other 61 come after launch (W7). Until one is built, its jobs show the group's default character.
+**Launch set (30):** General, the default character of all 26 groups, plus Tutor, Ethical hacker and Chess player. The other 61 were built in W7, so all 91 are ready at launch.
 
 **Job list:** at least 200 job titles in the data file. Each has a title, keywords (common English and Malay words), a group id and a character id, and every character is covered. Examples:
 
@@ -1345,23 +1346,27 @@ Rules:
 
 All themes use the same soft daylight. The greeting still follows the visitor's clock ("Good morning", "Good evening"). There are no seasons or weather.
 
-**At launch: 7 themes** (Terminal, Lab, Stadium and Space added in W6.1, on 29 December 2026).
+**At launch: 11 themes** (Terminal, Lab, Stadium and Space added in W6.1; Classroom, Kitchen, Workshop and Studio in W7, on 29 December 2026).
 
 | Theme | What's in it | Suggested for groups |
 |---|---|---|
-| Simple | A soft-coloured floor and background only (the lightest to load) | 10, 12, 14, 17, 18, 20, and General |
-| Office | Desk, window, plant | 1–9, 11, 16, 21, 22, 23 |
+| Simple | A soft-coloured floor and background only (the lightest to load) | Beauty, and General |
+| Office | Desk, window, plant | Business, finance, legal, engineering, real estate, sales, shops, public |
 | Park | Trees, bench, path | Agriculture, logistics, travel, community, home |
 | Terminal (dark) | A desk with two screens of code, a server rack with lights, neon lines | Technology |
 | Lab | A lab bench with flasks and a microscope, a shelf of jars, a molecule | Healthcare, science |
 | Stadium | A pitch with lines, a goal, stands in the character's colour, floodlights | Sports |
 | Space (dark) | Stars, a planet with a ring, the moon, a rocket, a moon-rock floor with craters | None: anyone can choose it |
+| Classroom | A chalkboard, a desk with books, an apple and a globe | Education, students |
+| Kitchen | Wall tiles, a shelf of jars and plates, a counter with a stove, a pot and a pan | Food |
+| Workshop | A pegboard of tools, a workbench with a toolbox and planks | Trades |
+| Studio | Wall panels in the owner's colour, a big light on a stand, a speaker and a microphone | Music, creative, photography, gaming |
 
-Office is now suggested for business, finance, legal, education, engineering, real estate, sales, photography, students, shops and public jobs (technology, healthcare and science moved to their own themes). On Terminal and Space the name and job title on the page are white, and the visiting card and link preview use light text. In landscape the 3D scene fades out at its right edge.
+Technology, healthcare, science, sports, education, students, food, trades, music, creative, photography and gaming have their own themes; the suggestion only applies when the owner picks a job, so saved themes don't change. On Terminal and Space the name and job title on the page are white, and the visiting card and link preview use light text. In landscape the 3D scene fades out at its right edge.
 
 Any theme works with any character. Each theme has a **colour** (the 19 profile colour themes), which sets the menu, the speech boxes and the cards.
 
-**Later, if people ask:** Studio, Clinic, Classroom, Workshop, Stage, Kitchen, Field, City.
+**Later, if people ask:** Clinic, Stage, Field, City.
 
 #### W.5 What the character presents
 
@@ -1425,8 +1430,8 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 | W5 (done) | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
 | W6 (done) | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
 | W6.1 (done) | Terminal, Lab, Stadium and Space themes | A screenshot of each |
-| W6.2 | The Animated Profile card as a real visiting card (the 11 card designs with the owner's details; on the back the character with "Scan the code to visit my Animated Profile"); Department, Address and Blood group in the creator; /dashboard/animated-profile (old addresses redirect); an animated sidebar icon; the company logo (copied from the profile or uploaded; on the card and with the work); the creator in 3 tabs: Details (a menu with one group at a time: basics with photo and logo, contact, about, experience, education, skills, projects, certifications, languages, links), Character, and Page (theme, sections and their order, greeting, link), with one Save bar that says when there are unsaved changes | A screenshot of every card design; the creator on a laptop and a phone |
-| W7 | After launch: the other 61 characters and more themes, chosen from job searches with no match | A screenshot of each |
+| W6.2 (done) | The Animated Profile card as a real visiting card (the 11 card designs with the owner's details; on the back the character with "Scan the code to visit my Animated Profile"); Department, Address and Blood group in the creator; /dashboard/animated-profile (old addresses redirect); an animated sidebar icon; the company logo (copied from the profile or uploaded; on the card and with the work); the creator in 3 tabs: Details (a menu with one group at a time: basics with photo and logo, contact, about, experience, education, skills, projects, certifications, languages, links), Character, and Page (theme, sections and their order, greeting, link), with one Save bar that says when there are unsaved changes | A screenshot of every card design; the creator on a laptop and a phone |
+| W7 (done) | The other 61 characters (all 91 built), and the Classroom, Kitchen, Workshop and Studio themes | A screenshot of each, male and female, standing and in a wheelchair |
 
 #### W.12 Tests
 
