@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="{{ 'index, follow' if p.listed and mode == 'live' else 'noindex, nofollow' }}">
   {% set summary = [p.title, p.company]|select|join(" · ") %}
-  <title>{{ p.name }} · Alive profile</title>
-  <meta name="description" content="{{ summary or p.name }}. Meet my alive profile: a 3D character introduces me.">
+  <title>{{ p.name }} · Animated Profile</title>
+  <meta name="description" content="{{ summary or p.name }}. Meet my Animated Profile: a 3D character introduces me.">
   <meta name="theme-color" content="{{ p.theme_colour }}">
   <meta property="og:type" content="profile">
   <meta property="og:title" content="{{ p.name }}">
@@ -61,7 +61,7 @@
       {% endfor %}
     </ul>
   </nav>
-  <footer class="alive-foot"><a href="/">{{ 'Sample alive profile · ' if links.self == '/sample' }}Make your own with Softcard</a></footer>
+  <footer class="alive-foot"><a href="/">{{ 'Sample Animated Profile · ' if links.self == '/sample' }}Make your own with Softcard</a></footer>
 </section>
 
 <main class="alive-detail" id="alive-detail" hidden>
@@ -94,7 +94,8 @@
   "key": links.self,
   "mode": mode,
   "thanks": thanks,
-  "wish": links.wish or ""
+  "wish": links.wish or "",
+  "open": links.open or ""
 }|tojson }}</script>
 <script src="{{ asset('js/alive.js') }}"></script>
 </body>

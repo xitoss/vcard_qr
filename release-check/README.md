@@ -36,11 +36,11 @@ computer.
 
 | Who | What they do |
 |---|---|
-| Guest | Every public page, the static QR codes, a 404 page, robots.txt and the sitemaps |
+| Guest | Every public page (also the sample Animated Profile), the static QR codes, a 404 page, robots.txt and the sitemaps |
 | Basic | Signs up with the 6-digit code from the email, makes a profile, an event, a job and a wedding invitation until the 3 free credits are used, switches on two-step sign-in and logs in again with it |
 | Visitors | Save the contact, share their details, join the event, apply for the job and confirm it from the email, reply to the invitation |
 | Second | Signs up, uses "Forgot password" and the email link, logs in with the new password |
-| Premium | The Basic account after a pretend Paddle payment (a signed message, like Paddle sends), then the other invitation types |
+| Premium | The Basic account after a pretend Paddle payment (a signed message, like Paddle sends), then an Animated Profile (creator, share page and the public page) and the other invitation types |
 | Admin | Every admin page, and approving the first job so it appears in Find jobs |
 
 On every page it notes:

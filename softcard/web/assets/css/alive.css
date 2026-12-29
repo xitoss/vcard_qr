@@ -87,7 +87,7 @@ a { color: var(--accent-ink); }
 .alive-bar { position: fixed; left: 0; right: 0; top: 0; z-index: 3; height: calc(var(--corner) + max(24px, env(safe-area-inset-top) + 12px));
   background: linear-gradient(180deg, var(--bg) 70%, transparent); opacity: 0; transition: opacity .3s; pointer-events: none; }
 .is-detail .alive-bar { opacity: 1; pointer-events: auto; }
-.is-detail .alive-bar .alive-say { position: absolute; left: calc(var(--corner) + 30px); right: 72px; top: max(16px, env(safe-area-inset-top) + 4px);
+.is-detail .alive-bar .alive-say { position: absolute; left: calc(var(--corner) + 30px); right: 116px; top: max(16px, env(safe-area-inset-top) + 4px);
   max-width: 560px; margin: 0; padding: 10px 14px; min-height: 0; animation: alive-say-in .4s var(--ease) .3s both; }
 .is-detail .alive-bar .alive-say::before { left: -7px; top: 18px; transform: rotate(45deg); }
 .is-detail .alive-bar .alive-say-text { font-size: 15px; }

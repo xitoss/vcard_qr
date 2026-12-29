@@ -39,7 +39,7 @@
             ["/admins", "shield", "Admins", path == "/admins"]] if manager else []],
         ] %}
         <a href="/" class="{{ 'active' if path == '/' }}"{% if path == '/' %} aria-current="page"{% endif %}>{{ icon("chart", "i-sm") }} Overview</a>
-        {% if manager %}<a href="/alive-jobs" class="{{ 'active' if path == '/alive-jobs' }}"{% if path == '/alive-jobs' %} aria-current="page"{% endif %}>{{ icon("smartphone", "i-sm") }} Alive jobs</a>{% endif %}
+        {% if manager %}<a href="/alive-jobs" class="{{ 'active' if path == '/alive-jobs' }}"{% if path == '/alive-jobs' %} aria-current="page"{% endif %}>{{ icon("smartphone", "i-sm") }} Animated Profile jobs</a>{% endif %}
         {% if manager %}<a href="/analytics" class="{{ 'active' if path == '/analytics' }}"{% if path == '/analytics' %} aria-current="page"{% endif %}>{{ icon("chart", "i-sm") }} Analytics</a>{% endif %}
         {% for label, group_icon, links in groups if links %}
           {% if links|length == 1 %}{% set link = links[0] %}

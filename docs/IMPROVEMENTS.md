@@ -1232,6 +1232,8 @@ Kept aside for later, to study. Not planned yet.
 
 ### W. Alive profile (Premium)
 
+**Shown to users as "Animated Profile"** (decided 29 December 2026). The code, the tables and the links (`/a/…`, `/dashboard/alive`) keep the name "alive". In the sidebar it comes right after Profiles.
+
 An **alive profile** is a profile page with a 3D character that stands for the owner and introduces them: "Hi, I'm Your Name. This is my profile. Would you like to know more about me?" Then it shows a menu (photo, about me, contact, skills, work, education, certifications, ...). When the visitor picks something, the character steps aside, points and opens it, and the menu stays on screen for the next choice. Nothing like this exists in Blinq, Popl, HiHello or Linq. It's meant to be the feature people share, and the main reason to choose Premium.
 
 Agreed with the owner on 28 December 2026:
@@ -1415,7 +1417,7 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 | W3 (done) | The 30 launch characters | A screenshot of each, male and female |
 | W4 (done) | Office and Park themes | A screenshot of each |
 | W5 (done) | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
-| W6 | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
+| W6 (done) | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
 | W7 | After launch: the other 61 characters and more themes, chosen from job searches with no match | A screenshot of each |
 
 #### W.12 Tests

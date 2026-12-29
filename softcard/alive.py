@@ -46,6 +46,7 @@ from . import alive_jobs, alive_lines, repo, usage
 from .addresses import validate_address
 from .auth import api_error, api_login_required, base_url, client_ip, current_user, db, limited, login_required
 from .profile_schema import THEMES as COLOURS, display_url, format_period, initials, validate_profile, visible_profile
+from .profiles import BOT_RE
 from .qr_design import validate_design
 from .validation import ValidationError, check_text, normalize_text
 from .vcard import build_vcard, file_slug
@@ -260,7 +261,8 @@ def sample_vcf() -> Response:
 
 COLUMNS = ("a.id, a.user_id, a.code, a.address, a.source_slug, a.data, a.look, a.choices, a.photo IS NOT NULL AS has_photo, "
            "a.still IS NOT NULL AS has_still, a.preview IS NOT NULL AS has_preview, a.qr_design, "
-           "a.thanks_count, a.thanks_from, a.wishes_thanked, a.created_at, a.updated_at")
+           "a.thanks_count, a.thanks_from, a.wishes_thanked, a.created_at, a.updated_at, a.view_count, a.save_count, a.opens")
+STATS_DAYS = 30
 
 
 def _public(key: str) -> Optional[Dict[str, Any]]:
@@ -275,7 +277,10 @@ def _own(user_id: int, code: str) -> Optional[Dict[str, Any]]:
 
 def _mine(user_id: int) -> List[Dict[str, Any]]:
     return db().all("SELECT " + COLUMNS + ", (SELECT count(*) FROM alive_wishes w WHERE w.alive_id = a.id "
-                    "AND w.created_at > coalesce(a.wishes_thanked, '-infinity')) AS wishes "
+                    "AND w.created_at > coalesce(a.wishes_thanked, '-infinity')) AS wishes, "
+                    "(SELECT count(*) FROM alive_wishes w WHERE w.alive_id = a.id) AS wishes_all, "
+                    "(SELECT coalesce(sum(d.views), 0) FROM alive_daily d WHERE d.alive_id = a.id "
+                    "AND d.day > (now() AT TIME ZONE 'UTC')::date - " + str(STATS_DAYS) + ") AS views_recent "
                     "FROM alive_profiles a WHERE a.user_id = %s ORDER BY a.created_at", (user_id,))
 
 
@@ -288,9 +293,63 @@ def _pending_wishes(alive_id: int, since: Optional[datetime]) -> int:
 def _links(row: Dict[str, Any]) -> Dict[str, str]:
     key = row["address"] or row["code"]
     return {"self": "/a/%s" % key, "plain": "/a/%s?view=plain" % key, "vcf": "/a/%s/contact.vcf" % key,
-            "photo": "/a/%s/photo" % key, "still": "/a/%s/still.webp" % key, "wish": "/a/%s/wish" % key,
+            "photo": "/a/%s/photo" % key, "still": "/a/%s/still.webp" % key, "wish": "/a/%s/wish" % key, "open": "/a/%s/open" % key,
             "preview": "/a/%s/preview.jpg" % key,
             "link": "%s/a/%s" % (base_url(), key)}
+
+
+# ------------------------------------------------------------ statistics
+
+def _visitor(row: Dict[str, Any]) -> bool:
+    """A person, not a program (search engines, link previews), and not the owner."""
+    if BOT_RE.search(request.headers.get("User-Agent", "")) or \
+            "prefetch" in (request.headers.get("Sec-Purpose", "") + request.headers.get("Purpose", "")):
+        return False
+    viewer = current_user()
+    return not (viewer and viewer["id"] == row["user_id"])
+
+
+def _count(row: Dict[str, Any], saved: bool = False) -> None:
+    """A view or a saved contact: the total and today's number."""
+    if request.method != "GET" or not _visitor(row):
+        return
+    if saved and limited("save", "alive %s %s" % (row["id"], client_ip())):     # some phones ask twice
+        return
+    views, saves = (0, 1) if saved else (1, 0)
+    db().run("WITH counted AS (UPDATE alive_profiles SET view_count = view_count + %(v)s, save_count = save_count + %(s)s "
+             "WHERE id = %(id)s RETURNING id) "
+             "INSERT INTO alive_daily AS d (alive_id, day, views, saves) "
+             "SELECT id, (now() AT TIME ZONE 'UTC')::date, %(v)s, %(s)s FROM counted "
+             "ON CONFLICT (alive_id, day) DO UPDATE SET views = d.views + EXCLUDED.views, saves = d.saves + EXCLUDED.saves",
+             {"id": row["id"], "v": views, "s": saves})
+
+
+def stats(row: Dict[str, Any]) -> Dict[str, Any]:
+    """What the owner sees: totals, the last 30 days and the most opened sections."""
+    names = {s["key"]: s["label"] for s in SECTIONS}
+    opens = sorted(((names[k], int(n)) for k, n in (row.get("opens") or {}).items() if k in names), key=lambda x: -x[1])
+    return {"views": row["view_count"], "saves": row["save_count"], "recent": int(row.get("views_recent") or 0),
+            "wishes": int(row.get("wishes_all") or 0), "opens": opens[:5], "most": opens[0][1] if opens else 0}
+
+
+def owner_totals(user_id: int) -> Optional[Dict[str, int]]:
+    """For the dashboard overview: the Animated Profile's views and saved contacts, if the account has one."""
+    return db().one("SELECT sum(view_count)::int AS views, sum(save_count)::int AS saves, count(*)::int AS n "
+                    "FROM alive_profiles WHERE user_id = %s HAVING count(*) > 0", (user_id,))
+
+
+@bp.post("/a/<key>/open")
+def opened(key: str):
+    """A visitor opened a section (alive.js, once per section and page view)."""
+    row = _public(key.lower())
+    body = request.get_json(silent=True) or {}
+    section = body.get("section")
+    if not row or not row["premium"] or section not in {s["key"] for s in SECTIONS}:
+        return api_error("Not found.", 404)
+    if _visitor(row) and not limited("alive_open", client_ip()):
+        db().run("UPDATE alive_profiles SET opens = jsonb_set(opens, ARRAY[%s], to_jsonb(coalesce((opens->>%s)::int, 0) + 1)) "
+                 "WHERE id = %s", (section, section, row["id"]))
+    return jsonify(ok=True)
 
 
 # ------------------------------------------------------------ the public page
@@ -306,6 +365,7 @@ def public(key: str):
     profile = present(row["data"], row["choices"], links["photo"] if row["has_photo"] else "")
     still = links["still"] if row["has_still"] else asset_path(SAMPLE["still"])
     og_image = base_url() + (links["preview"] if row["has_preview"] else still)
+    _count(row)
     if not row["premium"]:
         return _page(profile, row["look"], row["choices"], links, still, mode="tired", og_image=og_image)
     thanks = 0
@@ -324,6 +384,7 @@ def public_vcf(key: str) -> Response:
     row = _public(key.lower())
     if not row or not row["premium"]:
         abort(404)
+    _count(row, saved=True)
     return _vcard(present(row["data"], row["choices"]), "softcard-alive-%s" % row["code"], _links(row)["link"])
 
 
@@ -359,7 +420,7 @@ def wish(key: str):
     """Counted once per visitor per day. The visitor is a hash of the IP and the day, never the IP itself."""
     row = _public(key.lower())
     if not row or row["premium"]:
-        return api_error("This alive profile is not out of energy.", 404)
+        return api_error("This Animated Profile is not out of energy.", 404)
     if limited("alive_wish", client_ip()):
         return api_error("Too many wishes for now. Thank you!", 429)
     day = datetime.now(timezone.utc).date().isoformat()
@@ -379,7 +440,7 @@ def _allowed(user: Dict[str, Any]) -> int:
 def dashboard():
     user = current_user()
     rows = _mine(user["id"])
-    return render_template("app/alive.html", items=[dict(r, links=_links(r)) for r in rows], premium=user["plan_info"]["premium"],
+    return render_template("app/alive.html", items=[dict(r, links=_links(r), stats=stats(r)) for r in rows], premium=user["plan_info"]["premium"],
                            allowed=_allowed(user), profiles=repo.list_profiles(db(), user["id"]))
 
 
@@ -469,9 +530,9 @@ def api_jobs():
 def api_create():
     user = current_user()
     if not user["plan_info"]["premium"]:
-        return api_error("Alive profiles are a Premium feature.", 403)
+        return api_error("Animated Profiles are a Premium feature.", 403)
     if len(_mine(user["id"])) >= _allowed(user):
-        return api_error("You already have your alive profile. Delete it first to make a new one.", 409)
+        return api_error("You already have your Animated Profile. Delete it first to make a new one.", 409)
     body = request.get_json(silent=True) or {}
     source = body.get("from") or ""
     data, photo = {}, None
@@ -527,9 +588,9 @@ def api_save(code: str):
     user = current_user()
     row = _own(user["id"], code)
     if not row:
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     if not user["plan_info"]["premium"]:
-        return api_error("Alive profiles are a Premium feature.", 403)
+        return api_error("Animated Profiles are a Premium feature.", 403)
     if limited("alive_save", str(user["id"])):
         return api_error("Too many changes. Please try again later.", 429)
     body = request.get_json(silent=True)
@@ -560,7 +621,7 @@ def api_copy(code: str):
     row = _own(user["id"], code)
     body = request.get_json(silent=True) or {}
     if not row:
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     copied = _copy(user["id"], str(body.get("from") or row["source_slug"]))
     if not copied:
         return api_error("Choose the profile to copy from.", 404)
@@ -576,7 +637,7 @@ def api_still(code: str):
     user = current_user()
     row = _own(user["id"], code)
     if not row:
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     image = _picture((request.get_json(silent=True) or {}).get("png"), "png", STILL_MAX)
     if not image or image.width > 1080 or image.height > 1080:
         return api_error("The picture is not valid.", 400)
@@ -607,7 +668,7 @@ def api_preview(code: str):
     user = current_user()
     row = _own(user["id"], code)
     if not row:
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     image = _picture((request.get_json(silent=True) or {}).get("jpeg"), "jpeg", PREVIEW_MAX)
     if not image or image.size != PREVIEW_SIZE:
         return api_error("The picture is not valid.", 400)
@@ -623,9 +684,9 @@ def api_qr_design(code: str):
     user = current_user()
     row = _own(user["id"], code)
     if not row:
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     if not user["plan_info"]["premium"]:
-        return api_error("Alive profiles are a Premium feature.", 403)
+        return api_error("Animated Profiles are a Premium feature.", 403)
     try:
         design = validate_design(request.get_json(silent=True))
     except ValidationError as exc:
@@ -640,7 +701,7 @@ def api_address(code: str):
     user = current_user()
     row = _own(user["id"], code)
     if not row:
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     if not user["plan_info"]["premium"]:
         return api_error("Your own address is a Premium feature.", 403)
     try:
@@ -659,7 +720,7 @@ def api_address(code: str):
 @api_login_required
 def api_address_remove(code: str):
     if not db().run("UPDATE alive_profiles SET address = NULL WHERE user_id = %s AND code = %s", (current_user()["id"], code)):
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     return jsonify(address="")
 
 
@@ -668,6 +729,6 @@ def api_address_remove(code: str):
 def api_delete(code: str):
     user = current_user()
     if not db().run("DELETE FROM alive_profiles WHERE user_id = %s AND code = %s", (user["id"], code)):
-        return api_error("This alive profile does not exist.", 404)
+        return api_error("This Animated Profile does not exist.", 404)
     current_app.logger.info("user %s deleted alive profile %s", user["id"], code)
     return jsonify(deleted=True)

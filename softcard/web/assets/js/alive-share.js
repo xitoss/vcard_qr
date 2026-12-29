@@ -38,7 +38,7 @@
         saved = S.normalize(res.design);
         designer.set(saved);
         design = saved;
-        QC.toast('Design saved. Your alive QR code and card now use it.');
+        QC.toast('Design saved. Your Animated Profile QR code and card now use it.');
       } catch (e) {
         QC.toast(e.message, 'error');
       }
@@ -68,7 +68,7 @@
   if (navigator.share) {
     linkShare.hidden = false;
     linkShare.addEventListener('click', function () {
-      navigator.share({ title: cfg.name, text: 'Meet my alive profile', url: cfg.link }).catch(function () { /* closed */ });
+      navigator.share({ title: cfg.name, text: 'Meet my Animated Profile', url: cfg.link }).catch(function () { /* closed */ });
     });
   }
 
@@ -167,7 +167,7 @@
     qrTile(ctx, qx, qy, q, 20);
     var tx = qx + q + 80, maxW = W - tx - 60;
     text(ctx, 'Meet my', tx, 236, { size: 34, weight: 600, maxW: maxW, color: 'rgba(255,255,255,.85)' });
-    text(ctx, 'alive profile', tx, 290, { size: 50, weight: 800, min: 26, maxW: maxW, color: '#ffffff' });
+    text(ctx, 'Animated Profile', tx, 290, { size: 50, weight: 800, min: 26, maxW: maxW, color: '#ffffff' });
     text(ctx, 'Scan the code and say hello.', tx, 344, { size: 23, min: 14, maxW: maxW, color: 'rgba(255,255,255,.9)' });
     text(ctx, cfg.shown, tx, 400, { size: 20, weight: 600, min: 12, maxW: maxW, color: '#ffffff' });
   }

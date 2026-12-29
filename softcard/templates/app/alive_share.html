@@ -1,13 +1,13 @@
 {% from "_macros.html" import icon %}
 {% from "_qr_designer.html" import qr_designer %}
 {% extends "base.html" %}
-{% block title %}Share your alive profile · Softcard{% endblock %}
+{% block title %}Share your Animated Profile · Softcard{% endblock %}
 {% block content %}
 <div class="container app-main">
   <div class="page-head">
-    <a class="crumbs" href="/dashboard/alive">{{ icon("chevron-left", "i-sm") }} Alive profile</a>
-    <h1>Share your alive profile</h1>
-    <p>The alive QR code, the link and the alive visiting card. They all open your alive profile, so they stay up to date when you <a href="/dashboard/alive/{{ config.code }}">change it</a>.</p>
+    <a class="crumbs" href="/dashboard/alive">{{ icon("chevron-left", "i-sm") }} Animated Profile</a>
+    <h1>Share your Animated Profile</h1>
+    <p>The QR code, the link and the visiting card of your Animated Profile. They all open it, so they stay up to date when you <a href="/dashboard/alive/{{ config.code }}">change it</a>.</p>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Share options">
@@ -33,7 +33,7 @@
           <button class="btn" type="button" id="qd-png">{{ icon("download") }} PNG</button>
           <button class="btn" type="button" id="qd-svg">{{ icon("download") }} SVG</button>
         </div>
-        <p class="help center mt-2">This code opens your alive profile, not your normal profile. The design is also used on the alive visiting card. Always test a designed code with a few phones before printing.</p>
+        <p class="help center mt-2">This code opens your Animated Profile, not your normal profile. The design is also used on the Animated Profile card. Always test a designed code with a few phones before printing.</p>
       </aside>
     </div>
   </section>
@@ -42,7 +42,7 @@
   <section class="tab-panel" id="panel-link" role="tabpanel" aria-labelledby="tab-link" hidden>
     <div class="address-cards stack">
       <section class="card" aria-labelledby="links-title">
-        <div class="card-head"><h2 id="links-title">Link to your alive profile</h2></div>
+        <div class="card-head"><h2 id="links-title">Link to your Animated Profile</h2></div>
         <div class="card-body stack">
           <div class="link-box"><code>{{ config.link }}</code><button type="button" class="btn btn-sm" data-copy="{{ config.link }}">{{ icon("copy", "i-sm") }} Copy</button></div>
           <div class="btn-row">
@@ -62,11 +62,11 @@
       <div class="vc-preview">
         <p class="help" id="card-wait">Getting your character ready…</p>
         <figure class="vc-side">
-          <canvas id="card-front" class="vc-canvas" role="img" aria-label="Front of the alive visiting card"></canvas>
+          <canvas id="card-front" class="vc-canvas" role="img" aria-label="Front of the Animated Profile card"></canvas>
           <figcaption>Front</figcaption>
         </figure>
         <figure class="vc-side">
-          <canvas id="card-back" class="vc-canvas" role="img" aria-label="Back of the alive visiting card"></canvas>
+          <canvas id="card-back" class="vc-canvas" role="img" aria-label="Back of the Animated Profile card"></canvas>
           <figcaption>Back</figcaption>
         </figure>
       </div>
@@ -83,7 +83,7 @@
             </div>
             <button type="button" class="btn btn-block" id="card-share" data-busy-text="Preparing…" hidden>{{ icon("share") }} Share image</button>
           </div>
-          <p class="help">The character is your alive character, waving, so the card matches what people see when they scan it. The images are PNG files, for sharing online. To change the name, job title or colour, <a href="/dashboard/alive/{{ config.code }}">change your alive profile</a>.</p>
+          <p class="help">The character is your animated character, waving, so the card matches what people see when they scan it. The images are PNG files, for sharing online. To change the name, job title or colour, <a href="/dashboard/alive/{{ config.code }}">change your Animated Profile</a>.</p>
         </div>
       </aside>
     </div>

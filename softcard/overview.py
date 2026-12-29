@@ -8,7 +8,7 @@ as on the statistics page of one profile.
 
 from flask import Blueprint, render_template
 
-from . import repo
+from . import alive, repo
 from .auth import current_user, db, login_required
 from .contacts import BASIC_SHOWN, _profile_name
 from .events import view as event_view
@@ -42,4 +42,4 @@ def overview():
     return render_template("app/overview.html", user=user, premium=premium, cards=cards,
                            top=sorted(cards, key=lambda c: (-c["views"], -c["saves"]))[:5],
                            upcoming=upcoming[:3], newest=newest, totals=totals, days=days, chart_days=chart_days,
-                           window=STATS_DAYS, name=user["email"].split("@")[0])
+                           window=STATS_DAYS, name=user["email"].split("@")[0], animated=alive.owner_totals(user["id"]))
