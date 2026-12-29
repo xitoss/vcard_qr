@@ -398,9 +398,6 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (b) {
       if (b.getAttribute('data-menu') === key) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
-    var b = document.querySelector('[data-menu="' + key + '"]');
-    var ul = b && b.closest('ul');
-    if (ul && ul.scrollWidth > ul.clientWidth) ul.scrollLeft = b.parentNode.offsetLeft - 16;
     if (focus) { var h = $('ac-h-' + key); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   }
   MENU.forEach(function (m) {
