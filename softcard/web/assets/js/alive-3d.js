@@ -65,7 +65,8 @@ export var OUTFITS = {
   },
   casual: {
     male: { model: 'male_a', colour: [35], outfit: [43] },
-    female: { model: 'female_a', colour: [47], outfit: [43] }
+    // hide: the pack's female_a has gauntlets (43 on the arms) and blades (55) on its forearms
+    female: { model: 'female_a', colour: [47], outfit: [43], hide: [55, '43:a'] }
   },
   coat: {
     male: { model: 'male_e', colour: ['37:t'], outfit: ['37:l', '57:l'], skin: ['49:a'], fixed: { 57: WHITE } },
@@ -1829,6 +1830,7 @@ export async function start(T, box, opts) {
     prepare(m);
     if (m.name.indexOf('head') === 0) ownHead = m; else bodyMesh = m;
   });
+  if (body.hide && bodyMesh) leaveOut(bodyMesh, body.hide);
   var bone = function (name) { return gltf.scene.getObjectByName(name); };
   var bones = { torso: bone('torso'), head: bone('head'), armL: bone('arm-left'), armR: bone('arm-right') };
 
@@ -2488,6 +2490,18 @@ function cut(mesh, list, line, skin) {
       (p.getY(all[i]) > limit || p.getY(all[i + 1]) > limit || p.getY(all[i + 2]) > limit);
     if (!hidden) out.push(all[i], all[i + 1], all[i + 2]);
   }
+  mesh.geometry.setIndex(out);
+}
+
+// leave out for good the triangles of colour areas a body shouldn't show ('area' or 'area:t/a/l', as in paint)
+function leaveOut(mesh, list) {
+  var all = mesh.userData.index, cells = mesh.geometry.attributes._cell, part = mesh.userData.part, out = [];
+  for (var i = 0; i < all.length; i += 3) {
+    var v = all[i], k = cells.getX(v);
+    if (list.indexOf(k) >= 0 || (part && list.indexOf(k + ':' + 'tal'[part[v]]) >= 0)) continue;
+    out.push(all[i], all[i + 1], all[i + 2]);
+  }
+  mesh.userData.index = new all.constructor(out);
   mesh.geometry.setIndex(out);
 }
 
