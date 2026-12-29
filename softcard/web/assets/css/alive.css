@@ -237,6 +237,8 @@ body.is-tired { background: #e4e6ea; background-image: linear-gradient(180deg, #
 /* ---- section contents ---- */
 .alive-text { margin: 0; font-size: 17px; color: var(--ink-2); }
 .alive-big { margin: 0; font-size: 22px; font-weight: 700; }
+.alive-logo { display: block; max-width: 180px; height: 56px; width: auto; object-fit: contain; margin: 0 0 12px; }
+.alive-logo-sm { height: 20px; width: auto; max-width: 80px; object-fit: contain; }
 .alive-muted { margin: 4px 0 0; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
 .alive-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .alive-contact a, .alive-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px;

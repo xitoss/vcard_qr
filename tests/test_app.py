@@ -6919,6 +6919,64 @@ class AliveOwner(HttpTestCase):
         body.update(over)
         return self.client.put("/api/alive/" + code, json=body)
 
+    def test_sections_and_photo_in_the_creator(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.db().run("UPDATE alive_profiles SET data = data || %s::jsonb WHERE code = %s",
+                      (json.dumps({"about": "Kept when nothing sends it."}), code))
+        html = self.client.get("/dashboard/animated-profile/" + code).get_data(as_text=True)
+        self.assertIn("js/image.js", html)
+        self.assertIn('"lists"', html)
+        content = {"experience": [{"title": "Teacher", "company": "Your Company Name", "start": "2020-09", "current": True, "end": "2022"},
+                                  {"title": "", "company": ""}],
+                   "skills": ["Teaching", "teaching", "Planning"], "languages": [{"name": "English", "level": "Fluent"}]}
+        r = self.save(code, content=content, photo=jpeg_b64((300, 300)))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertIn("/photo?v=", r.json["photo"])
+        row = self.db().one("SELECT data, photo IS NOT NULL AS has FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual(len(row["data"]["experience"]), 1)          # the empty one is dropped
+        self.assertEqual(row["data"]["experience"][0]["end"], "")    # current position: no end date
+        self.assertEqual(row["data"]["skills"], ["Teaching", "Planning"])
+        self.assertEqual(row["data"]["about"], "Kept when nothing sends it.")
+        self.assertTrue(row["has"])
+        self.assertEqual(self.app.test_client().get("/a/%s/photo" % code).headers["Content-Type"], "image/jpeg")
+        r = self.save(code, content={"experience": [{"title": "Teacher"}]})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "experience.0.company"))
+        r = self.save(code, content={"languages": [{"name": "English", "level": "Expert"}]})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "languages.0.level"))
+        self.assertEqual(self.save(code, photo="not a photo").status_code, 400)
+        r = self.save(code, remove_photo=True, details={"name": "Your Name", "about": "Now sent."})
+        self.assertEqual((r.status_code, r.json["photo"]), (200, ""))
+        row = self.db().one("SELECT data, photo IS NULL AS gone FROM alive_profiles WHERE code = %s", (code,))
+        self.assertTrue(row["gone"])
+        self.assertEqual(row["data"]["about"], "Now sent.")
+        self.assertEqual(row["data"]["skills"], ["Teaching", "Planning"])   # not sent, so kept
+        r = self.client.post("/api/alive/%s/copy" % code, json={"from": self.slug})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("experience", r.json["content"])
+
+    def test_company_logo(self):
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put("/api/profiles/" + self.slug, json={"label": "Work", "data": PROFILE, "logo": png_data_url()}).status_code, 200)
+        code = self.make().json["code"]                                  # copied with the profile
+        visitor = self.app.test_client()
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).headers["Content-Type"], "image/png")
+        self.assertIn("/a/%s/logo.png" % code, visitor.get("/a/" + code).get_data(as_text=True))
+        share = self.client.get("/dashboard/animated-profile/%s/share" % code).get_data(as_text=True)
+        self.assertIn('"logo": "/a/%s/logo.png"' % code, share)          # on the visiting card
+        r = self.save(code, remove_logo=True)
+        self.assertEqual((r.status_code, r.json["logo"]), (200, ""))
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).status_code, 404)
+        r = self.save(code, logo=png_data_url((300, 120)))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertIn("/logo.png?v=", r.json["logo"])
+        self.assertEqual(self.save(code, logo="data:image/svg+xml;base64,PHN2Zz4=").json["field"], "logo")
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).status_code, 404)    # out of energy: no logo
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/alive/%s/copy" % code, json={"from": self.slug})
+        self.assertIn("/logo.png?v=", r.json["logo"])
+
     def test_basic_sees_premium_page(self):
         html = self.client.get("/dashboard/animated-profile").get_data(as_text=True)
         self.assertIn('href="/sample"', html)

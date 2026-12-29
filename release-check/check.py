@@ -501,6 +501,7 @@ def animated(c, u):
         page.click("[data-gender=female]")
         page.wait_for_timeout(1500)
         if not page.input_value("#d-name"):           # no profile to copy from (only some parts ran)
+            page.click("#ac-tab-details")             # the name is in the Details tab
             page.fill("#d-name", "Your Name")
         page.click("#ac-save")
         page.wait_for_timeout(2500)

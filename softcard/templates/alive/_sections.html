@@ -9,7 +9,7 @@
     </div>
     <p class="alive-idcard-name">{{ p.name }}</p>
     {% if p.title %}<p class="alive-idcard-title">{{ p.title }}</p>{% endif %}
-    {% if p.company %}<p class="alive-idcard-company">{{ icon('building') }}{{ p.company }}</p>{% endif %}
+    {% if p.company %}<p class="alive-idcard-company">{% if p.logo %}<img class="alive-logo-sm" src="{{ p.logo }}" alt="" height="20">{% else %}{{ icon('building') }}{% endif %}{{ p.company }}</p>{% endif %}
   </div>
 {% elif key == "about" %}
   <p class="alive-text">{{ p.about }}</p>
@@ -22,6 +22,7 @@
   </ul>
   <a class="alive-btn primary alive-save-inline" href="{{ links.vcf }}" data-save>{{ icon('user-plus') }}Save contact</a>
 {% elif key == "work" %}
+  {% if p.logo %}<img class="alive-logo" src="{{ p.logo }}" alt="{{ p.company or 'Company' }} logo" height="56">{% endif %}
   <p class="alive-big">{{ p.title }}</p>
   {% if p.company %}<p class="alive-muted">{{ icon('building') }} {{ p.company }}</p>{% endif %}
 {% elif key == "experience" %}

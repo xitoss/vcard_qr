@@ -9,7 +9,8 @@ When the owner's Premium ends, the page is "out of energy": no details, a tired 
   GET    /sample/contact.vcf            its Save contact file
   GET    /a/<code or address>           an alive profile (?view=plain: the same details as a simple page)
   GET    /a/<key>/contact.vcf           its Save contact file (not while out of energy)
-  GET    /a/<key>/photo                 the photo copied from the profile
+  GET    /a/<key>/photo                 the photo, copied from the profile or uploaded in the creator
+  GET    /a/<key>/logo.png              the company logo, the same way
   GET    /a/<key>/still.webp            the still picture of the character, made by the creator
   GET    /a/<key>/preview.jpg           the link preview picture (WhatsApp, social media), made by the creator
   POST   /a/<key>/wish                  "Wish me luck", once per visitor per day
@@ -45,7 +46,9 @@ from psycopg.types.json import Jsonb
 from . import alive_jobs, alive_lines, repo, usage
 from .addresses import validate_address
 from .auth import api_error, api_login_required, base_url, client_ip, current_user, db, limited, login_required
-from .profile_schema import BLOOD_GROUPS, THEMES as COLOURS, display_url, full_address, format_period, initials, validate_profile, visible_profile
+from .photo import process_logo, process_photo
+from .profile_schema import (BLOOD_GROUPS, LANGUAGE_LEVELS, LISTS, SKILLS_MAX, THEMES as COLOURS, display_url, full_address,
+                             format_period, initials, validate_profile, visible_profile)
 from .profiles import BOT_RE, CARD_DESIGNS
 from .qr_design import validate_design
 from .validation import ValidationError, check_text, normalize_text
@@ -167,7 +170,7 @@ def _years(start: str, end: str, current: bool = False) -> str:
     return " – ".join(x for x in (a, b) if x)
 
 
-def present(data: Dict[str, Any], choices: Dict[str, Any], photo: str = "") -> Dict[str, Any]:
+def present(data: Dict[str, Any], choices: Dict[str, Any], photo: str = "", logo: str = "") -> Dict[str, Any]:
     """A normal-profile details dict -> what the alive page shows (the same shape as SAMPLE)."""
     d = visible_profile(data or {}, True)
     links = [{"label": i["label"], "url": i["url"]} for i in d["links"]]
@@ -181,7 +184,7 @@ def present(data: Dict[str, Any], choices: Dict[str, Any], photo: str = "") -> D
         "about": d["about"] or d["bio"],
         "phone": d["phone"], "email": d["email"], "website": d["website"],
         "location": ", ".join(x for x in (d["city"], d["country"]) if x),
-        "photo": photo,
+        "photo": photo, "logo": logo,
         "experience": [{"role": e["title"], "place": e["company"], "years": _years(e.get("start"), e.get("end"), e.get("current"))}
                        for e in d["experience"]],
         "education": [{"what": ", ".join(x for x in (e.get("degree"), e.get("field")) if x) or e["school"],
@@ -265,7 +268,7 @@ def sample_vcf() -> Response:
 
 # ------------------------------------------------------------ the database
 
-COLUMNS = ("a.id, a.user_id, a.code, a.address, a.source_slug, a.data, a.look, a.choices, a.photo IS NOT NULL AS has_photo, "
+COLUMNS = ("a.id, a.user_id, a.code, a.address, a.source_slug, a.data, a.look, a.choices, a.photo IS NOT NULL AS has_photo, a.logo IS NOT NULL AS has_logo, "
            "a.still IS NOT NULL AS has_still, a.preview IS NOT NULL AS has_preview, a.qr_design, "
            "a.thanks_count, a.thanks_from, a.wishes_thanked, a.created_at, a.updated_at, a.view_count, a.save_count, a.opens")
 STATS_DAYS = 30
@@ -299,7 +302,7 @@ def _pending_wishes(alive_id: int, since: Optional[datetime]) -> int:
 def _links(row: Dict[str, Any]) -> Dict[str, str]:
     key = row["address"] or row["code"]
     return {"self": "/a/%s" % key, "plain": "/a/%s?view=plain" % key, "vcf": "/a/%s/contact.vcf" % key,
-            "photo": "/a/%s/photo" % key, "still": "/a/%s/still.webp" % key, "wish": "/a/%s/wish" % key, "open": "/a/%s/open" % key,
+            "photo": "/a/%s/photo" % key, "logo": "/a/%s/logo.png" % key, "still": "/a/%s/still.webp" % key, "wish": "/a/%s/wish" % key, "open": "/a/%s/open" % key,
             "preview": "/a/%s/preview.jpg" % key,
             "link": "%s/a/%s" % (base_url(), key)}
 
@@ -368,7 +371,7 @@ def public(key: str):
     if row["address"] and key.lower() == row["code"]:
         return redirect("/a/%s" % row["address"], 301)
     links = _links(row)
-    profile = present(row["data"], row["choices"], links["photo"] if row["has_photo"] else "")
+    profile = present(row["data"], row["choices"], links["photo"] if row["has_photo"] else "", links["logo"] if row["has_logo"] else "")
     still = links["still"] if row["has_still"] else asset_path(SAMPLE["still"])
     og_image = base_url() + (links["preview"] if row["has_preview"] else still)
     _count(row)
@@ -399,7 +402,7 @@ def _bytes(key: str, column: str, mimetype: str) -> Response:
     if not row:
         abort(404)
     blob = db().one("SELECT " + column + " AS b FROM alive_profiles WHERE id = %s", (row["id"],))["b"]
-    if blob is None or (column == "photo" and not row["premium"]):
+    if blob is None or (column in ("photo", "logo") and not row["premium"]):
         abort(404)
     resp = Response(bytes(blob), mimetype=mimetype)
     resp.headers["Cache-Control"] = "public, max-age=300"
@@ -409,6 +412,11 @@ def _bytes(key: str, column: str, mimetype: str) -> Response:
 @bp.get("/a/<key>/photo")
 def public_photo(key: str) -> Response:
     return _bytes(key, "photo", "image/jpeg")
+
+
+@bp.get("/a/<key>/logo.png")
+def public_logo(key: str) -> Response:
+    return _bytes(key, "logo", "image/png")
 
 
 @bp.get("/a/<key>/still.webp")
@@ -480,6 +488,8 @@ def creator(code: str):
         "names": {c: v[0] for c, v in alive_jobs.CHARACTERS.items()},
         "theme_for": {c: suggested_theme(c) for c in alive_jobs.CHARACTERS},
         "source_accent": d["accent"] if row["source_slug"] else "",
+        "content": {k: d[k] for k in CONTENT_KEYS}, "lists": LIST_SPECS, "levels": LANGUAGE_LEVELS, "skills_max": SKILLS_MAX,
+        "photo": _photo_link(row), "logo": _photo_link(row, "logo"), "initials": initials(d.get("name", "")),
     }
     return render_template("app/alive_edit.html", row=row, config=config, blood_groups=BLOOD_GROUPS)
 
@@ -516,7 +526,7 @@ def share(code: str):
         "department": d.get("department", ""), "org_reg": "", "accent": accent,
         "phone": d.get("phone", ""), "email": d.get("email", ""), "website": display_url(d.get("website", "")),
         "address": full_address(d), "blood_group": d.get("blood_group", ""),
-        "url": links["link"], "link": links["link"], "photo": links["photo"] if row["has_photo"] else "", "logo": "",
+        "url": links["link"], "link": links["link"], "photo": links["photo"] if row["has_photo"] else "", "logo": links["logo"] if row["has_logo"] else "",
         "file": config["file"], "qr_design": row["qr_design"] or {}, "contact": "",
     }
     return render_template("app/alive_share.html", row=row, config=config, links=links, card_designs=CARD_DESIGNS)
@@ -526,6 +536,19 @@ def share(code: str):
 
 DETAIL_KEYS = ("name", "title", "org", "department", "bio", "about", "phone", "email", "website", "street", "city",
                "postal_code", "region", "country", "blood_group")
+# the sections edited in step 6 of the creator: the lists and the skills
+CONTENT_KEYS = tuple(LISTS) + ("skills",)
+# what the creator needs to draw each list's fields: (key, kind, label, limit, required)
+LIST_SPECS = {s: {"item": v["item"], "max": v["max"], "fields": [[k] + list(f) for k, f in v["fields"].items()]} for s, v in LISTS.items()}
+
+
+def _photo_link(row: Dict[str, Any], kind: str = "photo") -> str:
+    """The photo or logo for the creator, with the save time so a new one isn't taken from the cache."""
+    return "%s?v=%d" % (_links(row)[kind], int(row["updated_at"].timestamp())) if row["has_" + kind] else ""
+
+
+def _logo(value: Any) -> bytes:
+    return process_logo(value, "logo", 400, 200_000, label="The company logo")
 
 
 def _default_choices(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -539,7 +562,8 @@ def _copy(user_id: int, slug: str) -> Optional[Dict[str, Any]]:
     if not profile:
         return None
     photo = repo.get_photo(db(), slug) if profile["has_photo"] else None
-    return {"data": profile["data"], "photo": bytes(photo["photo"]) if photo else None}
+    logo = repo.get_logo(db(), slug) if profile["has_logo"] else None
+    return {"data": profile["data"], "photo": bytes(photo["photo"]) if photo else None, "logo": bytes(logo["logo"]) if logo else None}
 
 
 @bp.get("/api/alive/jobs")
@@ -558,15 +582,16 @@ def api_create():
         return api_error("You already have your Animated Profile. Delete it first to make a new one.", 409)
     body = request.get_json(silent=True) or {}
     source = body.get("from") or ""
-    data, photo = {}, None
+    data, photo, logo = {}, None, None
     if source:
         copied = _copy(user["id"], str(source))
         if not copied:
             return api_error("This profile does not exist.", 404)
-        data, photo = copied["data"], copied["photo"]
+        data, photo, logo = copied["data"], copied["photo"], copied["logo"]
     code = repo.new_slug()
-    db().run("INSERT INTO alive_profiles (user_id, code, source_slug, data, look, choices, photo) VALUES (%s, %s, %s, %s, '{}', %s, %s)",
-             (user["id"], code, source, Jsonb(data), Jsonb(_default_choices(data)), photo))
+    db().run("INSERT INTO alive_profiles (user_id, code, source_slug, data, look, choices, photo, logo) "
+             "VALUES (%s, %s, %s, %s, '{}', %s, %s, %s)",
+             (user["id"], code, source, Jsonb(data), Jsonb(_default_choices(data)), photo, logo))
     current_app.logger.info("user %s made alive profile %s", user["id"], code)
     return jsonify(code=code, edit="/dashboard/animated-profile/%s" % code)
 
@@ -620,12 +645,16 @@ def api_save(code: str):
     if not isinstance(body, dict):
         return api_error("Invalid request.", 400)
     try:
+        # only what the creator sent changes: a detail without a field there keeps its stored value
         details = body.get("details") if isinstance(body.get("details"), dict) else {}
-        merged = dict(row["data"], **{k: details.get(k, "") for k in DETAIL_KEYS})
-        data = validate_profile(merged, True, row["data"])
-        data = dict(row["data"], **{k: data[k] for k in DETAIL_KEYS})
+        content = body.get("content") if isinstance(body.get("content"), dict) else {}
+        sent = dict({k: details[k] for k in DETAIL_KEYS if k in details}, **{k: content[k] for k in CONTENT_KEYS if k in content})
+        data = validate_profile(dict(row["data"], **sent), True, row["data"])
+        data = dict(row["data"], **{k: data[k] for k in DETAIL_KEYS + CONTENT_KEYS})
         look = clean_look(body.get("look"))
         choices = clean_choices(body.get("choices"))
+        photo = process_photo(body.get("photo")) if body.get("photo") else None
+        logo = _logo(body.get("logo")) if body.get("logo") else None
     except ValidationError as exc:
         return api_error(exc.message, 400, exc.field)
     query = normalize_text(body.get("job_query"))[:alive_jobs.MISS_LENGTH].lower()
@@ -634,7 +663,12 @@ def api_save(code: str):
                  "SET count = alive_job_misses.count + 1, last_seen = now()", (query,))
     db().run("UPDATE alive_profiles SET data = %s, look = %s, choices = %s, updated_at = now() WHERE id = %s",
              (Jsonb(data), Jsonb(look), Jsonb(choices), row["id"]))
-    return jsonify(saved=True, link=_links(row)["link"])
+    if photo or body.get("remove_photo") is True:
+        db().run("UPDATE alive_profiles SET photo = %s WHERE id = %s", (photo, row["id"]))
+    if logo or body.get("remove_logo") is True:
+        db().run("UPDATE alive_profiles SET logo = %s WHERE id = %s", (logo, row["id"]))
+    row = _own(user["id"], code)
+    return jsonify(saved=True, link=_links(row)["link"], photo=_photo_link(row), logo=_photo_link(row, "logo"))
 
 
 @bp.post("/api/alive/<code>/copy")
@@ -648,10 +682,12 @@ def api_copy(code: str):
     copied = _copy(user["id"], str(body.get("from") or row["source_slug"]))
     if not copied:
         return api_error("Choose the profile to copy from.", 404)
-    db().run("UPDATE alive_profiles SET data = %s, photo = %s, source_slug = %s, updated_at = now() WHERE id = %s",
-             (Jsonb(copied["data"]), copied["photo"], str(body.get("from") or row["source_slug"]), row["id"]))
+    db().run("UPDATE alive_profiles SET data = %s, photo = %s, logo = %s, source_slug = %s, updated_at = now() WHERE id = %s",
+             (Jsonb(copied["data"]), copied["photo"], copied["logo"], str(body.get("from") or row["source_slug"]), row["id"]))
     d = visible_profile(copied["data"], True)
-    return jsonify(details={k: d[k] for k in DETAIL_KEYS}, accent=d["accent"])
+    row = _own(user["id"], code)
+    return jsonify(details={k: d[k] for k in DETAIL_KEYS}, content={k: d[k] for k in CONTENT_KEYS}, accent=d["accent"],
+                   photo=_photo_link(row), logo=_photo_link(row, "logo"))
 
 
 @bp.put("/api/alive/<code>/still")

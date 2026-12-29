@@ -1,5 +1,7 @@
 /*
  * Softcard - the alive profile creator (/dashboard/animated-profile/<code>), with a live 3D preview.
+ * Three tabs: Details (one group at a time: basics, contact, about, the lists), Character, and Page
+ * (theme, sections, greeting, link). One Save button sends everything.
  *
  * Rules (plan W.3):
  *   - Male or female: nothing is chosen at first, and it's never guessed.
@@ -31,6 +33,10 @@
   function greetingText() {
     var name = $('d-name').value.trim() || 'Your Name';
     return choices.greeting || ('Hi, I\'m ' + name + '. This is my profile. Would you like to know more about me?');
+  }
+  function initialsOf(name) {
+    var p = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return p.length ? (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() : '?';
   }
   function say(text) { $('ac-say').textContent = text; }
   function fieldErr(field, message) {
@@ -240,7 +246,7 @@
   $('ac-wave').addEventListener('click', function () { if (character) character.go('hi'); say(greetingText()); });
   if ($('ac-match')) $('ac-match').addEventListener('click', function () { if (cfg.source_accent) { choices.accent = cfg.source_accent; refresh(); } });
 
-  // ---- 5. details ----
+  // ---- Details ----
   function fillDetails(d) {
     Array.prototype.forEach.call(document.querySelectorAll('[data-detail]'), function (el) { el.value = d[el.getAttribute('data-detail')] || ''; });
   }
@@ -253,12 +259,16 @@
         var res = await QC.api('POST', '/api/alive/' + cfg.code + '/copy', { from: $('ac-copy-from').value });
         fillDetails(res.details);
         cfg.source_accent = res.accent;
-        QC.toast('Copied the details again.');
+        content = res.content;
+        images = { photo: image(res.photo), logo: image(res.logo) };
+        cfg.initials = initialsOf(res.details.name);
+        drawEditors();
+        QC.toast('Copied your details, photo and logo again.');
       } catch (err) { QC.toast(err.message, 'error'); }
     });
   });
 
-  // ---- 6. theme, sections, greeting ----
+  // ---- Page: theme ----
   Object.keys(cfg.themes).forEach(function (key) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -281,38 +291,414 @@
     refresh();
   }
   setTheme(cfg.themes[choices.theme] ? choices.theme : 'simple');
+  // ---- Details: the groups and their editors; Page: the sections visitors can open ----
   var labels = {};
   cfg.sections.forEach(function (s) { labels[s.key] = s.label; });
   var order = (choices.sections || []).slice();
   cfg.sections.forEach(function (s) { if (order.indexOf(s.key) < 0) order.push(s.key); });
   var shown = {};
   (choices.sections || []).forEach(function (k) { shown[k] = true; });
+  var content = JSON.parse(JSON.stringify(cfg.content));
+  function image(src) { return { src: src || '', upload: null, remove: false, busy: false }; }
+  var images = { photo: image(cfg.photo), logo: image(cfg.logo) };
+  var NAMES = { experience: ['position', 'positions'], education: ['school', 'schools'], projects: ['project', 'projects'],
+    certifications: ['certification', 'certifications'], languages: ['language', 'languages'], links: ['link', 'links'], skills: ['skill', 'skills'] };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // the groups in the Details menu, and where each page section is filled in
+  var MENU = [['basics', 'Basics', 'id-card'], ['contact', 'Contact', 'phone'], ['about', 'About me', 'info'], ['experience', 'Experience', 'briefcase'],
+    ['education', 'Education', 'graduation'], ['skills', 'Skills', 'star'], ['projects', 'Projects', 'folder'],
+    ['certifications', 'Certifications', 'award'], ['languages', 'Languages', 'languages'], ['links', 'Links', 'link']];
+  var PANE_OF = { photo: 'basics', work: 'basics', contact: 'contact', about: 'about' };
+  var BASICS = ['name', 'job_title', 'org', 'department', 'bio', 'photo', 'logo'];
+  var CONTACT = ['phone', 'email', 'website', 'street', 'city', 'postal_code', 'region', 'country', 'blood_group'];
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svg(name) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    s.setAttribute('class', 'i i-sm');
+    s.setAttribute('aria-hidden', 'true');
+    u.setAttribute('href', '/assets/images/icons.svg#' + name);
+    s.appendChild(u);
+    return s;
+  }
+  function errorBox(field) {
+    var e = el('p', 'field-error');
+    e.setAttribute('data-error', field);
+    e.hidden = true;
+    return e;
+  }
+  function filled(item) {
+    return Object.keys(item).some(function (k) { return typeof item[k] === 'string' && item[k].trim(); });
+  }
+  function imageSrc(kind) { var m = images[kind]; return m.upload ? m.upload.dataUrl : (m.remove ? '' : m.src); }
+  function val(id) { return ($(id) && $(id).value.trim()) || ''; }
+  function count(key) {
+    return (content[key] || []).filter(function (x) { return key === 'skills' ? String(x).trim() : filled(x); }).length;
+  }
+  function short(text) { return text.length > 50 ? text.slice(0, 50) + '…' : text; }
+  // what a page section holds, in short (the Page tab), or '' when it's empty
+  function summary(key) {
+    if (key === 'photo') return imageSrc('photo') ? 'Your photo' : 'Your initials (no photo)';
+    if (key === 'about') return short(val('d-about') || val('d-bio'));
+    if (key === 'contact') {
+      return [['d-phone', 'phone'], ['d-email', 'email'], ['d-website', 'website']].filter(function (p) { return val(p[0]); })
+        .map(function (p) { return p[1]; }).join(', ');
+    }
+    if (key === 'work') return [val('ac-job-title'), val('d-org')].filter(Boolean).join(' · ');
+    var n = count(key);
+    return n ? n + ' ' + NAMES[key][n === 1 ? 0 : 1] : '';
+  }
+  // the small text under each Details menu item
+  function menuNote(key) {
+    if (key === 'basics') return val('d-name') || 'Name, photo, logo';
+    if (key === 'contact') return summary('contact') || 'Empty';
+    if (key === 'about') return val('d-about') ? 'Written' : 'Empty';
+    var n = count(key);
+    return n ? n + ' ' + NAMES[key][n === 1 ? 0 : 1] : 'Empty';
+  }
+  function refreshNotes() {
+    MENU.forEach(function (m) { var n = document.querySelector('[data-note="' + m[0] + '"]'); if (n) n.textContent = menuNote(m[0]); });
+    order.forEach(function (k) {
+      var s = document.querySelector('[data-summary="' + k + '"]');
+      if (s) { var t = summary(k); s.textContent = t || 'Empty, so visitors don\'t see it'; s.classList.toggle('is-empty', !t); }
+    });
+  }
+
+  // ---- the three tabs ----
+  var TABS = ['details', 'character', 'page'];
+  function showTab(name, focus) {
+    TABS.forEach(function (t) {
+      var on = t === name, tab = $('ac-tab-' + t);
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      $('ac-p-' + t).hidden = !on;
+    });
+    if (focus) $('ac-tab-' + name).focus();
+    try { history.replaceState(null, '', '#' + name); } catch (e) { /* not needed */ }
+  }
+  TABS.forEach(function (t, i) {
+    var tab = $('ac-tab-' + t);
+    tab.addEventListener('click', function () { showTab(t); });
+    tab.addEventListener('keydown', function (e) {
+      var to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      showTab(TABS[(to + TABS.length) % TABS.length], true);
+    });
+  });
+
+  // ---- the Details menu: one group at a time ----
+  function showPane(key, focus) {
+    Array.prototype.forEach.call(document.querySelectorAll('.ac-pane'), function (p) { p.hidden = p.getAttribute('data-pane') !== key; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (b) {
+      if (b.getAttribute('data-menu') === key) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    if (focus) { var h = $('ac-h-' + key); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+  }
+  MENU.forEach(function (m) {
+    var li = el('li'), b = el('button', 'ac-menu-item');
+    b.type = 'button';
+    b.setAttribute('data-menu', m[0]);
+    b.appendChild(svg(m[2]));
+    var t = el('span', 'ac-menu-text');
+    t.appendChild(el('b', '', m[1]));
+    var note = el('small', '', '');
+    note.setAttribute('data-note', m[0]);
+    t.appendChild(note);
+    b.appendChild(t);
+    var dot = el('span', 'ac-menu-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    b.appendChild(dot);
+    b.addEventListener('click', function () { showPane(m[0], true); });
+    li.appendChild(b);
+    $('ac-menu').appendChild(li);
+  });
+  function goTo(key) {           // from a page section in the Page tab to where it's filled in
+    showTab('details');
+    showPane(PANE_OF[key] || key, true);
+    $('ac-p-details').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  // ---- the editors ----
+  function input(kind, value, limit, label) {
+    var e;
+    if (kind === 'multiline') { e = el('textarea', 'textarea'); e.rows = 3; }
+    else { e = el('input', 'input'); e.type = kind === 'url' ? 'url' : 'text'; e.autocomplete = 'off'; }
+    if (kind === 'url') e.placeholder = 'https://';
+    if (kind === 'year') { e.inputMode = 'numeric'; e.maxLength = 4; e.placeholder = 'Year'; }
+    else if (limit) e.maxLength = limit;
+    e.value = value || '';
+    e.setAttribute('aria-label', label);
+    return e;
+  }
+  function itemEditor(section, spec, item, i, box) {
+    var list = content[section], card = el('fieldset', 'ac-item');
+    var head = el('div', 'ac-item-head');
+    head.appendChild(el('legend', '', spec.item + ' ' + (i + 1)));
+    var remove = el('button', 'btn btn-sm btn-ghost', 'Remove');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove ' + spec.item.toLowerCase() + ' ' + (i + 1));
+    remove.addEventListener('click', function () { list.splice(i, 1); listEditor(section, box); changed(); });
+    head.appendChild(remove);
+    card.appendChild(head);
+    var grid = el('div', 'ac-item-grid');
+    spec.fields.forEach(function (f) {
+      var key = f[0], kind = f[1], label = f[2] + (f[4] ? '' : ' (optional)'), id = 'ac-' + section + '-' + i + '-' + key;
+      var field = el('div', 'field' + (kind === 'multiline' ? ' ac-wide' : ''));
+      if (kind === 'bool') {
+        var check = el('label', 'check'), tick = el('input');
+        tick.type = 'checkbox';
+        tick.checked = !!item[key];
+        tick.addEventListener('change', function () { item[key] = tick.checked; listEditor(section, box); });
+        check.appendChild(tick);
+        check.appendChild(el('span', '', f[2]));
+        field.appendChild(check);
+      } else {
+        var lab = el('label', '', label);
+        lab.htmlFor = id;
+        field.appendChild(lab);
+        var control;
+        if (kind === 'period') {
+          control = el('div', 'ac-period');
+          var m = /^(\d{4})(?:-(\d{2}))?$/.exec(item[key] || '') || [], month = el('select', 'select'), year = input('year', m[1], 4, f[2] + ' year');
+          month.id = id;
+          month.setAttribute('aria-label', f[2] + ' month');
+          [''].concat(MONTHS).forEach(function (name, n) {
+            var o = el('option', '', name || 'Month');
+            o.value = n ? (n < 10 ? '0' : '') + n : '';
+            month.appendChild(o);
+          });
+          month.value = m[2] || '';
+          var both = function () { item[key] = year.value.trim() ? year.value.trim() + (month.value ? '-' + month.value : '') : ''; };
+          month.addEventListener('change', both);
+          year.addEventListener('input', both);
+          if (key === 'end' && item.current) { month.disabled = year.disabled = true; }
+          control.appendChild(month);
+          control.appendChild(year);
+        } else if (kind === 'choice') {
+          control = el('select', 'select');
+          control.id = id;
+          [''].concat(cfg.levels).forEach(function (name) { var o = el('option', '', name || 'Choose a level'); o.value = name; control.appendChild(o); });
+          control.value = item[key] || '';
+          control.addEventListener('change', function () { item[key] = control.value; });
+        } else {
+          control = input(kind, item[key], f[3], f[2]);
+          control.id = id;
+          control.addEventListener('input', function () { item[key] = control.value; refreshNotes(); });
+        }
+        field.appendChild(control);
+      }
+      field.appendChild(errorBox(section + '.' + i + '.' + key));
+      grid.appendChild(field);
+    });
+    card.appendChild(grid);
+    return card;
+  }
+  function listEditor(section, box) {
+    var spec = cfg.lists[section], list = content[section];
+    box.textContent = '';
+    if (!list.length) box.appendChild(el('p', 'help ac-empty', 'Nothing here yet, so visitors don\'t see this section. Add your first ' + NAMES[section][0] + '.'));
+    list.forEach(function (item, i) { box.appendChild(itemEditor(section, spec, item, i, box)); });
+    var add = el('button', 'btn btn-sm', '+ Add ' + NAMES[section][0]);
+    add.type = 'button';
+    add.disabled = list.length >= spec.max;
+    add.addEventListener('click', function () {
+      var item = {};
+      spec.fields.forEach(function (f) { item[f[0]] = f[1] === 'bool' ? false : ''; });
+      list.push(item);
+      listEditor(section, box);
+      changed();
+      var first = box.querySelectorAll('.ac-item')[list.length - 1].querySelector('input, select, textarea');
+      if (first) first.focus();
+    });
+    var foot = el('div', 'ac-item-foot');
+    foot.appendChild(add);
+    foot.appendChild(el('span', 'help', list.length + ' of ' + spec.max));
+    box.appendChild(foot);
+    box.appendChild(errorBox(section));
+  }
+  function skillsEditor(box) {
+    box.textContent = '';
+    var tags = el('div', 'tags'), add = el('input');
+    content.skills.forEach(function (skill, i) {
+      var tag = el('span', 'tag'), x = el('button', '', '×');
+      tag.appendChild(el('span', '', skill));
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Remove ' + skill);
+      x.addEventListener('click', function () { content.skills.splice(i, 1); skillsEditor(box); changed(); box.querySelector('input').focus(); });
+      tag.appendChild(x);
+      tags.appendChild(tag);
+    });
+    add.type = 'text';
+    add.id = 'ac-skill-add';
+    add.maxLength = 40;
+    add.autocomplete = 'off';
+    add.placeholder = content.skills.length ? 'Add another skill' : 'For example: Project management';
+    add.setAttribute('aria-label', 'Add a skill');
+    add.disabled = content.skills.length >= cfg.skills_max;
+    var take = function () {
+      var more = false;
+      add.value.split(',').forEach(function (raw) {
+        var s = raw.replace(/\s+/g, ' ').trim();
+        if (s && content.skills.length < cfg.skills_max && !content.skills.some(function (k) { return k.toLowerCase() === s.toLowerCase(); })) {
+          content.skills.push(s); more = true;
+        }
+      });
+      add.value = '';
+      if (more) { skillsEditor(box); changed(); box.querySelector('input').focus(); }
+    };
+    add.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); take(); }
+      else if (e.key === 'Backspace' && !add.value && content.skills.length) { content.skills.pop(); skillsEditor(box); changed(); box.querySelector('input').focus(); }
+    });
+    add.addEventListener('blur', function () { if (add.value.trim()) take(); });
+    tags.appendChild(add);
+    tags.addEventListener('click', function (e) { if (e.target === tags) add.focus(); });
+    box.appendChild(tags);
+    box.appendChild(el('p', 'help', 'Press Enter after each skill. ' + content.skills.length + ' of ' + cfg.skills_max + '.'));
+    box.appendChild(errorBox('skills'));
+  }
+  // the photo or the company logo: a picture, Upload or Change, and Remove
+  function imageEditor(kind, box) {
+    var m = images[kind], logo = kind === 'logo', src = imageSrc(kind), word = logo ? 'logo' : 'photo';
+    box.textContent = '';
+    box.appendChild(el('p', 'ac-label', logo ? 'Company logo' : 'Photo'));
+    var row = el('div', 'ac-photo'), pic = el('div', logo ? 'ac-logo-pic' : 'ac-photo-pic');
+    if (src) { var img = el('img'); img.src = src; img.alt = logo ? 'Your company logo' : 'Your photo'; pic.appendChild(img); }
+    else pic.textContent = logo ? 'No logo' : (cfg.initials && cfg.initials !== '?' ? cfg.initials : '?');
+    row.appendChild(pic);
+    var buttons = el('div', 'ac-photo-buttons'), file = el('input'), choose = el('label', 'btn btn-sm', m.busy ? 'Preparing…' : (src ? 'Change' : 'Upload'));
+    file.type = 'file';
+    file.accept = 'image/jpeg,image/png,image/webp';
+    file.id = 'ac-' + kind + '-file';
+    file.className = 'visually-hidden';
+    choose.htmlFor = file.id;
+    file.addEventListener('change', async function () {
+      var f = file.files && file.files[0];
+      if (!f || m.busy) return;
+      m.busy = true;
+      imageEditor(kind, box);
+      try {
+        m.upload = logo ? await QC.image.processLogo(f, 400) : await QC.image.processPhoto(f);
+        m.remove = false;
+        changed();
+      } catch (err) { QC.toast(err.message || 'This ' + word + ' can\'t be used.', 'error'); }
+      m.busy = false;
+      imageEditor(kind, box);
+    });
+    buttons.appendChild(file);
+    buttons.appendChild(choose);
+    if (src) {
+      var remove = el('button', 'btn btn-sm btn-ghost', 'Remove');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Remove the ' + word);
+      remove.addEventListener('click', function () { m.upload = null; m.remove = true; imageEditor(kind, box); changed(); });
+      buttons.appendChild(remove);
+    }
+    row.appendChild(buttons);
+    box.appendChild(row);
+    box.appendChild(el('p', 'help', logo ? 'On your visiting card and with your work. A PNG with a clear background looks best.'
+      : 'A square photo of your face works best.'));
+    box.appendChild(errorBox(kind));
+  }
+  function drawEditors() {
+    imageEditor('photo', $('ac-photo-box'));
+    imageEditor('logo', $('ac-logo-box'));
+    Object.keys(cfg.lists).forEach(function (k) { listEditor(k, $('ac-ed-' + k)); });
+    skillsEditor($('ac-ed-skills'));
+    refreshNotes();
+  }
+
+  // ---- the Page tab: which sections visitors can open, and their order ----
   function drawSections() {
     var list = $('ac-sections');
     list.textContent = '';
     order.forEach(function (key, i) {
-      var li = document.createElement('li');
-      li.innerHTML = '<label class="check"><input type="checkbox"> <span></span></label><span class="ac-move">' +
-        '<button type="button" class="btn btn-sm btn-ghost btn-icon" data-up>↑</button><button type="button" class="btn btn-sm btn-ghost btn-icon" data-down>↓</button></span>';
-      li.querySelector('span').textContent = labels[key];
-      var box = li.querySelector('input');
+      var li = el('li', 'ac-sec'), check = el('label', 'check ac-sec-name'), box = el('input'), text = el('span');
+      box.type = 'checkbox';
       box.checked = !!shown[key];
-      box.addEventListener('change', function () { shown[key] = box.checked; });
-      var up = li.querySelector('[data-up]'), down = li.querySelector('[data-down]');
+      box.addEventListener('change', function () { shown[key] = box.checked; changed(); });
+      text.appendChild(el('b', '', labels[key]));
+      var sum = el('small', 'ac-sum');
+      sum.setAttribute('data-summary', key);
+      text.appendChild(sum);
+      check.appendChild(box);
+      check.appendChild(text);
+      li.appendChild(check);
+      var tools = el('span', 'ac-move');
+      var edit = el('button', 'btn btn-sm btn-ghost', 'Edit');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', 'Edit ' + labels[key] + ' in Details');
+      edit.addEventListener('click', function () { goTo(key); });
+      var up = el('button', 'btn btn-sm btn-ghost btn-icon', '↑'), down = el('button', 'btn btn-sm btn-ghost btn-icon', '↓');
+      up.type = down.type = 'button';
+      up.setAttribute('data-up', '');
+      down.setAttribute('data-down', '');
       up.setAttribute('aria-label', 'Move ' + labels[key] + ' up');
       down.setAttribute('aria-label', 'Move ' + labels[key] + ' down');
       up.disabled = i === 0;
       down.disabled = i === order.length - 1;
-      up.addEventListener('click', function () { order.splice(i - 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i - 1].querySelector('[data-up]').focus(); });
-      down.addEventListener('click', function () { order.splice(i + 1, 0, order.splice(i, 1)[0]); drawSections(); list.children[i + 1].querySelector('[data-down]').focus(); });
+      up.addEventListener('click', function () { order.splice(i - 1, 0, order.splice(i, 1)[0]); drawSections(); changed(); list.children[i - 1].querySelector('[data-up]').focus(); });
+      down.addEventListener('click', function () { order.splice(i + 1, 0, order.splice(i, 1)[0]); drawSections(); changed(); list.children[i + 1].querySelector('[data-down]').focus(); });
+      tools.appendChild(edit);
+      tools.appendChild(up);
+      tools.appendChild(down);
+      li.appendChild(tools);
       list.appendChild(li);
     });
+    refreshNotes();
   }
   drawSections();
+  drawEditors();
   $('ac-greeting').value = choices.greeting || '';
   $('ac-listed').checked = !!choices.listed;
 
-  // ---- 7. link and own address ----
+  // ---- unsaved changes ----
+  var dirty = false;
+  function changed() {
+    dirty = true;
+    $('ac-dirty').hidden = false;
+    refreshNotes();
+  }
+  document.querySelector('.ac-choices').addEventListener('input', function (e) {
+    if (e.target.id !== 'ac-job-search' && e.target.id !== 'ac-address' && e.target.id !== 'ac-skill-add' && e.target.type !== 'file') changed();
+  });
+  document.querySelector('.ac-choices').addEventListener('change', function (e) {
+    if (e.target.tagName === 'SELECT' && e.target.id !== 'ac-copy-from') changed();
+  });
+  document.querySelector('.ac').addEventListener('click', function (e) {
+    if (e.target.closest('.ac-swatch, [data-gender], .ac-theme, .ac-results button, #ac-surprise, #ac-match')) changed();
+  });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // a save error: show the tab and the group it's in, with a red dot in the menu
+  function openFor(field) {
+    var key = String(field || '').split('.')[0];
+    if (key === 'gender') { showTab('character'); return; }
+    if (['greeting', 'sections', 'address', 'listed', 'theme'].indexOf(key) >= 0) { showTab('page'); return; }
+    var group = BASICS.indexOf(key) >= 0 ? 'basics' : CONTACT.indexOf(key) >= 0 ? 'contact' : key;
+    var item = document.querySelector('[data-menu="' + group + '"]');
+    if (!item) return;
+    showTab('details');
+    showPane(group);
+    item.classList.add('has-error');
+  }
+  function clearDots() {
+    Array.prototype.forEach.call(document.querySelectorAll('.ac-menu-item.has-error'), function (b) { b.classList.remove('has-error'); });
+  }
+
+  // first: the Page tab for #link (from the share page) or #page; the Character tab until male or female is chosen
+  var start = location.hash.replace('#', '');
+  showPane('basics');
+  showTab(start === 'link' ? 'page' : TABS.indexOf(start) >= 0 ? start : look.gender ? 'details' : 'character');
+  if (start === 'link') setTimeout(function () { $('link').scrollIntoView({ block: 'start' }); }, 0);
+
+  // ---- Page: link and own address ----
   $('ac-address').value = cfg.address;
   $('ac-address-remove').hidden = !cfg.address;
   $('ac-link-copy').addEventListener('click', function () {
@@ -352,12 +738,15 @@
     var button = this, error = $('ac-error');
     QC.busy(button, async function () {
       QC.clearErrors(document);
+      clearDots();
       error.hidden = true;
       if (!look.gender) {
+        openFor('gender');
         fieldErr('gender', 'Choose male or female.');
         $('ac-h-gender').scrollIntoView({ block: 'center' });
         return;
       }
+      if (images.photo.busy || images.logo.busy) { QC.toast('Please wait until the picture is ready.', 'error'); return; }
       var details = {};
       Array.prototype.forEach.call(document.querySelectorAll('[data-detail]'), function (el) { details[el.getAttribute('data-detail')] = el.value; });
       choices.job_title = $('ac-job-title').value;
@@ -365,7 +754,18 @@
       choices.listed = $('ac-listed').checked;
       choices.sections = order.filter(function (k) { return shown[k]; });
       try {
-        var res = await QC.api('PUT', '/api/alive/' + cfg.code, { details: details, look: full(), choices: choices, job_query: jobQuery });
+        var body = { details: details, content: content, look: full(), choices: choices, job_query: jobQuery };
+        if (images.photo.upload) body.photo = images.photo.upload.base64;
+        else if (images.photo.remove) body.remove_photo = true;
+        if (images.logo.upload) body.logo = images.logo.upload.dataUrl;
+        else if (images.logo.remove) body.remove_logo = true;
+        var res = await QC.api('PUT', '/api/alive/' + cfg.code, body);
+        images = { photo: image(res.photo), logo: image(res.logo) };
+        cfg.initials = initialsOf(details.name);
+        imageEditor('photo', $('ac-photo-box'));
+        imageEditor('logo', $('ac-logo-box'));
+        dirty = false;
+        $('ac-dirty').hidden = true;
         if (character) {
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/still', { png: character.snapshot() }); } catch (e) { /* the sample picture stays */ }
           try { await QC.api('PUT', '/api/alive/' + cfg.code + '/preview', { jpeg: previewPicture() }); } catch (e) { /* the still picture is used */ }
@@ -375,8 +775,12 @@
         QC.toast('Saved. Your Animated Profile is up to date.');
         setLink(res.link);
       } catch (err) {
-        if (err.field && document.querySelector('[data-error="' + err.field + '"]')) fieldErr(err.field, err.message);
-        else { error.textContent = err.message; error.hidden = false; }
+        openFor(err.field);
+        if (err.field && document.querySelector('[data-error="' + err.field + '"]')) {
+          fieldErr(err.field, err.message);
+          var box = document.querySelector('[data-error="' + err.field + '"]');
+          (box.closest('.field') || box).scrollIntoView({ block: 'center' });
+        } else { error.textContent = err.message; error.hidden = false; }
       }
     });
   });
