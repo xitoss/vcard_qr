@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, animated_icon %}
 {% extends "base.html" %}
 {% block title %}Animated Profile · Softcard{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ asset('css/alive-creator.css') }}">{% endblock %}
@@ -29,7 +29,7 @@
   <ul class="event-list mt-2" id="alive-list">
     {% for a in items %}
     <li class="card event-row" data-code="{{ a.code }}" data-link="{{ a.links.link }}">
-      <div class="job-logo-box" aria-hidden="true">{{ icon("smartphone") }}</div>
+      <div class="job-logo-box" aria-hidden="true">{{ animated_icon() }}</div>
       <div class="event-main">
         <h2><a href="{{ a.links.self }}" target="_blank" rel="noopener">{{ a.data.name or "Your Animated Profile" }}</a>
           {% if premium %}<span class="badge badge-ok">Live</span>{% else %}<span class="badge badge-warn">Out of energy</span>{% endif %}</h2>
@@ -41,8 +41,8 @@
         {% endif %}
       </div>
       <div class="event-do">
-        {% if premium %}<a class="btn btn-sm" href="/dashboard/alive/{{ a.code }}">{{ icon("edit", "i-sm") }} Change</a>
-        <a class="btn btn-sm" href="/dashboard/alive/{{ a.code }}/share">{{ icon("share", "i-sm") }} Share</a>{% endif %}
+        {% if premium %}<a class="btn btn-sm" href="/dashboard/animated-profile/{{ a.code }}">{{ icon("edit", "i-sm") }} Change</a>
+        <a class="btn btn-sm" href="/dashboard/animated-profile/{{ a.code }}/share">{{ icon("share", "i-sm") }} Share</a>{% endif %}
         <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link">{{ icon("copy", "i-sm") }}</button>
         <a class="btn btn-sm btn-ghost btn-icon" href="{{ a.links.self }}" target="_blank" rel="noopener" title="Open" aria-label="Open your Animated Profile">{{ icon("external", "i-sm") }}</a>
         <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete your Animated Profile">{{ icon("trash", "i-sm") }}</button>

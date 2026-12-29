@@ -61,7 +61,10 @@
       {% endfor %}
     </ul>
   </nav>
+  {# No Softcard branding on pages people pay for: only on the sample, and while Premium has ended (out of energy) #}
+  {% if links.self == '/sample' or mode == 'tired' %}
   <footer class="alive-foot"><a href="/">{{ 'Sample Animated Profile · ' if links.self == '/sample' }}Make your own with Softcard</a></footer>
+  {% endif %}
 </section>
 
 <main class="alive-detail" id="alive-detail" hidden>

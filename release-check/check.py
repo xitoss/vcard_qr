@@ -140,7 +140,7 @@ def profiles(c):
     page = u.page
     c.visit(u, "Dashboard (empty)", "/dashboard")
     c.visit(u, "Profiles (empty)", "/dashboard/profiles")
-    c.visit(u, "Animated Profile (Basic: asks for Premium)", "/dashboard/alive")
+    c.visit(u, "Animated Profile (Basic: asks for Premium)", "/dashboard/animated-profile")
 
     def create():
         page.goto(SITE + "/dashboard/new")
@@ -490,13 +490,13 @@ def premium(c):
 def animated(c, u):
     c.section("Animated Profile (Premium)")
     page = u.page
-    c.visit(u, "Animated Profile (none yet)", "/dashboard/alive")
+    c.visit(u, "Animated Profile (none yet)", "/dashboard/animated-profile")
     found = {}
 
     def create():
-        page.goto(SITE + "/dashboard/alive")
+        page.goto(SITE + "/dashboard/animated-profile")
         page.click("#alive-new button[type=submit]")
-        page.wait_for_url("**/dashboard/alive/*", timeout=15000)
+        page.wait_for_url("**/dashboard/animated-profile/*", timeout=15000)
         found["code"] = page.url.rstrip("/").rsplit("/", 1)[-1]
         page.click("[data-gender=female]")
         page.wait_for_timeout(1500)
@@ -508,10 +508,10 @@ def animated(c, u):
     if not c.step(u, "Make an Animated Profile", create):
         return
     code = found["code"]
-    c.visit(u, "Animated Profile creator", "/dashboard/alive/" + code)
-    c.visit(u, "Share: QR code", "/dashboard/alive/%s/share" % code)
-    c.visit(u, "Share: visiting card", "/dashboard/alive/%s/share?show=card#card" % code)   # a new address, so the page loads again
-    c.visit(u, "Animated Profile (with statistics)", "/dashboard/alive")
+    c.visit(u, "Animated Profile creator", "/dashboard/animated-profile/" + code)
+    c.visit(u, "Share: QR code", "/dashboard/animated-profile/%s/share" % code)
+    c.visit(u, "Share: visiting card", "/dashboard/animated-profile/%s/share?show=card#card" % code)   # a new address, so the page loads again
+    c.visit(u, "Animated Profile (with statistics)", "/dashboard/animated-profile")
     c.visit(c.state["guest"], "The Animated Profile, as a visitor", "/a/" + code)
     c.visit(c.state["guest"], "Its plain view", "/a/%s?view=plain" % code)
 

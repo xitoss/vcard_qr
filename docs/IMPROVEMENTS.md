@@ -1425,6 +1425,7 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 | W5 (done) | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
 | W6 (done) | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
 | W6.1 (done) | Terminal, Lab, Stadium and Space themes | A screenshot of each |
+| W6.2 | The Animated Profile card as a real visiting card (the 11 card designs with the owner's details; on the back the character with "Scan the code to visit my Animated Profile"); Department, Address and Blood group in the creator; /dashboard/animated-profile (old addresses redirect); an animated sidebar icon | A screenshot of every card design |
 | W7 | After launch: the other 61 characters and more themes, chosen from job searches with no match | A screenshot of each |
 
 #### W.12 Tests

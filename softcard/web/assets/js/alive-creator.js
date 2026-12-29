@@ -1,5 +1,5 @@
 /*
- * Softcard - the alive profile creator (/dashboard/alive/<code>), with a live 3D preview.
+ * Softcard - the alive profile creator (/dashboard/animated-profile/<code>), with a live 3D preview.
  *
  * Rules (plan W.3):
  *   - Male or female: nothing is chosen at first, and it's never guessed.

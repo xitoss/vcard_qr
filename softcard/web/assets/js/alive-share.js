@@ -1,5 +1,5 @@
 /*
- * Softcard - share an alive profile (/dashboard/alive/<code>/share).
+ * Softcard - share an alive profile (/dashboard/animated-profile/<code>/share).
  *
  * QR code: the custom design (colours, shapes, logo), saved with
  * PUT /api/alive/<code>/qr-design. The code holds the alive link.
@@ -73,20 +73,11 @@
   }
 
   // ------------------------------------------------------------ the visiting card
-  var A = null, picture = null;      // picture: the character waving, on a transparent canvas
-  var back = ['#eef9f6', '#d5f0ea', '#c4e8df'], dark = false;   // dark: Terminal and Space, with light text
-
-  function text(ctx, value, x, y, o) {
-    var size = o.size;
-    ctx.font = (o.weight || 400) + ' ' + size + 'px ' + FONT;
-    while (o.maxW && size > (o.min || 12) && ctx.measureText(value).width > o.maxW) {
-      size -= 1;
-      ctx.font = (o.weight || 400) + ' ' + size + 'px ' + FONT;
-    }
-    ctx.fillStyle = o.color;
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(value, x, y, o.maxW || undefined);
-  }
+  // The card designs of normal profiles (card-designs.js), with the details of the Animated Profile;
+  // its codes open the Animated Profile. On the back, the character stands beside the large code, with a speech box.
+  var A = null, picture = null;      // picture: the character waving, on a transparent canvas (3 x 4)
+  var card = cfg.card, images = {};
+  var BUBBLE = 'Scan the code to visit my Animated Profile';
   function lines(ctx, value, maxW) {
     var out = [], line = '';
     value.split(/\s+/).forEach(function (word) {
@@ -96,90 +87,70 @@
     if (line) out.push(line);
     return out;
   }
-  function gradient(ctx, colours, x0, y0, x1, y1) {
-    var g = ctx.createLinearGradient(x0, y0, x1, y1);
-    colours.forEach(function (c, i) { g.addColorStop(i / (colours.length - 1), c); });
-    return g;
-  }
-  function qrTile(ctx, x, y, size, pad) {
-    ctx.save();
-    ctx.shadowColor = 'rgba(15,23,42,.14)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 4;
-    D.roundRect(ctx, x - pad, y - pad, size + 2 * pad, size + 2 * pad, 18);
-    ctx.fillStyle = S.normalize(design).bg;
-    ctx.fill();
-    ctx.restore();
-    S.drawSync(ctx, x, y, size, cfg.link, design, { level: 'Q' }, logo);
-  }
 
-  function front(ctx) {
-    var a = cfg.accent;
-    ctx.fillStyle = gradient(ctx, back, 0, 0, 0, H);
-    ctx.fillRect(0, 0, W, H);
-    // the character: a soft shadow, then the picture, standing on the bottom edge
+  function load(src) {
+    if (!src) return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { resolve(null); };
+      img.src = src;
+    });
+  }
+  function options() {
+    return { card: Object.assign({}, card, { qr_design: design }), photo: images.photo, brand: null, qrLogo: logo,
+             back: 'profile', backText: '' };
+  }
+  function character(ctx, x, y, w) {
+    if (!picture) return;
+    var h = w * 4 / 3;
     ctx.save();
-    ctx.fillStyle = 'rgba(15,23,42,.12)';
+    ctx.fillStyle = 'rgba(15,23,42,.16)';
     ctx.beginPath();
-    ctx.ellipse(215, 566, 120, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + w / 2, y + h * 0.93, w * 0.3, w * 0.06, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    if (picture) ctx.drawImage(picture, 5, 92, 420, 560);
-    // the speech box, its tail pointing at the character's head
-    var bx = 400, by = 46, bw = W - bx - 44;
-    ctx.font = '600 30px ' + FONT;
-    var hello = lines(ctx, 'Hi, I\'m ' + (cfg.name || 'Your Name') + '. Scan me to say hello!', bw - 56).slice(0, 3);
-    var bh = 44 + hello.length * 40;
+    ctx.drawImage(picture, x, y, w, h);
+  }
+  function bubble(ctx, x, y, w) {
+    ctx.font = '600 22px ' + FONT;
+    var said = lines(ctx, BUBBLE, w - 40), h = 28 + said.length * 28;
     ctx.save();
-    ctx.shadowColor = 'rgba(15,23,42,.12)';
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetY = 6;
-    D.roundRect(ctx, bx, by, bw, bh, 28);
+    ctx.shadowColor = 'rgba(15,23,42,.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 3;
+    D.roundRect(ctx, x, y, w, h, 20);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(bx + 2, by + bh - 52);
-    ctx.lineTo(bx - 34, by + bh - 6);
-    ctx.lineTo(bx + 40, by + bh - 2);
+    ctx.beginPath();                                   // the tail, pointing right at the character
+    ctx.moveTo(x + w - 2, y + h - 34);
+    ctx.lineTo(x + w + 26, y + h - 6);
+    ctx.lineTo(x + w - 30, y + h - 2);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+    ctx.strokeStyle = 'rgba(15,23,42,.08)';
+    ctx.lineWidth = 1.5;
+    D.roundRect(ctx, x, y, w, h, 20);
+    ctx.stroke();
     ctx.fillStyle = '#0f172a';
-    hello.forEach(function (l, i) { ctx.fillText(l, bx + 28, by + 58 + i * 40); });
-    // name and job title, beside the code
-    var q = 176, qx = W - q - 54, qy = H - q - 54, tx = 430, maxW = qx - tx - 40;
-    text(ctx, cfg.name || 'Your Name', tx, 392, { size: 44, weight: 800, min: 24, maxW: maxW, color: dark ? '#f8fafc' : '#0f172a' });
-    if (cfg.title) text(ctx, cfg.title, tx, 434, { size: 25, weight: 600, min: 15, maxW: maxW, color: dark ? a.line : a.main });
-    if (cfg.org) text(ctx, cfg.org, tx, 470, { size: 21, min: 14, maxW: maxW, color: dark ? '#cbd5e1' : '#475569' });
-    text(ctx, cfg.shown, tx, 548, { size: 18, weight: 600, min: 12, maxW: maxW, color: dark ? '#e2e8f0' : '#334155' });
-    qrTile(ctx, qx, qy, q, 12);
+    said.forEach(function (l, i) { ctx.fillText(l, x + 20, y + 40 + i * 28); });
   }
-
-  function backSide(ctx) {
-    var a = cfg.accent;
-    ctx.fillStyle = gradient(ctx, [a.main, a.deep], 0, 0, W, H);
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(255,255,255,.07)';
-    ctx.beginPath();
-    ctx.arc(W - 90, 70, 230, 0, Math.PI * 2);
-    ctx.fill();
-    var q = 300, qx = 110, qy = (H - q) / 2;
-    qrTile(ctx, qx, qy, q, 20);
-    var tx = qx + q + 80, maxW = W - tx - 60;
-    text(ctx, 'Meet my', tx, 236, { size: 34, weight: 600, maxW: maxW, color: 'rgba(255,255,255,.85)' });
-    text(ctx, 'Animated Profile', tx, 290, { size: 50, weight: 800, min: 26, maxW: maxW, color: '#ffffff' });
-    text(ctx, 'Scan the code and say hello.', tx, 344, { size: 23, min: 14, maxW: maxW, color: 'rgba(255,255,255,.9)' });
-    text(ctx, cfg.shown, tx, 400, { size: 20, weight: 600, min: 12, maxW: maxW, color: '#ffffff' });
+  function draw(ctx, which, key) {
+    key = key || style;
+    D.draw(ctx, key, which, options());
+    if (which === 'back') {
+      // the large code is on the right (card-designs.js drawBack): the character just left of it
+      bubble(ctx, 84, 330, 360);
+      character(ctx, 452, 352, 128);
+    }
   }
-
-  function draw(ctx, which) { if (which === 'back') backSide(ctx); else front(ctx); }
-
-  function side(canvas, which, scale) {
+  function side(canvas, which, scale, key) {
     canvas.width = W * scale;
     canvas.height = H * scale;
     var ctx = canvas.getContext('2d');
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    draw(ctx, which);
+    draw(ctx, which, key);
     return canvas;
   }
   function combined() {
@@ -216,12 +187,31 @@
   function renderCard() {
     side($('card-front'), 'front', SCALE);
     side($('card-back'), 'back', SCALE);
+    document.querySelectorAll('[data-card-thumb]').forEach(function (c) { side(c, 'front', 0.3, c.getAttribute('data-card-thumb')); });
   }
   async function image(which) {
-    if (which === 'print') return { blob: await QC.cardPdf(draw), name: cfg.file + '-alive-card-print.pdf' };
+    if (which === 'print') return { blob: await QC.cardPdf(function (ctx, w) { draw(ctx, w); }), name: cfg.file + '-animated-card-print.pdf' };
     var canvas = which === 'both' ? combined() : side(document.createElement('canvas'), which, SCALE);
-    return { blob: await toBlob(canvas), name: cfg.file + '-alive-card' + (which === 'both' ? '' : '-' + which) + '.png' };
+    return { blob: await toBlob(canvas), name: cfg.file + '-animated-card' + (which === 'both' ? '' : '-' + which) + '.png' };
   }
+
+  // the design, remembered in this browser
+  var STYLE_KEY = 'softcard.animatedCardStyle', style;
+  (function () {
+    var radios = Array.prototype.slice.call(document.querySelectorAll('[name="card-style"]')), saved = null;
+    try { saved = localStorage.getItem(STYLE_KEY); } catch (e) { /* private mode */ }
+    var pick = radios.filter(function (r) { return r.value === saved; })[0] ||
+      radios.filter(function (r) { return r.hasAttribute('data-default'); })[0] || radios[0];
+    pick.checked = true;
+    style = pick.value;
+    radios.forEach(function (r) {
+      r.addEventListener('change', function () {
+        style = r.value;
+        try { localStorage.setItem(STYLE_KEY, style); } catch (e) { /* private mode */ }
+        renderCard();
+      });
+    });
+  })();
 
   // The character, once: a hidden 3D scene, one picture at print size, then it's closed.
   async function takePicture() {
@@ -236,8 +226,6 @@
     try {
       var m = await Promise.all([import(cfg.three), import(cfg.scene)]);
       A = m[1];
-      back = (A.THEMES[cfg.theme] || A.THEMES.simple).back;
-      dark = !!(A.THEMES[cfg.theme] || {}).dark;
       var c = await A.start(m[0], box, { look: cfg.look, urls: cfg.models, still: true, capture: { width: 900, height: 1200 } });
       box.appendChild(c.canvas);
       picture = c.snapshot({ width: 900, height: 1200, move: 'hi', bare: true, canvas: true });
@@ -278,11 +266,11 @@
 
   renderQr();
   renderCard();
-  Promise.all([loadLogo(), takePicture().catch(function () {
+  Promise.all([loadLogo(), load(card.photo).then(function (img) { images.photo = img; }), takePicture().catch(function () {
     $('card-wait').textContent = 'Your character couldn\'t be drawn in this browser, so the card shows without it.';
     return 'failed';
   })]).then(function (r) {
-    if (r[1] !== 'failed') $('card-wait').hidden = true;
+    if (r[2] !== 'failed') $('card-wait').hidden = true;
     renderCard();
     buttons.forEach(function (b) { b.disabled = false; });
   });

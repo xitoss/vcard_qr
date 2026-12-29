@@ -13,9 +13,9 @@ When the owner's Premium ends, the page is "out of energy": no details, a tired 
   GET    /a/<key>/still.webp            the still picture of the character, made by the creator
   GET    /a/<key>/preview.jpg           the link preview picture (WhatsApp, social media), made by the creator
   POST   /a/<key>/wish                  "Wish me luck", once per visitor per day
-  GET    /dashboard/alive               the owner's alive profile, or what Basic users see
-  GET    /dashboard/alive/<code>        the creator (Premium)
-  GET    /dashboard/alive/<code>/share  share it: the alive QR code, the link and the alive visiting card
+  GET    /dashboard/animated-profile               the owner's alive profile, or what Basic users see
+  GET    /dashboard/animated-profile/<code>        the creator (Premium)
+  GET    /dashboard/animated-profile/<code>/share  share it: the alive QR code, the link and the alive visiting card
   GET    /api/alive/jobs?q=             job search for the creator (alive_jobs.py)
   POST   /api/alive                     make one {from: profile slug or ""}
   PUT    /api/alive/<code>              save {details, look, choices, job_query}
@@ -45,8 +45,8 @@ from psycopg.types.json import Jsonb
 from . import alive_jobs, alive_lines, repo, usage
 from .addresses import validate_address
 from .auth import api_error, api_login_required, base_url, client_ip, current_user, db, limited, login_required
-from .profile_schema import THEMES as COLOURS, display_url, format_period, initials, validate_profile, visible_profile
-from .profiles import BOT_RE
+from .profile_schema import BLOOD_GROUPS, THEMES as COLOURS, display_url, full_address, format_period, initials, validate_profile, visible_profile
+from .profiles import BOT_RE, CARD_DESIGNS
 from .qr_design import validate_design
 from .validation import ValidationError, check_text, normalize_text
 from .vcard import build_vcard, file_slug
@@ -442,6 +442,13 @@ def _allowed(user: Dict[str, Any]) -> int:
 
 
 @bp.get("/dashboard/alive")
+@bp.get("/dashboard/alive/<path:rest>")
+def old_address(rest: str = ""):
+    """The first addresses of these pages, before they were called Animated Profile."""
+    return redirect("/dashboard/animated-profile" + ("/" + rest if rest else ""), 301)
+
+
+@bp.get("/dashboard/animated-profile")
 @login_required
 def dashboard():
     user = current_user()
@@ -450,7 +457,7 @@ def dashboard():
                            allowed=_allowed(user), profiles=repo.list_profiles(db(), user["id"]))
 
 
-@bp.get("/dashboard/alive/<code>")
+@bp.get("/dashboard/animated-profile/<code>")
 @login_required
 def creator(code: str):
     user = current_user()
@@ -458,7 +465,7 @@ def creator(code: str):
     if not row:
         abort(404)
     if not user["plan_info"]["premium"]:
-        return redirect("/dashboard/alive")
+        return redirect("/dashboard/animated-profile")
     d = visible_profile(row["data"], True)
     config = {
         "code": row["code"], "links": _links(row), "address": row["address"] or "",
@@ -474,10 +481,10 @@ def creator(code: str):
         "theme_for": {c: suggested_theme(c) for c in alive_jobs.CHARACTERS},
         "source_accent": d["accent"] if row["source_slug"] else "",
     }
-    return render_template("app/alive_edit.html", row=row, config=config)
+    return render_template("app/alive_edit.html", row=row, config=config, blood_groups=BLOOD_GROUPS)
 
 
-@bp.get("/dashboard/alive/<code>/share")
+@bp.get("/dashboard/animated-profile/<code>/share")
 @login_required
 def share(code: str):
     """The alive QR code, the link and the alive visiting card (drawn in the browser)."""
@@ -486,7 +493,7 @@ def share(code: str):
     if not row:
         abort(404)
     if not user["plan_info"]["premium"]:
-        return redirect("/dashboard/alive")
+        return redirect("/dashboard/animated-profile")
     d, choices, look = row["data"], row["choices"] or {}, row["look"] or {}
     links = _links(row)
     accent = choices.get("accent") if choices.get("accent") in COLOURS else "teal"
@@ -503,12 +510,22 @@ def share(code: str):
         "models": {m: asset_path("alive/chars/%s.glb" % m) for m in ALL_MODELS},
         "model": asset_path(_model(look, choices.get("character", "general"))),
     }
-    return render_template("app/alive_share.html", row=row, config=config, links=links)
+    # The visiting card: the card designs of normal profiles, with these details; its codes open the Animated Profile.
+    config["card"] = {
+        "name": d.get("name", ""), "initials": initials(d.get("name", "")), "title": config["title"], "org": d.get("org", ""),
+        "department": d.get("department", ""), "org_reg": "", "accent": accent,
+        "phone": d.get("phone", ""), "email": d.get("email", ""), "website": display_url(d.get("website", "")),
+        "address": full_address(d), "blood_group": d.get("blood_group", ""),
+        "url": links["link"], "link": links["link"], "photo": links["photo"] if row["has_photo"] else "", "logo": "",
+        "file": config["file"], "qr_design": row["qr_design"] or {}, "contact": "",
+    }
+    return render_template("app/alive_share.html", row=row, config=config, links=links, card_designs=CARD_DESIGNS)
 
 
 # ------------------------------------------------------------ the creator's API
 
-DETAIL_KEYS = ("name", "title", "org", "bio", "about", "phone", "email", "website", "city", "country")
+DETAIL_KEYS = ("name", "title", "org", "department", "bio", "about", "phone", "email", "website", "street", "city",
+               "postal_code", "region", "country", "blood_group")
 
 
 def _default_choices(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -551,7 +568,7 @@ def api_create():
     db().run("INSERT INTO alive_profiles (user_id, code, source_slug, data, look, choices, photo) VALUES (%s, %s, %s, %s, '{}', %s, %s)",
              (user["id"], code, source, Jsonb(data), Jsonb(_default_choices(data)), photo))
     current_app.logger.info("user %s made alive profile %s", user["id"], code)
-    return jsonify(code=code, edit="/dashboard/alive/%s" % code)
+    return jsonify(code=code, edit="/dashboard/animated-profile/%s" % code)
 
 
 def clean_look(raw: Any) -> Dict[str, Any]:

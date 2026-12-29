@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, animated_icon %}
 {% extends "base.html" %}
 {% block title %}Softcard · Digital business card, events and invitations{% endblock %}
 {% block description %}Create a free digital business card with a QR code, print-ready visiting cards, private event pages with a guest list, and live invitations for weddings, birthdays, parties and business.{% endblock %}
@@ -91,7 +91,7 @@
       <p>Start with your business card. When you need it, the same account gives you event pages and invitations, each with its own private link and QR code.</p>
     </div>
     <div class="all-in-one" data-rv-group>
-      <a class="aio aio-wide" href="#animated"><span class="aio-icon">{{ icon("smartphone") }}</span><b>Animated Profile <em class="badge badge-ok">New</em></b><small>A 3D character, chosen for your job, introduces you and shows your details. With Premium.</small></a>
+      <a class="aio aio-wide" href="#animated"><span class="aio-icon">{{ animated_icon() }}</span><b>Animated Profile <em class="badge badge-ok">New</em></b><small>A 3D character, chosen for your job, introduces you and shows your details. With Premium.</small></a>
       <a class="aio" href="#designs"><span class="aio-icon">{{ icon("id-card") }}</span><b>Profiles</b><small>A page about you, with a one-tap "Save contact" button.</small></a>
       <a class="aio" href="#cards"><span class="aio-icon">{{ icon("printer") }}</span><b>Visiting cards</b><small>Ready for the print shop, with your QR code on it.</small></a>
       <a class="aio" href="#contacts"><span class="aio-icon">{{ icon("users") }}</span><b>Contacts</b><small>People you meet share their details with you.</small></a>
