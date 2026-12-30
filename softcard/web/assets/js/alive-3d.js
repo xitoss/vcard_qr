@@ -33,9 +33,13 @@ export var HEADS = {
 // Colour areas on each head. HAIR (200) is hair that shares its area with the eyes in the pack;
 // it is split off when the head loads (splitHair), so it can be recoloured and hidden by the hijab.
 var HAIR = 200;
+// Three faces come with glasses (glasses: frame and lenses) or a beard (beard: the hair area below the eyes) in the
+// pack. They are left out, so the Glasses and Beard choices work the same on every face (alive.py OWN_EXTRAS keeps
+// them on for looks saved before those choices).
+var BEARD = 201;
 var HEAD = {
-  male_a: { skin: 61, hair: [HAIR], mixed: 49 }, male_b: { skin: 63, hair: [59] }, male_d: { skin: 63, hair: [59] },
-  male_e: { skin: 63, hair: [61] }, male_f: { skin: 59, hair: [HAIR], mixed: 49 },
+  male_a: { skin: 61, hair: [HAIR], mixed: 49, glasses: [55, 57] }, male_b: { skin: 63, hair: [59], beard: 59 },
+  male_d: { skin: 63, hair: [59] }, male_e: { skin: 63, hair: [61], glasses: [55, 57] }, male_f: { skin: 59, hair: [HAIR], mixed: 49 },
   female_a: { skin: 61, hair: [HAIR], mixed: 49 }, female_b: { skin: 63, hair: [59], band: [37] },
   female_c: { skin: 59, hair: [51], band: [41] }, female_d: { skin: 63, hair: [59, 57] },
   female_e: { skin: 63, hair: [HAIR], mixed: 49 }, female_f: { skin: 63, hair: [61, 59], band: [47] }
@@ -1858,6 +1862,7 @@ export async function start(T, box, opts) {
     if (head && head !== ownHead) head.parent.remove(head);
     ownHead.visible = mesh === ownHead;
     splitHair(mesh, HEAD[name]);
+    trimOwn(mesh, HEAD[name]);
     head = mesh;
     headName = name;
   }
@@ -1900,9 +1905,8 @@ export async function start(T, box, opts) {
     if (seat) seat.traverse(function (m) { if (m.userData.colour) m.material.color.set(colour); });
     if (extras) bones.head.remove(extras);
     extras = shapes.group();
-    var own = OWN_EXTRAS[headName] || {};   // some faces in the pack already have them
-    if (GLASSES.indexOf(look.glasses) >= 0 && !own.glasses) extras.add(glasses(shapes, look.glasses));
-    if (look.gender !== 'female' && BEARDS.indexOf(look.beard) >= 0 && !own.beard) extras.add(beard(shapes, look.beard, look.hair || '#3a2a22'));
+    if (GLASSES.indexOf(look.glasses) >= 0) extras.add(glasses(shapes, look.glasses));
+    if (look.gender !== 'female' && BEARDS.indexOf(look.beard) >= 0) extras.add(beard(shapes, look.beard, look.hair || naturalHair(T, head, HEAD[headName])));
     if (look.hearing && !cloth) extras.add(hearingAids(shapes));
     bones.head.add(extras);
     card.children[1].material.color.set(colour);
@@ -2508,6 +2512,30 @@ function cut(mesh, list, line, skin) {
   mesh.geometry.setIndex(out);
 }
 
+// the face's own hair colour (the average of its hair area), for a beard when no hair colour is chosen
+function naturalHair(T, mesh, info) {
+  var cells = mesh.geometry.attributes._cell, baked = mesh.userData.baked, sum = [0, 0, 0], n = 0;
+  for (var i = 0; i < cells.count; i++) {
+    if ((info.hair || []).indexOf(cells.getX(i)) < 0) continue;
+    sum[0] += baked[i * 3]; sum[1] += baked[i * 3 + 1]; sum[2] += baked[i * 3 + 2]; n++;
+  }
+  return n ? new T.Color().setRGB(sum[0] / n, sum[1] / n, sum[2] / n) : '#3a2a22';
+}
+// the pack's own glasses and beard (HEAD glasses, beard) are left out, once per head mesh
+function trimOwn(mesh, info) {
+  if (mesh.userData.trimmed) return;
+  mesh.userData.trimmed = true;
+  var gone = (info.glasses || []).slice();
+  if (info.beard != null) {
+    // area 49 is the eyes and the mouth: the beard is the hair below its middle, on the front of the head
+    var p = mesh.geometry.attributes.position, cells = mesh.geometry.attributes._cell, top = -9, bottom = 9, i;
+    for (i = 0; i < p.count; i++) if (cells.getX(i) === 49) { top = Math.max(top, p.getY(i)); bottom = Math.min(bottom, p.getY(i)); }
+    var line = (top + bottom) / 2;
+    for (i = 0; i < p.count; i++) if (cells.getX(i) === info.beard && p.getY(i) < line && p.getZ(i) > 0) cells.setX(i, BEARD);
+    gone.push(BEARD);
+  }
+  if (gone.length) leaveOut(mesh, gone);
+}
 // leave out for good the triangles of colour areas a body shouldn't show ('area' or 'area:t/a/l', as in paint)
 function leaveOut(mesh, list) {
   var all = mesh.userData.index, cells = mesh.geometry.attributes._cell, part = mesh.userData.part, out = [];
@@ -2646,8 +2674,6 @@ function makeSeat(s, kind) {
 
 // ---- things on the head: glasses, a beard, hearing aids (on the head bone, like the hats) ----
 export var GLASSES = ['glasses', 'sunglasses'];
-// faces that come with their own glasses or beard: the extra isn't added on top
-export var OWN_EXTRAS = { male_a: { glasses: true }, male_b: { beard: true } };
 export var BEARDS = ['short', 'full'];
 var FACE = { eyes: 0.165, front: 0.162, ear: 0.205 };
 function glasses(s, kind) {

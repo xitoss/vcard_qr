@@ -6936,7 +6936,14 @@ class AliveOwner(HttpTestCase):
                          ("sofa", False, "sunglasses", "", True))              # no beard on a female character
         look = alive.clean_look({"gender": "male", "seat": "throne", "glasses": "monocle", "beard": "short"})
         self.assertEqual((look["seat"], look["glasses"], look["beard"], look["hearing"]), ("", "", "short", False))
+        # faces with the pack's own glasses or beard: looks saved before the choices keep them, new choices win
+        self.assertEqual(alive.worn({"gender": "male", "head": "male_a"})["glasses"], "glasses")
+        self.assertEqual(alive.worn({"gender": "male", "head": "male_e", "glasses": ""})["glasses"], "")
+        self.assertEqual(alive.worn({"gender": "male", "head": "male_b"})["beard"], "full")
+        self.assertNotIn("glasses", alive.worn({"gender": "male", "head": "male_d"}))
         js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        for head, own in alive.OWN_EXTRAS.items():                             # the 3D leaves the pack's ones out
+            self.assertRegex(js, r"%s: \{[^}]*%s: " % (head, next(iter(own))))
         for name, values in (("SEATS", alive.SEATS), ("GLASSES", alive.GLASSES), ("BEARDS", alive.BEARDS)):
             listed = re.search(r"export var %s = \[([^\]]*)\]" % name, js).group(1)
             self.assertEqual(re.findall(r"'(\w+)'", listed), list(values), name)
