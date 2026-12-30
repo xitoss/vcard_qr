@@ -14,7 +14,8 @@
  * came from, so an area (skin, hair, top, trousers, shoes) can be recoloured. Any head works on any
  * body: the head is bound to the body's bones with the head's own inverse bind matrices.
  *
- * look: { character, gender, head, skin (0-5), hair, hijab (a colour or ''), wheelchair, colour, outfit, theme }
+ * look: { character, gender, head, skin (0-5), hair, hijab (a colour or ''), seat ('' standing, or SEATS; the older
+ *         wheelchair: true is the wheelchair), glasses, beard (male), hearing, colour, outfit, theme }
  */
 
 // Skin tones, lightest first. One setting colours the head, neck and hands together.
@@ -1862,8 +1863,7 @@ export async function start(T, box, opts) {
   }
 
   var shapes = helpers(T);
-  var chair = wheelchair(shapes);
-  root.add(chair);
+  var seat = null, seatKind = '', extras = null;
   var card = contactCard(shapes);
   card.visible = false;
   root.add(card);
@@ -1889,8 +1889,22 @@ export async function start(T, box, opts) {
     cut(head, cloth || hat ? HEAD[headName].hair : [], cloth ? 0 : HAT_LINE, HEAD[headName].skin);
     if (hijab) { hijab.parent.remove(hijab); hijab = null; }
     if (cloth) { hijab = wrap(shapes, cloth); bones.head.add(hijab); }
-    chair.visible = !!look.wheelchair;
+    // the seat (or none: standing), and glasses, a beard and hearing aids on the head
     var colour = look.colour || '#14b8a6';
+    if (seatOf(look) !== seatKind) {
+      if (seat) root.remove(seat);
+      seatKind = seatOf(look);
+      seat = seatKind ? makeSeat(shapes, seatKind) : null;
+      if (seat) root.add(seat);
+    }
+    if (seat) seat.traverse(function (m) { if (m.userData.colour) m.material.color.set(colour); });
+    if (extras) bones.head.remove(extras);
+    extras = shapes.group();
+    var own = OWN_EXTRAS[headName] || {};   // some faces in the pack already have them
+    if (GLASSES.indexOf(look.glasses) >= 0 && !own.glasses) extras.add(glasses(shapes, look.glasses));
+    if (look.gender !== 'female' && BEARDS.indexOf(look.beard) >= 0 && !own.beard) extras.add(beard(shapes, look.beard, look.hair || '#3a2a22'));
+    if (look.hearing && !cloth) extras.add(hearingAids(shapes));
+    bones.head.add(extras);
     card.children[1].material.color.set(colour);
     coloured.forEach(function (m) { m.material.color.set(colour); });
   }
@@ -1907,7 +1921,8 @@ export async function start(T, box, opts) {
   var move = 'idle', side = 'right', time = 0, t0 = 0, eased = {}, turned = 0, worked = false;
   function pose(dt) {
     var seated = move === 'tired';
-    var clipName = look.wheelchair ? 'wheelchair-sit' : seated ? 'sit' : 'idle';
+    var sitting = !!seatOf(look);
+    var clipName = sitting ? 'wheelchair-sit' : seated ? 'sit' : 'idle';
     for (var n in clips) if (n === clipName) clips[n].play(); else clips[n].stop();
     mixer.update(still ? 0.5 : dt);
 
@@ -1959,7 +1974,7 @@ export async function start(T, box, opts) {
       ['x', 'y', 'z'].forEach(function (a) { e[a] += (pair[1][a] - e[a]) * k; });
       bones[pair[0]].rotation.set(e.x, e.y, e.z);
     });
-    gltf.scene.position.y = (look.wheelchair ? 0.1 : seated ? 0.06 : 0) + (still || look.wheelchair ? 0 : o.jump);
+    gltf.scene.position.y = (sitting ? 0.1 : seated ? 0.06 : 0) + (still || sitting ? 0 : o.jump);
     turned += (o.turn - turned) * k;
     root.rotation.y = -0.12 + turned;
     if (!still && move !== 'tired' && move !== 'card' && move !== 'point' && t > (move === 'work' ? 6 : 4)) move = 'idle';
@@ -2586,6 +2601,82 @@ function helpers(T) {
     ring: function (r, t) { return new T.TorusGeometry(r, t, 10, 36); },
     ball: function (r) { return new T.SphereGeometry(r, 24, 16); }
   };
+}
+
+// ---- seats: the character sits in the wheelchair pose on each (the seat's top is at the wheelchair's height) ----
+export var SEATS = ['wheelchair', 'sofa', 'office', 'beanbag'];
+function seatOf(look) { return SEATS.indexOf(look.seat) >= 0 ? look.seat : look.wheelchair ? 'wheelchair' : ''; }
+function makeSeat(s, kind) {
+  if (kind === 'wheelchair') return wheelchair(s);
+  var g = s.group();
+  if (kind === 'sofa') {
+    var wood = '#7c5a3a';
+    s.add(g, s.box(0.66, 0.08, 0.34, 0.02), '#e5e7eb', 0, 0.07, -0.04).userData.colour = true;
+    s.add(g, s.box(0.27, 0.045, 0.28, 0.02), '#f8fafc', -0.14, 0.13, -0.02);
+    s.add(g, s.box(0.27, 0.045, 0.28, 0.02), '#f8fafc', 0.14, 0.13, -0.02);
+    s.add(g, s.box(0.66, 0.26, 0.09, 0.03), '#e5e7eb', 0, 0.24, -0.19).userData.colour = true;
+    [-1, 1].forEach(function (x) {
+      s.add(g, s.box(0.07, 0.2, 0.34, 0.03), '#e5e7eb', x * 0.33, 0.15, -0.04).userData.colour = true;
+      [-0.17, 0.09].forEach(function (z) { s.add(g, s.box(0.03, 0.04, 0.03, 0.006), wood, x * 0.3, 0.02, z); });
+    });
+  } else if (kind === 'office') {
+    var dark = '#2b2f3a', metal = '#9aa3b2';
+    s.add(g, s.box(0.3, 0.04, 0.28, 0.02), dark, 0, 0.125, -0.02);
+    s.add(g, s.box(0.4, 0.42, 0.05, 0.05), dark, 0, 0.42, -0.2);
+    s.add(g, s.box(0.04, 0.12, 0.02, 0.006), metal, 0, 0.17, -0.18);
+    s.add(g, s.cylinder(0.016, 0.016, 0.08, 12), metal, 0, 0.07, -0.02);
+    for (var i = 0; i < 5; i++) {
+      var a = i * Math.PI * 2 / 5 + 0.3, leg = s.group();
+      s.add(leg, s.box(0.15, 0.016, 0.022, 0.006), dark, 0.075, 0, 0);
+      s.add(leg, s.ball(0.016), dark, 0.15, -0.012, 0);
+      leg.position.set(0, 0.028, -0.02); leg.rotation.y = a;
+      g.add(leg);
+    }
+    [-1, 1].forEach(function (x) {
+      s.add(g, s.box(0.02, 0.1, 0.02, 0.006), metal, x * 0.2, 0.19, -0.04);
+      s.add(g, s.box(0.04, 0.022, 0.16, 0.008), dark, x * 0.2, 0.245, -0.02);
+    });
+  } else if (kind === 'beanbag') {
+    s.add(g, s.ball(0.26), '#e5e7eb', 0, 0.035, -0.02).scale.set(1.15, 0.42, 1.05);
+    s.add(g, s.ball(0.22), '#e5e7eb', 0, 0.2, -0.18).scale.set(1.45, 1.05, 0.6);
+    g.children.forEach(function (m) { m.userData.colour = true; });
+  }
+  return g;
+}
+
+// ---- things on the head: glasses, a beard, hearing aids (on the head bone, like the hats) ----
+export var GLASSES = ['glasses', 'sunglasses'];
+// faces that come with their own glasses or beard: the extra isn't added on top
+export var OWN_EXTRAS = { male_a: { glasses: true }, male_b: { beard: true } };
+export var BEARDS = ['short', 'full'];
+var FACE = { eyes: 0.165, front: 0.162, ear: 0.205 };
+function glasses(s, kind) {
+  var g = s.group(), frame = kind === 'sunglasses' ? '#111827' : '#1f2937';
+  [-1, 1].forEach(function (x) {
+    s.add(g, s.box(0.105, 0.075, 0.01, 0.014), frame, x * 0.075, 0, 0);
+    var lens = s.add(g, s.box(0.085, 0.055, 0.012, 0.01), kind === 'sunglasses' ? '#0f172a' : '#e0f2fe', x * 0.075, 0, 0.002);
+    if (kind !== 'sunglasses') { lens.material.transparent = true; lens.material.opacity = 0.35; }
+    else { lens.material.roughness = 0.25; lens.material.metalness = 0.3; }
+    s.add(g, s.box(0.01, 0.012, 0.17, 0.004), frame, x * 0.152, 0.012, -0.085);
+  });
+  s.add(g, s.box(0.04, 0.012, 0.01, 0.004), frame, 0, 0.012, 0);
+  g.position.set(0, FACE.eyes, FACE.front + 0.008);
+  return g;
+}
+function beard(s, kind, colour) {
+  var g = s.group(), full = kind === 'full';
+  s.add(g, s.box(0.3, full ? 0.075 : 0.04, 0.03, 0.012), colour, 0, full ? 0.035 : 0.02, FACE.front);
+  [-1, 1].forEach(function (x) { s.add(g, s.box(0.035, full ? 0.13 : 0.1, 0.03, 0.01), colour, x * 0.145, full ? 0.08 : 0.07, FACE.front - 0.005); });
+  if (full) s.add(g, s.box(0.1, 0.022, 0.025, 0.008), colour, 0, 0.098, FACE.front + 0.004);
+  return g;
+}
+function hearingAids(s) {
+  var g = s.group();
+  [-1, 1].forEach(function (x) {
+    s.add(g, s.box(0.022, 0.06, 0.03, 0.01), '#7c8aa0', x * (FACE.ear - 0.002), 0.185, -0.07, 0.3);
+    s.add(g, s.cylinder(0.004, 0.004, 0.05, 6), '#5b677a', x * (FACE.ear + 0.002), 0.165, -0.04, 1.2);
+  });
+  return g;
 }
 
 function wheelchair(s) {

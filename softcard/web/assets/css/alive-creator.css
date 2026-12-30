@@ -40,7 +40,8 @@
 .ac-browse-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .ac-chip { padding: 6px 10px; border: 1px solid #dbe4ee; border-radius: 999px; background: #f8fafc; font: inherit; font-size: 14px; color: inherit; cursor: pointer; }
 .ac-chip:hover, .ac-chip:focus-visible { background: #f1f5f9; border-color: #94a3b8; }
-.ac-chip[aria-pressed="true"] { background: var(--brand-700, #115e59); border-color: var(--brand-700, #115e59); color: #fff; }
+.ac-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-chip[aria-pressed="true"], .ac-chip[aria-checked="true"] { background: var(--brand-700, #115e59); border-color: var(--brand-700, #115e59); color: #fff; }
 .ac-copy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ac-copy .select { flex: 1 1 200px; }
 .ac-two { display: grid; gap: 0 12px; }

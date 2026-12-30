@@ -5,9 +5,10 @@
  *
  * Rules (plan W.3):
  *   - Male or female: nothing is chosen at first, and it's never guessed.
- *   - "Surprise me" changes only the face, hair and colours, never gender, job, skin tone, hijab or wheelchair.
- *   - Changing the job keeps the face, hair, skin tone, hijab and wheelchair.
- *   - Changing gender keeps the job, skin tone, wheelchair and outfit colour.
+ *   - "Surprise me" changes only the face, hair and colours, never gender, job, skin tone, hijab, seat, glasses,
+ *     beard or hearing aids.
+ *   - Changing the job keeps the face, hair, skin tone, hijab, seat, glasses, beard and hearing aids.
+ *   - Changing gender keeps the job, skin tone, seat, glasses, hearing aids and outfit colour.
  * Save sends the details and choices, then a still picture of the character (shown before the 3D loads).
  */
 (function () {
@@ -18,7 +19,11 @@
   var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var HIJAB_COLOURS = ['#e4d6f7', '#1f2937', '#f5f0e6', '#0f766e', '#be123c', '#1d4ed8', '#b45309', '#6b7280'];
 
-  var look = Object.assign({ skin: 2, hair: '', outfit: '', hijab: '', wheelchair: false }, cfg.look || {});
+  var look = Object.assign({ skin: 2, hair: '', outfit: '', hijab: '', wheelchair: false, seat: '', glasses: '', beard: '', hearing: false }, cfg.look || {});
+  if (!look.seat && look.wheelchair) look.seat = 'wheelchair';   // saved before the seat choice
+  var SEAT_NAMES = [['', 'Standing'], ['wheelchair', 'Wheelchair'], ['sofa', 'Sofa'], ['office', 'Office chair'], ['beanbag', 'Bean bag']];
+  var GLASSES_NAMES = [['', 'None'], ['glasses', 'Glasses'], ['sunglasses', 'Sunglasses']];
+  var BEARD_NAMES = [['', 'None'], ['short', 'Short'], ['full', 'Full']];
   var choices = Object.assign({}, cfg.choices);
   var jobQuery = '';
   var T = null, A = null, character = null, starting = null;
@@ -136,6 +141,20 @@
       box.appendChild(b);
     });
   }
+  // a row of named choices, one chosen (seat, glasses, beard)
+  function options(box, list, current, pick) {
+    box.textContent = '';
+    list.forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ac-chip';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(o[0] === (current || '')));
+      b.textContent = o[1];
+      b.addEventListener('click', function () { pick(o[0]); refresh(); });
+      box.appendChild(b);
+    });
+  }
   function drawSwatches() {
     var heads = cfg.heads[look.gender] || [];
     $('ac-heads').closest('.card-body').classList.toggle('is-off', !look.gender);
@@ -155,7 +174,11 @@
     $('ac-hijab-box').hidden = look.gender !== 'female';
     $('ac-hijab').checked = !!look.hijab;
     $('ac-hijab-colours-box').hidden = !look.hijab;
-    $('ac-wheelchair').checked = !!look.wheelchair;
+    options($('ac-seat'), SEAT_NAMES, look.seat, function (v) { look.seat = v; look.wheelchair = v === 'wheelchair'; });
+    options($('ac-glasses'), GLASSES_NAMES, look.glasses, function (v) { look.glasses = v; });
+    options($('ac-beard'), BEARD_NAMES, look.beard, function (v) { look.beard = v; });
+    $('ac-beard-box').hidden = look.gender !== 'male';
+    $('ac-hearing').checked = !!look.hearing;
     Array.prototype.forEach.call(document.querySelectorAll('[data-gender]'), function (b) {
       b.setAttribute('aria-checked', String(b.getAttribute('data-gender') === look.gender));
     });
@@ -169,6 +192,7 @@
       look.gender = g;
       look.head = cfg.heads[g][0];
       if (g !== 'female') look.hijab = '';
+      if (g !== 'male') look.beard = '';
       look.hair = '';
       drawSwatches();
       restart();
@@ -308,7 +332,7 @@
 
   // ---- 3. face and hair ----
   $('ac-hijab').addEventListener('change', function () { look.hijab = this.checked ? (look.hijab || HIJAB_COLOURS[0]) : ''; refresh(); });
-  $('ac-wheelchair').addEventListener('change', function () { look.wheelchair = this.checked; refresh(); });
+  $('ac-hearing').addEventListener('change', function () { look.hearing = this.checked; refresh(); });
   $('ac-surprise').addEventListener('click', function () {
     var any = function (list) { return list[Math.floor(Math.random() * list.length)]; };
     look.head = any(cfg.heads[look.gender]);

@@ -6926,6 +6926,28 @@ class AliveOwner(HttpTestCase):
         body.update(over)
         return self.client.put("/api/alive/" + code, json=body)
 
+    def test_seats_and_extras(self):
+        from softcard import alive
+        old = alive.clean_look({"gender": "female", "wheelchair": True})          # saved before the seat choice
+        self.assertEqual((old["seat"], old["wheelchair"]), ("wheelchair", True))
+        look = alive.clean_look({"gender": "female", "seat": "sofa", "wheelchair": True, "glasses": "sunglasses",
+                                 "beard": "full", "hearing": True})
+        self.assertEqual((look["seat"], look["wheelchair"], look["glasses"], look["beard"], look["hearing"]),
+                         ("sofa", False, "sunglasses", "", True))              # no beard on a female character
+        look = alive.clean_look({"gender": "male", "seat": "throne", "glasses": "monocle", "beard": "short"})
+        self.assertEqual((look["seat"], look["glasses"], look["beard"], look["hearing"]), ("", "", "short", False))
+        js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        for name, values in (("SEATS", alive.SEATS), ("GLASSES", alive.GLASSES), ("BEARDS", alive.BEARDS)):
+            listed = re.search(r"export var %s = \[([^\]]*)\]" % name, js).group(1)
+            self.assertEqual(re.findall(r"'(\w+)'", listed), list(values), name)
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        r = self.save(code, look={"gender": "male", "head": "male_d", "skin": 1, "seat": "office", "glasses": "glasses",
+                                  "beard": "short", "hearing": True})
+        self.assertEqual(r.status_code, 200, r.json)
+        saved = self.db().one("SELECT look FROM alive_profiles WHERE code = %s", (code,))["look"]
+        self.assertEqual((saved["seat"], saved["glasses"], saved["beard"], saved["hearing"]), ("office", "glasses", "short", True))
+
     def test_sections_and_photo_in_the_creator(self):
         self.set_plan("ada@example.com", "premium")
         code = self.make().json["code"]

@@ -60,6 +60,10 @@ bp = Blueprint("alive", __name__)
 # police cap with a badge.
 HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
          "female": ["female_b", "female_a", "female_c", "female_d", "female_e", "female_f"]}
+# What the character sits on ('' is standing), and the extras on the head (alive-3d.js SEATS, GLASSES, BEARDS)
+SEATS = ("wheelchair", "sofa", "office", "beanbag")
+GLASSES = ("glasses", "sunglasses")
+BEARDS = ("short", "full")
 # Where the character stands (plan W.4): key -> (name, the page colour for the browser bar). alive-3d.js
 # THEMES makes the floor and the things around the character, alive.css the background.
 THEMES = {"simple": "Simple", "office": "Office", "park": "Park", "terminal": "Terminal", "lab": "Lab",
@@ -615,7 +619,13 @@ def clean_look(raw: Any) -> Dict[str, Any]:
         out[key] = value if HEX.match(value) else ""
     hijab = str(raw.get("hijab") or "").lower()
     out["hijab"] = hijab if gender == "female" and HEX.match(hijab) else ""
-    out["wheelchair"] = bool(raw.get("wheelchair"))
+    # the seat ('' is standing); older looks only have wheelchair: true
+    seat = raw.get("seat") if raw.get("seat") in SEATS else ("wheelchair" if raw.get("wheelchair") else "")
+    out["seat"] = seat
+    out["wheelchair"] = seat == "wheelchair"
+    out["glasses"] = raw.get("glasses") if raw.get("glasses") in GLASSES else ""
+    out["beard"] = raw.get("beard") if gender == "male" and raw.get("beard") in BEARDS else ""
+    out["hearing"] = bool(raw.get("hearing"))
     return out
 
 
