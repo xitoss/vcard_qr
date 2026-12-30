@@ -38,7 +38,7 @@ var HAIR = 200;
 // them on for looks saved before those choices).
 var BEARD = 201;
 var HEAD = {
-  male_a: { skin: 61, hair: [HAIR], mixed: 49, glasses: [55, 57] }, male_b: { skin: 63, hair: [59], beard: 59 },
+  male_a: { skin: 61, hair: [HAIR], mixed: 49, glasses: [55, 57] }, male_b: { skin: 63, hair: [59], beard: 59, earpiece: [55] },
   male_d: { skin: 63, hair: [59] }, male_e: { skin: 63, hair: [61], glasses: [55, 57] }, male_f: { skin: 59, hair: [HAIR], mixed: 49 },
   female_a: { skin: 61, hair: [HAIR], mixed: 49 }, female_b: { skin: 63, hair: [59], band: [37] },
   female_c: { skin: 59, hair: [51], band: [41] }, female_d: { skin: 63, hair: [59, 57] },
@@ -2525,7 +2525,7 @@ function naturalHair(T, mesh, info) {
 function trimOwn(mesh, info) {
   if (mesh.userData.trimmed) return;
   mesh.userData.trimmed = true;
-  var gone = (info.glasses || []).slice();
+  var gone = (info.glasses || []).concat(info.earpiece || []);
   if (info.beard != null) {
     // area 49 is the eyes and the mouth: the beard is the hair below its middle, on the front of the head
     var p = mesh.geometry.attributes.position, cells = mesh.geometry.attributes._cell, top = -9, bottom = 9, i;
