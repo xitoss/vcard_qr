@@ -7,7 +7,7 @@
   <div class="page-head">
     <a class="crumbs" href="/dashboard/profiles">{{ icon("chevron-left", "i-sm") }} My profiles</a>
     <h1>Share {{ profile.name or profile.label }}</h1>
-    <p>Everything you need to hand out this profile: the QR code, the link, a visiting card and an email signature. They open your profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>. Only the contact QR code has fixed details.</p>
+    <p>Everything you need to hand out this profile: the QR code, the link, a visiting card, an email signature and an NFC card. They open your profile, so they stay up to date when you <a href="{{ profile.edit }}">edit it</a>. Only the contact QR code has fixed details.</p>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Share options">
@@ -15,6 +15,7 @@
     <button type="button" role="tab" class="tab" id="tab-link" data-tab="link" aria-controls="panel-link" aria-selected="false" tabindex="-1">{{ icon("link", "i-sm") }} Link</button>
     <button type="button" role="tab" class="tab" id="tab-card" data-tab="card" aria-controls="panel-card" aria-selected="false" tabindex="-1">{{ icon("id-card", "i-sm") }} Visiting card</button>
     <button type="button" role="tab" class="tab" id="tab-signature" data-tab="signature" aria-controls="panel-signature" aria-selected="false" tabindex="-1">{{ icon("mail", "i-sm") }} Email signature</button>
+    <button type="button" role="tab" class="tab" id="tab-nfc" data-tab="nfc" aria-controls="panel-nfc" aria-selected="false" tabindex="-1">{{ icon("nfc", "i-sm") }} NFC card</button>
     {% if wallet %}<button type="button" role="tab" class="tab" id="tab-wallet" data-tab="wallet" aria-controls="panel-wallet" aria-selected="false" tabindex="-1">{{ icon("smartphone", "i-sm") }} Wallet</button>{% endif %}
   </div>
 
@@ -240,6 +241,52 @@
     </div>
   </section>
 
+  {# ------------------------------------------------------------ NFC card #}
+  <section class="tab-panel" id="panel-nfc" role="tabpanel" aria-labelledby="tab-nfc" data-url="{{ profile.url }}" hidden>
+    <div class="nfc-grid">
+      <section class="card" aria-labelledby="nfc-title">
+        <div class="card-head"><h2 id="nfc-title">Write an NFC card</h2></div>
+        <div class="card-body stack">
+          <p>An NFC card has a small chip inside. When someone taps it on their phone, this profile opens, with no app and no code to scan.</p>
+          <ul class="ticks">
+            <li>{{ icon("check") }} The card holds only the link, so it stays up to date when you edit the profile</li>
+            <li>{{ icon("check") }} Opens on iPhones and on Android phones with NFC switched on</li>
+            <li>{{ icon("check") }} Can be written again with another profile at any time</li>
+          </ul>
+          <div><p class="address-label">Link to write</p>
+            <div class="link-box"><code>{{ profile.url }}</code><button type="button" class="btn btn-sm" data-copy="{{ profile.url }}">{{ icon("copy", "i-sm") }} Copy</button></div>
+            <p class="help">The permanent link: it never changes, even if your own address does.</p></div>
+          <div class="nfc-wait" id="nfc-wait" hidden><span class="nfc-pulse" aria-hidden="true">{{ icon("nfc") }}</span><span>Hold the card flat against the back of your phone, near the camera, until it says it's done.</span></div>
+          <div id="nfc-write-box" hidden>
+            <button type="button" class="btn btn-primary btn-block" id="nfc-write">{{ icon("nfc") }} Write to NFC card</button>
+            <button type="button" class="btn btn-block mt-2" id="nfc-cancel" hidden>{{ icon("x") }} Cancel</button>
+          </div>
+          <div class="alert" id="nfc-status" role="status" hidden></div>
+          <div class="note-box" id="nfc-no-write">{{ icon("info") }}<span>This browser can't write NFC cards. Open this page in <strong>Chrome on an Android phone</strong>, or follow the steps for your device.</span></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="nfc-how-title">
+        <div class="card-head"><h2 id="nfc-how-title">Other ways to write it</h2></div>
+        <div class="card-body stack">
+          <div><h3 class="nfc-h">iPhone</h3>
+            <ol class="nfc-steps">
+              <li>Copy the link above.</li>
+              <li>Install the free app <strong>NFC Tools</strong> from the App Store.</li>
+              <li>Tap <strong>Write</strong>, then <strong>Add a record</strong>, then <strong>URL / URI</strong>, and paste the link.</li>
+              <li>Tap <strong>Write</strong> and hold the card to the top of the iPhone.</li>
+            </ol></div>
+          <div><h3 class="nfc-h">Computer</h3>
+            <p>No browser can write NFC cards. With a USB card writer (such as the ACR122U) and <strong>NFC Tools for PC</strong>, add a URL record with the link and write it. This is quicker when you prepare many cards.</p></div>
+          <div><h3 class="nfc-h">Which cards work</h3>
+            <p><strong>NTAG213</strong>, <strong>NTAG215</strong> or <strong>NTAG216</strong> cards, stickers and key rings. MIFARE Classic 1K cards don't open on iPhones. A metal surface behind the chip can stop it from working.</p></div>
+          <div><h3 class="nfc-h">Locking</h3>
+            <p>Softcard never locks a card, and you don't need to: the link stays the same when you edit the profile. Only lock it in another app if you're sure, because a locked card can't be written again.</p></div>
+        </div>
+      </section>
+    </div>
+  </section>
+
   {# -------------------------------------------------------------- wallet #}
   {% if wallet %}
   <section class="tab-panel" id="panel-wallet" role="tabpanel" aria-labelledby="tab-wallet" hidden>
@@ -278,5 +325,6 @@
 <script src="{{ asset('js/card.js') }}"></script>
 <script src="{{ asset('js/signature.js') }}"></script>
 <script src="{{ asset('js/share.js') }}"></script>
+<script src="{{ asset('js/nfc.js') }}"></script>
 <script src="{{ asset('js/address.js') }}"></script>
 {% endblock %}
