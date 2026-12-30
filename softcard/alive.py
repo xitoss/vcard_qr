@@ -491,6 +491,8 @@ def creator(code: str):
         "models": {m: asset_path("alive/chars/%s.glb" % m) for m in ALL_MODELS},
         "shown": {c: alive_jobs.resolve(c) for c in alive_jobs.CHARACTERS},
         "names": {c: v[0] for c, v in alive_jobs.CHARACTERS.items()},
+        # every character under its group, for "Browse all jobs"
+        "groups": [[name, [c for c, v in alive_jobs.CHARACTERS.items() if v[1] == g]] for g, (name, _) in alive_jobs.GROUPS.items()],
         "theme_for": {c: suggested_theme(c) for c in alive_jobs.CHARACTERS},
         "source_accent": d["accent"] if row["source_slug"] else "",
         "content": {k: d[k] for k in CONTENT_KEYS}, "lists": LIST_SPECS, "levels": LANGUAGE_LEVELS, "skills_max": SKILLS_MAX,

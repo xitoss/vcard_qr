@@ -7069,6 +7069,10 @@ class AliveOwner(HttpTestCase):
         cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/animated-profile/" + code).get_data(as_text=True), re.S).group(1))
         self.assertEqual(cfg["shown"]["nurse"], "nurse")                # every job has its own character since W7
         self.assertEqual(cfg["theme_for"]["nurse"], "lab")
+        from softcard import alive_jobs
+        listed = [c for _, ids in cfg["groups"] for c in ids]               # "Browse all jobs": every character once
+        self.assertEqual(sorted(listed), sorted(alive_jobs.CHARACTERS))
+        self.assertEqual(len(cfg["groups"]), len(alive_jobs.GROUPS))
         self.assertIn("male_c", cfg["models"])
         self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_job_misses")["n"], 0)
 

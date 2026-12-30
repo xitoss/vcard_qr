@@ -29,6 +29,18 @@
 .ac-results button:hover, .ac-results button:focus-visible { background: #f1f5f9; }
 .ac-results span { color: #64748b; font-size: 14px; }
 .ac-none { padding: 8px 10px; color: #475569; }
+.ac-none .ac-keep { display: block; width: auto; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--brand-200, #b7d6d4); border-radius: 10px; background: #f0fdfa; color: var(--brand-700, #115e59); font-weight: 600; }
+/* Browse all jobs: the groups and their characters as chips; two columns when there is room */
+.ac-browse-toggle { display: inline-block; width: auto; margin-top: 8px; text-align: left; font-weight: 600; }
+.ac-browse { margin-top: 8px; padding: 12px; border: 1px solid #dbe4ee; border-radius: 14px; background: #fff; max-height: 420px; overflow-y: auto; container-type: inline-size; }
+.ac-browse-note { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: #f0fdfa; color: #115e59; font-size: 14px; }
+.ac-browse-groups { display: grid; gap: 12px; }
+@container (min-width: 560px) { .ac-browse-groups { grid-template-columns: 1fr 1fr; } }
+.ac-browse-group h3 { margin: 0 0 6px; font-size: 14px; color: #475569; font-weight: 600; }
+.ac-browse-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-chip { padding: 6px 10px; border: 1px solid #dbe4ee; border-radius: 999px; background: #f8fafc; font: inherit; font-size: 14px; color: inherit; cursor: pointer; }
+.ac-chip:hover, .ac-chip:focus-visible { background: #f1f5f9; border-color: #94a3b8; }
+.ac-chip[aria-pressed="true"] { background: var(--brand-700, #115e59); border-color: var(--brand-700, #115e59); color: #fff; }
 .ac-copy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ac-copy .select { flex: 1 1 200px; }
 .ac-two { display: grid; gap: 0 12px; }
