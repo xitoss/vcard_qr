@@ -14,7 +14,8 @@
  * came from, so an area (skin, hair, top, trousers, shoes) can be recoloured. Any head works on any
  * body: the head is bound to the body's bones with the head's own inverse bind matrices.
  *
- * look: { character, gender, head, skin (0-5), hair, hijab (a colour or ''), wheelchair, colour, outfit, theme }
+ * look: { character, gender, head, skin (0-5), hair, hijab (a colour or ''), seat ('' standing, or SEATS; the older
+ *         wheelchair: true is the wheelchair), glasses, beard (male), hearing, colour, outfit, theme }
  */
 
 // Skin tones, lightest first. One setting colours the head, neck and hands together.
@@ -32,9 +33,13 @@ export var HEADS = {
 // Colour areas on each head. HAIR (200) is hair that shares its area with the eyes in the pack;
 // it is split off when the head loads (splitHair), so it can be recoloured and hidden by the hijab.
 var HAIR = 200;
+// Three faces come with glasses (glasses: frame and lenses) or a beard (beard: the hair area below the eyes) in the
+// pack. They are left out, so the Glasses and Beard choices work the same on every face (alive.py OWN_EXTRAS keeps
+// them on for looks saved before those choices).
+var BEARD = 201;
 var HEAD = {
-  male_a: { skin: 61, hair: [HAIR], mixed: 49 }, male_b: { skin: 63, hair: [59] }, male_d: { skin: 63, hair: [59] },
-  male_e: { skin: 63, hair: [61] }, male_f: { skin: 59, hair: [HAIR], mixed: 49 },
+  male_a: { skin: 61, hair: [HAIR], mixed: 49, glasses: [55, 57] }, male_b: { skin: 63, hair: [59], beard: 59, earpiece: [55] },
+  male_d: { skin: 63, hair: [59] }, male_e: { skin: 63, hair: [61], glasses: [55, 57] }, male_f: { skin: 59, hair: [HAIR], mixed: 49 },
   female_a: { skin: 61, hair: [HAIR], mixed: 49 }, female_b: { skin: 63, hair: [59], band: [37] },
   female_c: { skin: 59, hair: [51], band: [41] }, female_d: { skin: 63, hair: [59, 57] },
   female_e: { skin: 63, hair: [HAIR], mixed: 49 }, female_f: { skin: 63, hair: [61, 59], band: [47] }
@@ -1857,13 +1862,13 @@ export async function start(T, box, opts) {
     if (head && head !== ownHead) head.parent.remove(head);
     ownHead.visible = mesh === ownHead;
     splitHair(mesh, HEAD[name]);
+    trimOwn(mesh, HEAD[name]);
     head = mesh;
     headName = name;
   }
 
   var shapes = helpers(T);
-  var chair = wheelchair(shapes);
-  root.add(chair);
+  var seat = null, seatKind = '', extras = null;
   var card = contactCard(shapes);
   card.visible = false;
   root.add(card);
@@ -1889,8 +1894,21 @@ export async function start(T, box, opts) {
     cut(head, cloth || hat ? HEAD[headName].hair : [], cloth ? 0 : HAT_LINE, HEAD[headName].skin);
     if (hijab) { hijab.parent.remove(hijab); hijab = null; }
     if (cloth) { hijab = wrap(shapes, cloth); bones.head.add(hijab); }
-    chair.visible = !!look.wheelchair;
+    // the seat (or none: standing), and glasses, a beard and hearing aids on the head
     var colour = look.colour || '#14b8a6';
+    if (seatOf(look) !== seatKind) {
+      if (seat) root.remove(seat);
+      seatKind = seatOf(look);
+      seat = seatKind ? makeSeat(shapes, seatKind) : null;
+      if (seat) root.add(seat);
+    }
+    if (seat) seat.traverse(function (m) { if (m.userData.colour) m.material.color.set(colour); });
+    if (extras) bones.head.remove(extras);
+    extras = shapes.group();
+    if (GLASSES.indexOf(look.glasses) >= 0) extras.add(glasses(shapes, look.glasses));
+    if (look.gender !== 'female' && BEARDS.indexOf(look.beard) >= 0) extras.add(beard(shapes, look.beard, look.hair || naturalHair(T, head, HEAD[headName])));
+    if (look.hearing && !cloth) extras.add(hearingAids(shapes));
+    bones.head.add(extras);
     card.children[1].material.color.set(colour);
     coloured.forEach(function (m) { m.material.color.set(colour); });
   }
@@ -1907,7 +1925,8 @@ export async function start(T, box, opts) {
   var move = 'idle', side = 'right', time = 0, t0 = 0, eased = {}, turned = 0, worked = false;
   function pose(dt) {
     var seated = move === 'tired';
-    var clipName = look.wheelchair ? 'wheelchair-sit' : seated ? 'sit' : 'idle';
+    var sitting = !!seatOf(look);
+    var clipName = sitting ? 'wheelchair-sit' : seated ? 'sit' : 'idle';
     for (var n in clips) if (n === clipName) clips[n].play(); else clips[n].stop();
     mixer.update(still ? 0.5 : dt);
 
@@ -1959,7 +1978,7 @@ export async function start(T, box, opts) {
       ['x', 'y', 'z'].forEach(function (a) { e[a] += (pair[1][a] - e[a]) * k; });
       bones[pair[0]].rotation.set(e.x, e.y, e.z);
     });
-    gltf.scene.position.y = (look.wheelchair ? 0.1 : seated ? 0.06 : 0) + (still || look.wheelchair ? 0 : o.jump);
+    gltf.scene.position.y = (sitting ? 0.1 : seated ? 0.06 : 0) + (still || sitting ? 0 : o.jump);
     turned += (o.turn - turned) * k;
     root.rotation.y = -0.12 + turned;
     if (!still && move !== 'tired' && move !== 'card' && move !== 'point' && t > (move === 'work' ? 6 : 4)) move = 'idle';
@@ -2493,6 +2512,30 @@ function cut(mesh, list, line, skin) {
   mesh.geometry.setIndex(out);
 }
 
+// the face's own hair colour (the average of its hair area), for a beard when no hair colour is chosen
+function naturalHair(T, mesh, info) {
+  var cells = mesh.geometry.attributes._cell, baked = mesh.userData.baked, sum = [0, 0, 0], n = 0;
+  for (var i = 0; i < cells.count; i++) {
+    if ((info.hair || []).indexOf(cells.getX(i)) < 0) continue;
+    sum[0] += baked[i * 3]; sum[1] += baked[i * 3 + 1]; sum[2] += baked[i * 3 + 2]; n++;
+  }
+  return n ? new T.Color().setRGB(sum[0] / n, sum[1] / n, sum[2] / n) : '#3a2a22';
+}
+// the pack's own glasses and beard (HEAD glasses, beard) are left out, once per head mesh
+function trimOwn(mesh, info) {
+  if (mesh.userData.trimmed) return;
+  mesh.userData.trimmed = true;
+  var gone = (info.glasses || []).concat(info.earpiece || []);
+  if (info.beard != null) {
+    // area 49 is the eyes and the mouth: the beard is the hair below its middle, on the front of the head
+    var p = mesh.geometry.attributes.position, cells = mesh.geometry.attributes._cell, top = -9, bottom = 9, i;
+    for (i = 0; i < p.count; i++) if (cells.getX(i) === 49) { top = Math.max(top, p.getY(i)); bottom = Math.min(bottom, p.getY(i)); }
+    var line = (top + bottom) / 2;
+    for (i = 0; i < p.count; i++) if (cells.getX(i) === info.beard && p.getY(i) < line && p.getZ(i) > 0) cells.setX(i, BEARD);
+    gone.push(BEARD);
+  }
+  if (gone.length) leaveOut(mesh, gone);
+}
 // leave out for good the triangles of colour areas a body shouldn't show ('area' or 'area:t/a/l', as in paint)
 function leaveOut(mesh, list) {
   var all = mesh.userData.index, cells = mesh.geometry.attributes._cell, part = mesh.userData.part, out = [];
@@ -2586,6 +2629,80 @@ function helpers(T) {
     ring: function (r, t) { return new T.TorusGeometry(r, t, 10, 36); },
     ball: function (r) { return new T.SphereGeometry(r, 24, 16); }
   };
+}
+
+// ---- seats: the character sits in the wheelchair pose on each (the seat's top is at the wheelchair's height) ----
+export var SEATS = ['wheelchair', 'sofa', 'office', 'beanbag'];
+function seatOf(look) { return SEATS.indexOf(look.seat) >= 0 ? look.seat : look.wheelchair ? 'wheelchair' : ''; }
+function makeSeat(s, kind) {
+  if (kind === 'wheelchair') return wheelchair(s);
+  var g = s.group();
+  if (kind === 'sofa') {
+    var wood = '#7c5a3a';
+    s.add(g, s.box(0.66, 0.08, 0.34, 0.02), '#e5e7eb', 0, 0.07, -0.04).userData.colour = true;
+    s.add(g, s.box(0.27, 0.045, 0.28, 0.02), '#f8fafc', -0.14, 0.13, -0.02);
+    s.add(g, s.box(0.27, 0.045, 0.28, 0.02), '#f8fafc', 0.14, 0.13, -0.02);
+    s.add(g, s.box(0.66, 0.26, 0.09, 0.03), '#e5e7eb', 0, 0.24, -0.19).userData.colour = true;
+    [-1, 1].forEach(function (x) {
+      s.add(g, s.box(0.07, 0.2, 0.34, 0.03), '#e5e7eb', x * 0.33, 0.15, -0.04).userData.colour = true;
+      [-0.17, 0.09].forEach(function (z) { s.add(g, s.box(0.03, 0.04, 0.03, 0.006), wood, x * 0.3, 0.02, z); });
+    });
+  } else if (kind === 'office') {
+    var dark = '#2b2f3a', metal = '#9aa3b2';
+    s.add(g, s.box(0.3, 0.04, 0.28, 0.02), dark, 0, 0.125, -0.02);
+    s.add(g, s.box(0.4, 0.42, 0.05, 0.05), dark, 0, 0.42, -0.2);
+    s.add(g, s.box(0.04, 0.12, 0.02, 0.006), metal, 0, 0.17, -0.18);
+    s.add(g, s.cylinder(0.016, 0.016, 0.08, 12), metal, 0, 0.07, -0.02);
+    for (var i = 0; i < 5; i++) {
+      var a = i * Math.PI * 2 / 5 + 0.3, leg = s.group();
+      s.add(leg, s.box(0.15, 0.016, 0.022, 0.006), dark, 0.075, 0, 0);
+      s.add(leg, s.ball(0.016), dark, 0.15, -0.012, 0);
+      leg.position.set(0, 0.028, -0.02); leg.rotation.y = a;
+      g.add(leg);
+    }
+    [-1, 1].forEach(function (x) {
+      s.add(g, s.box(0.02, 0.1, 0.02, 0.006), metal, x * 0.2, 0.19, -0.04);
+      s.add(g, s.box(0.04, 0.022, 0.16, 0.008), dark, x * 0.2, 0.245, -0.02);
+    });
+  } else if (kind === 'beanbag') {
+    s.add(g, s.ball(0.26), '#e5e7eb', 0, 0.035, -0.02).scale.set(1.15, 0.42, 1.05);
+    s.add(g, s.ball(0.22), '#e5e7eb', 0, 0.2, -0.18).scale.set(1.45, 1.05, 0.6);
+    g.children.forEach(function (m) { m.userData.colour = true; });
+  }
+  return g;
+}
+
+// ---- things on the head: glasses, a beard, hearing aids (on the head bone, like the hats) ----
+export var GLASSES = ['glasses', 'sunglasses'];
+export var BEARDS = ['short', 'full'];
+var FACE = { eyes: 0.165, front: 0.162, ear: 0.205 };
+function glasses(s, kind) {
+  var g = s.group(), frame = kind === 'sunglasses' ? '#111827' : '#1f2937';
+  [-1, 1].forEach(function (x) {
+    s.add(g, s.box(0.105, 0.075, 0.01, 0.014), frame, x * 0.075, 0, 0);
+    var lens = s.add(g, s.box(0.085, 0.055, 0.012, 0.01), kind === 'sunglasses' ? '#0f172a' : '#e0f2fe', x * 0.075, 0, 0.002);
+    if (kind !== 'sunglasses') { lens.material.transparent = true; lens.material.opacity = 0.35; }
+    else { lens.material.roughness = 0.25; lens.material.metalness = 0.3; }
+    s.add(g, s.box(0.01, 0.012, 0.17, 0.004), frame, x * 0.152, 0.012, -0.085);
+  });
+  s.add(g, s.box(0.04, 0.012, 0.01, 0.004), frame, 0, 0.012, 0);
+  g.position.set(0, FACE.eyes, FACE.front + 0.008);
+  return g;
+}
+function beard(s, kind, colour) {
+  var g = s.group(), full = kind === 'full';
+  s.add(g, s.box(0.3, full ? 0.075 : 0.04, 0.03, 0.012), colour, 0, full ? 0.035 : 0.02, FACE.front);
+  [-1, 1].forEach(function (x) { s.add(g, s.box(0.035, full ? 0.13 : 0.1, 0.03, 0.01), colour, x * 0.145, full ? 0.08 : 0.07, FACE.front - 0.005); });
+  if (full) s.add(g, s.box(0.1, 0.022, 0.025, 0.008), colour, 0, 0.098, FACE.front + 0.004);
+  return g;
+}
+function hearingAids(s) {
+  var g = s.group();
+  [-1, 1].forEach(function (x) {
+    s.add(g, s.box(0.022, 0.06, 0.03, 0.01), '#7c8aa0', x * (FACE.ear - 0.002), 0.185, -0.07, 0.3);
+    s.add(g, s.cylinder(0.004, 0.004, 0.05, 6), '#5b677a', x * (FACE.ear + 0.002), 0.165, -0.04, 1.2);
+  });
+  return g;
 }
 
 function wheelchair(s) {

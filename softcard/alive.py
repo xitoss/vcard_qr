@@ -60,6 +60,20 @@ bp = Blueprint("alive", __name__)
 # police cap with a badge.
 HEADS = {"male": ["male_d", "male_a", "male_b", "male_e", "male_f"],
          "female": ["female_b", "female_a", "female_c", "female_d", "female_e", "female_f"]}
+# What the character sits on ('' is standing), and the extras on the head (alive-3d.js SEATS, GLASSES, BEARDS)
+SEATS = ("wheelchair", "sofa", "office", "beanbag")
+GLASSES = ("glasses", "sunglasses")
+BEARDS = ("short", "full")
+# Faces that had glasses or a beard of their own in the pack: alive-3d.js leaves those out, and looks saved
+# before the Glasses and Beard choices get them as a choice, so the page looks the same.
+OWN_EXTRAS = {"male_a": {"glasses": "glasses"}, "male_e": {"glasses": "glasses"}, "male_b": {"beard": "full"}}
+
+
+def worn(look: Dict[str, Any]) -> Dict[str, Any]:
+    out = dict(look or {})
+    for key, value in OWN_EXTRAS.get(out.get("head") or "", {}).items():
+        out.setdefault(key, value)
+    return out
 # Where the character stands (plan W.4): key -> (name, the page colour for the browser bar). alive-3d.js
 # THEMES makes the floor and the things around the character, alive.css the background.
 THEMES = {"simple": "Simple", "office": "Office", "park": "Park", "terminal": "Terminal", "lab": "Lab",
@@ -235,7 +249,7 @@ def _page(profile: Dict[str, Any], look: Dict[str, Any], choices: Dict[str, Any]
         lines = {"greet": alive_lines.filled(profile)["tired"], "wished": alive_lines.LINES["wished"]}
         sections = []
     theme = choices.get("theme") if choices.get("theme") in THEMES else "simple"
-    look = dict(look, character=alive_jobs.resolve(choices.get("character", "general")), theme=theme)
+    look = dict(worn(look), character=alive_jobs.resolve(choices.get("character", "general")), theme=theme)
     p = dict(profile, theme=theme, theme_colour=THEME_COLOURS[theme], dark=theme in DARK_THEMES, still=still, listed=bool(choices.get("listed")),
              accent=choices.get("accent") if choices.get("accent") in COLOURS else "teal")
     return render_template("alive/page.html", p=p, sections=sections, links=links, lines=lines, look=look,
@@ -483,7 +497,7 @@ def creator(code: str):
     config = {
         "code": row["code"], "links": _links(row), "address": row["address"] or "",
         "details": {k: d[k] for k in DETAIL_KEYS},
-        "look": row["look"], "choices": dict(_default_choices(row["data"]), **row["choices"]),
+        "look": worn(row["look"]), "choices": dict(_default_choices(row["data"]), **row["choices"]),
         "source": row["source_slug"], "profiles": [{"slug": p["slug"], "label": p["label"] or p["data"].get("name") or p["slug"]}
                                                     for p in repo.list_profiles(db(), user["id"])],
         "sections": SECTIONS, "themes": THEMES, "heads": HEADS, "colours": {k: v["main"] for k, v in COLOURS.items()},
@@ -522,7 +536,7 @@ def share(code: str):
         "name": d.get("name", ""), "title": choices.get("job_title") or d.get("title") or job, "org": d.get("org", ""),
         "file": file_slug(d.get("name") or "alive-profile"), "design": row["qr_design"] or {},
         "accent": {k: COLOURS[accent][k] for k in ("main", "deep", "soft", "line")}, "theme": theme,
-        "look": dict(look, character=character, theme=theme),
+        "look": dict(worn(look), character=character, theme=theme),
         "three": asset_path("vendor/three/three-alive.min.js"), "scene": asset_path("js/alive-3d.js"),
         "models": {m: asset_path("alive/chars/%s.glb" % m) for m in ALL_MODELS},
         "model": asset_path(_model(look, choices.get("character", "general"))),
@@ -615,7 +629,13 @@ def clean_look(raw: Any) -> Dict[str, Any]:
         out[key] = value if HEX.match(value) else ""
     hijab = str(raw.get("hijab") or "").lower()
     out["hijab"] = hijab if gender == "female" and HEX.match(hijab) else ""
-    out["wheelchair"] = bool(raw.get("wheelchair"))
+    # the seat ('' is standing); older looks only have wheelchair: true
+    seat = raw.get("seat") if raw.get("seat") in SEATS else ("wheelchair" if raw.get("wheelchair") else "")
+    out["seat"] = seat
+    out["wheelchair"] = seat == "wheelchair"
+    out["glasses"] = raw.get("glasses") if raw.get("glasses") in GLASSES else ""
+    out["beard"] = raw.get("beard") if gender == "male" and raw.get("beard") in BEARDS else ""
+    out["hearing"] = bool(raw.get("hearing"))
     return out
 
 
