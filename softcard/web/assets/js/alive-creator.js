@@ -194,18 +194,92 @@
     if (showing() !== was) restart('work');
     else if (character) character.go('work');
   }
+  // "Browse all jobs": every character under its group; typing narrows it
+  var browse = $('ac-browse'), toggle = $('ac-browse-toggle'), note = $('ac-browse-note');
+  cfg.groups.forEach(function (group) {
+    var box = document.createElement('div'), h = document.createElement('h3'), ul = document.createElement('ul');
+    box.className = 'ac-browse-group';
+    h.textContent = group[0];
+    group[1].forEach(function (id) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ac-chip';
+      b.setAttribute('data-character', id);
+      b.textContent = cfg.names[id];
+      b.addEventListener('click', function () {
+        // after a search with no match, the owner's own words stay the job title
+        if (jobQuery) { if (!$('ac-job-title').value.trim()) $('ac-job-title').value = jobQuery; }
+        else $('ac-job-title').value = cfg.names[id];
+        results.hidden = true;
+        search.value = '';
+        openBrowse(false);
+        pickCharacter(id);
+      });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    box.appendChild(h);
+    box.appendChild(ul);
+    $('ac-browse-groups').appendChild(box);
+  });
+  function markBrowse() {
+    Array.prototype.forEach.call(browse.querySelectorAll('[data-character]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-character') === choices.character));
+    });
+  }
+  // show the characters that match the words or the search results; all of them when none do
+  function filterBrowse(q, ids) {
+    q = (q || '').toLowerCase();
+    var any = false;
+    Array.prototype.forEach.call(browse.querySelectorAll('.ac-browse-group'), function (box) {
+      var groupHit = q.length >= 2 && box.firstChild.textContent.toLowerCase().indexOf(q) >= 0, shown = 0;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-character]'), function (b) {
+        var id = b.getAttribute('data-character');
+        var on = q.length < 2 || groupHit || b.textContent.toLowerCase().indexOf(q) >= 0 || (ids && ids.indexOf(id) >= 0);
+        b.parentNode.hidden = !on;
+        if (on) shown++;
+      });
+      box.hidden = !shown;
+      if (shown) any = true;
+    });
+    if (!any) filterBrowse('', null);
+  }
+  function openBrowse(open, text) {
+    browse.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? 'Hide the list' : 'Browse all jobs';
+    note.hidden = !text;
+    note.textContent = text || '';
+    if (open) markBrowse();
+  }
+  toggle.addEventListener('click', function () {
+    var open = browse.hidden;
+    if (open) filterBrowse(search.value.trim(), null);
+    openBrowse(open);
+  });
   search.addEventListener('input', function () {
     clearTimeout(searchTimer);
     var q = search.value.trim();
-    if (q.length < 2) { results.hidden = true; return; }
+    if (q.length < 2) { results.hidden = true; filterBrowse('', null); return; }
     searchTimer = setTimeout(function () {
       QC.api('GET', '/api/alive/jobs?q=' + encodeURIComponent(q)).then(function (res) {
         results.textContent = '';
         jobQuery = '';
         if (!res.jobs.length) {
-          var li = document.createElement('li');
+          var li = document.createElement('li'), keep = document.createElement('button');
           li.className = 'ac-none';
-          li.textContent = 'No match. General will introduce you, and we\'ll add this job soon.';
+          li.appendChild(document.createTextNode('No match for \u201c' + q + '\u201d. Until you pick a character, General introduces you, and we\'ll add this job soon.'));
+          keep.type = 'button';
+          keep.className = 'ac-keep';
+          keep.textContent = 'Keep \u201c' + q + '\u201d as your job title and pick a similar character';
+          keep.addEventListener('click', function () {
+            $('ac-job-title').value = q;
+            results.hidden = true;
+            filterBrowse('', null);
+            openBrowse(true, 'Your job title stays \u201c' + q + '\u201d. Pick the character closest to your job.');
+            browse.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          });
+          li.appendChild(keep);
           results.appendChild(li);
           jobQuery = q;
           pickCharacter('general');
@@ -227,6 +301,7 @@
           results.appendChild(li);
         });
         results.hidden = false;
+        if (!browse.hidden) filterBrowse(q, res.jobs.map(function (j) { return j.character; }));
       }).catch(function () { results.hidden = true; });
     }, 220);
   });

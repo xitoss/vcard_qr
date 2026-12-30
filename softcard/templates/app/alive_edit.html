@@ -140,6 +140,11 @@
               <label for="ac-job-search">Search for your job</label>
               <input class="input" id="ac-job-search" type="search" maxlength="60" placeholder="For example: teacher, accountant, cikgu" autocomplete="off">
               <ul class="ac-results" id="ac-results" hidden></ul>
+              <button type="button" class="link-button ac-browse-toggle" id="ac-browse-toggle" aria-expanded="false" aria-controls="ac-browse">Browse all jobs</button>
+              <div class="ac-browse" id="ac-browse" hidden>
+                <p class="ac-browse-note" id="ac-browse-note" hidden></p>
+                <div class="ac-browse-groups" id="ac-browse-groups"></div>
+              </div>
               <p class="help" id="ac-character">Character: General</p>
               <p class="help">Picking a job also fills in your job title in Details.</p>
             </div>
