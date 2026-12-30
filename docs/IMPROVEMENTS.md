@@ -143,6 +143,8 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
 | U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
+| W | [Animated Profile](#w-alive-profile-premium) | Large | Done on dev (W1 to W7.2); pets on hold |
+| X | [Wish cards](#x-wish-cards) | Large | Planned, see X.10 for the steps |
 
 ### A. Save contact opens directly on the phone
 
@@ -1456,3 +1458,137 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 
 - How long the details of an out-of-energy alive profile are kept before they're deleted (for example 12 months).
 - Whether the menu sections are fixed, or the owner can add a section of their own.
+
+### X. Wish cards
+
+A wish for one person, sent privately as a link: a birthday, an anniversary, Deepavali, Hari Raya and many more. It opens as a moving scene made for the occasion, with the receiver's name, the sender's message and name, and a photo if the sender adds one. It's meant to be seen a few times, so it's live for **7 days** and then ends.
+
+**Decided with the owner (30 December 2026):** no reply from the receiver, no music, no Animated Profile character, a fixed 7 days (no extending), no Softcard branding on any wish card, and the sender can change it as often as they like while it's live. Every occasion people send wishes for should be there, and adding more later must be easy.
+
+#### X.1 Who can make them
+
+| Plan | Wish cards |
+|---|---|
+| **Premium** (paid) | No limit |
+| **Basic** | 1 credit each (`usage.COSTS["wish"] = 1`), taken when the wish card is created |
+| **Trial** | 1 credit each, as for events, invitations and jobs (V1) |
+
+- A wish card always ends 7 days after it's **created**, also for Premium. Changing it doesn't move the end. The dashboard shows "Ends on 6 January, 18:00".
+- Deleting it doesn't give the credit back (as everywhere else).
+- When Premium ends, wish cards that are still live stay live until their own end. They are one-time and already shared.
+- An admin can see the count per user in **People > Users**, as for events.
+
+#### X.2 What the receiver sees
+
+1. **The cover:** a closed envelope (or the occasion's own cover, for example a gift box or a lantern) with **For Your Name** and the occasion, such as "A birthday wish". A soft "Tap to open" line. Nothing of the message shows before it's opened, so the surprise is kept.
+2. **The opening:** the envelope opens into the occasion's scene, which keeps moving gently (floating lamps, rising balloons, falling petals, fireworks).
+3. **The words:** the greeting ("Happy Deepavali, Your Name"), then the sender's message line by line, then "From Your Name".
+4. **The photo** (if any) in a frame that suits the occasion.
+5. **The end:** the scene stays and can be replayed with **Open again**. Nothing else: no buttons, no reply, no Softcard line.
+
+- **Every screen size:** phone first, but it must look right on a tablet, a laptop and a wide screen (the same 5 sizes as W.9). Nothing cut off or stretched.
+- **Reduce motion:** the scene shows still, and the words appear at once.
+- **Fast:** the first visit stays under 500 KB on a phone. Scenes are drawn by code (SVG and CSS, like the invitations), no video, no 3D.
+- **Private:** the address is long and random (`/w/<code>`, like `/i/<code>` for invitations), `noindex`, not in the sitemap, and the page never shows the sender's email or phone.
+- **After 7 days:** the address shows a kind "This wish has ended" page in the occasion's colours, with no details of the wish. The link preview changes to the occasion's picture without the name.
+
+#### X.3 The link preview (thumbnail)
+
+When the link is shared (WhatsApp, Telegram, Messenger, email), the preview shows:
+
+- **A picture made for the wish (1200 × 630):** the occasion's picture with **A wish for Your Name** on it, in the chosen palette. Made on the server (Pillow, like the Animated Profile picture in W5) and saved, made again when the name, occasion or palette changes.
+- **Title:** "A birthday wish for Your Name". **Description:** "Open it to see your wish from Your Name". Never the message itself.
+
+#### X.4 What the sender fills in
+
+One page (`/dashboard/wishes/new`), with a live preview beside it (under it on a phone):
+
+1. **Occasion:** a grid of cards with a small picture, grouped as in X.5, with a search box ("eid", "raya", "diwali" all find the right one).
+2. **For:** the receiver's name (required, up to 60 characters). An optional relation that changes the suggested messages: friend, partner, parent, child, brother or sister, colleague, boss, teacher, customer, other.
+3. **Message:** 3 to 6 suggested messages for the occasion (and the relation), or the sender's own (up to 600 characters, line breaks kept). The greeting line is filled in but can be changed ("Happy 30th birthday, Your Name!").
+4. **For birthdays and anniversaries:** an optional number ("30th", "10 years") that the scene shows big.
+5. **From:** the sender's name (from the account, can be changed), for example "Your Name and family".
+6. **Photo (optional):** one picture, cropped in the page, saved as WebP like the invitation photos.
+7. **Look:** 3 palettes per occasion, plus a choice between the occasion's own cover and the plain envelope.
+8. **Language of the fixed words:** English at launch. Room for Malay, Tamil and Chinese later (X.8).
+
+Then **Create wish card** (Basic: "Uses 1 credit, you have 2"). After that the page shows the link with **Copy**, **Share** (the phone's share menu), **WhatsApp**, and **Open** to see it as the receiver will.
+
+- **Changes:** all fields can be changed while the wish card is live, as often as the sender wants. The link stays the same.
+- **The list** (`/dashboard/wishes`): each wish card with its occasion, receiver, "Live, ends 6 January" or "Ended", and how many times it was opened (only a count, never who or when). Ended wish cards stay in the list for 30 days, then they're deleted with their photo.
+- **The sidebar:** "Wish cards" after Invitations.
+
+#### X.5 Occasions
+
+All of them at launch. Each one has its own name, greeting, scene, 3 palettes and suggested messages.
+
+| Group | Occasions |
+|---|---|
+| **Birthdays and milestones** | Birthday, Belated birthday, First birthday, Retirement, Graduation, New job, Promotion, Exam results, New home, Farewell / good luck, Welcome back |
+| **Love and family** | Anniversary (wedding), Anniversary (relationship), Wedding wishes, Engagement, Valentine's Day, New baby, Baby shower, Mother's Day, Father's Day, Grandparents' Day |
+| **Kindness** | Thank you, Congratulations, Get well soon, Thinking of you, Sorry, Miss you, Good luck, Well done |
+| **Sympathy** | Condolences, Remembering (calm scenes, no celebration, muted palettes) |
+| **Festivals, Malaysia and South Asia** | Deepavali, Pongal, Thaipusam, Hari Raya Aidilfitri, Hari Raya Haji (Eid al-Adha), Ramadan Kareem, Maal Hijrah, Chinese New Year, Mid-Autumn Festival, Vesak Day, Christmas, Gawai Dayak, Kaamatan, Holi, Raksha Bandhan, Onam, Vaisakhi, Navratri, Durga Puja, Pohela Boishakh, Ugadi / Gudi Padwa, Lohri |
+| **Festivals, worldwide** | New Year, Easter, Hanukkah, Rosh Hashanah, Nowruz, Lunar New Year, Thanksgiving |
+| **Days** | Merdeka Day (Malaysia), Malaysia Day, Independence Day (with the country chosen), Teachers' Day, Women's Day, Labour Day, Children's Day, Friendship Day, Doctors' Day, Nurses' Day |
+| **Work** | Work anniversary, Welcome to the team, Thank you to a customer, Season's greetings (for businesses), Happy holidays |
+| **Anything else** | "A wish" with a plain scene, the sender's own greeting and message |
+
+- **Respect:** festival scenes use the season's symbols, never figures of gods, prophets or saints, and no holy writing. Deepavali: oil lamps (diyas) and kolam; Pongal: the boiling pot, sugarcane and kolam; Thaipusam: kavadi colours and peacock feathers (no deity); Hari Raya and Eid: crescent moon, lanterns (pelita) and ketupat; Chinese New Year: lanterns, mandarin oranges and plum blossom; Vesak: lotus and lanterns; Christmas: tree, snow, stars and gifts; Gawai and Kaamatan: rice sheaves and traditional patterns; Hanukkah: the menorah; Holi: colour powder clouds.
+- **Dates:** festivals that move each year (Deepavali, Hari Raya, Chinese New Year and others) show their date for the next 3 years in the occasion picker ("Deepavali, 8 November 2026"), from a small table in the code that's updated once a year. The picker puts the festivals of the coming 30 days first.
+
+#### X.6 Scenes
+
+Scenes are built so that one scene can serve several occasions, with the occasion's own symbols and words:
+
+| Scene | Moves | Used by, for example |
+|---|---|---|
+| **Lights** | Lamps or lanterns float up and glow | Deepavali, Vesak, Mid-Autumn, Hanukkah, Hari Raya, Loy Krathong later |
+| **Balloons** | Balloons rise at three depths, confetti | Birthdays, First birthday, Graduation, Children's Day |
+| **Fireworks** | Bursts in the palette's colours | New Year, Merdeka, National days, Lunar New Year |
+| **Petals** | Petals or hearts fall slowly | Anniversary, Wedding wishes, Engagement, Valentine's, Mother's Day |
+| **Kolam** | A pattern draws itself, then the scene's symbol appears | Pongal, Onam, Ugadi, Deepavali (second cover) |
+| **Crescent** | The moon rises, lanterns sway, stars appear | Hari Raya, Eid al-Adha, Ramadan, Maal Hijrah |
+| **Blossom** | Branches grow, blossoms open, oranges or lanterns hang | Chinese New Year, Lunar New Year, Spring festivals |
+| **Snow** | Snow falls, lights twinkle | Christmas, Happy holidays, Season's greetings |
+| **Colours** | Colour clouds burst and drift | Holi, Navratri, Pride later |
+| **Garden** | Flowers grow from the ground | Get well, Thank you, Thinking of you, Easter |
+| **Calm** | A candle or a lotus on still water, slow light | Condolences, Remembering |
+| **Sky** | Paper planes or birds cross a sky | Farewell, Good luck, New job, Miss you, Retirement |
+| **Plain** | Soft shapes in the palette | A wish, Work, and any occasion without its own scene yet |
+
+#### X.7 Room for more
+
+Adding an occasion must be one entry, not new code:
+
+- **One list in `softcard/wishes.py`**, `OCCASIONS = {key: {...}}`, with: the group, name, search words, greeting (with the receiver's name), scene, symbols, 3 palettes, cover, suggested messages by relation, whether it has a number (age, years), and the dates table for festivals that move.
+- **Scenes in one script** (`js/wish.js`), each scene a function that takes the symbols and palette. A new occasion that fits an existing scene only needs its symbols (small SVG shapes) and words.
+- **A new scene** is one function and its CSS, and every occasion can switch to it later.
+- **Saved wish cards keep their occasion key.** If an occasion is renamed, old wish cards still open. An unknown key falls back to Plain.
+- **Admin panel later:** turn occasions on and off, and change the suggested messages, without a release.
+
+#### X.8 Later, not now
+
+- The fixed words in Malay, Tamil, Chinese, Hindi and Bengali (greeting, "Tap to open", "From"). The occasion list and messages are ready for it: every text is looked up by key.
+- A wish card sent at a set time (for example at midnight on the birthday): the link is sent, but the cover says "Opens on 12 March" until then.
+- A group wish: several people add their message to one card (for a colleague's farewell).
+- Animated Profile character, music and a reply: decided **not** to do (30 December 2026).
+
+#### X.9 Tests
+
+- Every occasion has a group, a name, a scene that exists, 3 palettes and at least 3 suggested messages; every festival that moves has dates for the next 3 years.
+- Basic: creating takes 1 credit; with no credits it's refused with the "buy credits" message; Premium takes none; trial takes credits.
+- Ends after exactly 7 days, also for Premium, and changes don't move the end; the ended page shows no name or message; the preview changes.
+- The page is `noindex`, not in the sitemap, and never shows the sender's email; other users get 404 on the edit page.
+- No Softcard branding on the wish page, for every plan.
+- The link preview picture is 1200 × 630 and has the receiver's name.
+- The 5 screen sizes look right, reduce motion works, and the first visit stays under 500 KB.
+
+#### X.10 Steps
+
+| Step | What | Done when |
+|---|---|---|
+| X1 | The wish card itself: `wishes` table (migration), `/w/<code>` page with the cover, opening, words, photo and ended page; the creator, list, edit, delete, credits, 7 days, sidebar; the link preview picture; the scenes Plain, Balloons, Petals and Lights with their occasions | A Basic and a Premium account can make, change, share and delete a wish card, and it ends after 7 days |
+| X2 | The other scenes (Fireworks, Kolam, Crescent, Blossom, Snow, Colours, Garden, Calm, Sky) and every occasion in X.5, with their suggested messages and festival dates | A screenshot of every occasion, on a phone and a laptop |
+| X3 | Landing page section, Terms and Privacy text (the photo, the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check |
+
