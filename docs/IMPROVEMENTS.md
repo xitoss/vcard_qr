@@ -41,6 +41,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Animated Profile, step W7** (W): all 91 characters are built, so every job shows its own character (the 61 new ones each with their own prop and move, which also work in a wheelchair). 4 more themes, 11 in all: Classroom (chalkboard, desk with books and a globe), Kitchen (tiles, a shelf of jars, a counter with a stove), Workshop (a pegboard of tools, a workbench with a toolbox) and Studio (wall panels in the owner's colour, a big light, a speaker and a microphone). They are suggested for education and students, food, trades, and music, creative, photography and gaming; saved themes don't change | `feature/alive-w7` | — |
 | **Animated Profile, step W7.1** (W): "Browse all jobs" under the job search in the creator lists every character under its group, and typing narrows the list. When a search has no match, the owner can keep their own words as the job title and pick a similar character. Female characters in casual clothes no longer hold a stick | `fix/alive-female-arms` | — |
 | **Animated Profile, step W7.2** (W): in the Character tab, "Standing or sitting" (Standing, Wheelchair, Sofa, Office chair, Bean bag), Glasses (none, glasses, sunglasses), Beard (male: none, short, full) and Hearing aids. The privacy policy and the landing page name the new choices | `feature/alive-extras` | Update the legal date when releasing (the privacy policy changed) |
+| **NFC cards** (Q): an **NFC card** tab on each profile's Share page. In Chrome on Android, **Write to NFC card** writes the profile's permanent link to a card (never locked); other devices get the steps for iPhone (NFC Tools) and computers (a USB writer), and which cards work. A help article as a draft | `feature/nfc-cards` | Database change (migration 039 adds the article draft). Test writing a real NTAG card with an Android phone. Publish the article under **Content > Articles** if you want it |
 
 ## Released in 2.0.14
 
@@ -135,7 +136,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | N | [Emails through Resend](#n-resend-email-api) | Small | Done, no code change |
 | O | [Two-step sign-in (2FA)](#o-2fa-for-admins-and-users) | Large | Done on dev |
 | P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
-| Q | [NFC cards](#q-nfc-cards) | Small | To do |
+| Q | [NFC cards](#q-nfc-cards) | Small | Done on `feature/nfc-cards`, waiting for the owner's test with a real card |
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
 | S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
@@ -523,6 +524,8 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - **Locking:** the app never locks a card (a locked card can't be changed again). The guide explains why it isn't needed.
 - **Guide:** a help article in Articles, and a short "NFC card" section on the Share page with the link to copy.
 - **Testing:** the real write needs an Android phone with NFC; the owner tests it with their NFC cards before release.
+
+**Built** (`feature/nfc-cards`): an **NFC card** tab on the profile's Share page (`#nfc`). It shows the permanent link (never the own address, which can stop working when Premium ends) with Copy, and in Chrome on Android a **Write to NFC card** button (`js/nfc.js`, Web NFC, one URL record, `overwrite: true`, never `makeReadOnly`). It waits up to 60 seconds and can be cancelled, and it explains the errors (NFC not allowed or off, card moved away or locked). Other browsers see a note and the steps for iPhone (NFC Tools) and computers (a USB writer), which cards work, and why locking isn't needed. The help article "How to make an NFC business card that opens your profile" (`nfc-business-card`) is added as a **draft** by migration 039: read it and publish it under **Content > Articles**.
 
 ### R. Events
 
@@ -1435,7 +1438,7 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 | W6.2 (done) | The Animated Profile card as a real visiting card (the 11 card designs with the owner's details; on the back the character with "Scan the code to visit my Animated Profile"); Department, Address and Blood group in the creator; /dashboard/animated-profile (old addresses redirect); an animated sidebar icon; the company logo (copied from the profile or uploaded; on the card and with the work); the creator in 3 tabs: Details (a menu with one group at a time: basics with photo and logo, contact, about, experience, education, skills, projects, certifications, languages, links), Character, and Page (theme, sections and their order, greeting, link), with one Save bar that says when there are unsaved changes | A screenshot of every card design; the creator on a laptop and a phone |
 | W7 (done) | The other 61 characters (all 91 built), and the Classroom, Kitchen, Workshop and Studio themes | A screenshot of each, male and female, standing and in a wheelchair |
 | W7.1 (done) | Browse all jobs in the creator: a "Browse all jobs" link under the job search opens every character under its group (26 groups); typing narrows it; when nothing matches, "Keep *your words* as your job title and pick a similar character" opens it, and the typed title stays. The female characters in casual clothes no longer hold a stick (the pack's female_a gauntlets and blades are left out) | Screenshots on a phone and a laptop |
-| W7.2 | Standing or sitting: Standing, Wheelchair, Sofa, Office chair, Bean bag (every move works seated; older looks with a wheelchair keep it). Glasses or sunglasses, a short or full beard (male faces), hearing aids. Faces that already have glasses or a beard in the pack don't get a second one; a hijab covers the hearing aids. Pets (cat, dog, bird, butterfly) are on hold | A screenshot of every face with the extras, and moves on the sofa |
+| W7.2 (done) | Standing or sitting: Standing, Wheelchair, Sofa, Office chair, Bean bag (every move works seated; older looks with a wheelchair keep it). Glasses or sunglasses, a short or full beard (male faces), hearing aids. Faces that already have glasses or a beard in the pack don't get a second one; a hijab covers the hearing aids. Pets (cat, dog, bird, butterfly) are on hold | A screenshot of every face with the extras, and moves on the sofa |
 
 #### W.12 Tests
 

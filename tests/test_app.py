@@ -1673,6 +1673,13 @@ class ProfileTests(HttpTestCase):
         self.assertIn('"url": "https://softcard.online/p/%s"' % slug, html)
         self.assertIn('"file": "Ada-Lovelace"', html)
         self.assertNotIn("Analyst", html)                   # only what the public profile shows
+        # NFC card: the permanent link, written by js/nfc.js, which never locks the card
+        self.assertIn('id="panel-nfc"', html)
+        self.assertIn('data-url="https://softcard.online/p/%s"' % slug, html)
+        self.assertIn("/assets/js/nfc.js?v=", html)
+        nfc = (Path(__file__).parents[1] / "softcard/web/assets/js/nfc.js").read_text(encoding="utf-8")
+        self.assertIn("recordType: 'url'", nfc)
+        self.assertNotIn("makeReadOnly(", nfc)
         self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard/profiles").data.decode())
         mallory = self.app.test_client()
         self.register(mallory, email="mallory@example.com")
@@ -4278,6 +4285,18 @@ class ArticleTests(HttpTestCase):
             for link in set(re.findall(r'(?:href|src)="(/[^"#]*)', html)):
                 with self.anon.get(link) as r:
                     self.assertEqual(r.status_code, 200, link)
+
+    def test_nfc_article(self):
+        """Migration 039: the NFC card help article, as a draft, ready to publish."""
+        from softcard.articles import render_body, validate_article
+        self.db.run("DELETE FROM articles", None)
+        self.db.run((Path(__file__).parents[1] / "softcard/migrations/039_nfc_article.sql").read_text(encoding="utf-8"), None)
+        r = self.db.one("SELECT id, draft, live FROM articles")
+        self.assertIsNone(r["live"])
+        self.assertEqual(r["draft"]["slug"], "nfc-business-card")
+        self.assertEqual(validate_article(r["draft"], True), r["draft"])
+        self.assertEqual(self.save(r["id"], "publish", **r["draft"]).status_code, 302)
+        self.assertIn(str(render_body(r["draft"]["body"])), self.read("/articles/nfc-business-card"))
 
 
 class MailingTests(HttpTestCase):
