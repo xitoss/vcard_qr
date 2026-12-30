@@ -7280,5 +7280,193 @@ class AliveAdmin(HttpTestCase):
         self.assertIn("/alive-jobs", self.get("/").get_data(as_text=True))
 
 
+class WishTests(HttpTestCase):
+    """Wish cards (plan X): occasions, credits, 7 days, the private page, photo and link preview, no branding."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+
+    def body(self, **extra):
+        body = {"occasion": "birthday", "to": "Your Name", "relation": "friend", "greeting": "", "number": "30",
+                "message": "Have a lovely day.\nSee you soon!", "sender": "Your Name", "palette": "candy", "cover": "own"}
+        body.update(extra)
+        return body
+
+    def create(self, client=None, **extra):
+        return (client or self.client).post("/api/wishes", json=self.body(**extra))
+
+    def test_occasions_are_complete(self):
+        from softcard import wish_occasions as wo
+        js = (Path(__file__).parents[1] / "softcard/web/assets/js/wish.js").read_text(encoding="utf-8")
+        groups = {g for g, _ in wo.GROUPS}
+        for key, o in wo.OCCASIONS.items():
+            self.assertIn(o["group"], groups, key)
+            self.assertIn(o["scene"], wo.SCENES, key)
+            self.assertIn(o["cover"], wo.COVERS, key)
+            self.assertEqual(len(o["palettes"]), 3, key)
+            self.assertTrue(all(p in wo.PALETTES for p in o["palettes"]), key)
+            self.assertGreaterEqual(len(o["messages"]["any"]), 3, key)
+            self.assertTrue(set(o["messages"]) <= set(wo.RELATIONS) | {"any"}, key)
+            self.assertIn("{name}", o["greeting"], key)
+            self.assertTrue(o["title"] and o["words"], key)
+            if o.get("number"):
+                self.assertIn(o["number"], ("age", "years"), key)
+            self.assertEqual(o.get("dates", []), sorted(o.get("dates", [])), key)
+            self.assertRegex(js, r"\n    %s: '" % o["symbol"], key)            # SYMBOLS has its picture
+        for scene in wo.SCENES:
+            self.assertRegex(js, r"\n    %s: function" % scene)
+        for cover in wo.COVERS:
+            self.assertRegex(js, r"\n    %s: function" % cover)
+        for p in wo.PALETTES.values():
+            self.assertTrue(all(re.match(r"^#[0-9a-f]{6}$", p[k]) for k in ("bg", "bg2", "ink", "a1", "a2", "a3", "paper")), p)
+        self.assertEqual(wo.ordinal(1), "1st")
+        self.assertEqual(wo.ordinal(12), "12th")
+        self.assertEqual(wo.ordinal(23), "23rd")
+        from datetime import date
+        soon = wo.picker(date(2027, 10, 10))
+        self.assertEqual(soon[0]["key"], "soon")
+        self.assertIn("deepavali", soon[0]["items"])
+        self.assertNotEqual(wo.picker(date(2027, 11, 20))[0]["items"][:1], ["deepavali"])
+        self.assertEqual(wo.occasion("renamed-key")["name"], "A wish")
+
+    def test_basic_uses_credits_and_premium_doesnt(self):
+        from softcard import usage
+        page = self.client.get("/dashboard/wishes").data.decode()
+        self.assertIn("3 of 3", page)
+        codes = []
+        for _ in range(3):
+            r = self.create()
+            self.assertEqual(r.status_code, 201, r.json)
+            codes.append(r.json["code"])
+        r = self.create()
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("no credits left for a new wish card", r.json["error"])
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM credit_entries WHERE reason = 'wish'")["n"], 3)
+        self.assertIn("Wish card: For Your Name", self.client.get("/account").data.decode())
+        # deleting doesn't give the credit back
+        self.assertEqual(self.client.delete("/api/wishes/" + codes[0], json={}).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        self.set_plan("ada@example.com", "premium")
+        for _ in range(4):
+            self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM credit_entries WHERE reason = 'wish'")["n"], 3)
+        self.assertEqual(usage.FIXED_DAYS["wish"], 7)
+
+    def test_details_are_checked(self):
+        for field, extra in (("to", {"to": " "}), ("message", {"message": ""}), ("sender", {"sender": ""}),
+                             ("occasion", {"occasion": "nope"}), ("number", {"number": "200"}), ("number", {"number": "x"}),
+                             ("number", {"occasion": "deepavali", "number": "3"}), ("to", {"to": "a" * 61}),
+                             ("message", {"message": "a" * 601})):
+            r = self.create(**extra)
+            self.assertEqual(r.status_code, 400, (field, r.json))
+            self.assertEqual(r.json["field"], field)
+        r = self.create(palette="rose", cover="weird", relation="enemy")
+        self.assertEqual(r.status_code, 201)
+        w = self.db.one("SELECT * FROM wishes WHERE code = %s", (r.json["code"],))
+        self.assertEqual(w["palette"], "sunny")                       # not one of the birthday's: its first
+        self.assertEqual(w["cover"], "own")
+        self.assertEqual(w["content"]["relation"], "")
+        self.assertEqual(w["content"]["greeting"], "Happy 30th birthday, Your Name!")
+        self.assertEqual(w["content"]["number"], 30)
+        r = self.create(greeting="Many happy returns!", number="", occasion="relationship_anniversary", palette="rose")
+        self.assertEqual(self.db.one("SELECT content FROM wishes WHERE code = %s", (r.json["code"],))["content"]["greeting"], "Many happy returns!")
+        from softcard.wishes import default_greeting
+        self.assertEqual(default_greeting("relationship_anniversary", "Your Name", 1), "1 year together, Your Name")
+
+    def test_the_page_the_link_opens(self):
+        code = self.create().json["code"]
+        self.assertRegex(code, r"^[a-z0-9]{12}$")
+        anon = self.app.test_client()
+        r = anon.get("/w/" + code)
+        self.assertEqual(r.status_code, 200)
+        html = r.data.decode()
+        self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
+        self.assertIn("script-src 'self';", r.headers["Content-Security-Policy"])
+        self.assertIn('<meta property="og:title" content="A birthday wish for Your Name">', html)
+        self.assertIn("/assets/images/wishes/balloons.jpg", html)            # no preview picture yet
+        self.assertNotIn("Have a lovely day", html.split("<body>")[0])     # the message isn't in the link preview
+        self.assertIn('"greeting": "Happy 30th birthday, Your Name!"', html)
+        for brand in ("Made with", "Make your own", "/register", "softcard.online/\""):
+            self.assertNotIn(brand, html)                                     # no branding, on any plan
+        self.assertNotIn("ada@example.com", html)
+        self.assertNotIn("/w/", anon.get("/sitemap.xml").data.decode())
+        # opens: people, not the owner or link previews
+        anon.get("/w/" + code, headers={"User-Agent": "WhatsApp/2.23"})
+        self.client.get("/w/" + code)
+        self.assertEqual(self.db.one("SELECT opens FROM wishes WHERE code = %s", (code,))["opens"], 1)
+        self.assertIn("Opened 1 time", self.client.get("/dashboard/wishes").data.decode())
+        self.assertEqual(anon.get("/w/abcdefghjkmn").status_code, 404)
+        self.assertEqual(anon.get("/w/" + code.upper()).status_code, 404)
+
+    def test_seven_days_and_the_end(self):
+        code = self.create().json["code"]
+        w = self.db.one("SELECT created_at, ends_at FROM wishes WHERE code = %s", (code,))
+        self.assertEqual((w["ends_at"] - w["created_at"]).days, 7)
+        self.assertEqual(self.client.put("/api/wishes/" + code, json=self.body(message="Changed")).status_code, 200)
+        self.assertEqual(self.client.put("/api/wishes/" + code, json=self.body(message="Again")).status_code, 200)   # no limit
+        self.assertEqual(self.db.one("SELECT ends_at FROM wishes WHERE code = %s", (code,))["ends_at"], w["ends_at"])
+        self.assertEqual(self.client.put("/api/wishes/%s/photo" % code, json={"photo": png_data_url((800, 800))}).status_code, 200)
+        self.db.run("UPDATE wishes SET ends_at = now() - interval '1 minute' WHERE code = %s", (code,))
+        anon = self.app.test_client()
+        html = anon.get("/w/" + code).data.decode()
+        self.assertIn("This wish has ended", html)
+        self.assertNotIn("Your Name", html)
+        self.assertNotIn("Again", html)
+        self.assertEqual(anon.get("/w/%s/photo.jpg" % code).status_code, 404)
+        self.assertEqual(self.client.get("/dashboard/wishes/%s/photo.jpg" % code).status_code, 200)    # the owner still sees it
+        self.assertEqual(self.client.put("/api/wishes/" + code, json=self.body()).status_code, 403)
+        self.assertIn("Ended", self.client.get("/dashboard/wishes").data.decode())
+        self.assertIn(".wish-pal-candy{", anon.get("/w/palettes.css").data.decode())
+        from softcard import wishes
+        self.db.run("UPDATE wishes SET ends_at = now() - interval '31 days' WHERE code = %s", (code,))
+        with self.app.app_context():
+            self.assertEqual(wishes.forget_old(), 1)
+        self.assertEqual(self.client.get("/dashboard/wishes/" + code).status_code, 404)
+
+    def test_photo_and_link_preview(self):
+        import base64
+        import io
+        from PIL import Image
+        code = self.create().json["code"]
+        r = self.client.put("/api/wishes/%s/photo" % code, json={"photo": png_data_url((900, 1200))})
+        self.assertEqual(r.status_code, 200, r.json)
+        anon = self.app.test_client()
+        photo = anon.get(r.json["photo"].replace("/dashboard/wishes", "/w"))
+        self.assertEqual(photo.mimetype, "image/jpeg")
+        self.assertIn('"photo": "/w/%s/photo.jpg' % code, anon.get("/w/" + code).data.decode())
+        self.assertEqual(self.client.put("/api/wishes/%s/photo" % code, json={"photo": "data:text/plain;base64,aGk="}).status_code, 400)
+
+        def jpeg(size):
+            out = io.BytesIO()
+            Image.new("RGB", size, (200, 80, 120)).save(out, "JPEG")
+            return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((600, 315))}).status_code, 400)
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((1200, 630))}).status_code, 200)
+        html = anon.get("/w/" + code).data.decode()
+        self.assertIn("/w/%s/preview.jpg?v=" % code, html)
+        self.assertEqual(anon.get("/w/%s/preview.jpg" % code).mimetype, "image/jpeg")
+        self.assertEqual(self.client.put("/api/wishes/%s/photo" % code, json={"photo": ""}).json["photo"], "")
+        self.assertEqual(anon.get("/w/%s/photo.jpg" % code).status_code, 404)
+
+    def test_only_the_owner(self):
+        code = self.create().json["code"]
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(mallory.get("/dashboard/wishes/" + code).status_code, 404)
+        self.assertEqual(mallory.put("/api/wishes/" + code, json=self.body()).status_code, 404)
+        self.assertEqual(mallory.put("/api/wishes/%s/photo" % code, json={"photo": ""}).status_code, 404)
+        self.assertEqual(mallory.delete("/api/wishes/" + code, json={}).status_code, 404)
+        self.assertEqual(self.app.test_client().get("/dashboard/wishes").status_code, 302)
+        page = self.client.get("/dashboard/wishes/" + code).data.decode()
+        self.assertIn('href="/dashboard/wishes" class="active"', page)
+        self.assertIn('id="wc-config"', page)
+        self.assertIn("/w/" + code, page)
+        new = self.client.get("/dashboard/wishes/new").data.decode()
+        self.assertIn('"deepavali"', new)
+        self.assertIn("Uses 1 credit", new)
+
+
 if __name__ == "__main__":
     unittest.main()

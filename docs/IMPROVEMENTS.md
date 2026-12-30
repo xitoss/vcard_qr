@@ -42,6 +42,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Animated Profile, step W7.1** (W): "Browse all jobs" under the job search in the creator lists every character under its group, and typing narrows the list. When a search has no match, the owner can keep their own words as the job title and pick a similar character. Female characters in casual clothes no longer hold a stick | `fix/alive-female-arms` | — |
 | **Animated Profile, step W7.2** (W): in the Character tab, "Standing or sitting" (Standing, Wheelchair, Sofa, Office chair, Bean bag), Glasses (none, glasses, sunglasses), Beard (male: none, short, full) and Hearing aids. The privacy policy and the landing page name the new choices | `feature/alive-extras` | Update the legal date when releasing (the privacy policy changed) |
 | **NFC cards** (Q): an **NFC card** tab on each profile's Share page. In Chrome on Android, **Write to NFC card** writes the profile's permanent link to a card (never locked); other devices get the steps for iPhone (NFC Tools) and computers (a USB writer), and which cards work. A help article as a draft | `feature/nfc-cards` | Database change (migration 039 adds the article draft). Test writing a real NTAG card with an Android phone. Publish the article under **Content > Articles** if you want it |
+| **Wish cards, step X1** (X): a private wish for one person, shared as a link (`/w/<code>`) and open for 7 days on every plan. It opens from a cover (gift box, heart, lantern, oil lamp or envelope) into a moving scene with the greeting, the message line by line, a photo and the sender's name, with no branding. 18 occasions at first (birthdays, anniversaries, love and family, Deepavali, Wesak, Mid-Autumn, work, "A wish"), with suggested words. Premium: no limit; Basic and trial: 1 credit each. The link preview shows "A birthday wish for Your Name". The sidebar has **Wish cards** after Invitations | `feature/wish-cards` | Database change (migration 040). Legal text and the landing page follow in X3 |
 
 ## Released in 2.0.14
 
@@ -144,7 +145,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | W | [Animated Profile](#w-alive-profile-premium) | Large | Done on dev (W1 to W7.2); pets on hold |
-| X | [Wish cards](#x-wish-cards) | Large | Planned, see X.10 for the steps |
+| X | [Wish cards](#x-wish-cards) | Large | X1 done on `feature/wish-cards` (18 occasions, 4 scenes); X2 and X3 to do |
 
 ### A. Save contact opens directly on the phone
 
@@ -1574,6 +1575,8 @@ Adding an occasion must be one entry, not new code:
 - A group wish: several people add their message to one card (for a colleague's farewell).
 - Animated Profile character, music and a reply: decided **not** to do (30 December 2026).
 
+**Built in X1** (`feature/wish-cards`): `softcard/wishes.py` (routes and rules), `softcard/wish_occasions.py` (the occasions, groups, palettes and festival dates), migration 040 (`wishes`, and `wish` as a credit reason), `js/wish.js` and `css/wish.css` (the card, drawn the same way on the page and in the preview), `js/wish-edit.js` and `css/wish-creator.css` (the creator), `js/wishes.js` (the list). 18 occasions with the scenes Plain, Balloons, Petals and Lights, 19 palettes, and the covers envelope, gift box, heart, lantern and oil lamp (Deepavali). The photo is saved as a JPEG (like the invitation photos), not WebP. The link preview picture is drawn in the browser when the wish card is saved; before that, and after the end, the page uses `assets/images/wishes/<scene>.jpg`. Festival dates: only the ones the sources agree on (Wesak 2028 and 2029 aren't confirmed yet); check `dates` in `wish_occasions.py` every year.
+
 #### X.9 Tests
 
 - Every occasion has a group, a name, a scene that exists, 3 palettes and at least 3 suggested messages; every festival that moves has dates for the next 3 years.
@@ -1588,7 +1591,7 @@ Adding an occasion must be one entry, not new code:
 
 | Step | What | Done when |
 |---|---|---|
-| X1 | The wish card itself: `wishes` table (migration), `/w/<code>` page with the cover, opening, words, photo and ended page; the creator, list, edit, delete, credits, 7 days, sidebar; the link preview picture; the scenes Plain, Balloons, Petals and Lights with their occasions | A Basic and a Premium account can make, change, share and delete a wish card, and it ends after 7 days |
+| X1 (done) | The wish card itself: `wishes` table (migration), `/w/<code>` page with the cover, opening, words, photo and ended page; the creator, list, edit, delete, credits, 7 days, sidebar; the link preview picture; the scenes Plain, Balloons, Petals and Lights with their occasions | A Basic and a Premium account can make, change, share and delete a wish card, and it ends after 7 days |
 | X2 | The other scenes (Fireworks, Kolam, Crescent, Blossom, Snow, Colours, Garden, Calm, Sky) and every occasion in X.5, with their suggested messages and festival dates | A screenshot of every occasion, on a phone and a laptop |
 | X3 | Landing page section, Terms and Privacy text (the photo, the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check |
 

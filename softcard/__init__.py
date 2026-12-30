@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, alive, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage
+from . import admin, ads, alive, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage, wishes
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -197,6 +197,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "job_apply_email": RateLimiter(10, 3600),      # and per email address
         "job_apply_job": RateLimiter(500, 3600),       # applications to one job
         "job_track": RateLimiter(120, 900),            # tracking pages and their buttons, per IP
+        "wish_open": RateLimiter(5, 3600),             # opens of one wish card counted, per IP
     }
 
     app.register_blueprint(auth.bp)
@@ -218,6 +219,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(mailings.bp)
     app.register_blueprint(referrals.bp)
     app.register_blueprint(alive.bp)
+    app.register_blueprint(wishes.bp)
     analytics.init_app(app)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
@@ -236,6 +238,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         google_wallet.start(app)
         events.start(app)
         invitations.start(app)
+        wishes.start(app)
         job_applications.start(app)
 
     # ------------------------------------------------------------ templates
@@ -260,7 +263,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account", "/account/credits")):
             return None
         return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
-                "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]),
+                "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]), "wishes": repo.count_wishes(db, user["id"]),
                 "jobs": repo.count_jobs(db, user["id"]),
                 "credits": usage.credits(user),
                 "contacts": contacts.new_contacts(), "plan": user["plan_info"]}

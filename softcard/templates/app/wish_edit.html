@@ -1,0 +1,171 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}{{ "Wish card for " ~ w.to if w else "New wish card" }} · Softcard{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ asset('css/wish.css') }}"><link rel="stylesheet" href="{{ asset('css/wish-creator.css') }}">{% endblock %}
+{% block content %}
+{% set ended = w and w.state == "ended" %}
+<div class="container app-main">
+  <div class="page-head">
+    <a class="back-link" href="/dashboard/wishes">{{ icon("chevron-left", "i-sm") }} Wish cards</a>
+    <h1>{{ "For " ~ w.to if w else "New wish card" }}</h1>
+    <p>{% if ended %}This wish card has ended. It can't be opened or changed any more, and it will be deleted soon.{% elif w %}Change anything, as often as you like: the link stays the same. It stays open until {{ w.ends_text }}.{% else %}Choose the occasion, write your words and watch it come alive in the preview. It stays open for {{ days }} days after you create it.{% endif %}</p>
+  </div>
+
+  {% if w and not ended %}
+  <section class="card wc-share" aria-labelledby="wc-share-title" id="wc-share">
+    <div class="card-head"><h2 id="wc-share-title">{{ icon("share", "i-sm") }} Send it</h2><span class="badge badge-ok">Open until {{ w.ends_text }}</span></div>
+    <div class="card-body stack">
+      <div class="link-box"><code id="wc-link">{{ w.link }}</code><button type="button" class="btn btn-sm" data-copy="{{ w.link }}">{{ icon("copy", "i-sm") }} Copy</button></div>
+      <div class="wc-share-do">
+        <a class="btn btn-primary" id="wc-whatsapp" href="https://wa.me/?text={{ ('A little wish for you: ' ~ w.link)|urlencode }}" target="_blank" rel="noopener">{{ icon("whatsapp") }} WhatsApp</a>
+        <button type="button" class="btn" id="wc-native" hidden>{{ icon("share") }} Share</button>
+        <a class="btn" href="{{ w.path }}" target="_blank" rel="noopener">{{ icon("external") }} Open</a>
+      </div>
+      <p class="help">Only people with this link can open it. Opened {{ w.opens }} time{{ '' if w.opens == 1 else 's' }} so far (not counting you).</p>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if not ended %}
+  <div class="wc-layout">
+    <form class="wc-form stack" id="wc-form" novalidate>
+      <section class="card" aria-labelledby="wc-occ-title">
+        <div class="card-head"><h2 id="wc-occ-title">1. The occasion</h2><button type="button" class="btn btn-sm" id="wc-occ-change" hidden>{{ icon("edit", "i-sm") }} Change</button></div>
+        <div class="card-body stack">
+          <div class="wc-occ-chosen" id="wc-occ-chosen" hidden></div>
+          <div id="wc-occ-pick">
+            <label class="visually-hidden" for="wc-occ-search">Search occasions</label>
+            <input class="input" id="wc-occ-search" type="search" placeholder="Search: birthday, raya, diwali, thank you…" autocomplete="off">
+            <div class="wc-occ-groups" id="wc-occ-groups"></div>
+            <p class="help" id="wc-occ-none" hidden>Nothing found. Choose <strong>A wish</strong> under "Anything else" and write your own greeting.</p>
+          </div>
+          <p class="field-error" id="e-occasion" hidden></p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="wc-to-title">
+        <div class="card-head"><h2 id="wc-to-title">2. Who it's for</h2></div>
+        <div class="card-body stack">
+          <div class="field">
+            <label for="f-to">Their name <span class="req" aria-hidden="true">*</span></label>
+            <input class="input" id="f-to" data-field="to" maxlength="{{ config.limits.to }}" autocomplete="off" placeholder="Your Name" required aria-describedby="e-to">
+            <p class="field-error" id="e-to" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-relation">They are <span class="muted">(optional, for the suggested words)</span></label>
+            <select class="input" id="f-relation" data-field="relation">
+              <option value="">Anyone</option>
+              {% for k, name in relations.items() %}<option value="{{ k }}">{{ name }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="wc-msg-title">
+        <div class="card-head"><h2 id="wc-msg-title">3. Your words</h2></div>
+        <div class="card-body stack">
+          <div class="field" id="wc-number-box" hidden>
+            <label for="f-number" id="wc-number-label">Age</label>
+            <input class="input wc-number" id="f-number" data-field="number" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="h-number e-number">
+            <p class="help" id="h-number">Optional. The card shows it big.</p>
+            <p class="field-error" id="e-number" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-greeting">Greeting</label>
+            <input class="input" id="f-greeting" data-field="greeting" maxlength="{{ config.limits.greeting }}" autocomplete="off" aria-describedby="h-greeting e-greeting">
+            <p class="help" id="h-greeting">Filled in for you with their name. Change it if you like.</p>
+            <p class="field-error" id="e-greeting" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-message">Message <span class="req" aria-hidden="true">*</span></label>
+            <textarea class="input" id="f-message" data-field="message" rows="5" maxlength="{{ config.limits.message }}" required aria-describedby="h-message e-message"></textarea>
+            <p class="help" id="h-message"><span id="wc-count">0</span> of {{ config.limits.message }} characters. Each line appears one after the other.</p>
+            <p class="field-error" id="e-message" hidden></p>
+          </div>
+          <div>
+            <p class="address-label">Or pick one of ours</p>
+            <ul class="wc-suggest" id="wc-suggest"></ul>
+          </div>
+          <div class="field">
+            <label for="f-sender">From <span class="req" aria-hidden="true">*</span></label>
+            <input class="input" id="f-sender" data-field="sender" maxlength="{{ config.limits.sender }}" autocomplete="off" placeholder="Your Name" required aria-describedby="h-sender e-sender">
+            <p class="help" id="h-sender">For example "Your Name" or "Your Name and family".</p>
+            <p class="field-error" id="e-sender" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="wc-photo-title">
+        <div class="card-head"><h2 id="wc-photo-title">4. A photo <span class="muted">(optional)</span></h2></div>
+        <div class="card-body">
+          <div class="wc-photo">
+            <img id="wc-photo-img" alt="" hidden>
+            <div class="wc-photo-do">
+              <label class="btn" for="wc-photo-file">{{ icon("image") }} <span id="wc-photo-label">Choose a photo</span></label>
+              <input class="visually-hidden" type="file" id="wc-photo-file" accept="image/png,image/jpeg,image/webp">
+              <button type="button" class="btn btn-danger-ghost" id="wc-photo-remove" hidden>{{ icon("trash", "i-sm") }} Remove</button>
+              <p class="help">Of them, or of you together. PNG, JPG or WebP.</p>
+            </div>
+          </div>
+          <p class="field-error" id="e-photo" hidden></p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="wc-look-title">
+        <div class="card-head"><h2 id="wc-look-title">5. The look</h2></div>
+        <div class="card-body stack">
+          <div>
+            <p class="address-label" id="wc-pal-label">Colours</p>
+            <div class="wc-palettes" id="wc-palettes" role="radiogroup" aria-labelledby="wc-pal-label"></div>
+          </div>
+          <div>
+            <p class="address-label" id="wc-cover-label">Before it opens</p>
+            <div class="wc-covers" role="radiogroup" aria-labelledby="wc-cover-label">
+              <button type="button" class="wc-chip" role="radio" data-cover="own" aria-checked="true"><span id="wc-cover-own">The occasion's own</span></button>
+              <button type="button" class="wc-chip" role="radio" data-cover="envelope" aria-checked="false">An envelope</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="wc-save">
+        <div class="alert alert-error" id="wc-alert" role="alert" hidden></div>
+        {% if w %}
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="wc-submit" data-busy-text="Saving…">{{ icon("check") }} Save changes</button>
+        {% else %}
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="wc-submit" data-busy-text="Creating…"{% if not quota.enough %} disabled{% endif %}>{{ icon("gift") }} Create wish card</button>
+        <p class="help">{% if quota.total is none %}Included with Premium, with no limit.{% else %}Uses {{ quota.cost }} credit. You have {{ quota.left }}.{% if not quota.enough %} <a href="/account#credits">Buy credits</a>{% if not quota.trial %} or <a href="/account#plan">upgrade to Premium</a>{% endif %}.{% endif %}{% endif %} It stays open for {{ days }} days, and you can change it as often as you like.</p>
+        {% endif %}
+      </div>
+    </form>
+
+    <aside class="wc-side" aria-label="Preview">
+      <div class="wc-preview-head">
+        <p class="address-label">Preview</p>
+        <button type="button" class="btn btn-sm" id="wc-play">{{ icon("rotate", "i-sm") }} Play</button>
+      </div>
+      <div class="wc-phone"><div class="wish is-preview" id="wc-preview"></div></div>
+    </aside>
+  </div>
+  {% endif %}
+
+  {% if w %}
+  <div class="wc-delete">
+    <button type="button" class="btn btn-danger-ghost" id="wc-delete">{{ icon("trash", "i-sm") }} Delete this wish card</button>
+  </div>
+  <dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+    <div class="modal-head"><h2 id="delete-title">Delete this wish card?</h2></div>
+    <div class="modal-body"><p>The wish card for <strong>{{ w.to }}</strong> and its photo will be deleted permanently, and its link will stop working.{% if quota.total is not none %} Deleting it doesn't give its credit back.{% endif %}</p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn btn-danger" id="delete-confirm" data-busy-text="Deleting…">{{ icon("trash") }} Delete wish card</button>
+    </div>
+  </dialog>
+  {% endif %}
+</div>
+<script type="application/json" id="wc-config">{{ config|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/wish.js') }}"></script>
+<script src="{{ asset('js/wish-edit.js') }}"></script>
+{% endblock %}
