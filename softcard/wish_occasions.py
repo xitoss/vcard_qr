@@ -20,8 +20,7 @@ GROUPS = [
     ("love", "Love and family"),
     ("kindness", "Kindness"),
     ("sympathy", "Sympathy"),
-    ("festivals_asia", "Festivals, Malaysia and South Asia"),
-    ("festivals_world", "Festivals, worldwide"),
+    ("festivals", "Festivals"),
     ("days", "Days"),
     ("work", "Work"),
     ("other", "Anything else"),
@@ -399,9 +398,9 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
             "May their memory always be a blessing and a source of strength.",
         ]},
     },
-    # ------------------------------------------------------------ festivals, Malaysia and South Asia
+    # ------------------------------------------------------------ festivals (one group; Malaysia and South Asia first here)
     "deepavali": {
-        "group": "festivals_asia", "name": "Deepavali", "words": "diwali deepavali festival of lights diya",
+        "group": "festivals", "name": "Deepavali", "words": "diwali deepavali festival of lights diya",
         "symbol": "diya",
         "designs": ["deepavali", "golden_frame", "night_sky"],
         "greeting": "Happy Deepavali", "title": "A Deepavali wish",
@@ -413,7 +412,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 10, 28), date(2028, 10, 17), date(2029, 11, 5)],
     },
     "vesak": {
-        "group": "festivals_asia", "name": "Wesak Day", "words": "vesak wesak buddha purnima",
+        "group": "festivals", "name": "Wesak Day", "words": "vesak wesak buddha purnima",
         "symbol": "lotus",
         "designs": ["vesak", "night_sky", "soft_paper"],
         "greeting": "Happy Wesak Day", "title": "A Wesak Day wish",
@@ -425,7 +424,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 5, 20)],
     },
     "mid_autumn": {
-        "group": "festivals_asia", "name": "Mid-Autumn Festival", "words": "mooncake lantern festival zhongqiu mid autumn",
+        "group": "festivals", "name": "Mid-Autumn Festival", "words": "mooncake lantern festival zhongqiu mid autumn",
         "symbol": "lantern",
         "designs": ["midautumn", "night_sky", "golden_frame"],
         "greeting": "Happy Mid-Autumn Festival", "title": "A Mid-Autumn wish",
@@ -437,7 +436,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 9, 15), date(2028, 10, 3), date(2029, 9, 22)],
     },
     "pongal": {
-        "group": "festivals_asia", "name": "Pongal", "words": "pongal thai pongal harvest tamil",
+        "group": "festivals", "name": "Pongal", "words": "pongal thai pongal harvest tamil",
         "symbol": "pot",
         "designs": ["pongal", "golden_frame", "soft_paper"],
         "greeting": "Happy Pongal", "title": "A Pongal wish",
@@ -449,7 +448,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 1, 15), date(2028, 1, 15), date(2029, 1, 14)],
     },
     "thaipusam": {
-        "group": "festivals_asia", "name": "Thaipusam", "words": "thaipusam kavadi tamil",
+        "group": "festivals", "name": "Thaipusam", "words": "thaipusam kavadi tamil",
         "symbol": "feather",
         "designs": ["thaipusam", "golden_frame", "soft_paper"],
         "greeting": "Happy Thaipusam", "title": "A Thaipusam wish",
@@ -460,9 +459,9 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         ]},
     },
     "hari_raya": {
-        "group": "festivals_asia", "name": "Hari Raya Aidilfitri (Eid al-Fitr)", "words": "hari raya aidilfitri eid mubarak lebaran eid al fitr selamat",
+        "group": "festivals", "name": "Hari Raya Aidilfitri (Eid al-Fitr)", "words": "hari raya aidilfitri eid mubarak lebaran eid al fitr selamat",
         "symbol": "crescent",
-        "designs": ["raya", "golden_frame", "night_sky"],
+        "designs": ["mosque", "raya", "golden_frame", "night_sky"],
         "greeting": "Selamat Hari Raya", "title": "A Hari Raya wish",
         "messages": {"any": [
             "Selamat Hari Raya Aidilfitri, maaf zahir dan batin. May this Raya bring you joy and togetherness.",
@@ -472,9 +471,9 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 3, 10)],
     },
     "hari_raya_haji": {
-        "group": "festivals_asia", "name": "Hari Raya Haji (Eid al-Adha)", "words": "hari raya haji aidiladha eid al adha korban qurban bakrid",
+        "group": "festivals", "name": "Hari Raya Haji (Eid al-Adha)", "words": "hari raya haji aidiladha eid al adha korban qurban bakrid",
         "symbol": "crescent",
-        "designs": ["raya", "golden_frame", "soft_paper"],
+        "designs": ["mosque", "raya", "golden_frame", "soft_paper"],
         "greeting": "Selamat Hari Raya Aidiladha", "title": "A Hari Raya Haji wish",
         "messages": {"any": [
             "Selamat Hari Raya Aidiladha! May this day bring you peace, gratitude and togetherness.",
@@ -484,9 +483,9 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 5, 17)],
     },
     "ramadan": {
-        "group": "festivals_asia", "name": "Ramadan Kareem", "words": "ramadan ramadhan puasa fasting kareem mubarak",
+        "group": "festivals", "name": "Ramadan Kareem", "words": "ramadan ramadhan puasa fasting kareem mubarak",
         "symbol": "crescent",
-        "designs": ["crescent", "night_sky", "golden_frame"],
+        "designs": ["crescent", "mosque", "night_sky", "golden_frame"],
         "greeting": "Ramadan Kareem", "title": "A Ramadan wish",
         "messages": {"any": [
             "Ramadan Kareem! May this holy month bring you peace, patience and many blessings.",
@@ -495,9 +494,9 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         ]},
     },
     "maal_hijrah": {
-        "group": "festivals_asia", "name": "Maal Hijrah (Islamic New Year)", "words": "maal hijrah awal muharram islamic new year hijri",
+        "group": "festivals", "name": "Maal Hijrah (Islamic New Year)", "words": "maal hijrah awal muharram islamic new year hijri",
         "symbol": "crescent",
-        "designs": ["crescent", "night_sky", "golden_frame"],
+        "designs": ["crescent", "mosque", "night_sky", "golden_frame"],
         "greeting": "Salam Maal Hijrah", "title": "A Maal Hijrah wish",
         "messages": {"any": [
             "Salam Maal Hijrah! May the new year bring you peace, health and blessings.",
@@ -507,9 +506,9 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 6, 6)],
     },
     "jumma_mubarak": {
-        "group": "festivals_asia", "name": "Jumma Mubarak", "words": "jumma jummah friday mubarak",
+        "group": "festivals", "name": "Jumma Mubarak", "words": "jumma jummah friday mubarak",
         "symbol": "crescent",
-        "designs": ["crescent", "night_sky", "soft_paper"],
+        "designs": ["crescent", "mosque", "night_sky", "soft_paper"],
         "greeting": "Jumma Mubarak", "title": "A Jumma Mubarak wish",
         "messages": {"any": [
             "Jumma Mubarak! May this blessed Friday bring you peace and happiness.",
@@ -518,7 +517,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         ]},
     },
     "chinese_new_year": {
-        "group": "festivals_asia", "name": "Chinese New Year", "words": "chinese new year cny gong xi fa cai kong hei imlek spring festival",
+        "group": "festivals", "name": "Chinese New Year", "words": "chinese new year cny gong xi fa cai kong hei imlek spring festival",
         "symbol": "orange",
         "designs": ["cny", "gift", "golden_frame"],
         "greeting": "Gong Xi Fa Cai", "title": "A Chinese New Year wish",
@@ -530,7 +529,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 2, 6), date(2028, 1, 26), date(2029, 2, 13)],
     },
     "christmas": {
-        "group": "festivals_asia", "name": "Christmas", "words": "christmas xmas merry christmas holidays",
+        "group": "festivals", "name": "Christmas", "words": "christmas xmas merry christmas holidays",
         "symbol": "tree",
         "designs": ["christmas", "night_sky", "gift"],
         "greeting": "Merry Christmas", "title": "A Christmas wish",
@@ -542,7 +541,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 12, 25), date(2028, 12, 25), date(2029, 12, 25)],
     },
     "gawai": {
-        "group": "festivals_asia", "name": "Gawai Dayak", "words": "gawai dayak sarawak harvest selamat hari gawai",
+        "group": "festivals", "name": "Gawai Dayak", "words": "gawai dayak sarawak harvest selamat hari gawai",
         "symbol": "sheaf",
         "designs": ["harvest", "golden_frame", "soft_paper"],
         "greeting": "Selamat Hari Gawai", "title": "A Gawai wish",
@@ -554,7 +553,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 6, 1), date(2028, 6, 1), date(2029, 6, 1)],
     },
     "kaamatan": {
-        "group": "festivals_asia", "name": "Kaamatan", "words": "kaamatan sabah harvest kotobian tadau",
+        "group": "festivals", "name": "Kaamatan", "words": "kaamatan sabah harvest kotobian tadau",
         "symbol": "sheaf",
         "designs": ["harvest", "golden_frame", "soft_paper"],
         "greeting": "Happy Kaamatan", "title": "A Kaamatan wish",
@@ -566,7 +565,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 5, 30), date(2028, 5, 30), date(2029, 5, 30)],
     },
     "holi": {
-        "group": "festivals_asia", "name": "Holi", "words": "holi colours festival of colours",
+        "group": "festivals", "name": "Holi", "words": "holi colours festival of colours",
         "symbol": "splash",
         "designs": ["holi", "balloons", "flowers"],
         "greeting": "Happy Holi", "title": "A Holi wish",
@@ -578,7 +577,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 3, 22)],
     },
     "raksha_bandhan": {
-        "group": "festivals_asia", "name": "Raksha Bandhan", "words": "raksha bandhan rakhi brother sister",
+        "group": "festivals", "name": "Raksha Bandhan", "words": "raksha bandhan rakhi brother sister",
         "symbol": "hands",
         "designs": ["rakhi", "golden_frame", "flowers"],
         "greeting": "Happy Raksha Bandhan", "title": "A Raksha Bandhan wish",
@@ -590,7 +589,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 8, 17)],
     },
     "onam": {
-        "group": "festivals_asia", "name": "Onam", "words": "onam kerala thiruvonam pookalam",
+        "group": "festivals", "name": "Onam", "words": "onam kerala thiruvonam pookalam",
         "symbol": "flower",
         "designs": ["onam", "flowers", "golden_frame"],
         "greeting": "Happy Onam", "title": "An Onam wish",
@@ -602,7 +601,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 9, 12)],
     },
     "vaisakhi": {
-        "group": "festivals_asia", "name": "Vaisakhi", "words": "vaisakhi baisakhi harvest punjabi sikh new year",
+        "group": "festivals", "name": "Vaisakhi", "words": "vaisakhi baisakhi harvest punjabi sikh new year",
         "symbol": "sheaf",
         "designs": ["vaisakhi", "golden_frame", "balloons"],
         "greeting": "Happy Vaisakhi", "title": "A Vaisakhi wish",
@@ -614,7 +613,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 4, 14)],
     },
     "navratri": {
-        "group": "festivals_asia", "name": "Navratri", "words": "navratri garba dandiya nine nights",
+        "group": "festivals", "name": "Navratri", "words": "navratri garba dandiya nine nights",
         "symbol": "sticks",
         "designs": ["navratri", "golden_frame", "night_sky"],
         "greeting": "Happy Navratri", "title": "A Navratri wish",
@@ -625,7 +624,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         ]},
     },
     "durga_puja": {
-        "group": "festivals_asia", "name": "Durga Puja", "words": "durga puja pujo bengali sharodiya",
+        "group": "festivals", "name": "Durga Puja", "words": "durga puja pujo bengali sharodiya",
         "symbol": "drum",
         "designs": ["durga", "golden_frame", "night_sky"],
         "greeting": "Shubho Durga Puja", "title": "A Durga Puja wish",
@@ -637,7 +636,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 10, 5)],
     },
     "pohela_boishakh": {
-        "group": "festivals_asia", "name": "Pohela Boishakh", "words": "pohela boishakh bengali new year shubho noboborsho bangla",
+        "group": "festivals", "name": "Pohela Boishakh", "words": "pohela boishakh bengali new year shubho noboborsho bangla",
         "symbol": "sun",
         "designs": ["boishakh", "flowers", "golden_frame"],
         "greeting": "Shubho Noboborsho", "title": "A Bengali New Year wish",
@@ -649,7 +648,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 4, 14), date(2028, 4, 14), date(2029, 4, 14)],
     },
     "ugadi": {
-        "group": "festivals_asia", "name": "Ugadi / Gudi Padwa", "words": "ugadi gudi padwa telugu kannada marathi new year",
+        "group": "festivals", "name": "Ugadi / Gudi Padwa", "words": "ugadi gudi padwa telugu kannada marathi new year",
         "symbol": "sprout",
         "designs": ["ugadi", "flowers", "golden_frame"],
         "greeting": "Happy Ugadi", "title": "An Ugadi wish",
@@ -661,7 +660,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 4, 7)],
     },
     "lohri": {
-        "group": "festivals_asia", "name": "Lohri", "words": "lohri bonfire punjabi harvest",
+        "group": "festivals", "name": "Lohri", "words": "lohri bonfire punjabi harvest",
         "symbol": "fire",
         "designs": ["lohri", "night_sky", "golden_frame"],
         "greeting": "Happy Lohri", "title": "A Lohri wish",
@@ -673,7 +672,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 1, 13), date(2028, 1, 13), date(2029, 1, 13)],
     },
     "puthandu": {
-        "group": "festivals_asia", "name": "Tamil New Year (Puthandu)", "words": "puthandu tamil new year varusha pirappu",
+        "group": "festivals", "name": "Tamil New Year (Puthandu)", "words": "puthandu tamil new year varusha pirappu",
         "symbol": "sun",
         "designs": ["puthandu", "golden_frame", "flowers"],
         "greeting": "Puthandu Vazhthukal", "title": "A Tamil New Year wish",
@@ -685,7 +684,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 4, 14), date(2028, 4, 14), date(2029, 4, 14)],
     },
     "songkran": {
-        "group": "festivals_asia", "name": "Songkran", "words": "songkran thai new year water festival",
+        "group": "festivals", "name": "Songkran", "words": "songkran thai new year water festival",
         "symbol": "splash",
         "designs": ["songkran", "balloons", "flowers"],
         "greeting": "Happy Songkran", "title": "A Songkran wish",
@@ -697,7 +696,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 4, 13), date(2028, 4, 13), date(2029, 4, 13)],
     },
     "new_year": {
-        "group": "festivals_world", "name": "New Year", "words": "new year nye happy new year tahun baru 2027 2028", "symbol": "star",
+        "group": "festivals", "name": "New Year", "words": "new year nye happy new year tahun baru 2027 2028", "symbol": "star",
         "number": "year", "designs": ["new_year", "night_sky", "golden_frame"],
         "greeting": "Happy New Year", "title": "A New Year wish",
         "messages": {
@@ -710,7 +709,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 1, 1), date(2028, 1, 1), date(2029, 1, 1)],
     },
     "easter": {
-        "group": "festivals_world", "name": "Easter", "words": "easter spring eggs",
+        "group": "festivals", "name": "Easter", "words": "easter spring eggs",
         "symbol": "egg",
         "designs": ["easter", "flowers", "soft_paper"],
         "greeting": "Happy Easter", "title": "An Easter wish",
@@ -722,7 +721,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 3, 28), date(2028, 4, 16), date(2029, 4, 1)],
     },
     "hanukkah": {
-        "group": "festivals_world", "name": "Hanukkah", "words": "hanukkah chanukah festival of lights menorah",
+        "group": "festivals", "name": "Hanukkah", "words": "hanukkah chanukah festival of lights menorah",
         "symbol": "menorah",
         "designs": ["hanukkah", "night_sky", "golden_frame"],
         "greeting": "Happy Hanukkah", "title": "A Hanukkah wish",
@@ -734,7 +733,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 12, 24), date(2028, 12, 12), date(2029, 12, 1)],
     },
     "rosh_hashanah": {
-        "group": "festivals_world", "name": "Rosh Hashanah", "words": "rosh hashanah jewish new year shana tova",
+        "group": "festivals", "name": "Rosh Hashanah", "words": "rosh hashanah jewish new year shana tova",
         "symbol": "apple",
         "designs": ["roshhashanah", "golden_frame", "soft_paper"],
         "greeting": "Shana Tova", "title": "A Rosh Hashanah wish",
@@ -746,7 +745,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 10, 2), date(2028, 9, 21), date(2029, 9, 10)],
     },
     "nowruz": {
-        "group": "festivals_world", "name": "Nowruz", "words": "nowruz norooz persian new year spring",
+        "group": "festivals", "name": "Nowruz", "words": "nowruz norooz persian new year spring",
         "symbol": "sprout",
         "designs": ["nowruz", "flowers", "golden_frame"],
         "greeting": "Happy Nowruz", "title": "A Nowruz wish",
@@ -758,7 +757,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 3, 21), date(2028, 3, 20), date(2029, 3, 20)],
     },
     "lunar_new_year": {
-        "group": "festivals_world", "name": "Lunar New Year", "words": "lunar new year seollal tet spring festival",
+        "group": "festivals", "name": "Lunar New Year", "words": "lunar new year seollal tet spring festival",
         "symbol": "lantern",
         "designs": ["cny", "gift", "golden_frame"],
         "greeting": "Happy Lunar New Year", "title": "A Lunar New Year wish",
@@ -770,7 +769,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
         "dates": [date(2027, 2, 6), date(2028, 1, 26), date(2029, 2, 13)],
     },
     "thanksgiving": {
-        "group": "festivals_world", "name": "Thanksgiving", "words": "thanksgiving grateful thankful turkey",
+        "group": "festivals", "name": "Thanksgiving", "words": "thanksgiving grateful thankful turkey",
         "symbol": "leaf",
         "designs": ["autumn", "golden_frame", "soft_paper"],
         "greeting": "Happy Thanksgiving", "title": "A Thanksgiving wish",
@@ -1057,6 +1056,8 @@ def picker(today: date) -> List[Dict[str, Any]]:
         out.append({"key": "soon", "name": "Coming up", "items": [k for _, k in soon]})
     for g, name in GROUPS:
         items = [k for k, o in OCCASIONS.items() if o["group"] == g]
+        if g == "festivals":   # one list for every country and faith, the next one first
+            items.sort(key=lambda k: (next_date(k, today) or date.max, OCCASIONS[k]["name"]))
         if items:
             out.append({"key": g, "name": name, "items": items})
     return out

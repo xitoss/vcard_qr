@@ -193,6 +193,39 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
                  "body": {"f": "cormorant", "s": 44, "w": 680, "h": 250, "y": 810}, "from": {"y": 1130}},
     },
     # ------------------------------------------------------------------ special: Ramadan, Maal Hijrah, Jumma (no ketupat)
+    "mosque": {
+        "name": "Mosque and lanterns", "special": True, "calm": True,
+        "art": ["moon", "star", "lantern"],
+        "themes": [
+            {"name": "Teal", "bg": ["#021a20", "#06393f", "#0f6660", "#0a4247"], "deep": "#011216", "glow": "#ffd991",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fdf3df", "accent": "#f6d08c", "frame": "#e9c27a",
+             "mosque": "#021a20", "light": "#ffad3d"},
+            {"name": "Indigo", "bg": ["#0b0a2a", "#1d1a52", "#45358a", "#1a1747"], "deep": "#07061c", "glow": "#ffd991",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f6f2ff", "accent": "#f6d08c", "frame": "#e9c27a",
+             "mosque": "#0b0a2a", "light": "#ffad3d"},
+            {"name": "Amber", "bg": ["#160b06", "#3c1c0d", "#7c3f1b", "#2c1409"], "deep": "#0e0603", "glow": "#ffd991",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff3e2", "accent": "#f6d08c", "frame": "#e9c27a",
+             "mosque": "#160b06", "light": "#ffad3d"},
+            {"name": "Ivory", "bg": ["#fffdf6", "#f6efdc", "#ece0c0"], "deep": "#d4bf8a", "glow": "#ffffff",
+             "title": "#0a5a45", "ink": "#1f3a30", "accent": "#8a6a1c", "frame": "#b8913a",
+             "mosque": "#0d5a48", "light": "#ffb347"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "lattice", "c": "@frame", "a": .07, "size": 135},
+            {"t": "glow", "x": 540, "y": 360, "r": 560, "c": "@glow", "a": .26},
+            {"t": "mosque", "c": "@mosque", "lit": "#ffc86a"},
+            {"t": "frame", "c": "@frame"},
+        ],
+        "fx": [
+            {"t": "twinkle", "n": 70, "y1": 1000, "c": "#fff3d0"},
+            {"t": "sprites", "bob": [10, .7], "items": [["moon", 528, 330, 390, .32], ["star", 620, 300, 102, 0]]},
+            {"t": "sprites", "hang": .045, "cord": "@frame", "light": "@light",
+             "items": [["lantern", 118, 451, 178, .45], ["lantern", 286, 220, 128, .45], ["lantern", 806, 240, 132, .45], ["lantern", 962, 486, 184, .45]]},
+        ],
+        "text": {"title": {"f": "marcellus", "s": 122, "y": 706, "w": 860, "shadow": True, "shine": True},
+                 "body": {"f": "cormorant", "s": 42, "w": 700, "h": 200, "y": 750}, "from": {"y": 985}},
+    },
     "crescent": {
         "name": "Crescent and lanterns", "special": True, "calm": True,
         "art": ["moon", "star", "lantern"],
@@ -1844,7 +1877,7 @@ FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "
             "light", "specks", "float", "snow", "steam",
             "bubbles", "powder", "fly", "splash", "bonfire")
 BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate",
-            "wash", "grain", "art", "lattice", "blossom", "rangoli", "kolam", "water", "alpona")
+            "wash", "grain", "art", "lattice", "blossom", "rangoli", "kolam", "water", "alpona", "mosque")
 NOT_CALM = ("confetti", "fireworks")
 BALLOONS = ("b1", "b2", "b3", "b4", "b5")
 
