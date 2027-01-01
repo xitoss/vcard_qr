@@ -1,0 +1,5 @@
+Fonts for the wish card posters (css/wish-fonts.css), from Fontsource (https://fontsource.org, version 5), all under the
+SIL Open Font License 1.1 (OFL.txt; each font's copyright is in its file):
+  Great Vibes (Robert Leuschke), Pacifico (Vernon Adams), Marcellus (Brian J. Bonislawsky), Parisienne (Astigmatic),
+  Nunito (Vernon Adams and others), Galada (Black Foundry), Noto Serif Bengali (Google).
+Cormorant Garamond is in ../cormorant-garamond.

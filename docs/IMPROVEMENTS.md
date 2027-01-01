@@ -42,6 +42,7 @@ To release it, follow the [release checklist](RELEASE.md).
 | **Animated Profile, step W7.1** (W): "Browse all jobs" under the job search in the creator lists every character under its group, and typing narrows the list. When a search has no match, the owner can keep their own words as the job title and pick a similar character. Female characters in casual clothes no longer hold a stick | `fix/alive-female-arms` | — |
 | **Animated Profile, step W7.2** (W): in the Character tab, "Standing or sitting" (Standing, Wheelchair, Sofa, Office chair, Bean bag), Glasses (none, glasses, sunglasses), Beard (male: none, short, full) and Hearing aids. The privacy policy and the landing page name the new choices | `feature/alive-extras` | Update the legal date when releasing (the privacy policy changed) |
 | **NFC cards** (Q): an **NFC card** tab on each profile's Share page. In Chrome on Android, **Write to NFC card** writes the profile's permanent link to a card (never locked); other devices get the steps for iPhone (NFC Tools) and computers (a USB writer), and which cards work. A help article as a draft | `feature/nfc-cards` | Database change (migration 039 adds the article draft). Test writing a real NTAG card with an Android phone. Publish the article under **Content > Articles** if you want it |
+| **Wish cards, steps X1 and P1** (X): a private wish for one person, shared as a link (`/w/<code>`) and open for 7 days on every plan, with no branding. It's a **motion poster** (X.11): a rich still picture where 2 or 3 parts move, shown at once when the link opens. 19 wishes (birthdays, anniversaries, love and family, Deepavali, Wesak, Mid-Autumn, New Year, work, "A wish"), each with at least 3 designs and 4 themes per design; Birthday and New Year have their own special designs. Suggested words, To optional, age or year where it fits. Share as a link (its preview picture shows the design and greeting, no names) or as a picture (PNG). Premium: no limit; Basic and trial: 1 credit each. The sidebar has **Wish cards** after Invitations | `feature/wish-cards` | Database changes (migrations 040 and 041). Legal text and the landing page follow in X3 |
 
 ## Released in 2.0.14
 
@@ -143,6 +144,8 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
 | U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
+| W | [Animated Profile](#w-alive-profile-premium) | Large | Done on dev (W1 to W7.2); pets on hold |
+| X | [Wish cards](#x-wish-cards) | Large | X1, P1, P2 and P3 done on `feature/wish-cards` (motion posters: 85 wishes, each with its own special design; 62 designs); X3 to do |
 
 ### A. Save contact opens directly on the phone
 
@@ -1456,3 +1459,191 @@ The alive profile must work just as well on a **phone, tablet, laptop and wide s
 
 - How long the details of an out-of-energy alive profile are kept before they're deleted (for example 12 months).
 - Whether the menu sections are fixed, or the owner can add a section of their own.
+
+### X. Wish cards
+
+A wish for one person, sent privately as a link: a birthday, an anniversary, Deepavali, Hari Raya and many more. It opens as a moving scene made for the occasion, with the receiver's name, the sender's message and name, and a photo if the sender adds one. It's meant to be seen a few times, so it's live for **7 days** and then ends.
+
+**Decided with the owner (30 December 2026):** no reply from the receiver, no music, no Animated Profile character, a fixed 7 days (no extending), no Softcard branding on any wish card, and the sender can change it as often as they like while it's live. Every occasion people send wishes for should be there, and adding more later must be easy.
+
+**Changed on 1 January 2027: motion posters (X.11).** A wish card is now a premium still picture where only 2 or 3 parts move, with at least 3 designs for every wish and 4 themes for every design. **No photo**, and **no tap to open**: the link shows the moving card at once. It can be shared as a link or as a picture. As many occasions as possible (all of X.5 and more), because every wish is a reason to visit Softcard. X.11 replaces the cover, the photo, the palettes and the scenes in X.2 to X.6.
+
+#### X.1 Who can make them
+
+| Plan | Wish cards |
+|---|---|
+| **Premium** (paid) | No limit |
+| **Basic** | 1 credit each (`usage.COSTS["wish"] = 1`), taken when the wish card is created |
+| **Trial** | 1 credit each, as for events, invitations and jobs (V1) |
+
+- A wish card always ends 7 days after it's **created**, also for Premium. Changing it doesn't move the end. The dashboard shows "Ends on 6 January, 18:00".
+- Deleting it doesn't give the credit back (as everywhere else).
+- When Premium ends, wish cards that are still live stay live until their own end. They are one-time and already shared.
+- An admin can see the count per user in **People > Users**, as for events.
+
+#### X.2 What the receiver sees
+
+1. **The cover:** a closed envelope (or the occasion's own cover, for example a gift box or a lantern) with **For Your Name** and the occasion, such as "A birthday wish". A soft "Tap to open" line. Nothing of the message shows before it's opened, so the surprise is kept.
+2. **The opening:** the envelope opens into the occasion's scene, which keeps moving gently (floating lamps, rising balloons, falling petals, fireworks).
+3. **The words:** the greeting ("Happy Deepavali, Your Name"), then the sender's message line by line, then "From Your Name".
+4. **The photo** (if any) in a frame that suits the occasion.
+5. **The end:** the scene stays and can be replayed with **Open again**. Nothing else: no buttons, no reply, no Softcard line.
+
+- **Every screen size:** phone first, but it must look right on a tablet, a laptop and a wide screen (the same 5 sizes as W.9). Nothing cut off or stretched.
+- **Reduce motion:** the scene shows still, and the words appear at once.
+- **Fast:** the first visit stays under 500 KB on a phone. Scenes are drawn by code (SVG and CSS, like the invitations), no video, no 3D.
+- **Private:** the address is long and random (`/w/<code>`, like `/i/<code>` for invitations), `noindex`, not in the sitemap, and the page never shows the sender's email or phone.
+- **After 7 days:** the address shows a kind "This wish has ended" page in the occasion's colours, with no details of the wish. The link preview changes to the occasion's picture without the name.
+
+#### X.3 The link preview (thumbnail)
+
+When the link is shared (WhatsApp, Telegram, Messenger, email), the preview shows:
+
+- **A picture made for the wish (1200 × 630):** the occasion's picture with **A wish for Your Name** on it, in the chosen palette. Made on the server (Pillow, like the Animated Profile picture in W5) and saved, made again when the name, occasion or palette changes.
+- **Title:** "A birthday wish for Your Name". **Description:** "Open it to see your wish from Your Name". Never the message itself.
+
+#### X.4 What the sender fills in
+
+One page (`/dashboard/wishes/new`), with a live preview beside it (under it on a phone):
+
+1. **Occasion:** a grid of cards with a small picture, grouped as in X.5, with a search box ("eid", "raya", "diwali" all find the right one).
+2. **For:** the receiver's name (required, up to 60 characters). An optional relation that changes the suggested messages: friend, partner, parent, child, brother or sister, colleague, boss, teacher, customer, other.
+3. **Message:** 3 to 6 suggested messages for the occasion (and the relation), or the sender's own (up to 600 characters, line breaks kept). The greeting line is filled in but can be changed ("Happy 30th birthday, Your Name!").
+4. **For birthdays and anniversaries:** an optional number ("30th", "10 years") that the scene shows big.
+5. **From:** the sender's name (from the account, can be changed), for example "Your Name and family".
+6. **Photo (optional):** one picture, cropped in the page, saved as WebP like the invitation photos.
+7. **Look:** 3 palettes per occasion, plus a choice between the occasion's own cover and the plain envelope.
+8. **Language of the fixed words:** English at launch. Room for Malay, Tamil and Chinese later (X.8).
+
+Then **Create wish card** (Basic: "Uses 1 credit, you have 2"). After that the page shows the link with **Copy**, **Share** (the phone's share menu), **WhatsApp**, and **Open** to see it as the receiver will.
+
+- **Changes:** all fields can be changed while the wish card is live, as often as the sender wants. The link stays the same.
+- **The list** (`/dashboard/wishes`): each wish card with its occasion, receiver, "Live, ends 6 January" or "Ended", and how many times it was opened (only a count, never who or when). Ended wish cards stay in the list for 30 days, then they're deleted with their photo.
+- **The sidebar:** "Wish cards" after Invitations.
+
+#### X.5 Occasions
+
+All of them at launch (85 since P2, 1 January 2027). Each one has its own name, greeting, 3 designs and suggested messages. Added beyond this list so more people find their wish: Jumma Mubarak, Tamil New Year (Puthandu), Songkran, Men's Day, Boss's Day, Grand opening, Company anniversary, Good morning and Good night. Get well, Thinking of you and Sorry are marked serious, so they get calm designs only, like Sympathy.
+
+Dates are only filled in where they were checked (January 2027): fixed days every year, and for 2027 only Hari Raya Aidilfitri (10 March), Hari Raya Haji (17 May), Maal Hijrah (6 June), Holi (22 March), Ugadi (7 April), Vaisakhi (14 April), Raksha Bandhan (17 August), Onam (12 September) and Durga Puja (5 October). Thaipusam, Ramadan and Navratri have no date yet. Check and add them once a year; the Islamic dates can move by a day after the moon sighting.
+
+| Group | Occasions |
+|---|---|
+| **Birthdays and milestones** | Birthday, Belated birthday, First birthday, Retirement, Graduation, New job, Promotion, Exam results, New home, Farewell / good luck, Welcome back |
+| **Love and family** | Anniversary (wedding), Anniversary (relationship), Wedding wishes, Engagement, Valentine's Day, New baby, Baby shower, Mother's Day, Father's Day, Grandparents' Day |
+| **Kindness** | Thank you, Congratulations, Get well soon, Thinking of you, Sorry, Miss you, Good luck, Well done |
+| **Sympathy** | Condolences, Remembering (calm scenes, no celebration, muted palettes) |
+| **Festivals, Malaysia and South Asia** | Deepavali, Pongal, Thaipusam, Hari Raya Aidilfitri, Hari Raya Haji (Eid al-Adha), Ramadan Kareem, Maal Hijrah, Chinese New Year, Mid-Autumn Festival, Vesak Day, Christmas, Gawai Dayak, Kaamatan, Holi, Raksha Bandhan, Onam, Vaisakhi, Navratri, Durga Puja, Pohela Boishakh, Ugadi / Gudi Padwa, Lohri |
+| **Festivals, worldwide** | New Year, Easter, Hanukkah, Rosh Hashanah, Nowruz, Lunar New Year, Thanksgiving |
+| **Days** | Merdeka Day (Malaysia), Malaysia Day, Independence Day (with the country chosen), Teachers' Day, Women's Day, Labour Day, Children's Day, Friendship Day, Doctors' Day, Nurses' Day |
+| **Work** | Work anniversary, Welcome to the team, Thank you to a customer, Season's greetings (for businesses), Happy holidays |
+| **Anything else** | "A wish" with a plain scene, the sender's own greeting and message |
+
+- **Respect:** festival scenes use the season's symbols, never figures of gods, prophets or saints, and no holy writing. Deepavali: oil lamps (diyas) and kolam; Pongal: the boiling pot, sugarcane and kolam; Thaipusam: kavadi colours and peacock feathers (no deity); Hari Raya and Eid: crescent moon, lanterns (pelita) and ketupat; Chinese New Year: lanterns, mandarin oranges and plum blossom; Vesak: lotus and lanterns; Christmas: tree, snow, stars and gifts; Gawai and Kaamatan: rice sheaves and traditional patterns; Hanukkah: the menorah; Holi: colour powder clouds.
+- **Dates:** festivals that move each year (Deepavali, Hari Raya, Chinese New Year and others) show their date for the next 3 years in the occasion picker ("Deepavali, 8 November 2026"), from a small table in the code that's updated once a year. The picker puts the festivals of the coming 30 days first.
+
+#### X.6 Scenes
+
+Scenes are built so that one scene can serve several occasions, with the occasion's own symbols and words:
+
+| Scene | Moves | Used by, for example |
+|---|---|---|
+| **Lights** | Lamps or lanterns float up and glow | Deepavali, Vesak, Mid-Autumn, Hanukkah, Hari Raya, Loy Krathong later |
+| **Balloons** | Balloons rise at three depths, confetti | Birthdays, First birthday, Graduation, Children's Day |
+| **Fireworks** | Bursts in the palette's colours | New Year, Merdeka, National days, Lunar New Year |
+| **Petals** | Petals or hearts fall slowly | Anniversary, Wedding wishes, Engagement, Valentine's, Mother's Day |
+| **Kolam** | A pattern draws itself, then the scene's symbol appears | Pongal, Onam, Ugadi, Deepavali (second cover) |
+| **Crescent** | The moon rises, lanterns sway, stars appear | Hari Raya, Eid al-Adha, Ramadan, Maal Hijrah |
+| **Blossom** | Branches grow, blossoms open, oranges or lanterns hang | Chinese New Year, Lunar New Year, Spring festivals |
+| **Snow** | Snow falls, lights twinkle | Christmas, Happy holidays, Season's greetings |
+| **Colours** | Colour clouds burst and drift | Holi, Navratri, Pride later |
+| **Garden** | Flowers grow from the ground | Get well, Thank you, Thinking of you, Easter |
+| **Calm** | A candle or a lotus on still water, slow light | Condolences, Remembering |
+| **Sky** | Paper planes or birds cross a sky | Farewell, Good luck, New job, Miss you, Retirement |
+| **Plain** | Soft shapes in the palette | A wish, Work, and any occasion without its own scene yet |
+
+#### X.7 Room for more
+
+Adding an occasion must be one entry, not new code:
+
+- **One list in `softcard/wishes.py`**, `OCCASIONS = {key: {...}}`, with: the group, name, search words, greeting (with the receiver's name), scene, symbols, 3 palettes, cover, suggested messages by relation, whether it has a number (age, years), and the dates table for festivals that move.
+- **Scenes in one script** (`js/wish.js`), each scene a function that takes the symbols and palette. A new occasion that fits an existing scene only needs its symbols (small SVG shapes) and words.
+- **A new scene** is one function and its CSS, and every occasion can switch to it later.
+- **Saved wish cards keep their occasion key.** If an occasion is renamed, old wish cards still open. An unknown key falls back to Plain.
+- **Admin panel later:** turn occasions on and off, and change the suggested messages, without a release.
+
+#### X.11 Motion posters (decided 1 January 2027)
+
+A wish card is a **motion poster**: a richly illustrated portrait card (4:5) where only 2 or 3 parts move, gently, and the words stay still. The quality and style follow the owner's sample (`wish-card-sample`: golden New Year, birthday cake and balloons, lanterns, flowers).
+
+**What the sender does:** chooses the wish (the full list), then a design (at least 3 for every wish), then a theme (4 for every design), then fills in the details with a live moving preview. Once it's created (and paid for), it can be shared as a link or as a picture.
+
+**Designs** (`softcard/wish_designs.py`, drawn by `js/wish-poster.js` on a 1080 × 1350 canvas):
+
+- A design is **one entry**: its background (drawn once), its moving parts, its text layout and its 4 themes. A new wish or design needs only an entry and its art. A new kind of moving part is one function in `js/wish-poster.js`.
+- Each wish has at least **1 special design** with its own main art (cake for birthday, lanterns for Eid, rings for weddings, a cap for graduation), and at least **2 shared designs** that suit it.
+- **Serious wishes** (sympathy, get well, sorry) get calm designs only: no confetti, fireworks or balloons, and slow movement. The tests check this.
+- Religious and cultural wishes use the right symbols and never mix symbols from different faiths. The night sky has a full moon, never a crescent, so it stays neutral.
+- The art is made with `tools/wish-art` (three.js, in headless Chrome; `node make.mjs <names>`, then `python to_webp.py`) into `assets/images/wish-art/*.webp`. No copied pictures, brands or known characters. The tool is not in the app's image.
+
+**Shared designs:**
+
+| Design | Main art | Themes | What moves | Calm |
+|---|---|---|---|---|
+| Balloons | round and foil balloons, bunting | Sunshine, Sky, Blush, Cherry | balloons float, confetti | no |
+| Ribbon and gift | gift box, silk ribbons | Ruby, Gold, Mint, Navy | ribbons ripple, sparkles | no |
+| Night sky | full moon, stars, hills | Indigo, Dusk, Deep teal, Plum | stars twinkle, a shooting star | yes |
+| Golden frame | ornate gold frame, gold stars | Midnight, Emerald, Burgundy, Ivory | stars glow, sparkles, shine on the greeting | yes |
+| Flower garden | roses, peonies, leaves | Blush, Sage, Lilac, Ivory | petals drift, flowers sway | yes |
+| Soft paper | watercolour wash, pressed leaves | Cream, Rose, Mist, Sand | light drifts, a few specks float | yes |
+
+**Special designs so far:** Birthday cake (birthday: cake with candles, balloons, confetti; Cherry, Royal blue, Teal, Lilac) and Golden night (New Year: gold year numbers, fireworks, city, confetti; Plum, Midnight blue, Crimson, Emerald), and from P3 group 1: Lanterns and oranges (Chinese New Year and Lunar New Year: red lanterns swinging, plum blossom petals, mandarins), Hearts and roses (Valentine's Day and our anniversary: a big heart, hearts floating up, petals), Pelita and ketupat (Hari Raya Aidilfitri and Haji: a crescent moon, lanterns and ketupat swinging, twinkling stars, a soft 8-point star lattice), Crescent and lanterns (Ramadan, Maal Hijrah, Jumma: the same without ketupat, calm), Cap and diploma (graduation: caps tossed, confetti) and Rings and flowers (wedding, engagement, wedding anniversary: a flower arch that sways, petals, gold rings, calm). Lanterns hang on a cord from the top of the screen, however tall it is. P3 group 2: Diyas and rangoli (Deepavali: five clay diyas with flickering flames on a rangoli, marigold strands swinging), Tree and snow (Christmas: a decorated tree, gifts, baubles swinging, snow falling around the words), Teddy and clouds (new baby, baby shower: a teddy, a mobile of stars and hearts, bubbles, calm), Bouquet (Mother's Day, Grandparents' Day, Women's Day: a wrapped bouquet that sways, hearts floating up, petals, calm), Tie and trophy (Father's Day, Men's Day, Boss's Day: ties swinging, a gold trophy with sparkles) and Tea and tulips (get well, thinking of you, good morning: steam rising from a cup, tulips, soft light, calm), and from P3 group 3: Pongal pot (Pongal: a clay pot boiling over with steam, sugarcane, a kolam, marigold strands; Sunrise, Turmeric, Banana leaf, Maroon), Jalur Gemilang (Merdeka Day, Malaysia Day: flags waving over a city, fireworks and bunting in the flag's colours; Night, Sky, Crimson, Gold), Lanterns and mooncakes (Mid-Autumn: a full moon, paper lanterns swinging, mooncakes, twinkling stars), Candles and lilies (condolences, remembering: three candles with soft flames, white lilies, calm; Dusk, Slate, Ivory, Sage) and Gold rosette (congratulations, well done, exam results, promotion, work anniversary: a rosette that bobs, confetti, sparkles; Royal blue, Emerald, Burgundy, Ivory). Thank you now uses Bouquet. From P3 group 4: Lotus and lanterns (Wesak: paper lanterns bobbing on still water under the full moon, lotus flowers; Moonlit, Dawn, Saffron, Teal), Colours (Holi: puffs of coloured powder, confetti, bowls of gulal; White, Sunny, Violet, Teal), Books and apple (Teachers' Day: books, a pencil and an apple that bobs, sparkles; Chalkboard, Paper, Navy, Blush), House and keys (new home: a little house on green hills, keys swinging from the top, hearts floating up; Sky, Sage, Sunset, Night) and Paper planes (good luck, new job, farewell, welcome back: planes flying across with dotted trails, twinkling stars; Sky, Sunset, Navy, Mint). From P3 group 5: Big number one (first birthday: a gold foil 1 and balloons bobbing on strings, confetti; Baby blue, Blush, Mint, Cream), Clock and cupcake (belated birthday: an alarm clock that rocks as if ringing, a cupcake, sparkles; Lemon, Sky, Plum, Peach), Deck chair and sun (retirement: a deck chair on the sand under a warm sun, palm leaves rocking; Beach, Sunset, Sage, Navy), Kites and windmills (Children's Day: kites flying, paper windmills on green hills; Sky, Sunny, Mint, Lilac) and Moon and stars (good night, missing you: a crescent moon, stars hanging on threads, twinkling, calm; Midnight, Lavender, Deep teal, Dusk). From P3 group 6: Alpona and marigolds (Pohela Boishakh: white alpona line art, marigold strands swinging, marigold petals drifting; Red and white, Crimson, Mustard, Leaf green), Ribbon and scissors (grand opening: a red satin bow, gold scissors that rock, balloons on strings, confetti; Gold, Navy, White, Emerald), Gold seal (customer thanks, company anniversary: a gold seal with a laurel wreath that bobs gently, sparkles, soft light; Navy, Emerald, Ivory, Charcoal), Heart and stethoscope (Doctors' Day, Nurses' Day: a stethoscope round a red heart, hearts floating up, sparkles; Mint, Sky, White, Teal) and Little flower (sorry: a single flower in a small pot that sways slowly, soft light, calm; Blush, Sage, Cream, Dusk). From P3 group 7: Rice and basket (Gawai, Kaamatan: golden rice stalks rocking beside a woven basket of grain, grain drifting, sparkles; Golden field, Sunset, Forest, Earth), Shiuli and dhak (Durga Puja: shiuli flowers falling, kash grass rocking, a dhak drum with white feathers; Red and white, Autumn sky, Vermilion, Night), Water and jasmine (Songkran: water splashing up from a silver bowl, jasmine garlands swinging; Sky, Aqua, Sunny, Lilac), Eggs and lilies (Easter: painted eggs rocking on the grass, white lilies, petals drifting; Spring, Lavender, Butter, Sky) and Bracelets and hearts (Friendship Day: two friendship bracelets, hearts floating up, confetti; Sunny, Peach, Teal, Violet). From P3 group 8: Wreath and snow (season's greetings, happy holidays: a pine wreath with berries and a red bow, snow, sparkles, no religious symbols; Pine, Snow, Navy, Burgundy), Dandelion wish (a wish: seeds blowing off a dandelion, twinkling stars; Dusk, Night, Sky, Peach), Bunting and plant (welcome to the team: bunting, a potted plant that sways, confetti, sparkles; Fresh, Sunny, Navy, Coral), Pumpkins and leaves (Thanksgiving: autumn leaves falling, pumpkins and wheat, sparkles; Harvest, Rust, Forest, Night) and Pookalam (Onam: a flower carpet, marigold strands swinging, petals drifting, a gold border like a kasavu sari; Kasavu, Green, Maroon, Saffron). From P3 group 9: Dandiya and garba (Navratri: dandiya sticks rocking beside a glowing garba lamp, sparkles, confetti; Rani pink, Peacock, Saffron, Night), Rakhi (Raksha Bandhan: a red and gold rakhi with a flower charm that bobs, petals, sparkles; Saffron, Rose, Royal, Cream), Bonfire (Lohri: a bonfire with flickering flames and sparks rising, twinkling stars; Night, Dusk, Maroon, Smoky), Wheat and dhol (Vaisakhi: golden wheat rocking, a dhol drum, grain drifting; Golden, Kesri, Sky, Green), Haft-sin (Nowruz: wheat sprouts, a goldfish bowl and a painted egg, blossom petals, soft light; Spring, Turquoise, Rose, Ivory) and Gear and laurel (Labour Day: a gear in a laurel wreath that turns back and forth, sparkles; Navy, Red, Steel, Olive), and from P3 group 10: Peacock feather and vel (Thaipusam: peacock feathers rocking beside a golden vel, petals, sparkles; Saffron, Peacock, Maroon, Cream), Mango leaves and neem (Ugadi: a toran of mango leaves, neem flowers falling, a brass bowl; Leaf green, Turmeric, Cream, Maroon), Fruit tray and kolam (Puthandu: mango, banana and jackfruit on a brass tray over a kolam, marigold strands; Sunrise, Turmeric, Banana leaf, Maroon), Menorah (Hanukkah: all nine candles flickering, a dreidel that rocks, twinkling stars; Midnight, Silver, Royal, Teal), Apples and honey (Rosh Hashanah: an apple, a honey jar and a pomegranate, sparkles, soft light; Honey, Pomegranate, Ivory, Navy) and Fireworks and stars (Independence Day, for any country: fireworks, twinkling stars, confetti over a city; Night, Navy, Crimson, Emerald). With group 10 every one of the 85 occasions has its own special design (62 designs in all). The plan for the others is in the table the owner approved (1 January 2027): belated birthday (alarm clock and cupcake), first birthday (a big foil 1), graduation (cap and scroll), anniversaries (two rings, two hearts), wedding (rings and a flower arch), engagement (a ring), Valentine's (roses and a heart), Mother's Day (carnations), Deepavali (diyas and kolam), Wesak (lotus and lanterns on water), Mid-Autumn (paper lanterns and the moon), Children's Day (kites and paper planes), work anniversary (a gold star trophy), welcome (bunting and a plant), thank you to a customer (a gold seal with laurel), a wish (dandelion seeds and stars), and one for every occasion added from X.5.
+
+**Themes:** a theme changes the background, text and accent colours together, never the layout, and every theme keeps the words easy to read.
+
+**Details:** To (optional: the card says "Dear …,"), From, the message (up to 240 characters, 3 ready-made ones for each wish and relation) and a greeting filled in for the wish that the sender can change. Extra fields only where the wish needs them: age or years (they go into the greeting, "Happy 30th Birthday"), the year (New Year shows it in big numbers). Empty fields leave no gap. Fonts, sizes and positions are fixed per design; long text gets smaller to fit its box and never covers the art. Fonts are served by Softcard (`vendor/wish-fonts`, all SIL Open Font License): Great Vibes, Pacifico, Marcellus, Parisienne, Nunito and Cormorant Garamond for English and Malay, with Galada and Noto Serif Bengali for Bangla (downloaded only when the text has Bangla).
+
+**Share as a picture:** a 1080 × 1350 PNG made in the sender's browser from the same drawing code, so it matches the preview. Phones open the share menu with the picture (WhatsApp and others); computers save it. Only after the card is created, so a Basic user can't skip the credit.
+
+**Share by link:** the private link opens the moving card at once, without an account.
+
+- **Link preview picture:** saved when the card is made or changed, 1200 × 630 JPEG under 300 KB, drawn from the same code: the card in the middle (a square crop keeps it) on a soft copy of its background, with the **design and the greeting only**, never the names or the message.
+- The server checks it: a real JPEG, exactly 1200 × 630, under 300 KB, and only from the card's owner.
+- Every change gives the picture a new address (`?v=`), because apps keep the old one. A chat where the link was already pasted may keep its old picture.
+- The preview tags (`og:image` with the full address, its size and type, `og:title`, `og:description`, `twitter:card` large image) are in the HTML the server sends. The title is the wish ("A birthday wish"), the description "Someone sent you a wish. Open it to see it." No names.
+- `noindex` on the page and the picture, not in the sitemap, and not blocked in robots.txt, so preview services can open them.
+- Before a picture is saved (and after the end), the preview uses the design's own picture (`assets/images/wishes/<design>.jpg`).
+
+**Speed and safety:** the strict CSP (no CDN, no inline scripts). A visit loads only the chosen design's art (for New Year only the digits it shows): 156 KB for the birthday cake and 235 KB for New Year on a first visit. It pauses when the tab is hidden, and stays still with "reduce motion". Everything typed is drawn as plain text and is also in the page as text for screen readers.
+
+**Cards made before** (X1 was never released): migration 041 drops the palette, cover and photo and adds the design and theme. A card without a design opens with its wish's first design, theme 1 (tested).
+
+#### X.8 Later, not now
+
+- The fixed words in Malay, Tamil, Chinese, Hindi and Bengali (greeting, "Tap to open", "From"). The occasion list and messages are ready for it: every text is looked up by key.
+- A wish card sent at a set time (for example at midnight on the birthday): the link is sent, but the cover says "Opens on 12 March" until then.
+- A group wish: several people add their message to one card (for a colleague's farewell).
+- Animated Profile character, music and a reply: decided **not** to do (30 December 2026).
+
+**Built in X1** (`feature/wish-cards`, replaced by the motion posters in P1, see X.11): `softcard/wishes.py` (routes and rules), `softcard/wish_occasions.py` (the occasions, groups, palettes and festival dates), migration 040 (`wishes`, and `wish` as a credit reason), `js/wish.js` and `css/wish.css` (the card, drawn the same way on the page and in the preview), `js/wish-edit.js` and `css/wish-creator.css` (the creator), `js/wishes.js` (the list). 18 occasions with the scenes Plain, Balloons, Petals and Lights, 19 palettes, and the covers envelope, gift box, heart, lantern and oil lamp (Deepavali). The photo is saved as a JPEG (like the invitation photos), not WebP. The link preview picture is drawn in the browser when the wish card is saved; before that, and after the end, the page uses `assets/images/wishes/<scene>.jpg`. Festival dates: only the ones the sources agree on (Wesak 2028 and 2029 aren't confirmed yet); check `dates` in `wish_occasions.py` every year.
+
+#### X.9 Tests
+
+- Every occasion has a group, a name, a scene that exists, 3 palettes and at least 3 suggested messages; every festival that moves has dates for the next 3 years.
+- Basic: creating takes 1 credit; with no credits it's refused with the "buy credits" message; Premium takes none; trial takes credits.
+- Ends after exactly 7 days, also for Premium, and changes don't move the end; the ended page shows no name or message; the preview changes.
+- The page is `noindex`, not in the sitemap, and never shows the sender's email; other users get 404 on the edit page.
+- No Softcard branding on the wish page, for every plan.
+- The link preview picture is 1200 × 630 and has the receiver's name.
+- The 5 screen sizes look right, reduce motion works, and the first visit stays under 500 KB.
+
+#### X.10 Steps
+
+| Step | What | Done when |
+|---|---|---|
+| X1 (done) | The wish card itself: `wishes` table (migration), `/w/<code>` page with the cover, opening, words, photo and ended page; the creator, list, edit, delete, credits, 7 days, sidebar; the link preview picture; the scenes Plain, Balloons, Petals and Lights with their occasions | A Basic and a Premium account can make, change, share and delete a wish card, and it ends after 7 days |
+| P1 (done) | Motion posters (X.11): the design system, the Birthday cake and Golden night (New Year) special designs, the shared Balloons, Ribbon and gift, Night sky and Golden frame, 4 themes each, the details, share as a picture, share by link with its preview picture. Migration 041 | Birthday and New Year each have 3 designs with 4 themes, and a link shows the right preview picture |
+| P2 (done) | The shared Flower garden and Soft paper, and every occasion in X.5 (and more) as entries with 3 shared designs, their messages and festival dates | A test fails if any wish has fewer than 3 designs or any design fewer than 4 themes; a screenshot of every wish |
+| P3 | The special design for every remaining wish, in groups of 5, with the owner's check after each group | A screenshot of every wish and design; a link shows the right picture in WhatsApp on a real phone |
+| X3 | Landing page section, Terms and Privacy text (the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check |
+

@@ -1,0 +1,90 @@
+{% from "_macros.html" import icon %}
+{% extends "base.html" %}
+{% block title %}Wish cards · Softcard{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ asset('css/wish.css') }}"><link rel="stylesheet" href="{{ asset('css/wish-creator.css') }}">{% endblock %}
+{% block content %}
+{% set plan = user.plan_info %}
+<div class="container app-main">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Wish cards</h1>
+      <p>A private wish for one person: a birthday, an anniversary, Deepavali and many more. Send the link, and it opens as a moving card made for the day, or share it as a picture. It stays open for {{ days }} days.</p>
+    </div>
+    {% if not quota.enough %}
+      <span class="btn btn-primary" aria-disabled="true" title="You have no credits left">{{ icon("plus") }} New wish card</span>
+    {% else %}
+      <a class="btn btn-primary" href="/dashboard/wishes/new">{{ icon("plus") }} New wish card</a>
+    {% endif %}
+  </div>
+
+  <div class="card plan-strip">
+    <div class="copy">
+      {% if plan.premium %}<span class="badge badge-premium">{{ icon("star") }} Premium{{ " trial" if plan.trial }}</span>{% else %}<span class="badge badge-brand">Basic</span>{% endif %}
+      {% if quota.total is none %}
+        <span><strong>No limit</strong> on wish cards. Each one stays open for {{ days }} days.</span>
+      {% else %}
+        <span><strong>{{ quota.left }} of {{ quota.total }}</strong> credit{{ '' if quota.total == 1 else 's' }} left. A new wish card uses {{ quota.cost }}.{% if quota.trial %} No limit after your first payment.{% endif %}</span>
+        <span class="meter{{ ' full' if not quota.enough }}" aria-hidden="true"><span data-meter="{{ (100 * [quota.used, quota.total]|min / quota.total)|round|int if quota.total else 100 }}"></span></span>
+      {% endif %}
+    </div>
+    {% if not plan.premium %}
+      <a class="btn btn-sm" href="/account#plan">{{ icon("star", "i-sm") }} No limits with Premium</a>
+    {% endif %}
+  </div>
+
+  {% if not quota.enough %}
+  <div class="alert alert-warn mt-1" role="status">
+    {{ icon("info") }}<span>You have no credits left for a new wish card. Deleting one doesn't give its credit back. <a href="/account#credits">See your credits</a>{% if quota.trial %}. You can create as many as you like after your first payment.{% else %}, or <a href="/account#plan">upgrade to Premium</a> to create as many as you like.{% endif %}</span>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="event-list mt-2" id="wishes">
+    {% for w in items %}
+    <li class="card event-row wish-row" data-code="{{ w.code }}" data-title="{{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}" data-link="{{ w.link }}">
+      <div class="wish-row-sym" data-symbol="{{ w.code }}" aria-hidden="true"></div>
+      <div class="event-main">
+        <h2><a href="{{ w.page }}">{{ "For " ~ w.to if w.to else w.occasion_name }}</a> {% if w.state == "live" %}<span class="badge badge-ok">Open until {{ w.ends_text }}</span>{% else %}<span class="badge">Ended</span>{% endif %}</h2>
+        <p class="event-when">{{ w.occasion_name }}</p>
+        <p class="event-facts">
+          <span>{{ icon("eye", "i-sm") }} Opened {{ w.opens }} time{{ '' if w.opens == 1 else 's' }}</span>
+          {% if w.state == "ended" %}<span>{{ icon("clock", "i-sm") }} Deleted {{ keep_days }} days after it ended</span>{% endif %}
+        </p>
+      </div>
+      <div class="event-do">
+        {% if w.state == "live" %}
+        <a class="btn btn-sm" href="{{ w.page }}">{{ icon("edit", "i-sm") }} Change and share</a>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link: {{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}">{{ icon("copy", "i-sm") }}</button>
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ w.path }}" target="_blank" rel="noopener" title="Open the wish card" aria-label="Open the wish card: {{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}">{{ icon("external", "i-sm") }}</a>
+        {% endif %}
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete the wish card: {{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="card empty mt-2">
+    <div class="empty-icon">{{ icon("gift") }}</div>
+    <h2>Send your first wish card</h2>
+    <p>Choose the occasion, write a few words or pick one of ours, and add a photo if you like. Only the person with the link can open it.</p>
+    {% if quota.enough %}<a class="btn btn-primary btn-lg" href="/dashboard/wishes/new">{{ icon("plus") }} Create wish card</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<dialog class="modal" id="delete-dialog" aria-labelledby="delete-title">
+  <div class="modal-head"><h2 id="delete-title">Delete this wish card?</h2></div>
+  <div class="modal-body">
+    <p><strong id="delete-name"></strong> and its photo will be deleted permanently, and its link will stop working.{% if quota.total is not none %} Deleting it doesn't give its credit back.{% endif %}</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-danger" id="delete-confirm">{{ icon("trash") }} Delete wish card</button>
+  </div>
+</dialog>
+<script type="application/json" id="wish-symbols">{{ symbols|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/wish-symbols.js') }}"></script>
+<script src="{{ asset('js/wishes.js') }}"></script>
+{% endblock %}
