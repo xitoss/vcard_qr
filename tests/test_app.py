@@ -518,7 +518,7 @@ class HttpTestCase(unittest.TestCase):
         with psycopg.connect(TEST_DB, autocommit=True) as conn:
             exists = conn.execute("SELECT to_regclass('public.users') IS NOT NULL").fetchone()[0]
             if exists:
-                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs, mailings RESTART IDENTITY CASCADE")
+                conn.execute("TRUNCATE users, admins, paddle_events, sponsors, jobs, mailings, alive_job_misses RESTART IDENTITY CASCADE")
         self.tmp = tempfile.mkdtemp()
         self.app = self.make_app()
         self.client = self.app.test_client()
@@ -587,7 +587,8 @@ class PagesTests(HttpTestCase):
         html = self.client.get("/").data.decode()
         for part in ('id="everything"', 'id="contacts"', 'Free for your newest 10 contacts', 'id="designs"', 'id="cards"', 'id="events"',
                      '3 free credits</strong> for any feature', 'id="invitations"', 'No Softcard branding, on any plan', 'id="features"', 'id="how"', 'id="paths"',
-                     'id="pricing"', 'id="faq"', "What is a live invitation?"):
+                     'id="pricing"', 'id="faq"', "What is a live invitation?", 'id="animated"', 'href="/sample"',
+                     "What is an Animated Profile?", "An Animated Profile: a 3D character introduces you"):
             self.assertIn(part, html)
         for i, step in enumerate(("Create your profile", "Share it by QR code", "Customize as you need", "Scan the QR, the profile opens",
                      "Save the contact, get theirs", "Cards, signatures and more"), 1):    # the cover tells the profile story
@@ -1672,6 +1673,13 @@ class ProfileTests(HttpTestCase):
         self.assertIn('"url": "https://softcard.online/p/%s"' % slug, html)
         self.assertIn('"file": "Ada-Lovelace"', html)
         self.assertNotIn("Analyst", html)                   # only what the public profile shows
+        # NFC card: the permanent link, written by js/nfc.js, which never locks the card
+        self.assertIn('id="panel-nfc"', html)
+        self.assertIn('data-url="https://softcard.online/p/%s"' % slug, html)
+        self.assertIn("/assets/js/nfc.js?v=", html)
+        nfc = (Path(__file__).parents[1] / "softcard/web/assets/js/nfc.js").read_text(encoding="utf-8")
+        self.assertIn("recordType: 'url'", nfc)
+        self.assertNotIn("makeReadOnly(", nfc)
         self.assertIn("/dashboard/p/%s/share" % slug, self.client.get("/dashboard/profiles").data.decode())
         mallory = self.app.test_client()
         self.register(mallory, email="mallory@example.com")
@@ -3609,7 +3617,8 @@ class AdminTests(HttpTestCase):
         self.assertIn("Days a Basic event stays live", page)
         base = re.search(r'name="base" value="(\d+)"', page).group(1)
         limits = {"free_profiles": "2", "premium_profiles": "30", "event_edits": "4", "invitation_edits": "5",
-                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30"}
+                  "event_days": "60", "invitation_days": "120", "job_edits": "3", "job_days": "30",
+                  "premium_alive": "2"}
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="many")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", event_days="0")).status_code, 400)
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="7", premium_profiles="1")).status_code, 400)
@@ -3619,8 +3628,9 @@ class AdminTests(HttpTestCase):
             "contact_received": True, "event_guest": False, "event_joined": True, "invitation_reply": False,
             "job_application": False},
             "limits": {"free_profiles": 2, "premium_profiles": 30, "event_edits": 4, "invitation_edits": 5,
-                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30}})
-        self.assertIn("Live 60 / 120 / 30 days", self.get("/usage").data.decode())
+                       "event_days": 60, "invitation_days": 120, "job_edits": 3, "job_days": 30,
+                       "premium_alive": 2}})
+        self.assertIn("Live 60 / 120 / 30 days<br>Animated Profiles 2", self.get("/usage").data.decode())
         self.assertIn("boss@example.com", self.get("/usage").data.decode())          # the history
         self.assertEqual(self.post("/usage", dict(limits, base=base, free_credits="8")).status_code, 302)   # stale form
         self.assertEqual(repo.usage_settings(db)["data"]["free_credits"], 7)
@@ -4275,6 +4285,18 @@ class ArticleTests(HttpTestCase):
             for link in set(re.findall(r'(?:href|src)="(/[^"#]*)', html)):
                 with self.anon.get(link) as r:
                     self.assertEqual(r.status_code, 200, link)
+
+    def test_nfc_article(self):
+        """Migration 039: the NFC card help article, as a draft, ready to publish."""
+        from softcard.articles import render_body, validate_article
+        self.db.run("DELETE FROM articles", None)
+        self.db.run((Path(__file__).parents[1] / "softcard/migrations/039_nfc_article.sql").read_text(encoding="utf-8"), None)
+        r = self.db.one("SELECT id, draft, live FROM articles")
+        self.assertIsNone(r["live"])
+        self.assertEqual(r["draft"]["slug"], "nfc-business-card")
+        self.assertEqual(validate_article(r["draft"], True), r["draft"])
+        self.assertEqual(self.save(r["id"], "publish", **r["draft"]).status_code, 302)
+        self.assertIn(str(render_body(r["draft"]["body"])), self.read("/articles/nfc-business-card"))
 
 
 class MailingTests(HttpTestCase):
@@ -6637,7 +6659,7 @@ class AnalyticsReferralTests(HttpTestCase):
         import time
         self.seq += 1
         payload = data or {"id": txn, "status": "completed", "subscription_id": sub_id, "customer_id": customer,
-                           "billed_at": "2026-12-27T10:00:00Z",
+                           "billed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),   # this month, as the page opens on it
                            "custom_data": dict({"user_id": str(user_id)} if user_id else {}, **({"purpose": purpose} if purpose else {})),
                            "address": {"country_code": "MY"},
                            "items": [{"price": {"id": "pri_month"}, "quantity": 1}],
@@ -6745,6 +6767,774 @@ class AnalyticsReferralTests(HttpTestCase):
         self.event("active", sub_id="sub_ada", user_id=str(ada), occurred="2026-12-14T10:00:00Z")
         self.pay("txn_b6", bob, sub_id="sub_bob", customer="ctm_01")
         self.assertEqual(repo.credit_balance(self.db, ada), -3)
+
+
+class AliveProfile(unittest.TestCase):
+    """The alive profile (plan W): speech lines, 3D files and the first-visit size."""
+
+    def test_every_moment_has_8_to_10_lines(self):
+        from softcard import alive, alive_lines
+        for moment, lines in alive_lines.LINES.items():
+            self.assertTrue(8 <= len(lines) <= 10, moment)
+            self.assertEqual(len(set(lines)), len(lines), moment)
+        for s in alive.SECTIONS:
+            self.assertIn(s["key"], alive_lines.LINES, s["key"])
+
+    def test_lines_are_filled_and_need_their_details(self):
+        from softcard import alive_lines
+        out = alive_lines.filled({"name": "Your Name", "title": "", "company": ""})
+        self.assertTrue(all("{" not in l.replace("{greet}", "") for ls in out.values() for l in ls))
+        self.assertFalse(any("Your Company Name" in l or " at ." in l for l in out["work"]))
+        self.assertTrue(out["work"])                             # the lines without a detail are kept
+        self.assertTrue(any("{greet}" in l for l in out["greet"]))  # filled in on the page
+
+    def test_models_and_three_parts_exist(self):
+        from softcard import alive
+        assets = ROOT / "softcard" / "web" / "assets"
+        js = (assets / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        for model in alive.ALL_MODELS:
+            self.assertTrue((assets / "alive" / "chars" / (model + ".glb")).is_file(), model)
+        outfits = js[js.index("export var OUTFITS"):js.index("export var POSES")]
+        for outfit, models in alive.OUTFIT_MODELS.items():
+            block = re.search(r"\n  %s: \{\n    male: \{ model: '(\w+)'.*?\n    female: \{ model: '(\w+)'" % outfit, outfits, re.S)
+            self.assertEqual((block.group(1), block.group(2)), (models["male"], models["female"]), outfit)
+        three = (assets / "vendor" / "three" / "three-alive.min.js").read_text(encoding="utf-8")
+        exported = set(re.findall(r" as (\w+)", three[three.rindex("export{"):]))
+        for name in set(re.findall(r"\bT\.([A-Z]\w+)", js)):
+            self.assertIn(name, exported, "rebuild three-alive.min.js (see its SOURCE.txt)")
+        self.assertTrue((assets / "alive" / "CREDITS.md").is_file())
+
+    def test_themes_and_colours(self):
+        from softcard import alive, alive_jobs
+        from softcard.profile_schema import THEMES as COLOURS
+        assets = ROOT / "softcard" / "web" / "assets"
+        js = (assets / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        css = (assets / "css" / "alive.css").read_text(encoding="utf-8")
+        block = js[js.index("export var THEMES"):js.index("function softDisc")]
+        self.assertEqual(set(re.findall(r"\n  (\w+): \{ floor", block)), set(alive.THEMES))
+        for theme in alive.THEMES:
+            self.assertIn(".theme-%s {" % theme, css)
+            self.assertIn(theme, alive.THEME_COLOURS)
+            self.assertIn('[data-theme="%s"]' % theme if theme != "simple" else ".ac-theme-pic",
+                          (assets / "css" / "alive-creator.css").read_text(encoding="utf-8"))
+        self.assertEqual(set(re.findall(r"\n  (\w+): \{[^\n]*dark: true", block)), set(alive.DARK_THEMES))
+        for key, colour in COLOURS.items():                       # every profile colour sets the page's accent
+            self.assertRegex(css, r"\.accent-%s\s*\{ --accent: %s;" % (key, colour["main"]))
+        self.assertEqual(alive.suggested_theme("accountant"), "office")
+        self.assertEqual(alive.suggested_theme("footballer"), "stadium")
+        self.assertEqual(alive.suggested_theme("developer"), "terminal")
+        self.assertEqual(alive.suggested_theme("doctor"), "lab")
+        self.assertEqual(alive.suggested_theme("farmer"), "park")
+        self.assertEqual(alive.suggested_theme("chef"), "kitchen")
+        self.assertEqual(alive.suggested_theme("teacher"), "classroom")
+        self.assertEqual(alive.suggested_theme("plumber"), "workshop")
+        self.assertEqual(alive.suggested_theme("singer"), "studio")
+        self.assertEqual(alive.suggested_theme("tour_guide"), "park")
+        self.assertEqual(alive.suggested_theme("hairdresser"), "simple")
+        self.assertEqual(len(alive.THEMES), 11)
+        groups = [g for gs in alive.GROUP_THEMES.values() for g in gs]
+        self.assertEqual(len(groups), len(set(groups)))
+        self.assertTrue(set(groups) <= set(alive_jobs.GROUPS))
+
+    def test_built_characters_match_the_3d(self):
+        from softcard import alive_jobs
+        js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        chars = js[js.index("export var CHARACTERS"):js.index("export function characterOf")]
+        made = dict(re.findall(r"\n  (\w+): \{\s*outfit: '(\w+)'", chars))
+        self.assertEqual(len(alive_jobs.BUILT), 91)                # all of them since W7
+        self.assertEqual(set(made), set(alive_jobs.BUILT))
+        for cid, outfit in made.items():
+            self.assertEqual(outfit, alive_jobs.CHARACTERS[cid][2], cid)
+        for group in alive_jobs.GROUPS:                             # every group's first character is built
+            self.assertIn(alive_jobs.default_of(group), alive_jobs.BUILT, group)
+        for cid in alive_jobs.CHARACTERS:
+            self.assertIn(alive_jobs.resolve(cid), alive_jobs.BUILT)
+
+    def test_first_visit_is_under_1_mb(self):
+        import gzip
+        from softcard import alive
+        assets = ROOT / "softcard" / "web" / "assets"
+        files = ["css/alive.css", "js/alive.js", "js/alive-3d.js", "vendor/three/three-alive.min.js",
+                 "alive/chars/male_e.glb", "alive/chars/female_f.glb", alive.SAMPLE["still"], "images/icons.svg"]   # a body and another head
+        total = sum(len(gzip.compress((assets / f).read_bytes())) for f in files)
+        self.assertLess(total + 10_000, 1_000_000)
+
+
+class AlivePages(HttpTestCase):
+    def test_sample_page(self):
+        resp = self.client.get("/sample")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("script-src 'self'", resp.headers["Content-Security-Policy"])
+        for tag in re.findall(r"<script[^>]*>", html):           # no inline scripts: a file or JSON data only
+            self.assertTrue("src=" in tag or 'type="application/json"' in tag, tag)
+        for text in ("Your Name", 'href="/sample/contact.vcf"', 'href="/sample?view=plain"', "alive/still/sample.webp",
+                     'data-open="contact"', "alive-data"):
+            self.assertIn(text, html)
+        data = json.loads(re.search(r'id="alive-data">(.*?)</script>', html, re.S).group(1))
+        self.assertTrue(data["model"].startswith("/assets/alive/chars/male_d.glb?v="))
+        self.assertTrue(data["three"].startswith("/assets/vendor/three/three-alive.min.js?v="))
+        for path in (data["model"], data["three"], data["scene"]):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
+    def test_plain_view_and_contact(self):
+        html = self.client.get("/sample?view=plain").get_data(as_text=True)
+        self.assertIn("noindex", html)
+        self.assertEqual(html.count('class="alive-card"'), 11)
+        self.assertIn("you@example.com", html)
+        resp = self.client.get("/sample/contact.vcf")
+        self.assertEqual(resp.headers["Content-Type"], "text/vcard; charset=utf-8")
+        self.assertIn("FN:Your Name", resp.get_data(as_text=True))
+
+
+class AliveJobs(unittest.TestCase):
+    def test_job_list(self):
+        from softcard import alive_jobs as aj
+        self.assertGreaterEqual(len(aj.JOBS), 200)
+        used = {c for _, c, _ in aj.JOBS}
+        self.assertEqual(used, set(aj.CHARACTERS))                 # every character has at least one job
+        for title, character, _ in aj.JOBS:
+            self.assertIn(character, aj.CHARACTERS, title)
+        for group in {c[1] for c in aj.CHARACTERS.values()}:
+            self.assertIn(aj.default_of(group), aj.CHARACTERS)
+
+    def test_search(self):
+        from softcard import alive_jobs as aj
+        self.assertEqual(aj.search("cikgu")[0]["character"], aj.search("teacher")[0]["character"])
+        self.assertLessEqual(len(aj.search("e")), aj.MAX_RESULTS)
+        self.assertEqual(aj.search("zorbonaut"), [])
+        self.assertEqual(aj.search(""), [])
+        self.assertEqual(aj.find("nope"), "general")
+        self.assertEqual(aj.resolve("general"), "general")
+        self.assertEqual(aj.resolve("teacher"), "teacher")
+        self.assertEqual(aj.resolve("nurse"), "nurse")             # built in W7
+        self.assertEqual(aj.resolve("nobody"), "general")
+
+    def test_heads_match_the_3d(self):
+        from softcard import alive
+        js = open(os.path.join(os.path.dirname(__file__), "..", "softcard", "web", "assets", "js", "alive-3d.js"),
+                  encoding="utf-8").read()
+        block = re.search(r"export var HEADS = \{(.*?)\};", js, re.S).group(1)
+        for gender, heads in alive.HEADS.items():
+            self.assertEqual(re.findall(r"'(\w+)'", re.search(gender + r": \[(.*?)\]", block).group(1)), heads)
+
+    def test_count_line(self):
+        from softcard.alive_lines import count_line
+        self.assertNotIn("1 ", count_line("Thanks to the {count} people who wished me luck!", 1))
+        self.assertIn("23", count_line("Thanks to the {count} people who wished me luck!", 23))
+
+
+class AliveOwner(HttpTestCase):
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.slug = self.create_profile().json["slug"]
+
+    def db(self):
+        return self.app.extensions["softcard.db"]
+
+    def make(self, **body):
+        return self.client.post("/api/alive", json=dict({"from": self.slug}, **body))
+
+    def save(self, code, **over):
+        body = {"look": {"gender": "female", "head": "female_d", "skin": 3, "hijab": "#e4d6f7", "wheelchair": True},
+                "choices": {"job_title": "Teacher", "character": "general", "sections": ["contact", "photo"],
+                            "greeting": "Hello there!", "accent": "teal", "listed": False},
+                "details": {"name": "Your Name", "title": "Teacher", "org": "Your Company Name", "email": "you@example.com"},
+                "job_query": "zorbonaut"}
+        body.update(over)
+        return self.client.put("/api/alive/" + code, json=body)
+
+    def test_seats_and_extras(self):
+        from softcard import alive
+        old = alive.clean_look({"gender": "female", "wheelchair": True})          # saved before the seat choice
+        self.assertEqual((old["seat"], old["wheelchair"]), ("wheelchair", True))
+        look = alive.clean_look({"gender": "female", "seat": "sofa", "wheelchair": True, "glasses": "sunglasses",
+                                 "beard": "full", "hearing": True})
+        self.assertEqual((look["seat"], look["wheelchair"], look["glasses"], look["beard"], look["hearing"]),
+                         ("sofa", False, "sunglasses", "", True))              # no beard on a female character
+        look = alive.clean_look({"gender": "male", "seat": "throne", "glasses": "monocle", "beard": "short"})
+        self.assertEqual((look["seat"], look["glasses"], look["beard"], look["hearing"]), ("", "", "short", False))
+        # faces with the pack's own glasses or beard: looks saved before the choices keep them, new choices win
+        self.assertEqual(alive.worn({"gender": "male", "head": "male_a"})["glasses"], "glasses")
+        self.assertEqual(alive.worn({"gender": "male", "head": "male_e", "glasses": ""})["glasses"], "")
+        self.assertEqual(alive.worn({"gender": "male", "head": "male_b"})["beard"], "full")
+        self.assertNotIn("glasses", alive.worn({"gender": "male", "head": "male_d"}))
+        js = (ROOT / "softcard" / "web" / "assets" / "js" / "alive-3d.js").read_text(encoding="utf-8")
+        for head, own in alive.OWN_EXTRAS.items():                             # the 3D leaves the pack's ones out
+            self.assertRegex(js, r"%s: \{[^}]*%s: " % (head, next(iter(own))))
+        for name, values in (("SEATS", alive.SEATS), ("GLASSES", alive.GLASSES), ("BEARDS", alive.BEARDS)):
+            listed = re.search(r"export var %s = \[([^\]]*)\]" % name, js).group(1)
+            self.assertEqual(re.findall(r"'(\w+)'", listed), list(values), name)
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        r = self.save(code, look={"gender": "male", "head": "male_d", "skin": 1, "seat": "office", "glasses": "glasses",
+                                  "beard": "short", "hearing": True})
+        self.assertEqual(r.status_code, 200, r.json)
+        saved = self.db().one("SELECT look FROM alive_profiles WHERE code = %s", (code,))["look"]
+        self.assertEqual((saved["seat"], saved["glasses"], saved["beard"], saved["hearing"]), ("office", "glasses", "short", True))
+
+    def test_sections_and_photo_in_the_creator(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.db().run("UPDATE alive_profiles SET data = data || %s::jsonb WHERE code = %s",
+                      (json.dumps({"about": "Kept when nothing sends it."}), code))
+        html = self.client.get("/dashboard/animated-profile/" + code).get_data(as_text=True)
+        self.assertIn("js/image.js", html)
+        self.assertIn('"lists"', html)
+        content = {"experience": [{"title": "Teacher", "company": "Your Company Name", "start": "2020-09", "current": True, "end": "2022"},
+                                  {"title": "", "company": ""}],
+                   "skills": ["Teaching", "teaching", "Planning"], "languages": [{"name": "English", "level": "Fluent"}]}
+        r = self.save(code, content=content, photo=jpeg_b64((300, 300)))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertIn("/photo?v=", r.json["photo"])
+        row = self.db().one("SELECT data, photo IS NOT NULL AS has FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual(len(row["data"]["experience"]), 1)          # the empty one is dropped
+        self.assertEqual(row["data"]["experience"][0]["end"], "")    # current position: no end date
+        self.assertEqual(row["data"]["skills"], ["Teaching", "Planning"])
+        self.assertEqual(row["data"]["about"], "Kept when nothing sends it.")
+        self.assertTrue(row["has"])
+        self.assertEqual(self.app.test_client().get("/a/%s/photo" % code).headers["Content-Type"], "image/jpeg")
+        r = self.save(code, content={"experience": [{"title": "Teacher"}]})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "experience.0.company"))
+        r = self.save(code, content={"languages": [{"name": "English", "level": "Expert"}]})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "languages.0.level"))
+        self.assertEqual(self.save(code, photo="not a photo").status_code, 400)
+        r = self.save(code, remove_photo=True, details={"name": "Your Name", "about": "Now sent."})
+        self.assertEqual((r.status_code, r.json["photo"]), (200, ""))
+        row = self.db().one("SELECT data, photo IS NULL AS gone FROM alive_profiles WHERE code = %s", (code,))
+        self.assertTrue(row["gone"])
+        self.assertEqual(row["data"]["about"], "Now sent.")
+        self.assertEqual(row["data"]["skills"], ["Teaching", "Planning"])   # not sent, so kept
+        r = self.client.post("/api/alive/%s/copy" % code, json={"from": self.slug})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("experience", r.json["content"])
+
+    def test_company_logo(self):
+        self.set_plan("ada@example.com", "premium")
+        self.assertEqual(self.client.put("/api/profiles/" + self.slug, json={"label": "Work", "data": PROFILE, "logo": png_data_url()}).status_code, 200)
+        code = self.make().json["code"]                                  # copied with the profile
+        visitor = self.app.test_client()
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).headers["Content-Type"], "image/png")
+        self.assertIn("/a/%s/logo.png" % code, visitor.get("/a/" + code).get_data(as_text=True))
+        share = self.client.get("/dashboard/animated-profile/%s/share" % code).get_data(as_text=True)
+        self.assertIn('"logo": "/a/%s/logo.png"' % code, share)          # on the visiting card
+        r = self.save(code, remove_logo=True)
+        self.assertEqual((r.status_code, r.json["logo"]), (200, ""))
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).status_code, 404)
+        r = self.save(code, logo=png_data_url((300, 120)))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertIn("/logo.png?v=", r.json["logo"])
+        self.assertEqual(self.save(code, logo="data:image/svg+xml;base64,PHN2Zz4=").json["field"], "logo")
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(visitor.get("/a/%s/logo.png" % code).status_code, 404)    # out of energy: no logo
+        self.set_plan("ada@example.com", "premium")
+        r = self.client.post("/api/alive/%s/copy" % code, json={"from": self.slug})
+        self.assertIn("/logo.png?v=", r.json["logo"])
+
+    def test_basic_sees_premium_page(self):
+        html = self.client.get("/dashboard/animated-profile").get_data(as_text=True)
+        self.assertIn('href="/sample"', html)
+        self.assertEqual(self.make().status_code, 403)
+
+    def test_make_save_tired_wish_thanks_delete(self):
+        self.set_plan("ada@example.com", "premium")
+        r = self.make()
+        self.assertEqual(r.status_code, 200, r.json)
+        code = r.json["code"]
+        self.assertEqual(self.make().status_code, 409)              # one per account
+        self.assertEqual(self.client.get("/dashboard/animated-profile/" + code).status_code, 200)
+        r = self.save(code)
+        self.assertEqual(r.status_code, 200, r.json)
+        row = self.db().one("SELECT look, choices, data FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual(row["look"]["hijab"], "#e4d6f7")
+        self.assertEqual(row["choices"]["sections"], ["contact", "photo"])
+        self.assertEqual(row["data"]["name"], "Your Name")
+        self.assertEqual(self.db().one("SELECT count FROM alive_job_misses WHERE query = 'zorbonaut'")["count"], 1)
+        self.assertEqual(self.save(code, look={"gender": "robot"}).status_code, 400)
+        self.assertEqual(self.save(code, choices={"sections": []}).status_code, 400)
+
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGBA", (54, 54), (10, 120, 110, 255)).save(buf, "PNG")
+        png = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        self.assertEqual(self.client.put("/api/alive/%s/still" % code, json={"png": png}).status_code, 200)
+        self.assertEqual(self.client.put("/api/alive/%s/still" % code, json={"png": "data:image/png;base64,AAAA"}).status_code, 400)
+
+        visitor = self.app.test_client()
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn("Your Name", html)
+        self.assertIn("noindex", html)                              # not listed
+        self.assertNotIn("Make your own with Softcard", html)       # no branding on a page that is paid for
+        self.assertNotIn("Make your own with Softcard", visitor.get("/a/%s?view=plain" % code).get_data(as_text=True))
+        self.assertIn("Make your own with Softcard", visitor.get("/sample").get_data(as_text=True))
+        self.assertEqual(visitor.get("/a/%s/still.webp" % code).headers["Content-Type"], "image/webp")
+        self.assertEqual(visitor.get("/a/%s/contact.vcf" % code).status_code, 200)
+        self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 404)   # not out of energy
+
+        self.set_plan("ada@example.com", "free")                    # Premium ended: out of energy
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn("is-tired", html)
+        self.assertIn("Make your own with Softcard", html)          # not paid for: the branding may show
+        self.assertIn("alive-wish", html)
+        self.assertEqual(visitor.get("/a/%s/contact.vcf" % code).status_code, 404)
+        self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 200)
+        self.assertEqual(visitor.post("/a/%s/wish" % code).status_code, 200)
+        self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_wishes")["n"], 1)   # once a day
+        self.assertEqual(self.save(code).status_code, 403)
+        self.assertIn("Out of energy", self.client.get("/dashboard/animated-profile").get_data(as_text=True))
+
+        self.set_plan("ada@example.com", "premium")                 # back: thanks once, for the pending wishes
+        data = json.loads(re.search(r'id="alive-data">(.*?)</script>', visitor.get("/a/" + code).get_data(as_text=True), re.S).group(1))
+        self.assertEqual(data["thanks"], 1)
+        self.assertEqual(data["mode"], "live")
+
+        self.assertEqual(self.client.delete("/api/alive/" + code, json={}).status_code, 200)
+        self.assertEqual(visitor.get("/a/" + code).status_code, 404)
+        self.assertEqual(self.client.delete("/api/alive/" + code, json={}).status_code, 404)
+        self.assertEqual(self.make().status_code, 200)              # a new one after deleting
+
+    def test_the_page_shows_the_job_character(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        visitor = self.app.test_client()
+        for character, gender, shown, model in (("chef", "female", "chef", "female_e"), ("nurse", "male", "nurse", "male_c"),
+                                                ("police", "male", "police", "male_c"), ("hacker", "female", "hacker", "female_a")):
+            look = {"gender": gender, "head": "female_b" if gender == "female" else "male_d", "skin": 2}
+            r = self.save(code, look=look, choices={"job_title": "My job", "character": character, "sections": ["photo"]}, job_query="")
+            self.assertEqual(r.status_code, 200, r.json)
+            data = json.loads(re.search(r'id="alive-data">(.*?)</script>', visitor.get("/a/" + code).get_data(as_text=True), re.S).group(1))
+            self.assertEqual(data["look"]["character"], shown, character)
+            self.assertTrue(data["model"].startswith("/assets/alive/chars/%s.glb" % model), data["model"])
+        r = self.save(code, choices={"job_title": "My job", "character": "farmer", "sections": ["photo"], "theme": "park", "accent": "rose"})
+        self.assertEqual(r.status_code, 200, r.json)
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn('class="alive-body theme-park accent-rose is-home"', html)
+        self.assertIn('<meta name="theme-color" content="#dcefe6">', html)
+        self.assertEqual(json.loads(re.search(r'id="alive-data">(.*?)</script>', html, re.S).group(1))["look"]["theme"], "park")
+        self.save(code, choices={"job_title": "My job", "character": "farmer", "sections": ["photo"], "theme": "moon"})
+        self.assertIn("theme-simple", visitor.get("/a/" + code).get_data(as_text=True))
+        cfg = json.loads(re.search(r'id="ac-config">(.*?)</script>', self.client.get("/dashboard/animated-profile/" + code).get_data(as_text=True), re.S).group(1))
+        self.assertEqual(cfg["shown"]["nurse"], "nurse")                # every job has its own character since W7
+        self.assertEqual(cfg["theme_for"]["nurse"], "lab")
+        from softcard import alive_jobs
+        listed = [c for _, ids in cfg["groups"] for c in ids]               # "Browse all jobs": every character once
+        self.assertEqual(sorted(listed), sorted(alive_jobs.CHARACTERS))
+        self.assertEqual(len(cfg["groups"]), len(alive_jobs.GROUPS))
+        self.assertIn("male_c", cfg["models"])
+        self.assertEqual(self.db().one("SELECT count(*) AS n FROM alive_job_misses")["n"], 0)
+
+    def test_own_address_and_copy_again(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.assertEqual(self.client.put("/api/alive/%s/address" % code, json={"address": code}).status_code, 400)
+        r = self.client.put("/api/alive/%s/address" % code, json={"address": "your-name"})
+        self.assertEqual(r.status_code, 200, r.json)
+        visitor = self.app.test_client()
+        r = visitor.get("/a/" + code)
+        self.assertEqual(r.status_code, 301)
+        self.assertTrue(r.headers["Location"].endswith("/a/your-name"))
+        self.assertEqual(visitor.get("/a/your-name").status_code, 200)
+        self.assertEqual(self.client.delete("/api/alive/%s/address" % code, json={}).status_code, 200)
+        self.assertEqual(visitor.get("/a/your-name").status_code, 404)
+        self.save(code, details={"name": "Someone Else"})
+        r = self.client.post("/api/alive/%s/copy" % code, json={})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["details"]["name"], PROFILE["name"])
+
+    def test_other_users_and_limit(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.set_plan("bob@example.com", "premium")
+        self.assertEqual(other.put("/api/alive/" + code, json={}).status_code, 404)
+        self.assertEqual(other.delete("/api/alive/" + code, json={}).status_code, 404)
+        self.assertEqual(other.get("/dashboard/animated-profile/" + code).status_code, 404)
+        self.assertEqual(other.post("/api/alive", json={"from": self.slug}).status_code, 404)   # not their profile
+        self.assertEqual(other.post("/api/alive", json={}).status_code, 200)                    # start empty
+        r = self.client.get("/api/alive/jobs?q=cikgu")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json["jobs"])
+
+    def test_share_page_qr_design_and_preview(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.save(code, choices={"job_title": "Teacher", "character": "teacher", "sections": ["contact"], "accent": "rose",
+                                 "theme": "park", "listed": False})
+        r = self.client.get("/dashboard/animated-profile/%s/share" % code)
+        self.assertEqual(r.status_code, 200)
+        html = r.get_data(as_text=True)
+        self.assertIn('id="as-config"', html)
+        self.assertIn("alive-share.js", html)
+        self.assertIn("card-print.js", html)
+        self.assertIn('"title": "Teacher"', html)
+        self.assertIn('"theme": "park"', html)
+        self.assertIn("/dashboard/animated-profile/%s/share" % code, self.client.get("/dashboard/animated-profile").get_data(as_text=True))
+        for key in ("simple", "classic", "terminal"):                         # the visiting card designs
+            self.assertIn('name="card-style" value="%s"' % key, html)
+        self.assertIn("card-designs.js", html)
+        # the old addresses lead to the new ones
+        r = self.client.get("/dashboard/alive/%s/share" % code)
+        self.assertEqual(r.status_code, 301)
+        self.assertTrue(r.headers["Location"].endswith("/dashboard/animated-profile/%s/share" % code))
+        self.assertTrue(self.client.get("/dashboard/alive").headers["Location"].endswith("/dashboard/animated-profile"))
+        # the card details: department, address and blood group, from the creator
+        r = self.save(code, details={"name": "Your Name", "department": "Sales", "street": "1 Example Street", "city": "Your City",
+                                     "country": "Your Country", "blood_group": "o+"})
+        self.assertEqual(r.status_code, 200, r.json)
+        html = self.client.get("/dashboard/animated-profile/%s/share" % code).get_data(as_text=True)
+        self.assertIn('"blood_group": "O+"', html)
+        self.assertIn('"address": "1 Example Street, Your City, Your Country"', html)
+        self.assertIn('"department": "Sales"', html)
+        self.assertEqual(self.save(code, details={"name": "Your Name", "blood_group": "Z"}).status_code, 400)
+
+        # the QR design: checked like a profile's, and kept
+        r = self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#123456", "body": "dots"})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(r.json["design"]["fg"], "#123456")
+        self.assertEqual(self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "red; x"}).status_code, 400)
+        row = self.db().one("SELECT qr_design FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual(row["qr_design"]["body"], "dots")
+
+        # the link preview picture: exactly 1200 x 630, then served and named in the page
+        from PIL import Image
+        def jpeg(w, h):
+            buf = io.BytesIO()
+            Image.new("RGB", (w, h), (200, 230, 220)).save(buf, "JPEG")
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        visitor = self.app.test_client()
+        self.assertEqual(visitor.get("/a/%s/preview.jpg" % code).status_code, 404)
+        self.assertNotIn("preview.jpg", visitor.get("/a/" + code).get_data(as_text=True))
+        self.assertEqual(self.client.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(600, 315)}).status_code, 400)
+        self.assertEqual(self.client.put("/api/alive/%s/preview" % code, json={"jpeg": "data:image/jpeg;base64,AAAA"}).status_code, 400)
+        self.assertEqual(self.client.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(1200, 630)}).status_code, 200)
+        r = visitor.get("/a/%s/preview.jpg" % code)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["Content-Type"], "image/jpeg")
+        html = visitor.get("/a/" + code).get_data(as_text=True)
+        self.assertIn('/a/%s/preview.jpg">' % code, html)
+        self.assertIn('og:image:width" content="1200"', html)
+        self.assertIn("summary_large_image", html)
+        self.assertIn("data-share", html)
+
+        # someone else, and Basic
+        other = self.app.test_client()
+        self.register(other, email="bob@example.com")
+        self.set_plan("bob@example.com", "premium")
+        self.assertEqual(other.get("/dashboard/animated-profile/%s/share" % code).status_code, 404)
+        self.assertEqual(other.put("/api/alive/%s/qr-design" % code, json={}).status_code, 404)
+        self.assertEqual(other.put("/api/alive/%s/preview" % code, json={"jpeg": jpeg(1200, 630)}).status_code, 404)
+        self.set_plan("ada@example.com", "free")
+        self.assertEqual(self.client.get("/dashboard/animated-profile/%s/share" % code).status_code, 302)
+        self.assertEqual(self.client.put("/api/alive/%s/qr-design" % code, json={"fg": "#000000"}).status_code, 403)
+
+    def test_statistics(self):
+        self.set_plan("ada@example.com", "premium")
+        code = self.make().json["code"]
+        self.save(code)
+        self.client.get("/a/" + code)                                     # the owner: not counted
+        visitor = self.app.test_client()
+        visitor.get("/a/" + code)
+        visitor.get("/a/" + code, headers={"User-Agent": "WhatsApp/2.23"})   # a link preview: not counted
+        visitor.get("/a/%s/contact.vcf" % code)
+        visitor.get("/a/%s/contact.vcf" % code)                       # asked twice at once: counted once
+        self.assertEqual(visitor.post("/a/%s/open" % code, json={"section": "contact"}).status_code, 200)
+        visitor.post("/a/%s/open" % code, json={"section": "contact"})
+        visitor.post("/a/%s/open" % code, json={"section": "photo"})
+        self.assertEqual(visitor.post("/a/%s/open" % code, json={"section": "nothing"}).status_code, 404)
+        self.client.post("/a/%s/open" % code, json={"section": "photo"})           # the owner
+        row = self.db().one("SELECT view_count, save_count, opens FROM alive_profiles WHERE code = %s", (code,))
+        self.assertEqual((row["view_count"], row["save_count"]), (1, 1))
+        self.assertEqual(row["opens"], {"contact": 2, "photo": 1})
+        self.assertEqual(self.db().one("SELECT sum(views) AS v FROM alive_daily")["v"], 1)
+        html = self.client.get("/dashboard/animated-profile").get_data(as_text=True)
+        self.assertIn("Sections visitors open most", html)
+        self.assertIn("1 in the last 30 days", html)
+        self.assertIn("Contact</span>", html)
+        html = self.client.get("/dashboard").get_data(as_text=True)
+        self.assertIn("plus 1 on your Animated Profile", html)
+        self.assertIn("Plus 1 on your Animated Profile", html)
+        self.set_plan("ada@example.com", "free")                        # out of energy: no sections to open
+        self.assertEqual(visitor.post("/a/%s/open" % code, json={"section": "contact"}).status_code, 404)
+
+
+class AliveAdmin(HttpTestCase):
+    ADMIN = AdminTests.ADMIN
+    def setUp(self):
+        super().setUp()
+        from werkzeug.security import generate_password_hash
+        from softcard import repo
+        repo.create_admin(self.app.extensions["softcard.db"], "boss@example.com",
+                          generate_password_hash("first admin password"), "manager")
+        self.admin = self.app.test_client()
+
+    get, post, login = AdminTests.get, AdminTests.post, AdminTests.login
+
+    def test_missed_job_searches(self):
+        self.app.extensions["softcard.db"].run("INSERT INTO alive_job_misses (query, count) VALUES ('zorbonaut', 4)")
+        self.assertNotEqual(self.get("/alive-jobs").status_code, 200)
+        self.login()
+        html = self.get("/alive-jobs").get_data(as_text=True)
+        self.assertIn("zorbonaut", html)
+        self.assertIn("/alive-jobs", self.get("/").get_data(as_text=True))
+
+
+class WishTests(HttpTestCase):
+    """Wish cards (plan X): occasions and their motion poster designs, credits, 7 days, the private page, the link
+    preview picture, no branding."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.db = self.app.extensions["softcard.db"]
+
+    def body(self, **extra):
+        body = {"occasion": "birthday", "design": "cake", "theme": 1, "to": "Your Name", "relation": "friend", "greeting": "",
+                "number": "30", "message": "Have a lovely day.\nSee you soon!", "sender": "Your Name"}
+        body.update(extra)
+        return body
+
+    def create(self, client=None, **extra):
+        return (client or self.client).post("/api/wishes", json=self.body(**extra))
+
+    def test_occasions_are_complete(self):
+        from softcard import wish_designs as wd, wish_occasions as wo
+        symbols = (Path(__file__).parents[1] / "softcard/web/assets/js/wish-symbols.js").read_text(encoding="utf-8")
+        groups = {g for g, _ in wo.GROUPS}
+        for key, o in wo.OCCASIONS.items():
+            self.assertIn(o["group"], groups, key)
+            self.assertGreaterEqual(len(o["designs"]), 3, key)                 # at least 3 designs for every wish
+            self.assertTrue(set(o["designs"]) <= set(wd.DESIGNS), key)
+            self.assertEqual(len(set(o["designs"])), len(o["designs"]), key)
+            self.assertGreaterEqual(len(o["messages"]["any"]), 3, key)
+            self.assertTrue(set(o["messages"]) <= set(wo.RELATIONS) | {"any"}, key)
+            self.assertNotIn("{name}", o["greeting"], key)                     # the name is on its own line
+            self.assertTrue(o["title"] and o["words"], key)
+            if o.get("number"):
+                self.assertIn(o["number"], ("age", "years", "year"), key)
+            self.assertEqual(o.get("dates", []), sorted(o.get("dates", [])), key)
+            self.assertRegex(symbols, r"\n    %s: '" % o["symbol"], key)       # its small picture exists
+            if o["group"] == "sympathy" or o.get("serious"):                   # serious wishes: calm designs only
+                self.assertTrue(all(wd.DESIGNS[d]["calm"] for d in o["designs"]), key)
+        self.assertIn("new_year", wo.OCCASIONS)
+        self.assertGreaterEqual(len(wo.OCCASIONS), 80)                          # every occasion in the plan (X.5), and more
+        for key in ("get_well", "sorry", "condolences", "hari_raya", "chinese_new_year", "christmas", "pohela_boishakh"):
+            self.assertIn(key, wo.OCCASIONS)
+        self.assertTrue(wo.OCCASIONS["get_well"]["serious"])
+        for d in wd.DESIGNS:                                                     # every design has its link preview fallback
+            self.assertTrue((Path(__file__).parents[1] / ("softcard/web/assets/images/wishes/%s.jpg" % d)).exists(), d)
+        self.assertEqual(wo.ordinal(1), "1st")
+        self.assertEqual(wo.ordinal(12), "12th")
+        self.assertEqual(wo.ordinal(23), "23rd")
+        from datetime import date
+        soon = wo.picker(date(2027, 10, 10))
+        self.assertEqual(soon[0]["key"], "soon")
+        self.assertIn("deepavali", soon[0]["items"])
+        self.assertNotEqual(wo.picker(date(2027, 11, 20))[0]["items"][:1], ["deepavali"])
+        self.assertEqual(wo.occasion("renamed-key")["name"], "A wish")
+
+    def test_designs_are_complete(self):
+        from PIL import Image
+        from softcard import wish_designs as wd, wish_occasions as wo
+        root = Path(__file__).parents[1] / "softcard/web/assets"
+        js = (root / "js/wish-poster.js").read_text(encoding="utf-8")
+        self.assertEqual(wd.problems(), [])
+        used = {d for o in wo.OCCASIONS.values() for d in o["designs"]}
+        for key, d in wd.DESIGNS.items():
+            self.assertGreaterEqual(len(d["themes"]), 4, key)                  # 4 themes for every design
+            self.assertIn(key, used, key)
+            for n in d["art"]:
+                self.assertTrue((root / ("images/wish-art/%s.webp" % n)).is_file(), n)
+            for th in d["themes"]:
+                for c in [th["deep"], th["glow"], th["title"], th["ink"], th["accent"], th["frame"]] + th["bg"]:
+                    self.assertRegex(c, r"^#[0-9a-f]{6}$", (key, th["name"]))
+            for layer in d["bg"] + d["fx"]:
+                self.assertRegex(js, r"\n    %s: " % layer["t"], (key, layer["t"]))
+            fallback = root / ("images/wishes/%s.jpg" % key)
+            self.assertLess(fallback.stat().st_size, 300_000)
+            self.assertEqual(Image.open(fallback).size, (1200, 630))
+        for f in wd.FONTS:
+            self.assertRegex(js, r"\n    %s: \[" % f)
+        css = (root / "css/wish-fonts.css").read_text(encoding="utf-8")
+        for family in ("Great Vibes", "Pacifico", "Marcellus", "Parisienne", "Nunito", "Cormorant Garamond", "Galada", "Noto Serif Bengali"):
+            self.assertIn('font-family: "%s"' % family, css)
+        for url in re.findall(r"url\(\.\./vendor/([^)]+)\)", css):
+            self.assertTrue((root / "vendor" / url).is_file(), url)
+        self.assertEqual(wd.art_for("new_year", {"number": "2027"}), ["d0", "d2", "d7"])   # only the digits it shows
+
+    def test_basic_uses_credits_and_premium_doesnt(self):
+        from softcard import usage
+        page = self.client.get("/dashboard/wishes").data.decode()
+        self.assertIn("3 of 3", page)
+        codes = []
+        for _ in range(3):
+            r = self.create()
+            self.assertEqual(r.status_code, 201, r.json)
+            codes.append(r.json["code"])
+        r = self.create()
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("no credits left for a new wish card", r.json["error"])
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM credit_entries WHERE reason = 'wish'")["n"], 3)
+        self.assertIn("Wish card: For Your Name", self.client.get("/account").data.decode())
+        # deleting doesn't give the credit back
+        self.assertEqual(self.client.delete("/api/wishes/" + codes[0], json={}).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        self.set_plan("ada@example.com", "premium")
+        for _ in range(4):
+            self.assertEqual(self.create().status_code, 201)
+        self.assertEqual(self.db.one("SELECT count(*) AS n FROM credit_entries WHERE reason = 'wish'")["n"], 3)
+        self.assertEqual(usage.FIXED_DAYS["wish"], 7)
+
+    def test_details_are_checked(self):
+        self.set_plan("ada@example.com", "premium")
+        for field, extra in (("message", {"message": ""}), ("sender", {"sender": ""}), ("occasion", {"occasion": "nope"}),
+                             ("number", {"number": "200"}), ("number", {"number": "x"}), ("number", {"occasion": "deepavali", "number": "3"}),
+                             ("number", {"occasion": "new_year", "number": "1800"}), ("to", {"to": "a" * 61}),
+                             ("message", {"message": "a" * 241}), ("greeting", {"greeting": "a" * 61})):
+            r = self.create(**extra)
+            self.assertEqual(r.status_code, 400, (field, r.json))
+            self.assertEqual(r.json["field"], field)
+        r = self.create(to="", design="night_sky", theme=9, relation="enemy")
+        self.assertEqual(r.status_code, 201, r.json)                            # "To" is optional
+        w = self.db.one("SELECT * FROM wishes WHERE code = %s", (r.json["code"],))
+        self.assertEqual(w["design"], "cake")                                   # not one of the birthday's: its first
+        self.assertEqual(w["theme"], 0)
+        self.assertEqual(w["content"]["relation"], "")
+        self.assertEqual(w["content"]["to"], "")
+        self.assertEqual(w["content"]["greeting"], "Happy 30th Birthday")
+        self.assertEqual(w["content"]["number"], 30)
+        w = self.db.one("SELECT * FROM wishes WHERE code = %s", (self.create(design="gift", theme=3).json["code"],))
+        self.assertEqual((w["design"], w["theme"]), ("gift", 3))
+        r = self.create(greeting="Many happy returns!", number="", occasion="relationship_anniversary", design="night_sky")
+        self.assertEqual(self.db.one("SELECT content FROM wishes WHERE code = %s", (r.json["code"],))["content"]["greeting"], "Many happy returns!")
+        r = self.create(occasion="new_year", design="new_year", number="")
+        from softcard.wishes import default_greeting, default_year
+        self.assertEqual(self.db.one("SELECT content FROM wishes WHERE code = %s", (r.json["code"],))["content"]["number"], default_year())
+        self.assertEqual(default_greeting("relationship_anniversary", 1), "1 Year Together")
+        from datetime import datetime
+        self.assertEqual(default_year(datetime(2027, 12, 20)), 2028)
+        self.assertEqual(default_year(datetime(2027, 1, 1)), 2027)
+
+    def test_the_page_the_link_opens(self):
+        code = self.create(sender="Ada Secret").json["code"]
+        self.assertRegex(code, r"^[a-z0-9]{12}$")
+        anon = self.app.test_client()
+        r = anon.get("/w/" + code)
+        self.assertEqual(r.status_code, 200)
+        html = r.data.decode()
+        head = html.split("<body>")[0]
+        self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
+        self.assertIn("script-src 'self';", r.headers["Content-Security-Policy"])
+        self.assertIn('<meta property="og:title" content="A birthday wish">', html)
+        self.assertIn('<meta name="twitter:card" content="summary_large_image">', html)
+        self.assertRegex(head, r'og:image" content="http[^"]+/assets/images/wishes/cake\.jpg')   # no preview picture yet
+        for secret in ("Have a lovely day", "Your Name", "Ada Secret"):
+            self.assertNotIn(secret, head)                                      # no names or message in the link preview
+        self.assertIn('"key": "cake"', html)
+        self.assertIn("<p>Have a lovely day.</p>", html)                        # the words as text, for screen readers
+        self.assertIn("wt-cake-1", html)
+        for brand in ("Made with", "Make your own", "/register", "softcard.online/\""):
+            self.assertNotIn(brand, html)                                       # no branding, on any plan
+        self.assertNotIn("ada@example.com", html)
+        self.assertNotIn("/w/", anon.get("/sitemap.xml").data.decode())
+        self.assertNotIn("/w/", anon.get("/robots.txt").data.decode())          # link previews may open it
+        # opens: people, not the owner or link previews
+        anon.get("/w/" + code, headers={"User-Agent": "WhatsApp/2.23"})
+        self.client.get("/w/" + code)
+        self.assertEqual(self.db.one("SELECT opens FROM wishes WHERE code = %s", (code,))["opens"], 1)
+        self.assertIn("Opened 1 time", self.client.get("/dashboard/wishes").data.decode())
+        self.assertEqual(anon.get("/w/abcdefghjkmn").status_code, 404)
+        self.assertEqual(anon.get("/w/" + code.upper()).status_code, 404)
+        # a New Year card loads only the digits it shows
+        self.set_plan("ada@example.com", "premium")
+        html = anon.get("/w/" + self.create(occasion="new_year", design="new_year", number="2027").json["code"]).data.decode()
+        self.assertIn("wish-art/d7.webp", html)
+        self.assertNotIn("wish-art/d5.webp", html)
+
+    def test_cards_made_before_still_open(self):
+        code = self.create().json["code"]
+        self.db.run("UPDATE wishes SET design = '', theme = 0 WHERE code = %s", (code,))     # as migration 041 left them
+        r = self.app.test_client().get("/w/" + code)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('"key": "cake"', r.data.decode())
+        self.db.run("UPDATE wishes SET design = 'gone', theme = 7 WHERE code = %s", (code,))
+        self.assertEqual(self.app.test_client().get("/w/" + code).status_code, 200)
+        self.assertEqual(self.client.get("/dashboard/wishes/" + code).status_code, 200)
+
+    def test_seven_days_and_the_end(self):
+        code = self.create().json["code"]
+        w = self.db.one("SELECT created_at, ends_at FROM wishes WHERE code = %s", (code,))
+        self.assertEqual((w["ends_at"] - w["created_at"]).days, 7)
+        self.assertEqual(self.client.put("/api/wishes/" + code, json=self.body(message="Changed")).status_code, 200)
+        self.assertEqual(self.client.put("/api/wishes/" + code, json=self.body(message="Again")).status_code, 200)   # no limit
+        self.assertEqual(self.db.one("SELECT ends_at FROM wishes WHERE code = %s", (code,))["ends_at"], w["ends_at"])
+        self.db.run("UPDATE wishes SET ends_at = now() - interval '1 minute' WHERE code = %s", (code,))
+        anon = self.app.test_client()
+        html = anon.get("/w/" + code).data.decode()
+        self.assertIn("This wish has ended", html)
+        self.assertNotIn("Your Name", html)
+        self.assertNotIn("Again", html)
+        self.assertEqual(anon.get("/w/%s/preview.jpg" % code).status_code, 404)
+        self.assertEqual(self.client.put("/api/wishes/" + code, json=self.body()).status_code, 403)
+        self.assertIn("Ended", self.client.get("/dashboard/wishes").data.decode())
+        self.assertIn(".wt-cake-1{", anon.get("/w/themes.css").data.decode())
+        from softcard import wishes
+        self.db.run("UPDATE wishes SET ends_at = now() - interval '31 days' WHERE code = %s", (code,))
+        with self.app.app_context():
+            self.assertEqual(wishes.forget_old(), 1)
+        self.assertEqual(self.client.get("/dashboard/wishes/" + code).status_code, 404)
+
+    def test_link_preview_picture(self):
+        import base64
+        import io
+        import os
+        from PIL import Image
+        code = self.create().json["code"]
+        anon = self.app.test_client()
+
+        def jpeg(size, noise=False):
+            out = io.BytesIO()
+            im = Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3)) if noise else Image.new("RGB", size, (200, 80, 120))
+            im.save(out, "JPEG", quality=100 if noise else 85)
+            return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((600, 315))}).status_code, 400)
+        self.assertIn(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((1200, 630), True)}).status_code, (400, 413))  # over 300 KB
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": png_data_url((1200, 630))}).status_code, 400)
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": "data:image/jpeg;base64,aGk="}).status_code, 400)
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((1200, 630))}).status_code, 200)
+        html = anon.get("/w/" + code).data.decode()
+        first = re.search(r'og:image" content="(http[^"]+/w/%s/preview\.jpg\?v=\d+)"' % code, html).group(1)
+        picture = anon.get("/w/%s/preview.jpg" % code)
+        self.assertEqual(picture.mimetype, "image/jpeg")
+        self.assertEqual(Image.open(io.BytesIO(picture.data)).size, (1200, 630))
+        # changed: the picture gets a new address, because apps keep the old one
+        self.db.run("UPDATE wishes SET updated_at = updated_at - interval '1 minute' WHERE code = %s", (code,))
+        self.assertEqual(self.client.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((1200, 630))}).status_code, 200)
+        self.assertNotIn(first, anon.get("/w/" + code).data.decode())
+        # only the owner
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(mallory.put("/api/wishes/%s/preview" % code, json={"jpeg": jpeg((1200, 630))}).status_code, 404)
+
+    def test_only_the_owner(self):
+        code = self.create().json["code"]
+        mallory = self.app.test_client()
+        self.register(mallory, email="mallory@example.com")
+        self.assertEqual(mallory.get("/dashboard/wishes/" + code).status_code, 404)
+        self.assertEqual(mallory.put("/api/wishes/" + code, json=self.body()).status_code, 404)
+        self.assertEqual(mallory.delete("/api/wishes/" + code, json={}).status_code, 404)
+        self.assertEqual(self.app.test_client().get("/dashboard/wishes").status_code, 302)
+        page = self.client.get("/dashboard/wishes/" + code).data.decode()
+        self.assertIn('href="/dashboard/wishes" class="active"', page)
+        self.assertIn('id="wc-config"', page)
+        self.assertIn("/w/" + code, page)
+        self.assertIn("Share as a picture", page)
+        new = self.client.get("/dashboard/wishes/new").data.decode()
+        self.assertIn('"deepavali"', new)
+        self.assertIn('"new_year"', new)
+        self.assertIn("Uses 1 credit", new)
+        self.assertNotIn("Share as a picture", new)                             # only once it's made (and paid for)
 
 
 if __name__ == "__main__":

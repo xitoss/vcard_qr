@@ -34,6 +34,15 @@ To release it, follow the [release checklist](RELEASE.md).
 | **No "Made with Softcard" on job pages (V2).** The public job page's footer only has "Report this job" now, as no page on any plan carries Softcard branding | `feature/trial-basic-rules` | — |
 | **Analytics in the admin panel (V3).** A new **Analytics** page for managers: where sign-ups come from (Google, Google Ads, Facebook, WhatsApp, other sites, Softcard's own `?ref=` links, invite links, direct) and which page they opened first; month by month sign-ups, accounts that made something, trials, first payments, credit packs, cancellations and income; for one month the steps from sign-up to payment, and income per product, source and country; Premium customers now and MRR. A user's page shows where they came from. Payments are saved from Paddle's webhooks | `feature/trial-basic-rules` | Migration 034 runs by itself. The privacy policy changed (how you found Softcard, payments): set its date on release day. In Paddle, add `adjustment.created` and `adjustment.updated` to the webhook destination; optional: **Addresses Read** on the API key for the country |
 | **Invite friends (V4).** An invite link on the Account page. When an invited account pays for Premium, the inviter gets 1 credit per month paid (12 for a yearly payment). The trial and credit packs give nothing, the inviter's own Paddle customer gives nothing, and a refund takes back unused credits. The page shows how many joined, how many pay and the credits earned | `feature/trial-basic-rules` | Same migration (034) |
+| **Alive profile, step W1** (W): `/sample` shows a 3D character (General, Simple theme) that greets the visitor, talks in speech boxes (8 wordings per moment) and opens 11 sections from a menu, pointing at them or holding up a contact card. Save contact and Plain view work before any 3D; a still picture shows first and stays when WebGL is missing, slow (5 s) or below 25 frames a second. Own layouts for portrait and landscape, from phone to wide screen. three.js 0.180.0 and the Kenney Mini Characters (CC0) are served from our own server. First visit about 195 KB compressed | `feature/alive-w1` | — (`/sample` isn't linked anywhere yet; that's W6) |
+| **Alive profile, step W2** (W): Dashboard > Alive profile. Premium accounts (trial included) make 1 (set in Settings > Usage), copied from a profile or started empty. The creator: male or female, job search (205 jobs in English and Malay, every one shows General until W3), 5 male and 6 female faces, skin, hair colour, hijab, wheelchair, outfit colour or "Match my profile colour", sections and their order, own greeting, details with Copy again, own address `/a/your-name`, listed or not; the live preview saves a still picture. When Premium ends the page goes out of energy (no contact, Wish me luck once a visitor a day) and thanks the wishers when it comes back. Job searches with no match show to managers in the admin panel (Alive job searches). Basic users see a Premium page with a link to `/sample` | `feature/alive-w2` | — |
+| **Alive profile, step W3** (W): the 30 launch characters, male and female: General, the first character of every group, plus Tutor, Ethical hacker and Chess player. 10 outfits made from the Kenney bodies by recolouring (suit, smart, casual, white coat, hi-vis with hard hat, sport, chef with chef's hat, overalls, plain uniform with no badge, apron), each character with its own prop from simple shapes and its group's signature move (a handshake, typing, unrolling a blueprint, flipping a pan, turning the OPEN sign…). The move plays after the greeting, with the 20-second nudge and on Work. Hats hide only the hair above the face; the hood and the hijab hide all of it; every move works in a wheelchair. Jobs whose character comes later show their group's first one, and the creator says so. The page loads only the body of its outfit | `feature/alive-w3` | — |
+| **Alive profile, step W4** (W): the Office (window, desk with a screen and lamp, plant, wooden floor) and Park (trees, bench, path, bushes and flowers, grass) themes, made from simple shapes behind and beside the character, with matching page backgrounds. The creator suggests the theme for the job (W.4 table) until the owner picks one, and the preview changes at once. The chosen colour (all 19 profile colours) now sets the page's menu, speech boxes, buttons and cards | `feature/alive-w4` | — |
+| **Animated Profile, step W7** (W): all 91 characters are built, so every job shows its own character (the 61 new ones each with their own prop and move, which also work in a wheelchair). 4 more themes, 11 in all: Classroom (chalkboard, desk with books and a globe), Kitchen (tiles, a shelf of jars, a counter with a stove), Workshop (a pegboard of tools, a workbench with a toolbox) and Studio (wall panels in the owner's colour, a big light, a speaker and a microphone). They are suggested for education and students, food, trades, and music, creative, photography and gaming; saved themes don't change | `feature/alive-w7` | — |
+| **Animated Profile, step W7.1** (W): "Browse all jobs" under the job search in the creator lists every character under its group, and typing narrows the list. When a search has no match, the owner can keep their own words as the job title and pick a similar character. Female characters in casual clothes no longer hold a stick | `fix/alive-female-arms` | — |
+| **Animated Profile, step W7.2** (W): in the Character tab, "Standing or sitting" (Standing, Wheelchair, Sofa, Office chair, Bean bag), Glasses (none, glasses, sunglasses), Beard (male: none, short, full) and Hearing aids. The privacy policy and the landing page name the new choices | `feature/alive-extras` | Update the legal date when releasing (the privacy policy changed) |
+| **NFC cards** (Q): an **NFC card** tab on each profile's Share page. In Chrome on Android, **Write to NFC card** writes the profile's permanent link to a card (never locked); other devices get the steps for iPhone (NFC Tools) and computers (a USB writer), and which cards work. A help article as a draft | `feature/nfc-cards` | Database change (migration 039 adds the article draft). Test writing a real NTAG card with an Android phone. Publish the article under **Content > Articles** if you want it |
+| **Wish cards, steps X1 and P1** (X): a private wish for one person, shared as a link (`/w/<code>`) and open for 7 days on every plan, with no branding. It's a **motion poster** (X.11): a rich still picture where 2 or 3 parts move, shown at once when the link opens. 19 wishes (birthdays, anniversaries, love and family, Deepavali, Wesak, Mid-Autumn, New Year, work, "A wish"), each with at least 3 designs and 4 themes per design; Birthday and New Year have their own special designs. Suggested words, To optional, age or year where it fits. Share as a link (its preview picture shows the design and greeting, no names) or as a picture (PNG). Premium: no limit; Basic and trial: 1 credit each. The sidebar has **Wish cards** after Invitations | `feature/wish-cards` | Database changes (migrations 040 and 041). Legal text and the landing page follow in X3 |
 
 ## Released in 2.0.14
 
@@ -128,13 +137,15 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | N | [Emails through Resend](#n-resend-email-api) | Small | Done, no code change |
 | O | [Two-step sign-in (2FA)](#o-2fa-for-admins-and-users) | Large | Done on dev |
 | P | [Affiliate program](#p-affiliate-program-postponed) | Large | Postponed |
-| Q | [NFC cards](#q-nfc-cards) | Small | To do |
+| Q | [NFC cards](#q-nfc-cards) | Small | Done on `feature/nfc-cards`, waiting for the owner's test with a real card |
 | R | [Events](#r-events) | Large | Done on dev |
 | R2 | [Events: more fields, guest card, designs, sharing](#r2-events-more-fields-guest-card-designs-sharing) | Large | Done on dev |
 | S | [Invitations](#s-invitations) | Large | All 3 steps (all 5 types) done on dev |
 | T | [Free credits for Basic, no branding](#t-free-credits-for-basic-no-branding) | Large | Free credits, emails, limits and buying credits done on dev |
 | U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
+| W | [Animated Profile](#w-alive-profile-premium) | Large | Done on dev (W1 to W7.2); pets on hold |
+| X | [Wish cards](#x-wish-cards) | Large | Done: X1, P1, P2, P3 (motion posters: 85 wishes, each with its own special design; 63 designs) and X3 (landing page, Terms, Privacy, admin count, Deepavali article draft in `docs/articles/`) |
 
 ### A. Save contact opens directly on the phone
 
@@ -516,6 +527,8 @@ Done on `dev` (`feature/company-number`). Free for everyone, up to 50 characters
 - **Locking:** the app never locks a card (a locked card can't be changed again). The guide explains why it isn't needed.
 - **Guide:** a help article in Articles, and a short "NFC card" section on the Share page with the link to copy.
 - **Testing:** the real write needs an Android phone with NFC; the owner tests it with their NFC cards before release.
+
+**Built** (`feature/nfc-cards`): an **NFC card** tab on the profile's Share page (`#nfc`). It shows the permanent link (never the own address, which can stop working when Premium ends) with Copy, and in Chrome on Android a **Write to NFC card** button (`js/nfc.js`, Web NFC, one URL record, `overwrite: true`, never `makeReadOnly`). It waits up to 60 seconds and can be cancelled, and it explains the errors (NFC not allowed or off, card moved away or locked). Other browsers see a note and the steps for iPhone (NFC Tools) and computers (a USB writer), which cards work, and why locking isn't needed. The help article "How to make an NFC business card that opens your profile" (`nfc-business-card`) is added as a **draft** by migration 039: read it and publish it under **Content > Articles**.
 
 ### R. Events
 
@@ -1225,3 +1238,411 @@ Kept aside for later, to study. Not planned yet.
 - Reviews: ask the first happy customers for a review (Google or Trustpilot), by a personal email from the owner, not an automatic one.
 - Ask Paddle for a lower fee on small prices (see "Prices, no code needed" above).
 -->
+
+### W. Alive profile (Premium)
+
+**Shown to users as "Animated Profile"** (decided 29 December 2026). The code, the tables and the links (`/a/…`, `/dashboard/alive`) keep the name "alive". In the sidebar it comes right after Profiles.
+
+An **alive profile** is a profile page with a 3D character that stands for the owner and introduces them: "Hi, I'm Your Name. This is my profile. Would you like to know more about me?" Then it shows a menu (photo, about me, contact, skills, work, education, certifications, ...). When the visitor picks something, the character steps aside, points and opens it, and the menu stays on screen for the next choice. Nothing like this exists in Blinq, Popl, HiHello or Linq. It's meant to be the feature people share, and the main reason to choose Premium.
+
+Agreed with the owner on 28 December 2026:
+
+- **It's a separate product**, not a mode of a normal profile. It has its own link, QR code, card and statistics, and normal profiles, their QR codes and visiting cards stay as they are.
+- **Details can be copied from a normal profile** when it's made ("Start from profile: [pick one]" or "Start empty"). After that the two are separate: changing one doesn't change the other. A **Copy again from profile** button brings the details over again, after asking first.
+- **Link:** `/a/<id>`, short so the QR code stays simple when printed small. **Own address** on Premium: `/a/your-name`, with the same rules as `/p/your-name`.
+- **Plans:** Premium (the free trial included) can have **1** alive profile. It can be changed as often as needed (no limit of 5 changes) and deleted, and deleting it frees the place for a new one. The number is a setting under **Settings > Usage** (default 1). Basic: the creator page explains the feature, links to **/sample** and asks for Premium.
+- **When Premium ends:** the page shows the character tired, saying (worded differently each time) "Hi, I'm Your Name. Currently I'm out of energy. Wish me luck so I can be available again." It shows **no contact details**. Its details are kept, and when Premium starts again it comes back as it was.
+- **Wish me luck:** a button on the out-of-energy page, counted once per visitor per day. The owner sees "23 people wished you luck" on the dashboard and in the Premium email. When it's live again, the character thanks them once: "Thanks to the 23 people who wished me luck!"
+- **No voice.** Speech boxes only, no sound.
+- **Characters from a free CC0 pack** (free to use and change, also commercially, no credit needed). There's no designer.
+- **/sample:** a public sample alive profile with "Your Name" and placeholder details, linked from the landing page and the creator page. It isn't counted in statistics.
+
+#### W.1 Character style
+
+- **Pack:** Kenney **Mini Characters** (CC0): 6 male and 6 female models. Its source and licence go in `softcard/web/assets/alive/CREDITS.md`. Check the licence file and the model list when W1 starts.
+- **Head and body:** separate meshes on the same bone names, so **any head works on any body** of the same pack. A swapped head is bound to the body's bones with the head's own inverse bind matrices.
+- **Recolouring by colour area:** skin, hair, top, trousers, shoes. One skin tone setting always colours the head, neck and hands together.
+- **Made in code from simple shapes:** props, hats, the hijab and the wheelchair.
+- **Moves:**
+  - The pack has idle, walk, sit, nod and wheelchair moves.
+  - It has no wave or point, so those are made in code by turning the arm bones.
+  - Every move also works in a wheelchair (walking becomes rolling).
+  - Out of energy: sit down tired. Thank you: a happy nod and a wave.
+- **Hats and hijab:** they hide any hair that would show through. Tall hair is hidden under the hard hat, so it doesn't poke through.
+- **Uniforms are generic:** no real police, army, airline, club or brand badges or logos. The religious leader has no symbol of any faith by default.
+- **Reference:** the owner's `alive-sample/` folder has ideas for props, the hijab, recolouring, the head swap and moves. It's reference only: we follow our own code style and the strict CSP (no CDN, no inline scripts), and the folder is never shipped.
+
+#### W.2 Jobs and characters
+
+**A job is separate from a character.** A job is one line of data that points to a character. A character = an outfit + a prop + its group's signature move. Adding a job never needs a new 3D model.
+
+- **Picking a job:** the owner searches by job title or keyword. They can also type their own title and pick any character, outfit and prop.
+- **Visitors** always see the owner's own job title, never the group name.
+- **No match:** General is used, and only the search text is saved (no user id), so we know which jobs to add next. It's cut to 60 characters and visible to managers in the admin panel.
+- **Normal profiles don't change.** The 16 existing profession ids (`business` … `logistics`, [professions.py](../softcard/professions.py)) are reused as group ids. The new groups live only in the alive job data, so the profession list, drawings and visiting cards of normal profiles stay exactly as they are.
+- **Data:** the groups, characters and job list are one data file (`softcard/alive_jobs.py`), with no database table.
+
+**Outfits (10):** suit, smart (smart casual), casual (hoodie or T-shirt), coat (white coat), hivis (vest and hard hat), sport, chef, overalls, uniform (plain), apron.
+
+Format: name (outfit, prop). The first one in each group is its default.
+
+| # | Group (id) | Characters | Signature move |
+|---|---|---|---|
+| 0 | General (`general`) | General (smart, none) | Waves |
+| 1 | Business & corporate (`business`) | Manager (suit, briefcase); Founder (smart, tablet); Admin/HR (smart, clipboard) | Handshake toward the visitor |
+| 2 | Technology & coding (`technology`) | Developer (casual, laptop); Ethical hacker (casual, laptop with shield); Data/AI (smart, chart screen); IT support (casual, network cable) | Types or taps on the prop |
+| 3 | Finance & accounting (`finance`) | Accountant (suit, calculator); Banker/insurance (suit, folder) | Points at a rising chart |
+| 4 | Legal (`legal`) | Lawyer (suit, law book); Judge (suit, gavel); Notary (suit, stamp) | Opens the book or uses the prop |
+| 5 | Healthcare & medical (`healthcare`) | Doctor (coat, stethoscope and clipboard); Nurse (uniform, clipboard); Dentist (coat, tooth model); Pharmacist (coat, medicine bottle); Vet (coat, pet carrier); Therapist (smart, notebook) | Checks the prop and nods |
+| 6 | Education & training (`education`) | Teacher (smart, pointer); Tutor (casual, book); Lecturer (suit, small board); Trainer (smart, marker) | Points at a small board |
+| 7 | Engineering & construction (`engineering`) | Engineer (hivis, blueprint); Architect (smart, scale model); Factory worker (hivis, wrench) | Shows the prop to the visitor |
+| 8 | Real estate & property (`realestate`) | Agent (suit, house keys); Interior designer (smart, colour samples) | Holds out the prop |
+| 9 | Sales & marketing (`sales`) | Salesperson (suit, phone); Marketer (smart, megaphone) | Gives a thumbs up |
+| 10 | Creative & design (`creative`) | Designer (casual, drawing tablet); Artist (apron, brush); Writer (smart, notebook); Fashion/tailor (smart, tape measure) | Sketches in the air |
+| 11 | Photography & media (`photography`) | Photographer (casual, camera); Videographer (casual, video camera); Journalist (smart, microphone) | Aims the prop, small flash for the camera |
+| 12 | Music & entertainment (`music`) | Guitarist (casual, guitar); Singer (smart, microphone); DJ (casual, headphones); Actor/dancer (casual, spotlight) | Short performance, no sound |
+| 13 | Sports & games (`sports`) | Football player (sport, football); Cricketer (sport, bat); Badminton player (sport, racket); Gym coach (sport, dumbbell); Martial artist (sport, belt); Runner (sport, stopwatch); Chess player (smart, chess board) | Plays with the prop; chess moves a piece |
+| 14 | Food & hospitality (`food`) | Chef (chef, pan); Baker (chef, bread tray); Barista (apron, cup); Waiter (apron, serving tray) | Flips the pan or serves the prop |
+| 15 | Agriculture & farming (`agriculture`) | Farmer (overalls, basket); Gardener (overalls, plant); Fisherman (overalls, net) | Lifts the prop |
+| 16 | Students (`students`, new) | University student (casual, backpack and books); School student (uniform, books); Graduate (smart, graduation cap) | Raises a hand; graduate throws the cap |
+| 17 | Gaming & content creation (`gaming`, new) | Gamer (casual, headset and controller); Streamer (casual, headset); Content creator (casual, ring light) | Plays, then celebrates a win |
+| 18 | Trades & repair (`trades`, new) | Electrician (overalls, tester); Plumber (overalls, pipe wrench); Mechanic (overalls, spanner); Carpenter (overalls, hammer); Cleaner (overalls, mop) | Uses the tool, then thumbs up |
+| 19 | Transport & logistics (`logistics`, already a profession) | Driver (smart, steering wheel); Delivery rider (casual, parcel); Warehouse worker (hivis, box) | Turns the wheel or hands over the prop |
+| 20 | Beauty & personal care (`beauty`, new) | Hairdresser/barber (apron, scissors and comb); Makeup artist (apron, makeup brush); Spa therapist (uniform, towel) | Uses the prop with a flourish |
+| 21 | Shops & small business (`shops`, new) | Shop owner (apron, open sign); Online seller (casual, parcel and phone) | Turns the sign or shows the parcel |
+| 22 | Public service & safety (`public`, new) | Civil servant (smart, folder); Police (uniform, radio); Firefighter (uniform, hose); Military (uniform, plain cap); Security guard (uniform, torch) | Salutes; civil servant nods |
+| 23 | Science & research (`science`, new) | Scientist (coat, flask); Researcher (smart, magnifying glass) | Looks closely at the prop |
+| 24 | Travel & tourism (`travel`, new) | Tour guide (casual, small flag); Pilot (uniform, model plane); Cabin crew (uniform, trolley case); Hotel staff (uniform, service bell) | Shows the way |
+| 25 | Community & faith (`community`, new) | Volunteer (casual, heart sign); Charity worker (smart, donation box); Religious leader (smart, plain book) | Hand on heart |
+| 26 | Home & personal life (`home`, new) | Homemaker (casual, house model); Retired (smart, teacup); Job seeker (smart, CV) | Friendly nod while showing the prop |
+
+That's 90 characters plus General.
+
+**Launch set (30):** General, the default character of all 26 groups, plus Tutor, Ethical hacker and Chess player. The other 61 were built in W7, so all 91 are ready at launch.
+
+**Job list:** at least 200 job titles in the data file. Each has a title, keywords (common English and Malay words), a group id and a character id, and every character is covered. Examples:
+
+- "white hat hacker", "penetration tester", "cyber security" → Ethical hacker
+- "cikgu", "school teacher" → Teacher
+- "home tutor", "tuition teacher" → Tutor
+- "footballer", "soccer player" → Football player
+- "chess coach" → Chess player
+- "esports player" → Gamer
+- "Grab driver", "lorry driver" → Driver
+
+#### W.3 The creator, with a live 3D preview
+
+1. **Male or female:** two large pictures, nothing preselected. Never guessed from the name or the job.
+2. **Job:** search, or type your own. It's filled in already when copied from a normal profile (from its job title).
+3. **Face and hair:**
+   - the 6 heads for that gender, skin tone (6), hair colour;
+   - a hijab (on every female head) and a wheelchair;
+   - beards and glasses come only on some heads, so they're part of the head choice.
+4. **Outfit colour:** ready-made colours, plus "Match my profile colour" (only when it was copied from a profile: it uses that profile's colour theme).
+5. **Theme, sections and their order, and the owner's own greeting** (W.5, W.6).
+6. **Preview:** the character waves and says the greeting, then **Save**.
+
+Rules:
+
+- **"Surprise me"** changes only the face, hair and colours. It never changes gender, job, skin tone, hijab or wheelchair.
+- **Changing the job** keeps the face, hair, skin tone, hijab and wheelchair.
+- **Changing gender** keeps the job, skin tone, wheelchair and outfit colour.
+- Everything can be changed later. On a phone, the preview stays at the top; on a tablet or laptop it sits beside the choices.
+- Each choice is saved separately. Gender is never shown as text on the public page.
+
+#### W.4 Themes (where the character stands)
+
+All themes use the same soft daylight. The greeting still follows the visitor's clock ("Good morning", "Good evening"). There are no seasons or weather.
+
+**At launch: 11 themes** (Terminal, Lab, Stadium and Space added in W6.1; Classroom, Kitchen, Workshop and Studio in W7, on 29 December 2026).
+
+| Theme | What's in it | Suggested for groups |
+|---|---|---|
+| Simple | A soft-coloured floor and background only (the lightest to load) | Beauty, and General |
+| Office | Desk, window, plant | Business, finance, legal, engineering, real estate, sales, shops, public |
+| Park | Trees, bench, path | Agriculture, logistics, travel, community, home |
+| Terminal (dark) | A desk with two screens of code, a server rack with lights, neon lines | Technology |
+| Lab | A lab bench with flasks and a microscope, a shelf of jars, a molecule | Healthcare, science |
+| Stadium | A pitch with lines, a goal, stands in the character's colour, floodlights | Sports |
+| Space (dark) | Stars, a planet with a ring, the moon, a rocket, a moon-rock floor with craters | None: anyone can choose it |
+| Classroom | A chalkboard, a desk with books, an apple and a globe | Education, students |
+| Kitchen | Wall tiles, a shelf of jars and plates, a counter with a stove, a pot and a pan | Food |
+| Workshop | A pegboard of tools, a workbench with a toolbox and planks | Trades |
+| Studio | Wall panels in the owner's colour, a big light on a stand, a speaker and a microphone | Music, creative, photography, gaming |
+
+Technology, healthcare, science, sports, education, students, food, trades, music, creative, photography and gaming have their own themes; the suggestion only applies when the owner picks a job, so saved themes don't change. On Terminal and Space the name and job title on the page are white, and the visiting card and link preview use light text. In landscape the 3D scene fades out at its right edge.
+
+Any theme works with any character. Each theme has a **colour** (the 19 profile colour themes), which sets the menu, the speech boxes and the cards.
+
+**Later, if people ask:** Clinic, Stage, Field, City.
+
+#### W.5 What the character presents
+
+The owner chooses which sections to show and in what order: **Photo, About me, Contact (with Save contact), Work** (job title, company), **Experience, Education, Skills, Projects, Certifications, Languages, Links** (website and social networks).
+
+- For each section the character moves aside and opens a panel, using a move that fits: it points at the panel, holds up a card for contact, or nods while reading. Long sections scroll inside the panel.
+- **Save contact** and **Skip to plain view** buttons are always on screen. "Plain view" is the same details as a simple page, for a visitor in a hurry.
+
+#### W.6 What it says: different every time
+
+- A bank of lines for every moment: greeting, the menu question, each section, a nudge when the visitor waits 20 seconds, after Save contact, goodbye, out of energy, and the thank-you after wishes. Each moment has **8–10 wordings**, picked at random, never the same one twice in a row, with the owner's details filled in ("I've been a teacher for 6 years", "Most people call me about ...").
+- The greeting follows the visitor's clock ("Good morning", "Good evening") and a returning visitor gets "Welcome back".
+- The text appears letter by letter in the speech box, and a tap shows it all at once.
+- **No AI:** costs nothing per visit and can never say something wrong. The owner can add **one greeting of their own**, used now and then among the others.
+
+#### W.7 Sharing
+
+- **Link** and **own address**, with a share button on the page.
+- **Alive QR code:** SVG and PNG, with the custom QR design (colours, shapes, logo).
+- **Alive visiting card:** its own design with the character in a pose, a speech box ("Hi, I'm Your Name. Scan me to say hello!"), the name, the job title and the alive QR code. PNG and a print-shop PDF (actual size, bleed, cut marks, 600 dpi, front and back), the same quality as the current cards. The character is taken from the 3D scene as a picture, so it matches what visitors see.
+- **Link preview picture** (for WhatsApp and social media): the character and the name.
+- **Search engines:** off by default, with the same "show in search engines" switch as profiles.
+
+#### W.8 Statistics for the owner
+
+Views, Save contact, which sections visitors open most, and wishes (when out of energy). It's shown on the alive profile's own page and as a total on the dashboard.
+
+#### W.9 Every screen size
+
+The alive profile must work just as well on a **phone, tablet, laptop and wide screen**, in portrait and landscape. Don't build it for phones first and stretch it.
+
+- **Phone (portrait):** the character fills the top of the screen, and the speech box sits just under it. The menu is a row of buttons along the bottom, reachable with a thumb, and sections open as a sheet from the bottom.
+- **Tablet and laptop:** the character stands on one side, with the menu beside it. Sections open as a panel on the other side, so the character stays in view and can point at the panel.
+- **Wide screen:** the scene and the content keep a sensible maximum width, and nothing stretches. The theme's background fills the extra space, so there are no empty bars and the text never runs too wide to read.
+- **Landscape phone:** the same side-by-side layout as a tablet, made smaller.
+- **Scaling:** the camera frames the character for each screen shape, so it's never cut off or too small. Text sizes follow the screen, and speech boxes never cover the character's face.
+- **Controls:** buttons are big enough for a finger and work with a mouse and keyboard (Tab, Enter, Esc closes a section). Hover effects are only extras.
+- **Still picture:** made in the right shape for each layout, so swapping in the 3D doesn't move anything.
+- **Creator:** the live preview stays at the top on a phone, and sits beside the choices on a tablet or laptop.
+- **Tests:** screenshots of /sample at 360×740 (phone), 740×360 (phone landscape), 820×1180 (tablet), 1366×768 (laptop) and 2560×1080 (wide screen).
+
+#### W.10 Loading speed and how it's built
+
+- **First, without 3D:** the name, Save contact, Skip to plain view and a **still picture** of the character. They work before the 3D loads.
+- **Then the 3D** loads and is swapped in without the page jumping (same size box).
+- **Only the chosen character and theme** are loaded. Files are served compressed (zstd or gzip) with long caching (the `?v=<hash>` asset links).
+- **Size limit:** under **1 MB in total** for the first visit. For reference, three.js with its loader is about 204 KB and one character about 15 KB, compressed.
+- **Fallback:** if the 3D fails, takes more than 5 seconds, or runs below 25 frames per second, the page keeps (or goes back to) the still picture.
+- **Battery:** the 3D pauses when the tab is hidden. With "reduce motion", the character stands still.
+- **3D library:** three.js, a fixed version, served from our own server under `assets/vendor/` (strict CSP: `script-src 'self'`, no CDN, no inline scripts). Models are plain `.glb` files with no Draco or meshopt, because their decoders need WebAssembly or workers, which the CSP blocks. The models are small enough without them.
+- **Data:** a new `alive_profiles` table (copied details and the choices: gender, head, skin tone, hair colour, hijab, wheelchair, job title, character, outfit, prop, outfit colour, theme, colour, sections, own greeting), plus `alive_wishes` and `alive_job_misses` (search text, count, last seen). Migrations run by themselves.
+
+#### W.11 Steps
+
+| Step | What | Done when |
+|---|---|---|
+| W1 (done) | 3D page with General, the Simple theme, greeting, menu, sections, Save contact, plain view, still picture first, fallback, `/sample` | `/sample` works on a cheap Android phone, a tablet, a laptop and a wide screen; the name and Save contact show within 2 seconds on slow 4G |
+| W2 (done) | The creator (W.3), job search, copy from a profile, 1 per Premium, delete, own address, out of energy, Wish me luck, the page Basic users see | A Premium account can make, change and delete one, and it goes out of energy when Premium ends |
+| W3 (done) | The 30 launch characters | A screenshot of each, male and female |
+| W4 (done) | Office and Park themes | A screenshot of each |
+| W5 (done) | Alive QR code, visiting card (PNG and PDF), link preview picture | The PDF opens at actual size with bleed |
+| W6 (done) | Statistics, landing page section, Terms and Privacy text, release check | The release check passes |
+| W6.1 (done) | Terminal, Lab, Stadium and Space themes | A screenshot of each |
+| W6.2 (done) | The Animated Profile card as a real visiting card (the 11 card designs with the owner's details; on the back the character with "Scan the code to visit my Animated Profile"); Department, Address and Blood group in the creator; /dashboard/animated-profile (old addresses redirect); an animated sidebar icon; the company logo (copied from the profile or uploaded; on the card and with the work); the creator in 3 tabs: Details (a menu with one group at a time: basics with photo and logo, contact, about, experience, education, skills, projects, certifications, languages, links), Character, and Page (theme, sections and their order, greeting, link), with one Save bar that says when there are unsaved changes | A screenshot of every card design; the creator on a laptop and a phone |
+| W7 (done) | The other 61 characters (all 91 built), and the Classroom, Kitchen, Workshop and Studio themes | A screenshot of each, male and female, standing and in a wheelchair |
+| W7.1 (done) | Browse all jobs in the creator: a "Browse all jobs" link under the job search opens every character under its group (26 groups); typing narrows it; when nothing matches, "Keep *your words* as your job title and pick a similar character" opens it, and the typed title stays. The female characters in casual clothes no longer hold a stick (the pack's female_a gauntlets and blades are left out) | Screenshots on a phone and a laptop |
+| W7.2 (done) | Standing or sitting: Standing, Wheelchair, Sofa, Office chair, Bean bag (every move works seated; older looks with a wheelchair keep it). Glasses or sunglasses, a short or full beard (male faces), hearing aids. Faces that already have glasses or a beard in the pack don't get a second one; a hijab covers the hearing aids. Pets (cat, dog, bird, butterfly) are on hold | A screenshot of every face with the extras, and moves on the sofa |
+
+#### W.12 Tests
+
+- Every job points to a group and a character that exist. Every character has an outfit, a prop (or "none") and a move.
+- The example searches return the right character. An unknown job gives General and saves only the search text.
+- All 12 heads on every outfit: no gap at the neck, and the skin matches on the head and hands.
+- Every hat on every head, and the hijab on every female head: no hair showing through.
+- Every move works in a wheelchair.
+- Changing job or gender keeps the choices listed in W.3.
+- Existing profiles, drawings and cards for the 16 professions are unchanged.
+- The first visit stays under 1 MB.
+- The 5 screen sizes in W.9 look right: nothing cut off, overlapping or stretched.
+
+#### W.13 Still to decide
+
+- How long the details of an out-of-energy alive profile are kept before they're deleted (for example 12 months).
+- Whether the menu sections are fixed, or the owner can add a section of their own.
+
+### X. Wish cards
+
+A wish for one person, sent privately as a link: a birthday, an anniversary, Deepavali, Hari Raya and many more. It opens as a moving scene made for the occasion, with the receiver's name, the sender's message and name, and a photo if the sender adds one. It's meant to be seen a few times, so it's live for **7 days** and then ends.
+
+**Decided with the owner (30 December 2026):** no reply from the receiver, no music, no Animated Profile character, a fixed 7 days (no extending), no Softcard branding on any wish card, and the sender can change it as often as they like while it's live. Every occasion people send wishes for should be there, and adding more later must be easy.
+
+**Changed on 1 January 2027: motion posters (X.11).** A wish card is now a premium still picture where only 2 or 3 parts move, with at least 3 designs for every wish and 4 themes for every design. **No photo**, and **no tap to open**: the link shows the moving card at once. It can be shared as a link or as a picture. As many occasions as possible (all of X.5 and more), because every wish is a reason to visit Softcard. X.11 replaces the cover, the photo, the palettes and the scenes in X.2 to X.6.
+
+#### X.1 Who can make them
+
+| Plan | Wish cards |
+|---|---|
+| **Premium** (paid) | No limit |
+| **Basic** | 1 credit each (`usage.COSTS["wish"] = 1`), taken when the wish card is created |
+| **Trial** | 1 credit each, as for events, invitations and jobs (V1) |
+
+- A wish card always ends 7 days after it's **created**, also for Premium. Changing it doesn't move the end. The dashboard shows "Ends on 6 January, 18:00".
+- Deleting it doesn't give the credit back (as everywhere else).
+- When Premium ends, wish cards that are still live stay live until their own end. They are one-time and already shared.
+- An admin can see the count per user in **People > Users**, as for events.
+
+#### X.2 What the receiver sees
+
+1. **The cover:** a closed envelope (or the occasion's own cover, for example a gift box or a lantern) with **For Your Name** and the occasion, such as "A birthday wish". A soft "Tap to open" line. Nothing of the message shows before it's opened, so the surprise is kept.
+2. **The opening:** the envelope opens into the occasion's scene, which keeps moving gently (floating lamps, rising balloons, falling petals, fireworks).
+3. **The words:** the greeting ("Happy Deepavali, Your Name"), then the sender's message line by line, then "From Your Name".
+4. **The photo** (if any) in a frame that suits the occasion.
+5. **The end:** the scene stays and can be replayed with **Open again**. Nothing else: no buttons, no reply, no Softcard line.
+
+- **Every screen size:** phone first, but it must look right on a tablet, a laptop and a wide screen (the same 5 sizes as W.9). Nothing cut off or stretched.
+- **Reduce motion:** the scene shows still, and the words appear at once.
+- **Fast:** the first visit stays under 500 KB on a phone. Scenes are drawn by code (SVG and CSS, like the invitations), no video, no 3D.
+- **Private:** the address is long and random (`/w/<code>`, like `/i/<code>` for invitations), `noindex`, not in the sitemap, and the page never shows the sender's email or phone.
+- **After 7 days:** the address shows a kind "This wish has ended" page in the occasion's colours, with no details of the wish. The link preview changes to the occasion's picture without the name.
+
+#### X.3 The link preview (thumbnail)
+
+When the link is shared (WhatsApp, Telegram, Messenger, email), the preview shows:
+
+- **A picture made for the wish (1200 × 630):** the occasion's picture with **A wish for Your Name** on it, in the chosen palette. Made on the server (Pillow, like the Animated Profile picture in W5) and saved, made again when the name, occasion or palette changes.
+- **Title:** "A birthday wish for Your Name". **Description:** "Open it to see your wish from Your Name". Never the message itself.
+
+#### X.4 What the sender fills in
+
+One page (`/dashboard/wishes/new`), with a live preview beside it (under it on a phone):
+
+1. **Occasion:** a grid of cards with a small picture, grouped as in X.5, with a search box ("eid", "raya", "diwali" all find the right one).
+2. **For:** the receiver's name (required, up to 60 characters). An optional relation that changes the suggested messages: friend, partner, parent, child, brother or sister, colleague, boss, teacher, customer, other.
+3. **Message:** 3 to 6 suggested messages for the occasion (and the relation), or the sender's own (up to 600 characters, line breaks kept). The greeting line is filled in but can be changed ("Happy 30th birthday, Your Name!").
+4. **For birthdays and anniversaries:** an optional number ("30th", "10 years") that the scene shows big.
+5. **From:** the sender's name (from the account, can be changed), for example "Your Name and family".
+6. **Photo (optional):** one picture, cropped in the page, saved as WebP like the invitation photos.
+7. **Look:** 3 palettes per occasion, plus a choice between the occasion's own cover and the plain envelope.
+8. **Language of the fixed words:** English at launch. Room for Malay, Tamil and Chinese later (X.8).
+
+Then **Create wish card** (Basic: "Uses 1 credit, you have 2"). After that the page shows the link with **Copy**, **Share** (the phone's share menu), **WhatsApp**, and **Open** to see it as the receiver will.
+
+- **Changes:** all fields can be changed while the wish card is live, as often as the sender wants. The link stays the same.
+- **The list** (`/dashboard/wishes`): each wish card with its occasion, receiver, "Live, ends 6 January" or "Ended", and how many times it was opened (only a count, never who or when). Ended wish cards stay in the list for 30 days, then they're deleted with their photo.
+- **The sidebar:** "Wish cards" after Invitations.
+
+#### X.5 Occasions
+
+All of them at launch (85 since P2, 1 January 2027). Each one has its own name, greeting, 3 designs and suggested messages. Added beyond this list so more people find their wish: Jumma Mubarak, Tamil New Year (Puthandu), Songkran, Men's Day, Boss's Day, Grand opening, Company anniversary, Good morning and Good night. Get well, Thinking of you and Sorry are marked serious, so they get calm designs only, like Sympathy.
+
+Dates are only filled in where they were checked (January 2027): fixed days every year, and for 2027 only Hari Raya Aidilfitri (10 March), Hari Raya Haji (17 May), Maal Hijrah (6 June), Holi (22 March), Ugadi (7 April), Vaisakhi (14 April), Raksha Bandhan (17 August), Onam (12 September) and Durga Puja (5 October). Thaipusam, Ramadan and Navratri have no date yet. Check and add them once a year; the Islamic dates can move by a day after the moon sighting.
+
+| Group | Occasions |
+|---|---|
+| **Birthdays and milestones** | Birthday, Belated birthday, First birthday, Retirement, Graduation, New job, Promotion, Exam results, New home, Farewell / good luck, Welcome back |
+| **Love and family** | Anniversary (wedding), Anniversary (relationship), Wedding wishes, Engagement, Valentine's Day, New baby, Baby shower, Mother's Day, Father's Day, Grandparents' Day |
+| **Kindness** | Thank you, Congratulations, Get well soon, Thinking of you, Sorry, Miss you, Good luck, Well done |
+| **Sympathy** | Condolences, Remembering (calm scenes, no celebration, muted palettes) |
+| **Festivals** (one group for every country and faith, the next one first; changed from two groups on 1 January 2027) | Deepavali, Pongal, Thaipusam, Hari Raya Aidilfitri, Hari Raya Haji (Eid al-Adha), Ramadan Kareem, Maal Hijrah, Chinese New Year, Mid-Autumn Festival, Vesak Day, Christmas, Gawai Dayak, Kaamatan, Holi, Raksha Bandhan, Onam, Vaisakhi, Navratri, Durga Puja, Pohela Boishakh, Ugadi / Gudi Padwa, Lohri |, New Year, Easter, Hanukkah, Rosh Hashanah, Nowruz, Lunar New Year, Thanksgiving |
+| **Days** | Merdeka Day (Malaysia), Malaysia Day, Independence Day (with the country chosen), Teachers' Day, Women's Day, Labour Day, Children's Day, Friendship Day, Doctors' Day, Nurses' Day |
+| **Work** | Work anniversary, Welcome to the team, Thank you to a customer, Season's greetings (for businesses), Happy holidays |
+| **Anything else** | "A wish" with a plain scene, the sender's own greeting and message |
+
+- **Respect:** festival scenes use the season's symbols, never figures of gods, prophets or saints, and no holy writing. Deepavali: oil lamps (diyas) and kolam; Pongal: the boiling pot, sugarcane and kolam; Thaipusam: kavadi colours and peacock feathers (no deity); Hari Raya and Eid: crescent moon, lanterns (pelita) and ketupat; Chinese New Year: lanterns, mandarin oranges and plum blossom; Vesak: lotus and lanterns; Christmas: tree, snow, stars and gifts; Gawai and Kaamatan: rice sheaves and traditional patterns; Hanukkah: the menorah; Holi: colour powder clouds.
+- **Dates:** festivals that move each year (Deepavali, Hari Raya, Chinese New Year and others) show their date for the next 3 years in the occasion picker ("Deepavali, 8 November 2026"), from a small table in the code that's updated once a year. The picker puts the festivals of the coming 30 days first.
+
+#### X.6 Scenes
+
+Scenes are built so that one scene can serve several occasions, with the occasion's own symbols and words:
+
+| Scene | Moves | Used by, for example |
+|---|---|---|
+| **Lights** | Lamps or lanterns float up and glow | Deepavali, Vesak, Mid-Autumn, Hanukkah, Hari Raya, Loy Krathong later |
+| **Balloons** | Balloons rise at three depths, confetti | Birthdays, First birthday, Graduation, Children's Day |
+| **Fireworks** | Bursts in the palette's colours | New Year, Merdeka, National days, Lunar New Year |
+| **Petals** | Petals or hearts fall slowly | Anniversary, Wedding wishes, Engagement, Valentine's, Mother's Day |
+| **Kolam** | A pattern draws itself, then the scene's symbol appears | Pongal, Onam, Ugadi, Deepavali (second cover) |
+| **Crescent** | The moon rises, lanterns sway, stars appear | Hari Raya, Eid al-Adha, Ramadan, Maal Hijrah |
+| **Blossom** | Branches grow, blossoms open, oranges or lanterns hang | Chinese New Year, Lunar New Year, Spring festivals |
+| **Snow** | Snow falls, lights twinkle | Christmas, Happy holidays, Season's greetings |
+| **Colours** | Colour clouds burst and drift | Holi, Navratri, Pride later |
+| **Garden** | Flowers grow from the ground | Get well, Thank you, Thinking of you, Easter |
+| **Calm** | A candle or a lotus on still water, slow light | Condolences, Remembering |
+| **Sky** | Paper planes or birds cross a sky | Farewell, Good luck, New job, Miss you, Retirement |
+| **Plain** | Soft shapes in the palette | A wish, Work, and any occasion without its own scene yet |
+
+#### X.7 Room for more
+
+Adding an occasion must be one entry, not new code:
+
+- **One list in `softcard/wishes.py`**, `OCCASIONS = {key: {...}}`, with: the group, name, search words, greeting (with the receiver's name), scene, symbols, 3 palettes, cover, suggested messages by relation, whether it has a number (age, years), and the dates table for festivals that move.
+- **Scenes in one script** (`js/wish.js`), each scene a function that takes the symbols and palette. A new occasion that fits an existing scene only needs its symbols (small SVG shapes) and words.
+- **A new scene** is one function and its CSS, and every occasion can switch to it later.
+- **Saved wish cards keep their occasion key.** If an occasion is renamed, old wish cards still open. An unknown key falls back to Plain.
+- **Admin panel later:** turn occasions on and off, and change the suggested messages, without a release.
+
+#### X.11 Motion posters (decided 1 January 2027)
+
+A wish card is a **motion poster**: a richly illustrated portrait card (4:5) where only 2 or 3 parts move, gently, and the words stay still. The quality and style follow the owner's sample (`wish-card-sample`: golden New Year, birthday cake and balloons, lanterns, flowers).
+
+**What the sender does:** chooses the wish (the full list), then a design (at least 3 for every wish), then a theme (4 for every design), then fills in the details with a live moving preview. Once it's created (and paid for), it can be shared as a link or as a picture.
+
+**Designs** (`softcard/wish_designs.py`, drawn by `js/wish-poster.js` on a 1080 × 1350 canvas):
+
+- A design is **one entry**: its background (drawn once), its moving parts, its text layout and its 4 themes. A new wish or design needs only an entry and its art. A new kind of moving part is one function in `js/wish-poster.js`.
+- Each wish has at least **1 special design** with its own main art (cake for birthday, lanterns for Eid, rings for weddings, a cap for graduation), and at least **2 shared designs** that suit it.
+- **Serious wishes** (sympathy, get well, sorry) get calm designs only: no confetti, fireworks or balloons, and slow movement. The tests check this.
+- Religious and cultural wishes use the right symbols and never mix symbols from different faiths. The night sky has a full moon, never a crescent, so it stays neutral.
+- The art is made with `tools/wish-art` (three.js, in headless Chrome; `node make.mjs <names>`, then `python to_webp.py`) into `assets/images/wish-art/*.webp`. No copied pictures, brands or known characters. The tool is not in the app's image.
+
+**Shared designs:**
+
+| Design | Main art | Themes | What moves | Calm |
+|---|---|---|---|---|
+| Balloons | round and foil balloons, bunting | Sunshine, Sky, Blush, Cherry | balloons float, confetti | no |
+| Ribbon and gift | gift box, silk ribbons | Ruby, Gold, Mint, Navy | ribbons ripple, sparkles | no |
+| Night sky | full moon, stars, hills | Indigo, Dusk, Deep teal, Plum | stars twinkle, a shooting star | yes |
+| Golden frame | ornate gold frame, gold stars | Midnight, Emerald, Burgundy, Ivory | stars glow, sparkles, shine on the greeting | yes |
+| Flower garden | roses, peonies, leaves | Blush, Sage, Lilac, Ivory | petals drift, flowers sway | yes |
+| Soft paper | watercolour wash, pressed leaves | Cream, Rose, Mist, Sand | light drifts, a few specks float | yes |
+
+**Special designs so far:** Birthday cake (birthday: cake with candles, balloons, confetti; Cherry, Royal blue, Teal, Lilac) and Golden night (New Year: gold year numbers, fireworks, city, confetti; Plum, Midnight blue, Crimson, Emerald), and from P3 group 1: Lanterns and oranges (Chinese New Year and Lunar New Year: red lanterns swinging, plum blossom petals, mandarins), Hearts and roses (Valentine's Day and our anniversary: a big heart, hearts floating up, petals), Pelita and ketupat (Hari Raya Aidilfitri and Haji: a crescent moon, lanterns and ketupat swinging, twinkling stars, a soft 8-point star lattice), Mosque and lanterns (Eid al-Fitr and al-Adha first, also Ramadan, Maal Hijrah and Jumma; from the owner's designer's sample, added 1 January 2027: a mosque with lit windows, four lanterns swinging with a flickering light, the moon and star floating, twinkling stars; Teal, Indigo, Amber, Ivory), Crescent and lanterns (Ramadan, Maal Hijrah, Jumma: the same without ketupat, calm), Cap and diploma (graduation: caps tossed, confetti) and Rings and flowers (wedding, engagement, wedding anniversary: a flower arch that sways, petals, gold rings, calm). Lanterns hang on a cord from the top of the screen, however tall it is. P3 group 2: Diyas and rangoli (Deepavali: five clay diyas with flickering flames on a rangoli, marigold strands swinging), Tree and snow (Christmas: a decorated tree, gifts, baubles swinging, snow falling around the words), Teddy and clouds (new baby, baby shower: a teddy, a mobile of stars and hearts, bubbles, calm), Bouquet (Mother's Day, Grandparents' Day, Women's Day: a wrapped bouquet that sways, hearts floating up, petals, calm), Tie and trophy (Father's Day, Men's Day, Boss's Day: ties swinging, a gold trophy with sparkles) and Tea and tulips (get well, thinking of you, good morning: steam rising from a cup, tulips, soft light, calm), and from P3 group 3: Pongal pot (Pongal: a clay pot boiling over with steam, sugarcane, a kolam, marigold strands; Sunrise, Turmeric, Banana leaf, Maroon), Jalur Gemilang (Merdeka Day, Malaysia Day: flags waving over a city, fireworks and bunting in the flag's colours; Night, Sky, Crimson, Gold), Lanterns and mooncakes (Mid-Autumn: a full moon, paper lanterns swinging, mooncakes, twinkling stars), Candles and lilies (condolences, remembering: three candles with soft flames, white lilies, calm; Dusk, Slate, Ivory, Sage) and Gold rosette (congratulations, well done, exam results, promotion, work anniversary: a rosette that bobs, confetti, sparkles; Royal blue, Emerald, Burgundy, Ivory). Thank you now uses Bouquet. From P3 group 4: Lotus and lanterns (Wesak: paper lanterns bobbing on still water under the full moon, lotus flowers; Moonlit, Dawn, Saffron, Teal), Colours (Holi: puffs of coloured powder, confetti, bowls of gulal; White, Sunny, Violet, Teal), Books and apple (Teachers' Day: books, a pencil and an apple that bobs, sparkles; Chalkboard, Paper, Navy, Blush), House and keys (new home: a little house on green hills, keys swinging from the top, hearts floating up; Sky, Sage, Sunset, Night) and Paper planes (good luck, new job, farewell, welcome back: planes flying across with dotted trails, twinkling stars; Sky, Sunset, Navy, Mint). From P3 group 5: Big number one (first birthday: a gold foil 1 and balloons bobbing on strings, confetti; Baby blue, Blush, Mint, Cream), Clock and cupcake (belated birthday: an alarm clock that rocks as if ringing, a cupcake, sparkles; Lemon, Sky, Plum, Peach), Deck chair and sun (retirement: a deck chair on the sand under a warm sun, palm leaves rocking; Beach, Sunset, Sage, Navy), Kites and windmills (Children's Day: kites flying, paper windmills on green hills; Sky, Sunny, Mint, Lilac) and Moon and stars (good night, missing you: a crescent moon, stars hanging on threads, twinkling, calm; Midnight, Lavender, Deep teal, Dusk). From P3 group 6: Alpona and marigolds (Pohela Boishakh: white alpona line art, marigold strands swinging, marigold petals drifting; Red and white, Crimson, Mustard, Leaf green), Ribbon and scissors (grand opening: a red satin bow, gold scissors that rock, balloons on strings, confetti; Gold, Navy, White, Emerald), Gold seal (customer thanks, company anniversary: a gold seal with a laurel wreath that bobs gently, sparkles, soft light; Navy, Emerald, Ivory, Charcoal), Heart and stethoscope (Doctors' Day, Nurses' Day: a stethoscope round a red heart, hearts floating up, sparkles; Mint, Sky, White, Teal) and Little flower (sorry: a single flower in a small pot that sways slowly, soft light, calm; Blush, Sage, Cream, Dusk). From P3 group 7: Rice and basket (Gawai, Kaamatan: golden rice stalks rocking beside a woven basket of grain, grain drifting, sparkles; Golden field, Sunset, Forest, Earth), Shiuli and dhak (Durga Puja: shiuli flowers falling, kash grass rocking, a dhak drum with white feathers; Red and white, Autumn sky, Vermilion, Night), Water and jasmine (Songkran: water splashing up from a silver bowl, jasmine garlands swinging; Sky, Aqua, Sunny, Lilac), Eggs and lilies (Easter: painted eggs rocking on the grass, white lilies, petals drifting; Spring, Lavender, Butter, Sky) and Bracelets and hearts (Friendship Day: two friendship bracelets, hearts floating up, confetti; Sunny, Peach, Teal, Violet). From P3 group 8: Wreath and snow (season's greetings, happy holidays: a pine wreath with berries and a red bow, snow, sparkles, no religious symbols; Pine, Snow, Navy, Burgundy), Dandelion wish (a wish: seeds blowing off a dandelion, twinkling stars; Dusk, Night, Sky, Peach), Bunting and plant (welcome to the team: bunting, a potted plant that sways, confetti, sparkles; Fresh, Sunny, Navy, Coral), Pumpkins and leaves (Thanksgiving: autumn leaves falling, pumpkins and wheat, sparkles; Harvest, Rust, Forest, Night) and Pookalam (Onam: a flower carpet, marigold strands swinging, petals drifting, a gold border like a kasavu sari; Kasavu, Green, Maroon, Saffron). From P3 group 9: Dandiya and garba (Navratri: dandiya sticks rocking beside a glowing garba lamp, sparkles, confetti; Rani pink, Peacock, Saffron, Night), Rakhi (Raksha Bandhan: a red and gold rakhi with a flower charm that bobs, petals, sparkles; Saffron, Rose, Royal, Cream), Bonfire (Lohri: a bonfire with flickering flames and sparks rising, twinkling stars; Night, Dusk, Maroon, Smoky), Wheat and dhol (Vaisakhi: golden wheat rocking, a dhol drum, grain drifting; Golden, Kesri, Sky, Green), Haft-sin (Nowruz: wheat sprouts, a goldfish bowl and a painted egg, blossom petals, soft light; Spring, Turquoise, Rose, Ivory) and Gear and laurel (Labour Day: a gear in a laurel wreath that turns back and forth, sparkles; Navy, Red, Steel, Olive), and from P3 group 10: Peacock feather and vel (Thaipusam: peacock feathers rocking beside a golden vel, petals, sparkles; Saffron, Peacock, Maroon, Cream), Mango leaves and neem (Ugadi: a toran of mango leaves, neem flowers falling, a brass bowl; Leaf green, Turmeric, Cream, Maroon), Fruit tray and kolam (Puthandu: mango, banana and jackfruit on a brass tray over a kolam, marigold strands; Sunrise, Turmeric, Banana leaf, Maroon), Menorah (Hanukkah: all nine candles flickering, a dreidel that rocks, twinkling stars; Midnight, Silver, Royal, Teal), Apples and honey (Rosh Hashanah: an apple, a honey jar and a pomegranate, sparkles, soft light; Honey, Pomegranate, Ivory, Navy) and Fireworks and stars (Independence Day, for any country: fireworks, twinkling stars, confetti over a city; Night, Navy, Crimson, Emerald). With group 10 every one of the 85 occasions has its own special design (62 designs in all). The plan for the others is in the table the owner approved (1 January 2027): belated birthday (alarm clock and cupcake), first birthday (a big foil 1), graduation (cap and scroll), anniversaries (two rings, two hearts), wedding (rings and a flower arch), engagement (a ring), Valentine's (roses and a heart), Mother's Day (carnations), Deepavali (diyas and kolam), Wesak (lotus and lanterns on water), Mid-Autumn (paper lanterns and the moon), Children's Day (kites and paper planes), work anniversary (a gold star trophy), welcome (bunting and a plant), thank you to a customer (a gold seal with laurel), a wish (dandelion seeds and stars), and one for every occasion added from X.5.
+
+**Themes:** a theme changes the background, text and accent colours together, never the layout, and every theme keeps the words easy to read.
+
+**Details:** To (optional: the card says "Dear …,"), From, the message (up to 240 characters, 3 ready-made ones for each wish and relation) and a greeting filled in for the wish that the sender can change. Extra fields only where the wish needs them: age or years (they go into the greeting, "Happy 30th Birthday"), the year (New Year shows it in big numbers). Empty fields leave no gap. Fonts, sizes and positions are fixed per design; long text gets smaller to fit its box and never covers the art. Fonts are served by Softcard (`vendor/wish-fonts`, all SIL Open Font License): Great Vibes, Pacifico, Marcellus, Parisienne, Nunito and Cormorant Garamond for English and Malay, with Galada and Noto Serif Bengali for Bangla (downloaded only when the text has Bangla).
+
+**Share as a picture:** a 1080 × 1350 PNG made in the sender's browser from the same drawing code, so it matches the preview. Phones open the share menu with the picture (WhatsApp and others); computers save it. Only after the card is created, so a Basic user can't skip the credit.
+
+**Share by link:** the private link opens the moving card at once, without an account.
+
+- **Link preview picture:** saved when the card is made or changed, 1200 × 630 JPEG under 300 KB, drawn from the same code: the card in the middle (a square crop keeps it) on a soft copy of its background, with the **design and the greeting only**, never the names or the message.
+- The server checks it: a real JPEG, exactly 1200 × 630, under 300 KB, and only from the card's owner.
+- Every change gives the picture a new address (`?v=`), because apps keep the old one. A chat where the link was already pasted may keep its old picture.
+- The preview tags (`og:image` with the full address, its size and type, `og:title`, `og:description`, `twitter:card` large image) are in the HTML the server sends. The title is the wish ("A birthday wish"), the description "Someone sent you a wish. Open it to see it." No names.
+- `noindex` on the page and the picture, not in the sitemap, and not blocked in robots.txt, so preview services can open them.
+- Before a picture is saved (and after the end), the preview uses the design's own picture (`assets/images/wishes/<design>.jpg`).
+
+**Speed and safety:** the strict CSP (no CDN, no inline scripts). A visit loads only the chosen design's art (for New Year only the digits it shows): 156 KB for the birthday cake and 235 KB for New Year on a first visit. It pauses when the tab is hidden, and stays still with "reduce motion". Everything typed is drawn as plain text and is also in the page as text for screen readers.
+
+**Cards made before** (X1 was never released): migration 041 drops the palette, cover and photo and adds the design and theme. A card without a design opens with its wish's first design, theme 1 (tested).
+
+#### X.8 Later, not now
+
+- The fixed words in Malay, Tamil, Chinese, Hindi and Bengali (greeting, "Tap to open", "From"). The occasion list and messages are ready for it: every text is looked up by key.
+- A wish card sent at a set time (for example at midnight on the birthday): the link is sent, but the cover says "Opens on 12 March" until then.
+- A group wish: several people add their message to one card (for a colleague's farewell).
+- Animated Profile character, music and a reply: decided **not** to do (30 December 2026).
+
+**Built in X1** (`feature/wish-cards`, replaced by the motion posters in P1, see X.11): `softcard/wishes.py` (routes and rules), `softcard/wish_occasions.py` (the occasions, groups, palettes and festival dates), migration 040 (`wishes`, and `wish` as a credit reason), `js/wish.js` and `css/wish.css` (the card, drawn the same way on the page and in the preview), `js/wish-edit.js` and `css/wish-creator.css` (the creator), `js/wishes.js` (the list). 18 occasions with the scenes Plain, Balloons, Petals and Lights, 19 palettes, and the covers envelope, gift box, heart, lantern and oil lamp (Deepavali). The photo is saved as a JPEG (like the invitation photos), not WebP. The link preview picture is drawn in the browser when the wish card is saved; before that, and after the end, the page uses `assets/images/wishes/<scene>.jpg`. Festival dates: only the ones the sources agree on (Wesak 2028 and 2029 aren't confirmed yet); check `dates` in `wish_occasions.py` every year.
+
+#### X.9 Tests
+
+- Every occasion has a group, a name, a scene that exists, 3 palettes and at least 3 suggested messages; every festival that moves has dates for the next 3 years.
+- Basic: creating takes 1 credit; with no credits it's refused with the "buy credits" message; Premium takes none; trial takes credits.
+- Ends after exactly 7 days, also for Premium, and changes don't move the end; the ended page shows no name or message; the preview changes.
+- The page is `noindex`, not in the sitemap, and never shows the sender's email; other users get 404 on the edit page.
+- No Softcard branding on the wish page, for every plan.
+- The link preview picture is 1200 × 630 and has the receiver's name.
+- The 5 screen sizes look right, reduce motion works, and the first visit stays under 500 KB.
+
+#### X.10 Steps
+
+| Step | What | Done when |
+|---|---|---|
+| X1 (done) | The wish card itself: `wishes` table (migration), `/w/<code>` page with the cover, opening, words, photo and ended page; the creator, list, edit, delete, credits, 7 days, sidebar; the link preview picture; the scenes Plain, Balloons, Petals and Lights with their occasions | A Basic and a Premium account can make, change, share and delete a wish card, and it ends after 7 days |
+| P1 (done) | Motion posters (X.11): the design system, the Birthday cake and Golden night (New Year) special designs, the shared Balloons, Ribbon and gift, Night sky and Golden frame, 4 themes each, the details, share as a picture, share by link with its preview picture. Migration 041 | Birthday and New Year each have 3 designs with 4 themes, and a link shows the right preview picture |
+| P2 (done) | The shared Flower garden and Soft paper, and every occasion in X.5 (and more) as entries with 3 shared designs, their messages and festival dates | A test fails if any wish has fewer than 3 designs or any design fewer than 4 themes; a screenshot of every wish |
+| P3 | The special design for every remaining wish, in groups of 5, with the owner's check after each group | A screenshot of every wish and design; a link shows the right picture in WhatsApp on a real phone |
+| X3 | Landing page section, Terms and Privacy text (the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check. **Done 1 January 2027** on `feature/wish-x3`: landing section, FAQ and pricing lines; Terms 5e and Privacy (dated 1 January 2027); a Wish cards card on the admin overview; the article draft `docs/articles/deepavali-wishes.md`, whose link opens the creator with Deepavali chosen (`?occasion=deepavali`) |
+

@@ -1,0 +1,25 @@
+{% extends "admin/base.html" %}
+{% block title %}Animated Profile jobs{% endblock %}
+{% block content %}
+<div class="container admin-main">
+  <div class="page-head">
+    <h1>Animated Profile jobs not found</h1>
+    <p>What owners typed in the Animated Profile creator when no job in the list matched, most asked first. Only the text is saved, never who searched. Add the common ones to <code>softcard/alive_jobs.py</code>.</p>
+  </div>
+  <section class="card mt-1">
+    <div class="card-head"><h2>Searches with no match</h2></div>
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Search</th><th scope="col">Times</th><th scope="col">Last time</th></tr></thead>
+        <tbody>
+          {% for r in rows %}<tr><td>{{ r.query }}</td><td>{{ r.count }}</td><td>{{ r.last_seen.strftime("%d %b %Y") }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body muted">Nothing yet: every job search found a match.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -33,7 +33,8 @@ from flask import current_app, g, has_app_context
 from . import repo
 from .validation import ValidationError
 
-COSTS = {"event": 1, "invitation": 1, "job": 1}        # credits per new item (a job: when first published)
+COSTS = {"event": 1, "invitation": 1, "job": 1, "wish": 1}   # credits per new item (a job: when first published)
+FIXED_DAYS = {"wish": 7}         # live for this long on every plan, Premium too (not an admin setting)
 MAX_FREE_CREDITS = 1000
 MAX_GRANT = 1000
 
@@ -55,6 +56,7 @@ LIMITS = {
     "invitation_days": ("Days a Basic invitation stays live", 1, 3650, 90),
     "job_edits": ("Changes to a job's details", 0, 100, 5),
     "job_days": ("Days a Basic job stays live", 1, 3650, 90),
+    "premium_alive": ("Animated Profiles on Premium", 0, 100, 1),
 }
 DEFAULTS = {"free_credits": 3, "emails": {kind: True for kind in OPTIONAL_EMAILS},
             "limits": {key: spec[3] for key, spec in LIMITS.items()}}
@@ -158,7 +160,7 @@ def handle_purchase(event_id: str, event_type: str, data: Dict[str, Any]) -> Opt
 
 def for_new(user: Dict[str, Any], what: str) -> Dict[str, Any]:
     """credits(), plus what a new `what` costs ("cost", None on paid Premium) and whether there are enough ("enough")."""
-    c = dict(credits(user), cost=cost(user, what), days=None if user["plan_info"]["unlimited"] else limits()[what + "_days"])
+    c = dict(credits(user), cost=cost(user, what), days=FIXED_DAYS.get(what) or (None if user["plan_info"]["unlimited"] else limits()[what + "_days"]))
     c["enough"] = c["left"] is None or c["left"] >= c["cost"]
     return c
 
@@ -166,7 +168,7 @@ def for_new(user: Dict[str, Any], what: str) -> Dict[str, Any]:
 def no_credits(user: Dict[str, Any], what: str) -> str:
     """The message when a new `what` (event, invitation, job) needs a credit and none is left."""
     thing, things = {"event": ("for a new event", "events"), "invitation": ("for a new invitation", "invitations"),
-                     "job": ("to publish a job", "jobs")}[what]
+                     "job": ("to publish a job", "jobs"), "wish": ("for a new wish card", "wish cards")}[what]
     if user["plan_info"]["trial"]:
         return ("You have no credits left %s. During the free trial, %s use credits: buy credits, or create as many "
                 "as you like after your first payment." % (thing, things))

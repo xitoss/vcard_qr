@@ -1,0 +1,35 @@
+/* Softcard - wish cards: the page a link opens (/w/<code>), its ended page, and the small occasion pictures
+   (js/wish-symbols.js) that the creator and the list also use. The poster itself is a canvas (js/wish-poster.js). */
+
+/* ------------------------------------------------------------------ the page */
+html.wish-html, .wish-html body { margin: 0; min-height: 100%; }
+.wish-html body { background: var(--w-bg2, #1f1630); color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wish-stage { min-height: 100vh; min-height: 100svh; background: var(--w-bg2, #1f1630); }
+/* the poster fills the screen (js/wish-poster.js draws the design to the edges, with the card in the middle); it sets
+   the height itself, taller than the screen only when the card would be too small to read */
+.wish-canvas { display: block; width: 100%; height: 100vh; height: 100svh; opacity: 0; transition: opacity .5s ease; }
+.wish-canvas.is-ready { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .wish-canvas { transition: none; } }
+
+/* the words as text: shown when scripts don't run, otherwise only for screen readers */
+.wish-text { max-width: 560px; margin: 0 auto; padding: 32px 20px; text-align: center; line-height: 1.5; color: var(--w-ink, #fff); }
+.wish-text h1 { font-size: 32px; margin: 0 0 16px; }
+.wish-text p { margin: 0 0 10px; }
+.wish-js .wish-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.wish-js .wish-text p, .wish-js .wish-text h1 { white-space: normal; }
+
+/* ------------------------------------------------------------------ the ended page */
+.wish-ended { min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; text-align: center;
+  background: linear-gradient(180deg, var(--w-bg, #2d1b4e), var(--w-bg2, #160d29)); color: var(--w-ink, #fff); }
+.wish-ended-box { max-width: 420px; }
+.wish-ended h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; font-size: 34px; margin: 18px 0 10px; }
+.wish-ended p { margin: 0; opacity: .85; line-height: 1.55; }
+.wish-ended .w-sym { width: 96px; height: 96px; margin: 0 auto; }
+
+/* ------------------------------------------------------------------ the small occasion pictures */
+.w-sym { display: block; width: 100%; height: 100%; overflow: visible; }
+.w-colors .f1 { fill: var(--w-a1); } .w-colors .f2 { fill: var(--w-a2); } .w-colors .f3 { fill: var(--w-a3); }
+.w-colors .fp { fill: var(--w-paper); }
+.w-colors .s1 { stroke: var(--w-a1); } .w-colors .s2 { stroke: var(--w-a2); } .w-colors .s3 { stroke: var(--w-a3); }
+.w-colors .sp { stroke: var(--w-paper); }
+.w-colors .hi { stroke: rgba(255, 255, 255, .55); }

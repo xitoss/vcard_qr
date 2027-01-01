@@ -326,7 +326,7 @@
       if (o.back === 'contact') tile(card.contact, 'M', design && Object.assign({}, design, { logo: '' }), x, y, size, 28);
       else tile(card.url, 'Q', design, x, y, size, 28);
     };
-    k.backText = o.back === 'contact'
+    k.backText = o.backText != null ? o.backText : o.back === 'contact'
       ? 'Scan with your phone\'s camera to add me to your contacts.'
       : 'Scan the code to see my full profile and save my contact.';
     return k;

@@ -556,7 +556,10 @@ def stats(db: Database) -> Dict[str, Any]:
           (SELECT count(*) FROM profiles)                                             AS profiles,
           (SELECT count(*) FROM profiles WHERE premium)                               AS premium_profiles,
           (SELECT coalesce(sum(view_count), 0) FROM profiles)                         AS views,
-          (SELECT coalesce(sum(save_count), 0) FROM profiles)                         AS saves
+          (SELECT coalesce(sum(save_count), 0) FROM profiles)                         AS saves,
+          (SELECT count(*) FROM wishes WHERE ends_at > now())                         AS wishes_live,
+          (SELECT count(*) FROM wishes WHERE created_at > now() - interval '30 days') AS wishes_30d,
+          (SELECT coalesce(sum(opens), 0) FROM wishes WHERE created_at > now() - interval '30 days') AS wish_opens_30d
     """)
 
 
@@ -938,13 +941,14 @@ def credit_history(db: Database, user_id: int, limit: int = 20) -> List[Dict[str
 
 
 def own_credit_history(db: Database, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
-    """An account's credit entries for its own Account page, newest first, with the title of the event
-    or invitation (None once deleted). No admin details: a gift's note is only for admins."""
-    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title, j.title) AS title, "
-                  "(e.id IS NOT NULL OR i.id IS NOT NULL OR j.id IS NOT NULL) AS live FROM credit_entries c "
+    """An account's credit entries for its own Account page, newest first, with the title of the event,
+    invitation, job or wish card (None once deleted). No admin details: a gift's note is only for admins."""
+    return db.all("SELECT c.delta, c.reason, c.created_at, coalesce(e.title, i.title, j.title, 'For ' || (w.content->>'to')) AS title, "
+                  "(e.id IS NOT NULL OR i.id IS NOT NULL OR j.id IS NOT NULL OR w.id IS NOT NULL) AS live FROM credit_entries c "
                   "LEFT JOIN events e ON c.reason = 'event' AND e.slug = c.ref AND e.user_id = c.user_id "
                   "LEFT JOIN invitations i ON c.reason = 'invitation' AND i.slug = c.ref AND i.user_id = c.user_id "
                   "LEFT JOIN job_posts j ON c.reason = 'job' AND j.number::text = c.ref AND j.user_id = c.user_id "
+                  "LEFT JOIN wishes w ON c.reason = 'wish' AND w.code = c.ref AND w.user_id = c.user_id "
                   "WHERE c.user_id = %s ORDER BY c.id DESC LIMIT %s", (user_id, limit))
 
 
@@ -1746,6 +1750,81 @@ def add_invitation_reply(db: Database, invitation_id: int, r: Dict[str, Any], ke
 def delete_invitation_reply(db: Database, user_id: int, slug: str, reply_id: int) -> bool:
     return db.run("DELETE FROM invitation_replies r USING invitations i WHERE r.invitation_id = i.id AND i.user_id = %s "
                   "AND i.slug = %s AND r.id = %s", (user_id, slug, reply_id)) == 1
+
+
+# ================================================================ WISH CARDS
+
+WISH_COLUMNS = ("w.id, w.user_id, w.code, w.occasion, w.design, w.theme, w.content, w.preview IS NOT NULL AS has_preview, "
+                "w.opens, w.ends_at, w.created_at, w.updated_at")
+WISH_CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+WISH_CODE_LENGTH = 12
+
+
+def create_wish(db: Database, user_id: int, cost: Optional[int], free: int, d: Dict[str, Any], days: int) -> Dict[str, Any]:
+    """A new wish card with a long random code, live for `days`. Costs credits like create_event."""
+    with db.transaction() as conn:
+        _take_credits(conn, user_id, cost, free)
+        for _ in range(20):
+            code = "".join(secrets.choice(WISH_CODE_ALPHABET) for _ in range(WISH_CODE_LENGTH))
+            if conn.execute("SELECT 1 FROM wishes WHERE code = %s", (code,)).fetchone():
+                continue
+            row = conn.execute("INSERT INTO wishes (user_id, code, occasion, design, theme, content, ends_at) "
+                               "VALUES (%s, %s, %s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING id",
+                               (user_id, code, d["occasion"], d["design"], d["theme"], Jsonb(d["content"]), days)).fetchone()
+            _spend_credits(conn, user_id, cost, "wish", code)
+            return conn.execute("SELECT " + WISH_COLUMNS + " FROM wishes w WHERE w.id = %s", (row["id"],)).fetchone()
+    raise RuntimeError("could not allocate a unique wish card code")
+
+
+def update_wish(db: Database, user_id: int, code: str, d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Change a live wish card (as often as the owner likes; the end stays). None if missing or ended."""
+    return db.one("UPDATE wishes w SET occasion = %s, design = %s, theme = %s, content = %s, updated_at = now() "
+                  "WHERE user_id = %s AND code = %s AND ends_at > now() RETURNING " + WISH_COLUMNS,
+                  (d["occasion"], d["design"], d["theme"], Jsonb(d["content"]), user_id, code))
+
+
+def set_wish_preview(db: Database, user_id: int, code: str, data: bytes) -> bool:
+    """The link preview picture of a live wish card. It gets a new address (updated_at), because apps keep the old one."""
+    return db.run("UPDATE wishes SET preview = %s, updated_at = now() WHERE user_id = %s AND code = %s AND ends_at > now()",
+                  (data, user_id, code)) == 1
+
+
+def get_own_wish(db: Database, user_id: int, code: str) -> Optional[Dict[str, Any]]:
+    return db.one("SELECT " + WISH_COLUMNS + " FROM wishes w WHERE w.user_id = %s AND w.code = %s", (user_id, code))
+
+
+def list_wishes(db: Database, user_id: int) -> List[Dict[str, Any]]:
+    return db.all("SELECT " + WISH_COLUMNS + " FROM wishes w WHERE w.user_id = %s ORDER BY w.created_at DESC, w.id DESC", (user_id,))
+
+
+def count_wishes(db: Database, user_id: int) -> int:
+    return db.one("SELECT count(*) AS n FROM wishes WHERE user_id = %s", (user_id,))["n"]
+
+
+def get_public_wish(db: Database, code: str) -> Optional[Dict[str, Any]]:
+    """A wish card for its page (None if missing or the owner is suspended)."""
+    return db.one("SELECT " + WISH_COLUMNS + " FROM wishes w JOIN users u ON u.id = w.user_id "
+                  "WHERE w.code = %s AND u.disabled_at IS NULL", (code,))
+
+
+def wish_preview(db: Database, code: str) -> Optional[bytes]:
+    """The link preview picture of a wish card, only while it's live."""
+    row = db.one("SELECT w.preview AS b FROM wishes w JOIN users u ON u.id = w.user_id "
+                 "WHERE w.code = %s AND w.ends_at > now() AND u.disabled_at IS NULL", (code,))
+    return bytes(row["b"]) if row and row["b"] is not None else None
+
+
+def count_wish_open(db: Database, wish_id: int) -> None:
+    db.run("UPDATE wishes SET opens = opens + 1 WHERE id = %s", (wish_id,))
+
+
+def delete_wish(db: Database, user_id: int, code: str) -> bool:
+    return db.run("DELETE FROM wishes WHERE user_id = %s AND code = %s", (user_id, code)) == 1
+
+
+def forget_old_wishes(db: Database, days: int) -> int:
+    """Delete wish cards that ended more than `days` ago."""
+    return db.run("DELETE FROM wishes WHERE ends_at < now() - make_interval(days => %s)", (days,))
 
 
 def forget_old_invitations(db: Database, days: int) -> int:

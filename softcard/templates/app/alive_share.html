@@ -1,0 +1,114 @@
+{% from "_macros.html" import icon %}
+{% from "_qr_designer.html" import qr_designer %}
+{% extends "base.html" %}
+{% block title %}Share your Animated Profile · Softcard{% endblock %}
+{% block content %}
+<div class="container app-main">
+  <div class="page-head">
+    <a class="crumbs" href="/dashboard/animated-profile">{{ icon("chevron-left", "i-sm") }} Animated Profile</a>
+    <h1>Share your Animated Profile</h1>
+    <p>The QR code, the link and the visiting card of your Animated Profile. They all open it, so they stay up to date when you <a href="/dashboard/animated-profile/{{ config.code }}">change it</a>.</p>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Share options">
+    <button type="button" role="tab" class="tab" id="tab-qr" data-tab="qr" aria-controls="panel-qr" aria-selected="true">{{ icon("qr", "i-sm") }} QR code</button>
+    <button type="button" role="tab" class="tab" id="tab-link" data-tab="link" aria-controls="panel-link" aria-selected="false" tabindex="-1">{{ icon("link", "i-sm") }} Link</button>
+    <button type="button" role="tab" class="tab" id="tab-card" data-tab="card" aria-controls="panel-card" aria-selected="false" tabindex="-1">{{ icon("id-card", "i-sm") }} Visiting card</button>
+  </div>
+
+  {# ------------------------------------------------------------ QR code #}
+  <section class="tab-panel" id="panel-qr" role="tabpanel" aria-labelledby="tab-qr">
+    <div class="split">
+      <section class="card" aria-labelledby="qd-title">
+        <div class="card-head"><h2 id="qd-title">Design</h2></div>
+        <div class="card-body stack">{{ qr_designer() }}</div>
+      </section>
+
+      <aside class="card qr-panel sticky" aria-labelledby="qr-title">
+        <h2 id="qr-title" class="visually-hidden">QR code preview</h2>
+        <div class="qr-frame" id="qd-preview"></div>
+        <div class="qr-meta"><span>Opens {{ config.shown }}</span><span id="qd-status"></span></div>
+        <button class="btn btn-primary btn-block mt-2" type="button" id="qd-save" data-busy-text="Saving…" disabled>{{ icon("check") }} Save design</button>
+        <div class="btn-row mt-1">
+          <button class="btn" type="button" id="qd-png">{{ icon("download") }} PNG</button>
+          <button class="btn" type="button" id="qd-svg">{{ icon("download") }} SVG</button>
+        </div>
+        <p class="help center mt-2">This code opens your Animated Profile, not your normal profile. The design is also used on the Animated Profile card. Always test a designed code with a few phones before printing.</p>
+      </aside>
+    </div>
+  </section>
+
+  {# ---------------------------------------------------------------- link #}
+  <section class="tab-panel" id="panel-link" role="tabpanel" aria-labelledby="tab-link" hidden>
+    <div class="address-cards stack">
+      <section class="card" aria-labelledby="links-title">
+        <div class="card-head"><h2 id="links-title">Link to your Animated Profile</h2></div>
+        <div class="card-body stack">
+          <div class="link-box"><code>{{ config.link }}</code><button type="button" class="btn btn-sm" data-copy="{{ config.link }}">{{ icon("copy", "i-sm") }} Copy</button></div>
+          <div class="btn-row">
+            <button type="button" class="btn" id="link-share" hidden>{{ icon("share", "i-sm") }} Share</button>
+            <a class="btn" href="{{ links.self }}" target="_blank" rel="noopener">{{ icon("external", "i-sm") }} Open the page</a>
+          </div>
+          <p class="help">{% if config.address %}This is your own address. Your QR codes use it too, so if you change the address, print new codes.{% else %}Want your name in the link, such as /a/your-name? Choose your own address in the <a href="/dashboard/animated-profile/{{ config.code }}#link">creator</a>.{% endif %}</p>
+          <p class="help">When you send the link in WhatsApp or post it online, the preview shows your character and your name. Whether search engines may show the page is set in the <a href="/dashboard/animated-profile/{{ config.code }}#link">creator</a>{{ " (shown now)" if row.choices.listed else " (not shown now)" }}.</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  {# ------------------------------------------------------- visiting card #}
+  <section class="tab-panel" id="panel-card" role="tabpanel" aria-labelledby="tab-card" hidden>
+    <div class="vc-layout">
+      <div class="vc-preview">
+        <p class="help" id="card-wait">Getting your character ready…</p>
+        <figure class="vc-side">
+          <canvas id="card-front" class="vc-canvas" role="img" aria-label="Front of the Animated Profile card"></canvas>
+          <figcaption>Front</figcaption>
+        </figure>
+        <figure class="vc-side">
+          <canvas id="card-back" class="vc-canvas" role="img" aria-label="Back of the Animated Profile card"></canvas>
+          <figcaption>Back</figcaption>
+        </figure>
+      </div>
+
+      <aside class="card vc-panel">
+        <div class="card-body stack">
+          <fieldset class="vc-styles vc-designs">
+            <legend>Design</legend>
+            {% for key, name, paid in card_designs %}
+            <label class="vc-design">
+              <input type="radio" name="card-style" value="{{ key }}"{{ ' data-default' if key == 'classic' }}>
+              <canvas class="vc-mini" data-card-thumb="{{ key }}" width="315" height="180" aria-hidden="true"></canvas>
+              <span class="vc-design-name">{{ name }}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          <div class="stack vc-actions">
+            <button type="button" class="btn btn-primary btn-block" data-card-download="print" data-busy-text="Preparing…" disabled>{{ icon("download") }} Download for printing (PDF)</button>
+            <p class="help">Send this file to a print shop. It has both sides at the exact size, 3.5 × 2 in (88.9 × 50.8 mm), with bleed and cut marks. Ask for double-sided printing at 100% size, and for one test card first: scan its codes before you order the rest.</p>
+            <button type="button" class="btn btn-block" data-card-download="both" data-busy-text="Preparing…" disabled>{{ icon("download") }} Image of both sides</button>
+            <div class="grid-2 vc-grid">
+              <button type="button" class="btn btn-block" data-card-download="front" data-busy-text="Preparing…" disabled>{{ icon("download", "i-sm") }} Front</button>
+              <button type="button" class="btn btn-block" data-card-download="back" data-busy-text="Preparing…" disabled>{{ icon("download", "i-sm") }} Back</button>
+            </div>
+            <button type="button" class="btn btn-block" id="card-share" data-busy-text="Preparing…" hidden>{{ icon("share") }} Share image</button>
+          </div>
+          <p class="help">A visiting card with your details. Its QR codes open your Animated Profile, and on the back your character invites people to scan. The images are PNG files, for sharing online. To change the details or the colour, <a href="/dashboard/animated-profile/{{ config.code }}">change your Animated Profile</a>.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+<script type="application/json" id="as-config">{{ config|tojson }}</script>
+<script type="application/json" id="theme-data">{{ themes|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('vendor/qrcode-generator/qrcode.js') }}"></script>
+<script src="{{ asset('js/qr.js') }}"></script>
+<script src="{{ asset('js/qr-style.js') }}"></script>
+<script src="{{ asset('js/qr-designer.js') }}"></script>
+<script src="{{ asset('js/card-designs.js') }}"></script>
+<script src="{{ asset('js/card-print.js') }}"></script>
+<script src="{{ asset('js/share.js') }}"></script>
+<script src="{{ asset('js/alive-share.js') }}"></script>
+{% endblock %}

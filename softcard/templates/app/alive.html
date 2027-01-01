@@ -1,0 +1,114 @@
+{% from "_macros.html" import icon, animated_icon %}
+{% extends "base.html" %}
+{% block title %}Animated Profile · Softcard{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ asset('css/alive-creator.css') }}">{% endblock %}
+{% macro number(n) %}{{ "{:,}".format(n) }}{% endmacro %}
+{% block content %}
+{% set plan = user.plan_info %}
+<div class="container app-main">
+  <div class="page-head">
+    <h1>Animated Profile</h1>
+    <p>A profile page where a 3D character introduces you: it greets your visitors, shows your details one by one and hands over your contact card. It has its own link and QR code, separate from your normal profiles.</p>
+  </div>
+
+  {% if not premium %}
+  <div class="card alive-upsell">
+    <div class="card-body">
+      <span class="badge badge-premium">{{ icon("star") }} Premium</span>
+      <h2>Make your profile come alive</h2>
+      <p>Choose a character for your job, its face, hair and colours, and the details it presents. Visitors meet it when they scan your code or open your link.</p>
+      <div class="alive-upsell-do">
+        <a class="btn btn-primary" href="/account#plan">{{ icon("star", "i-sm") }} Get Premium</a>
+        <a class="btn" href="/sample" target="_blank" rel="noopener">{{ icon("eye", "i-sm") }} See a sample Animated Profile</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="event-list mt-2" id="alive-list">
+    {% for a in items %}
+    <li class="card event-row" data-code="{{ a.code }}" data-link="{{ a.links.link }}">
+      <div class="job-logo-box" aria-hidden="true">{{ animated_icon() }}</div>
+      <div class="event-main">
+        <h2><a href="{{ a.links.self }}" target="_blank" rel="noopener">{{ a.data.name or "Your Animated Profile" }}</a>
+          {% if premium %}<span class="badge badge-ok">Live</span>{% else %}<span class="badge badge-warn">Out of energy</span>{% endif %}</h2>
+        <p class="event-when">{{ icon("link", "i-sm") }} {{ a.links.link }}</p>
+        {% if not premium %}
+        <p class="event-when">{{ icon("heart", "i-sm") }} {{ a.wishes }} {{ "person" if a.wishes == 1 else "people" }} wished you luck. Your Animated Profile shows no details until Premium starts again; then it comes back as it was.</p>
+        {% elif a.thanks_count %}
+        <p class="event-when">{{ icon("heart", "i-sm") }} {{ a.thanks_count }} {{ "person" if a.thanks_count == 1 else "people" }} wished you luck while you were out of energy.</p>
+        {% endif %}
+      </div>
+      <div class="event-do">
+        {% if premium %}<a class="btn btn-sm" href="/dashboard/animated-profile/{{ a.code }}">{{ icon("edit", "i-sm") }} Change</a>
+        <a class="btn btn-sm" href="/dashboard/animated-profile/{{ a.code }}/share">{{ icon("share", "i-sm") }} Share</a>{% endif %}
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link">{{ icon("copy", "i-sm") }}</button>
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ a.links.self }}" target="_blank" rel="noopener" title="Open" aria-label="Open your Animated Profile">{{ icon("external", "i-sm") }}</a>
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete your Animated Profile">{{ icon("trash", "i-sm") }}</button>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% for a in items %}{% set s = a.stats %}
+  <section class="card mt-2 alive-stats" aria-labelledby="alive-stats-{{ a.code }}">
+    <div class="card-head"><h2 id="alive-stats-{{ a.code }}">Statistics</h2></div>
+    <div class="card-body stack">
+      <div class="stat-tiles alive-stat-tiles">
+        <div class="stat-tile"><span class="stat-tile-label">{{ icon("eye") }} Views</span><strong>{{ number(s.views) }}</strong><small>{{ number(s.recent) }} in the last 30 days</small></div>
+        <div class="stat-tile"><span class="stat-tile-label">{{ icon("user-plus") }} Contact saves</span><strong>{{ number(s.saves) }}</strong><small>Uses of “Save contact”</small></div>
+        <div class="stat-tile"><span class="stat-tile-label">{{ icon("heart") }} Wishes</span><strong>{{ number(s.wishes) }}</strong><small>“Wish me luck” while out of energy</small></div>
+      </div>
+      <div>
+        <h3 class="alive-stats-h">Sections visitors open most</h3>
+        {% if s.opens %}
+        <ul class="alive-opens">
+          {% for name, n in s.opens %}
+          <li><span>{{ name }}</span><span class="meter" aria-hidden="true"><span data-meter="{{ (100 * n / s.most)|round|int }}"></span></span><strong>{{ number(n) }}</strong></li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="muted">Nothing yet. When visitors open sections, you see here which ones they like most.</p>{% endif %}
+      </div>
+      <p class="help">Only numbers are counted, never who the visitors are. Your own visits, search engines and link previews don't count.</p>
+    </div>
+  </section>
+  {% endfor %}
+  {% endif %}
+
+  {% if premium and items|length < allowed %}
+  <form class="card mt-2" id="alive-new">
+    <div class="card-body">
+      <h2>Make your Animated Profile</h2>
+      <p class="muted">Copy the details from one of your profiles, or start empty. After that the two are separate: changing one doesn't change the other.</p>
+      <div class="field">
+        <label for="alive-from">Start from</label>
+        <select class="select" id="alive-from">
+          {% for pr in profiles %}<option value="{{ pr.slug }}">Profile: {{ pr.label or pr.data.name or pr.slug }}</option>{% endfor %}
+          <option value="">Start empty</option>
+        </select>
+      </div>
+      <p class="field-error" id="alive-new-error" hidden></p>
+      <button type="submit" class="btn btn-primary">{{ icon("plus", "i-sm") }} Make it</button>
+      <a class="btn btn-ghost" href="/sample" target="_blank" rel="noopener">{{ icon("eye", "i-sm") }} See a sample</a>
+    </div>
+  </form>
+  {% elif premium and allowed %}
+  <p class="muted mt-2">Premium includes {{ allowed }} Animated Profile{{ "" if allowed == 1 else "s" }}. Change it as often as you like, or delete it to make a new one.</p>
+  {% endif %}
+</div>
+
+<dialog class="modal" id="alive-delete" aria-labelledby="alive-delete-title">
+  <div class="modal-head"><h2 id="alive-delete-title">Delete your Animated Profile?</h2></div>
+  <div class="modal-body">
+    <p>Its link and QR code stop working, and its details and character are deleted. Your normal profiles don't change, and you can make a new Animated Profile afterwards.</p>
+    <p class="field-error" id="alive-delete-error" hidden></p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close>Keep it</button>
+    <button type="button" class="btn btn-danger" id="alive-delete-yes">{{ icon("trash") }} Delete</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/alive-dashboard.js') }}"></script>
+{% endblock %}

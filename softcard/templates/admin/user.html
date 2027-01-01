@@ -138,7 +138,7 @@
               <tbody>
               {% for c in credit_history %}
                 <tr>
-                  <td class="credit-what">{{ {"event": "New event", "invitation": "New invitation", "job": "Published job", "grant": "Added by " ~ (c.admin_email or "a removed admin"), "purchase": "Bought", "referral": "An invited friend paid", "referral_back": "Friend's payment refunded"}.get(c.reason, c.reason) }}{% if c.ref %}<div class="small">{{ c.ref }}</div>{% endif %}<div class="muted small">{{ c.created_at|datetime }}</div></td>
+                  <td class="credit-what">{{ {"event": "New event", "invitation": "New invitation", "job": "Published job", "wish": "New wish card", "grant": "Added by " ~ (c.admin_email or "a removed admin"), "purchase": "Bought", "referral": "An invited friend paid", "referral_back": "Friend's payment refunded"}.get(c.reason, c.reason) }}{% if c.ref %}<div class="small">{{ c.ref }}</div>{% endif %}<div class="muted small">{{ c.created_at|datetime }}</div></td>
                   <td class="num">{{ "%+d"|format(c.delta) }}</td>
                 </tr>
               {% endfor %}

@@ -47,7 +47,8 @@ def public_pages(c):
     for name, path in [("Home", "/"), ("Find jobs", "/jobs"), ("Articles", "/articles"),
                        ("Static QR codes", "/qr"), ("Sponsor", "/sponsor"), ("Privacy Policy", "/privacy"),
                        ("Terms", "/terms"), ("Refunds", "/refunds"), ("Log in", "/login"), ("Sign up", "/register"),
-                       ("Forgot password", "/forgot-password")]:
+                       ("Forgot password", "/forgot-password"), ("Sample Animated Profile", "/sample"),
+                       ("Sample Animated Profile, plain view", "/sample?view=plain")]:
         c.visit(g, name, path)
     c.visit(g, "A page that doesn't exist", "/this-page-does-not-exist", expect_status=404)
     for name, path in [("robots.txt", "/robots.txt"), ("Sitemap", "/sitemap.xml"), ("Jobs sitemap", "/sitemap-jobs.xml")]:
@@ -139,6 +140,7 @@ def profiles(c):
     page = u.page
     c.visit(u, "Dashboard (empty)", "/dashboard")
     c.visit(u, "Profiles (empty)", "/dashboard/profiles")
+    c.visit(u, "Animated Profile (Basic: asks for Premium)", "/dashboard/animated-profile")
 
     def create():
         page.goto(SITE + "/dashboard/new")
@@ -471,6 +473,8 @@ def premium(c):
     c.visit(u, "Checkout again (already Premium)", "/checkout?plan=year")
     c.visit(u, "Dashboard (Premium)", "/dashboard")
 
+    animated(c, u)
+
     c.section("Invitations (Premium)")
     invitation(c, u, "birthday", {"#f-name": "Your Name"})
     invitation(c, u, "house_party", {"#f-host": "Your Name"}, label="house party")
@@ -481,6 +485,36 @@ def premium(c):
     c.visit(u, "Invitations", "/dashboard/invitations")
     c.visit(u, "Events", "/dashboard/events")
     c.visit(u, "Jobs", "/dashboard/jobs")
+
+
+def animated(c, u):
+    c.section("Animated Profile (Premium)")
+    page = u.page
+    c.visit(u, "Animated Profile (none yet)", "/dashboard/animated-profile")
+    found = {}
+
+    def create():
+        page.goto(SITE + "/dashboard/animated-profile")
+        page.click("#alive-new button[type=submit]")
+        page.wait_for_url("**/dashboard/animated-profile/*", timeout=15000)
+        found["code"] = page.url.rstrip("/").rsplit("/", 1)[-1]
+        page.click("[data-gender=female]")
+        page.wait_for_timeout(1500)
+        if not page.input_value("#d-name"):           # no profile to copy from (only some parts ran)
+            page.click("#ac-tab-details")             # the name is in the Details tab
+            page.fill("#d-name", "Your Name")
+        page.click("#ac-save")
+        page.wait_for_timeout(2500)
+        return "made from the profile, saved as female"
+    if not c.step(u, "Make an Animated Profile", create):
+        return
+    code = found["code"]
+    c.visit(u, "Animated Profile creator", "/dashboard/animated-profile/" + code)
+    c.visit(u, "Share: QR code", "/dashboard/animated-profile/%s/share" % code)
+    c.visit(u, "Share: visiting card", "/dashboard/animated-profile/%s/share?show=card#card" % code)   # a new address, so the page loads again
+    c.visit(u, "Animated Profile (with statistics)", "/dashboard/animated-profile")
+    c.visit(c.state["guest"], "The Animated Profile, as a visitor", "/a/" + code)
+    c.visit(c.state["guest"], "Its plain view", "/a/%s?view=plain" % code)
 
 
 # ------------------------------------------------------------------ admin

@@ -1,0 +1,57 @@
+/*
+ * Softcard - the small picture of each wish card occasion (the creator's occasion picker and the list of wish cards).
+ * SoftWish.symbol(name) -> SVG markup. Its colours are CSS variables (--w-a1, --w-a2, --w-a3, --w-paper) that
+ * SoftWish.colours(element, swatch) sets from the occasion's design (wish_designs.swatch).
+ */
+(function (root) {
+  'use strict';
+  function svg(viewBox, inner, cls) {
+    return '<svg class="' + (cls || '') + '" viewBox="' + viewBox + '" aria-hidden="true" focusable="false">' + inner + '</svg>';
+  }
+  var SYMBOLS = {
+    balloon: '<path class="f1" d="M32 6c11 0 19 9 19 20 0 13-11 22-19 22S13 39 13 26C13 15 21 6 32 6Z"/><path class="f2" d="M29 48h6l-3 5Z"/><path class="s3" d="M32 53c-4 4 4 6 0 10" fill="none" stroke-width="2"/><path class="hi" d="M23 18c2-4 5-6 9-7" fill="none" stroke-width="3" stroke-linecap="round"/>',
+    cap: '<path class="f1" d="M4 24 32 12l28 12-28 12Z"/><path class="f1" d="M16 30v12c0 4 8 8 16 8s16-4 16-8V30l-16 7Z"/><path class="s2" d="M54 26v16" fill="none" stroke-width="2.5"/><circle class="f2" cx="54" cy="44" r="3.5"/>',
+    heart: '<path class="f1" d="M32 56S6 40 6 22C6 13 13 7 21 7c5 0 9 3 11 7 2-4 6-7 11-7 8 0 15 6 15 15 0 18-26 34-26 34Z"/><path class="hi" d="M15 20c0-4 3-7 7-7" fill="none" stroke-width="3" stroke-linecap="round"/>',
+    rings: '<circle class="s1" cx="24" cy="36" r="15" fill="none" stroke-width="5"/><circle class="s2" cx="40" cy="36" r="15" fill="none" stroke-width="5"/><path class="f3" d="M20 17l4-7 4 7-4 4Z"/>',
+    flower: '<g class="f1"><ellipse cx="32" cy="16" rx="8" ry="11"/><ellipse cx="32" cy="16" rx="8" ry="11" transform="rotate(72 32 30)"/><ellipse cx="32" cy="16" rx="8" ry="11" transform="rotate(144 32 30)"/><ellipse cx="32" cy="16" rx="8" ry="11" transform="rotate(216 32 30)"/><ellipse cx="32" cy="16" rx="8" ry="11" transform="rotate(288 32 30)"/></g><circle class="f2" cx="32" cy="30" r="7"/><path class="s3" d="M32 44v16" fill="none" stroke-width="3"/>',
+    diya: '<path class="f2" d="M32 8c5 8 7 12 7 16a7 7 0 0 1-14 0c0-4 2-8 7-16Z"/><path class="f3" d="M32 16c2 4 3 6 3 8a3 3 0 0 1-6 0c0-2 1-4 3-8Z"/><path class="f1" d="M6 34h52c-2 12-13 20-26 20S8 46 6 34Z"/><path class="s3" d="M14 40h36" fill="none" stroke-width="2" stroke-dasharray="3 4"/>',
+    lotus: '<path class="f1" d="M32 12c7 9 9 19 0 34-9-15-7-25 0-34Z"/><path class="f2" d="M32 46C22 42 12 34 10 22c10 2 18 10 22 24Z"/><path class="f2" d="M32 46c10-4 20-12 22-24-10 2-18 10-22 24Z"/><path class="s3" d="M8 50c8 4 40 4 48 0" fill="none" stroke-width="3"/>',
+    lantern: '<path class="s3" d="M32 2v8" fill="none" stroke-width="2"/><rect class="f3" x="24" y="9" width="16" height="5" rx="2"/><ellipse class="f1" cx="32" cy="33" rx="20" ry="19"/><path class="s2" d="M32 14c-8 6-8 32 0 38M32 14c8 6 8 32 0 38" fill="none" stroke-width="2"/><rect class="f3" x="24" y="51" width="16" height="5" rx="2"/><path class="s2" d="M28 56v6M32 56v7M36 56v6" fill="none" stroke-width="2"/>',
+    crescent: '<path class="f1" d="M40 6a26 26 0 1 0 18 40A22 22 0 1 1 40 6Z"/><path class="f2" d="M50 14l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1Z"/>',
+    gift: '<rect class="f1" x="8" y="26" width="48" height="32" rx="3"/><rect class="f2" x="5" y="18" width="54" height="10" rx="3"/><rect class="f3" x="28" y="18" width="8" height="40"/><path class="s3" d="M32 18c-6-10-18-10-14-2 2 3 8 2 14 2Zm0 0c6-10 18-10 14-2-2 3-8 2-14 2Z" fill="none" stroke-width="3"/>',
+    house: '<path class="f1" d="M8 30 32 10l24 20v26H8Z"/><path class="f2" d="M4 32 32 8l28 24-4 4L32 16 8 36Z"/><rect class="f3" x="27" y="40" width="10" height="16" rx="2"/><rect class="f3" x="14" y="36" width="8" height="8" rx="1"/><rect class="f3" x="42" y="36" width="8" height="8" rx="1"/>',
+    briefcase: '<rect class="f1" x="6" y="20" width="52" height="34" rx="5"/><path class="s2" d="M24 20v-6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6" fill="none" stroke-width="4"/><rect class="f2" x="6" y="32" width="52" height="4"/><rect class="f3" x="28" y="29" width="8" height="10" rx="2"/>',
+    plane: '<path class="f1" d="M58 10 6 30l18 6 4 18 8-12 12 8Z"/><path class="f2" d="M24 36 58 10 28 54Z"/>',
+    rattle: '<circle class="f1" cx="24" cy="24" r="16"/><circle class="f3" cx="18" cy="20" r="3"/><circle class="f3" cx="28" cy="28" r="3"/><path class="s2" d="M35 35l18 18" fill="none" stroke-width="6" stroke-linecap="round"/><circle class="f2" cx="55" cy="55" r="5"/>',
+    candle: '<path class="f2" d="M32 4c4 6 6 9 6 12a6 6 0 0 1-12 0c0-3 2-6 6-12Z"/><rect class="f1" x="24" y="24" width="16" height="32" rx="3"/><rect class="f3" x="16" y="54" width="32" height="6" rx="3"/>',
+    clover: '<g class="f1"><circle cx="24" cy="20" r="11"/><circle cx="40" cy="20" r="11"/><circle cx="24" cy="36" r="11"/><circle cx="40" cy="36" r="11"/></g><path class="s2" d="M32 30c0 14 4 22 10 28" fill="none" stroke-width="3.5" stroke-linecap="round"/>',
+    pot: '<path class="f2" d="M14 22c4-8 32-8 36 0Z"/><path class="f1" d="M10 24h44c0 20-10 32-22 32S10 44 10 24Z"/><path class="s3" d="M14 34h36" fill="none" stroke-width="3"/><path class="s2" d="M52 10 40 44" fill="none" stroke-width="3"/>',
+    feather: '<path class="f1" d="M46 6C24 10 14 30 16 50l4-2c6-18 14-28 26-42Z"/><ellipse class="f2" cx="38" cy="18" rx="7" ry="9"/><circle class="f3" cx="38" cy="18" r="3.5"/><path class="s3" d="M44 8 12 58" fill="none" stroke-width="2"/>',
+    orange: '<circle class="f1" cx="32" cy="36" r="22"/><path class="f2" d="M32 14c4-8 14-10 18-8-4 6-10 10-18 8Z"/><path class="hi" d="M20 30c2-5 6-8 11-9" fill="none" stroke-width="3" stroke-linecap="round"/>',
+    tree: '<path class="f1" d="M32 4 12 30h10L8 46h48L42 30h10Z"/><rect class="f3" x="28" y="46" width="8" height="12"/><circle class="f2" cx="24" cy="38" r="3"/><circle class="f2" cx="40" cy="26" r="3"/><circle class="f2" cx="36" cy="40" r="3"/>',
+    sheaf: '<path class="s1" d="M32 58V16M32 58 18 18M32 58l14-40" fill="none" stroke-width="3"/><g class="f1"><ellipse cx="32" cy="12" rx="5" ry="9"/><ellipse cx="17" cy="15" rx="5" ry="9" transform="rotate(-20 17 15)"/><ellipse cx="47" cy="15" rx="5" ry="9" transform="rotate(20 47 15)"/></g><rect class="f2" x="24" y="40" width="16" height="6" rx="2"/>',
+    splash: '<circle class="f1" cx="22" cy="24" r="14"/><circle class="f2" cx="42" cy="26" r="13"/><circle class="f3" cx="32" cy="44" r="14"/><circle class="f1" cx="52" cy="48" r="4"/><circle class="f2" cx="10" cy="46" r="4"/>',
+    menorah: '<g class="f2"><rect x="30" y="8" width="4" height="8"/><rect x="8" y="14" width="4" height="8"/><rect x="16" y="14" width="4" height="8"/><rect x="24" y="14" width="4" height="8"/><rect x="36" y="14" width="4" height="8"/><rect x="44" y="14" width="4" height="8"/><rect x="52" y="14" width="4" height="8"/></g><path class="s1" d="M32 18v36M10 24c0 14 10 18 22 18s22-4 22-18M18 24c0 10 6 12 14 12s14-2 14-12M26 24c0 4 2 6 6 6s6-2 6-6" fill="none" stroke-width="3"/><rect class="f1" x="20" y="52" width="24" height="6" rx="2"/>',
+    apple: '<path class="f1" d="M32 20c-6-4-22-4-22 14 0 14 10 24 16 24 3 0 4-2 6-2s3 2 6 2c6 0 16-10 16-24 0-18-16-18-22-14Z"/><path class="f2" d="M33 18c0-8 6-12 12-12-1 7-6 11-12 12Z"/>',
+    egg: '<path class="f1" d="M32 4c12 0 22 20 22 34a22 22 0 0 1-44 0C10 24 20 4 32 4Z"/><path class="s2" d="M12 32l8-5 8 5 8-5 8 5 8-5" fill="none" stroke-width="3"/><circle class="f3" cx="24" cy="44" r="3"/><circle class="f3" cx="40" cy="44" r="3"/>',
+    leaf: '<path class="f1" d="M54 8C22 8 8 24 10 50c26 2 44-12 44-42Z"/><path class="s2" d="M12 52 44 20" fill="none" stroke-width="3"/>',
+    flag: '<path class="s3" d="M12 6v54" fill="none" stroke-width="4" stroke-linecap="round"/><path class="f1" d="M14 8h38l-8 12 8 12H14Z"/><path class="f2" d="M14 8h14v12H14Z"/>',
+    book: '<path class="f1" d="M6 12c10-3 18-1 26 4v38c-8-5-16-7-26-4Z"/><path class="f2" d="M58 12c-10-3-18-1-26 4v38c8-5 16-7 26-4Z"/><path class="s3" d="M32 16v38" fill="none" stroke-width="2"/>',
+    pulse: '<path class="f1" d="M32 56S6 40 6 22C6 13 13 7 21 7c5 0 9 3 11 7 2-4 6-7 11-7 8 0 15 6 15 15 0 18-26 34-26 34Z"/><path class="s3" d="M8 30h12l5-9 6 18 5-12 3 3h17" fill="none" stroke-width="3.5" stroke-linejoin="round"/>',
+    bandage: '<rect class="f1" x="4" y="22" width="56" height="20" rx="10" transform="rotate(-35 32 32)"/><rect class="f2" x="22" y="22" width="20" height="20" rx="3" transform="rotate(-35 32 32)"/><g class="f3"><circle cx="29" cy="30" r="1.6"/><circle cx="35" cy="30" r="1.6"/><circle cx="29" cy="35" r="1.6"/><circle cx="35" cy="35" r="1.6"/></g>',
+    trophy: '<path class="f1" d="M18 6h28v14a14 14 0 0 1-28 0Z"/><path class="s1" d="M18 12H8c0 10 4 14 10 14M46 12h10c0 10-4 14-10 14" fill="none" stroke-width="3.5"/><rect class="f2" x="28" y="34" width="8" height="12"/><rect class="f3" x="18" y="46" width="28" height="10" rx="2"/>',
+    envelope: '<rect class="f1" x="6" y="14" width="52" height="38" rx="4"/><path class="f2" d="M6 18l26 20 26-20v-2a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2Z"/><path class="f3" d="M32 46s-8-5-8-10a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 5-8 10-8 10Z"/>',
+    kite: '<path class="f1" d="M32 4 52 24 32 50 12 24Z"/><path class="f2" d="M32 4 52 24H12Z"/><path class="s3" d="M32 50c-4 4 4 6 0 10M26 56l4-2M34 60l4-2" fill="none" stroke-width="2.5"/>',
+    sun: '<circle class="f1" cx="32" cy="32" r="13"/><g class="s2" fill="none" stroke-width="4" stroke-linecap="round"><path d="M32 4v8M32 52v8M4 32h8M52 32h8M12 12l6 6M46 46l6 6M12 52l6-6M46 18l6-6"/></g>',
+    fire: '<path class="f1" d="M32 4c10 12 18 20 18 32a18 18 0 0 1-36 0c0-8 4-12 8-16 0 6 2 9 5 10-1-10 1-18 5-26Z"/><path class="f2" d="M32 30c5 5 8 9 8 14a8 8 0 0 1-16 0c0-5 3-9 8-14Z"/><path class="s3" d="M12 58l40-6M12 52l40 6" fill="none" stroke-width="4" stroke-linecap="round"/>',
+    sprout: '<path class="f3" d="M12 46h40l-4 14H16Z"/><path class="s2" d="M32 46V24" fill="none" stroke-width="3"/><path class="f1" d="M32 28C20 30 12 22 12 12c12 0 20 6 20 16Z"/><path class="f2" d="M32 24c12 2 20-6 20-16-12 0-20 6-20 16Z"/>',
+    sticks: '<path class="s1" d="M14 56 44 10" fill="none" stroke-width="5" stroke-linecap="round"/><path class="s2" d="M50 56 20 10" fill="none" stroke-width="5" stroke-linecap="round"/><circle class="f3" cx="44" cy="10" r="4"/><circle class="f3" cx="20" cy="10" r="4"/><path class="f1" d="M22 40h20l-10 8Z"/>',
+    drum: '<ellipse class="f2" cx="32" cy="16" rx="22" ry="8"/><path class="f1" d="M10 16v30c0 4 10 10 22 10s22-6 22-10V16c0 4-10 8-22 8s-22-4-22-8Z"/><path class="s3" d="M12 20l10 32M22 24l10 30M42 24l-10 30M52 20l-10 32" fill="none" stroke-width="2"/>',
+    hands: '<path class="f1" d="M6 34l12-12 10 4 6-4 10 2 14 12-14 14-12 2-10-6-10-2Z"/><path class="s3" d="M28 26l8 8M34 24l8 8M22 40l6 4" fill="none" stroke-width="2.5" stroke-linecap="round"/>',
+    seal: '<circle class="f1" cx="32" cy="26" r="20"/><circle class="s2" cx="32" cy="26" r="14" fill="none" stroke-width="2.5"/><path class="f2" d="M20 42 14 60l8-4 4 8 6-18M44 42l6 18-8-4-4 8-6-18"/><path class="f3" d="M32 17l3 6 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1Z"/>',
+    star: '<path class="f1" d="M32 6l7 16 17 2-13 11 4 17-15-9-15 9 4-17L8 24l17-2Z"/><circle class="f2" cx="52" cy="10" r="3"/><circle class="f3" cx="10" cy="50" r="2.5"/>'
+  };
+  function symbol(name, cls) { return svg('0 0 64 64', SYMBOLS[name] || SYMBOLS.star, 'w-sym ' + (cls || '')); }
+  function colours(node, s) { for (var k in s) node.style.setProperty('--w-' + k, s[k]); }
+  root.SoftWish = { symbol: symbol, colours: colours };
+})(window);

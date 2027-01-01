@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage
+from . import admin, ads, alive, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage, wish_occasions, wishes
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -72,7 +72,13 @@ FAQ = (
     ("What is a live invitation?", "An invitation page for a wedding, engagement, birthday, house party or business occasion. As "
      "your guests scroll, the scenes move and change, and they reply with the Join button. After the date, the page only says "
      "that the invitation has ended."),
-    ("Who can see my events and invitations?", "Only people who have the link or the QR code. They are never shown in search "
+    ("What is an Animated Profile?", "A separate page where a 3D character, chosen for your job, introduces you and shows your "
+     "details when visitors tap. It has its own link, QR code and visiting card. Premium includes one. If Premium ends, the page "
+     "goes out of energy: it shows no details until Premium starts again, and visitors can wish you luck."),
+    ("What is a wish card?", "A wish for one person, such as a happy birthday, Eid Mubarak or get well soon. Choose the occasion "
+     "and a design, write your message and send the link, or share the card as a picture. It opens at once, a few parts of "
+     "the picture move, and it stays live for 7 days. Basic uses a credit for each one; Premium has no limit."),
+    ("Who can see my events, invitations and wish cards?", "Only people who have the link or the QR code. They are never shown in search "
      "engines. Your guests' replies are only visible to you."),
     ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
      "is kept, and it is shown again if you come back."),
@@ -80,8 +86,8 @@ FAQ = (
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/login", "/register", "/account", "/account/credits", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
-PRIVACY_UPDATED = "27 December 2026"
-TERMS_UPDATED = "27 December 2026"
+PRIVACY_UPDATED = "1 January 2027"
+TERMS_UPDATED = "1 January 2027"
 REFUNDS_UPDATED = "27 December 2026"
 
 
@@ -174,6 +180,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "sponsor": RateLimiter(10, 3600),      # sponsor forms per IP
         "save": RateLimiter(1, 20),            # counts one saved contact per profile and visitor in 20 seconds
         "address": RateLimiter(30, 3600),      # choosing a profile address, per account
+        "alive_wish": RateLimiter(20, 3600),   # "Wish me luck" on alive profiles, per IP
+        "alive_open": RateLimiter(200, 3600),  # sections opened on alive profiles, counted per IP
+        "alive_save": RateLimiter(120, 3600),  # saving an alive profile in the creator, per account
         "share_visitor": RateLimiter(30, 3600),    # details sent to profile owners, per IP
         "share_profile": RateLimiter(100, 3600),   # and per profile
         "share_email": RateLimiter(10, 3600),      # emails about them, per owner
@@ -191,6 +200,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         "job_apply_email": RateLimiter(10, 3600),      # and per email address
         "job_apply_job": RateLimiter(500, 3600),       # applications to one job
         "job_track": RateLimiter(120, 900),            # tracking pages and their buttons, per IP
+        "wish_open": RateLimiter(5, 3600),             # opens of one wish card counted, per IP
     }
 
     app.register_blueprint(auth.bp)
@@ -211,6 +221,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app.register_blueprint(ads.bp)
     app.register_blueprint(mailings.bp)
     app.register_blueprint(referrals.bp)
+    app.register_blueprint(alive.bp)
+    app.register_blueprint(wishes.bp)
     analytics.init_app(app)
 
     # Requests for the admin host go to the admin panel, everything else to the site.
@@ -229,11 +241,13 @@ def create_app(config: Optional[dict] = None) -> Flask:
         google_wallet.start(app)
         events.start(app)
         invitations.start(app)
+        wishes.start(app)
         job_applications.start(app)
 
     # ------------------------------------------------------------ templates
 
     asset = asset_url_builder(app.config["APP_VERSION"])
+    app.extensions["softcard.asset"] = asset
 
     def account_menu():
         """The account button in the header: the account picture (Account page) or initials, and the name from the email.
@@ -252,7 +266,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
         if not user or not user["verified"] or not (request.path.startswith("/dashboard/") or request.path in ("/dashboard", "/account", "/account/credits")):
             return None
         return {"profiles": repo.count_profiles(db, user["id"]), "max_profiles": user["plan_info"]["max_profiles"],
-                "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]),
+                "events": repo.count_events(db, user["id"]), "invitations": repo.count_invitations(db, user["id"]), "wishes": repo.count_wishes(db, user["id"]),
                 "jobs": repo.count_jobs(db, user["id"]),
                 "credits": usage.credits(user),
                 "contacts": contacts.new_contacts(), "plan": user["plan_info"]}
@@ -332,7 +346,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN,
-                               free_credits=usage.free_credits())
+                               free_credits=usage.free_credits(), wish_count=len(wish_occasions.OCCASIONS),
+                               wish_cost=usage.COSTS["wish"])
 
     @app.get("/privacy")
     def privacy():
