@@ -580,7 +580,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "raksha_bandhan": {
         "group": "festivals_asia", "name": "Raksha Bandhan", "words": "raksha bandhan rakhi brother sister",
         "symbol": "hands",
-        "designs": ["gift", "golden_frame", "flowers"],
+        "designs": ["rakhi", "golden_frame", "flowers"],
         "greeting": "Happy Raksha Bandhan", "title": "A Raksha Bandhan wish",
         "messages": {"any": [
             "Happy Raksha Bandhan! Thank you for always being there for me.",
@@ -604,7 +604,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "vaisakhi": {
         "group": "festivals_asia", "name": "Vaisakhi", "words": "vaisakhi baisakhi harvest punjabi sikh new year",
         "symbol": "sheaf",
-        "designs": ["golden_frame", "gift", "balloons"],
+        "designs": ["vaisakhi", "golden_frame", "balloons"],
         "greeting": "Happy Vaisakhi", "title": "A Vaisakhi wish",
         "messages": {"any": [
             "Happy Vaisakhi! Wishing you a bright harvest and a year full of happiness.",
@@ -616,7 +616,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "navratri": {
         "group": "festivals_asia", "name": "Navratri", "words": "navratri garba dandiya nine nights",
         "symbol": "sticks",
-        "designs": ["golden_frame", "gift", "night_sky"],
+        "designs": ["navratri", "golden_frame", "night_sky"],
         "greeting": "Happy Navratri", "title": "A Navratri wish",
         "messages": {"any": [
             "Happy Navratri! May these nine nights bring you joy, strength and happiness.",
@@ -663,7 +663,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "lohri": {
         "group": "festivals_asia", "name": "Lohri", "words": "lohri bonfire punjabi harvest",
         "symbol": "fire",
-        "designs": ["night_sky", "golden_frame", "gift"],
+        "designs": ["lohri", "night_sky", "golden_frame"],
         "greeting": "Happy Lohri", "title": "A Lohri wish",
         "messages": {"any": [
             "Happy Lohri! May the bonfire bring warmth, joy and good fortune to your home.",
@@ -748,7 +748,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "nowruz": {
         "group": "festivals_world", "name": "Nowruz", "words": "nowruz norooz persian new year spring",
         "symbol": "sprout",
-        "designs": ["flowers", "golden_frame", "gift"],
+        "designs": ["nowruz", "flowers", "golden_frame"],
         "greeting": "Happy Nowruz", "title": "A Nowruz wish",
         "messages": {"any": [
             "Nowruz Mobarak! May the new year bring you happiness, health and new beginnings.",
@@ -867,7 +867,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "labour_day": {
         "group": "days", "name": "Labour Day", "words": "labour day workers day 1 may hari pekerja",
         "symbol": "briefcase",
-        "designs": ["golden_frame", "gift", "balloons"],
+        "designs": ["labour", "golden_frame", "balloons"],
         "greeting": "Happy Labour Day", "title": "A Labour Day wish",
         "messages": {"any": [
             "Happy Labour Day! Thank you for all your hard work. Enjoy a well-earned rest.",

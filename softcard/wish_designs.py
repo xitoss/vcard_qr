@@ -1323,6 +1323,174 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
         "text": {"title": {"f": "vibes", "s": 128, "y": 560, "w": 820, "shine": True},
                  "body": {"f": "cormorant", "s": 46, "w": 680, "h": 240, "y": 660}, "from": {"y": 940}},
     },
+    # ------------------------------------------------------------------ special: Navratri
+    "navratri": {
+        "name": "Dandiya and garba", "special": True, "calm": False,
+        "art": ["dandiya", "garbi"],
+        "themes": [
+            {"name": "Rani pink", "bg": ["#4a0630", "#7a0c4e", "#a01868"], "deep": "#2a0320", "glow": "#ffd27a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff0f8", "accent": "#ffd27a", "frame": "#e2b866"},
+            {"name": "Peacock", "bg": ["#032a3a", "#064a5e", "#0a6478"], "deep": "#011a24", "glow": "#ffd27a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#e9fbff", "accent": "#7fe0a0", "frame": "#e2b866"},
+            {"name": "Saffron", "bg": ["#fff1d6", "#ffd99a", "#ffbf5c"], "deep": "#c77a1a", "glow": "#ffffff",
+             "title": "#8a0f4a", "ink": "#3d1f05", "accent": "#c0245a", "frame": "#a0460a"},
+            {"name": "Night", "bg": ["#0b0a26", "#1d1a4a", "#2c2868"], "deep": "#06051a", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#eef0ff", "accent": "#ff7ab8", "frame": "#e2b866"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "dots", "n": 60, "y1": 1350, "c": "@accent", "a": .4},
+            {"t": "glow", "x": 540, "y": 1100, "r": 480, "c": "@glow", "a": .45},
+            {"t": "art", "items": [["garbi", 540, 1120, 400]]},
+        ],
+        "fx": [
+            {"t": "sprites", "rock": .14, "pin": "x", "items": [["dandiya", 180, 1100, 360, -.1], ["dandiya", 900, 1100, 360, .1]]},
+            {"t": "sparkles", "n": 14, "box": [200, 900, 880, 1300], "c": "@glow"},
+            {"t": "confetti", "n": 28, "c": ["#e2263a", "#ffd23f", "#2f9a5a", "#2a7fd0", "#ff8a1a", "#e0508a"], "y0": 60, "y1": 880, "v": 32},
+        ],
+        "text": {"title": {"f": "vibes", "s": 124, "y": 480, "w": 820, "shine": True},
+                 "body": {"f": "cormorant", "s": 46, "w": 680, "h": 240, "y": 580}, "from": {"y": 860}},
+    },
+    # ------------------------------------------------------------------ special: Raksha Bandhan
+    "rakhi": {
+        "name": "Rakhi", "special": True, "calm": False,
+        "art": ["rakhi"],
+        "themes": [
+            {"name": "Saffron", "bg": ["#fff4e0", "#ffe0b0", "#ffc980"], "deep": "#d98a2a", "glow": "#ffffff",
+             "title": "#8a1f0c", "ink": "#3d1a0a", "accent": "#c0301a", "frame": "#c0801a", "petal": ["#ff8a1a", "#ffd23f", "#e2263a"]},
+            {"name": "Rose", "bg": ["#fff0f4", "#ffd6e2", "#f8b8cc"], "deep": "#d88aa4", "glow": "#ffffff",
+             "title": "#8a1a40", "ink": "#3a1a26", "accent": "#c0245a", "frame": "#d08aa0", "petal": ["#ff8a1a", "#ffd23f", "#e2263a"]},
+            {"name": "Royal", "bg": ["#1a0a3a", "#2e1466", "#3f1e80"], "deep": "#10052a", "glow": "#ffd27a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f6f0ff", "accent": "#ffd27a", "frame": "#e2b866", "petal": ["#ff8a1a", "#ffd23f", "#ffffff"]},
+            {"name": "Cream", "bg": ["#fffcf2", "#f8f0dc", "#efe2c0"], "deep": "#d2bf90", "glow": "#ffffff",
+             "title": "#7a3a0a", "ink": "#3a2c18", "accent": "#b0301a", "frame": "#c8a050", "petal": ["#ff8a1a", "#ffd23f", "#e2263a"]},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "frame", "c": "@frame"},
+            {"t": "glow", "x": 540, "y": 380, "r": 480, "c": "@glow", "a": .45},
+        ],
+        "fx": [
+            {"t": "sprites", "bob": [12, .7], "items": [["rakhi", 540, 390, 860]]},
+            {"t": "petals", "n": 12, "c": "@petal", "v": 26},
+            {"t": "sparkles", "n": 12, "box": [160, 200, 920, 600], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 116, "y": 720, "w": 820},
+                 "body": {"f": "cormorant", "s": 46, "w": 680, "h": 260, "y": 820}, "from": {"y": 1120}},
+    },
+    # ------------------------------------------------------------------ special: Lohri
+    "lohri": {
+        "name": "Bonfire", "special": True, "calm": False,
+        "art": ["logs"],
+        "themes": [
+            {"name": "Night", "bg": ["#050a22", "#0d1a45", "#1a2a66"], "deep": "#03061a", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#eef2ff", "accent": "#ffb347", "frame": "#e2b866"},
+            {"name": "Dusk", "bg": ["#1a0b2e", "#3d1a5b", "#7a3a78", "#b45c7a"], "deep": "#140822", "glow": "#ffb347",
+             "title": "#fff0e0", "ink": "#fff4f6", "accent": "#ffd3a0", "frame": "#ffd3a0"},
+            {"name": "Maroon", "bg": ["#1c0305", "#3a0810", "#5c0c16"], "deep": "#100203", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1e6", "accent": "#ffc07a", "frame": "#e9c27a"},
+            {"name": "Smoky", "bg": ["#15171c", "#23262e", "#30333c"], "deep": "#0c0d10", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f1f4", "accent": "#ffb347", "frame": "#c9a45a"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "dots", "n": 90, "y1": 800, "c": "#ffffff", "a": .45},
+            {"t": "glow", "x": 540, "y": 1100, "r": 560, "c": "@glow", "a": .3},
+            {"t": "art", "items": [["logs", 540, 1200, 440]]},
+        ],
+        "fx": [
+            {"t": "bonfire", "x": 540, "y": 1195, "w": 270, "h": 280, "n": 28},
+            {"t": "twinkle", "n": 50, "y1": 800, "c": "#fff6dc"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 124, "y": 420, "w": 820, "shine": True},
+                 "body": {"f": "cormorant", "s": 46, "w": 680, "h": 220, "y": 515}, "from": {"y": 750}},
+    },
+    # ------------------------------------------------------------------ special: Vaisakhi
+    "vaisakhi": {
+        "name": "Wheat and dhol", "special": True, "calm": False,
+        "art": ["wheat", "dhol"],
+        "themes": [
+            {"name": "Golden", "bg": ["#fff8e0", "#ffe9a8", "#ffd870"], "deep": "#d9a520", "glow": "#ffffff",
+             "title": "#7a3a05", "ink": "#3a2605", "accent": "#a0500a", "frame": "#a0500a", "field": "#e0b23a", "grain": ["#e8b838", "#f6d36a", "#c9902a"]},
+            {"name": "Kesri", "bg": ["#ffe9cc", "#ffc888", "#ffa94a"], "deep": "#d9701a", "glow": "#fff3dc",
+             "title": "#0b2a6a", "ink": "#2a1a05", "accent": "#0b2a6a", "frame": "#0b2a6a", "field": "#e09a3a", "grain": ["#ffd36a", "#fff0b0", "#e8a838"]},
+            {"name": "Sky", "bg": ["#e6f3ff", "#c6e2fb", "#a6d0f3"], "deep": "#5f95d0", "glow": "#ffffff",
+             "title": "#7a3a05", "ink": "#1a2740", "accent": "#e0a020", "frame": "#a0500a", "field": "#e0b23a", "grain": ["#e8b838", "#f6d36a", "#c9902a"]},
+            {"name": "Green", "bg": ["#0e3320", "#17502f", "#20663c"], "deep": "#072014", "glow": "#ffe0a0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1fff4", "accent": "#ffd27a", "frame": "#e2b866", "field": "#c9a03a", "grain": ["#e8b838", "#ffd36a", "#fff0b0"]},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "rays", "x": 540, "y": 980, "n": 36, "c": "#ffffff12"},
+            {"t": "glow", "x": 540, "y": 1000, "r": 540, "c": "@glow", "a": .45},
+            {"t": "hills", "c": "@field"},
+            {"t": "shadow", "x": 540, "y": 1270, "rx": 260, "ry": 22, "c": "#00000030"},
+            {"t": "art", "items": [["dhol", 540, 1160, 520]]},
+        ],
+        "fx": [
+            {"t": "sprites", "rock": .06, "pin": "x", "items": [["wheat", 160, 1040, 360, -.12], ["wheat", 920, 1040, 360, .12]]},
+            {"t": "petals", "n": 12, "c": "@grain", "v": 24},
+            {"t": "sparkles", "n": 10, "box": [160, 160, 920, 640], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 124, "y": 480, "w": 820},
+                 "body": {"f": "cormorant", "s": 46, "w": 660, "h": 240, "y": 580}, "from": {"y": 860}},
+    },
+    # ------------------------------------------------------------------ special: Nowruz
+    "nowruz": {
+        "name": "Haft-sin", "special": True, "calm": False,
+        "art": ["sabzeh", "fishbowl", "egg2"],
+        "themes": [
+            {"name": "Spring", "bg": ["#f2fbf4", "#dcf3e2", "#c4ead0"], "deep": "#7cc69a", "glow": "#ffffff",
+             "title": "#1f6a3a", "ink": "#1f3326", "accent": "#e07aa0", "frame": "#7cc69a", "petal": ["#f7c6d8", "#ffffff", "#f4a6c0"]},
+            {"name": "Turquoise", "bg": ["#04323a", "#07505c", "#0a6a78"], "deep": "#022024", "glow": "#fff0c0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#e9fbff", "accent": "#ffd27a", "frame": "#e2b866", "petal": ["#f7c6d8", "#ffffff", "#f4a6c0"]},
+            {"name": "Rose", "bg": ["#fff0f4", "#ffd6e2", "#f8b8cc"], "deep": "#d88aa4", "glow": "#ffffff",
+             "title": "#7a1a40", "ink": "#3a1a26", "accent": "#2f9a5a", "frame": "#d08aa0", "petal": ["#ffffff", "#f7c6d8", "#ffe9f0"]},
+            {"name": "Ivory", "bg": ["#fffdf7", "#f7f0e1", "#efe4cc"], "deep": "#dcc9a0", "glow": "#ffffff",
+             "title": "#0a5060", "ink": "#2a2c28", "accent": "#c0406a", "frame": "#b98a3a", "petal": ["#f7c6d8", "#ffffff", "#f4a6c0"]},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 1100, "r": 520, "c": "@glow", "a": .5},
+            {"t": "shadow", "x": 540, "y": 1285, "rx": 380, "ry": 24, "c": "#00000025"},
+            {"t": "art", "items": [["sabzeh", 350, 1150, 360], ["fishbowl", 730, 1140, 330], ["egg2", 545, 1235, 130, -.15]]},
+        ],
+        "fx": [
+            {"t": "petals", "n": 14, "c": "@petal", "v": 24},
+            {"t": "sparkles", "n": 10, "box": [160, 160, 920, 640], "c": "@accent"},
+            {"t": "light", "n": 2, "c": "@glow", "a": .2},
+        ],
+        "text": {"title": {"f": "vibes", "s": 124, "y": 480, "w": 820, "shine": True},
+                 "body": {"f": "cormorant", "s": 46, "w": 680, "h": 240, "y": 580}, "from": {"y": 860}},
+    },
+    # ------------------------------------------------------------------ special: Labour Day
+    "labour": {
+        "name": "Gear and laurel", "special": True, "calm": False,
+        "art": ["gear"],
+        "themes": [
+            {"name": "Navy", "bg": ["#0a1733", "#142a5c", "#1c3878"], "deep": "#060e22", "glow": "#ffe0a0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#eef2ff", "accent": "#ffd66b", "frame": "#e2b866"},
+            {"name": "Red", "bg": ["#5a0a10", "#8a1018", "#a0161e"], "deep": "#3a0508", "glow": "#ffd27a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1ee", "accent": "#ffd27a", "frame": "#e9c27a"},
+            {"name": "Steel", "bg": ["#eef1f5", "#dde2ea", "#c8d0dc"], "deep": "#9aa6b8", "glow": "#ffffff",
+             "title": "#1c2a4a", "ink": "#25303a", "accent": "#c0301a", "frame": "#8a96a8"},
+            {"name": "Olive", "bg": ["#1f2614", "#2f3a1e", "#3e4a28"], "deep": "#12160b", "glow": "#ffe0a0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f4f6ec", "accent": "#ffd27a", "frame": "#c9a45a"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "rays", "x": 540, "y": 380, "n": 36, "c": "#ffffff0c"},
+            {"t": "glow", "x": 540, "y": 380, "r": 460, "c": "@glow", "a": .35},
+            {"t": "frame", "c": "@frame"},
+        ],
+        "fx": [
+            {"t": "sprites", "rock": .2, "items": [["gear", 540, 380, 420]]},
+            {"t": "sparkles", "n": 14, "box": [180, 120, 900, 640], "c": "@accent"},
+            {"t": "light", "n": 2, "c": "@glow", "a": .14},
+        ],
+        "text": {"title": {"f": "marcellus", "s": 100, "y": 760, "w": 820, "shine": True},
+                 "body": {"f": "cormorant", "s": 46, "w": 680, "h": 240, "y": 850}, "from": {"y": 1140}},
+    },
     # ------------------------------------------------------------------ shared: balloons
     "balloons": {
         "name": "Balloons", "special": False, "calm": False,
@@ -1503,7 +1671,7 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
 # The moving parts js/wish-poster.js can draw, and the ones a calm design may not use.
 FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "shooting", "ribbons", "sparkles", "petals",
             "light", "specks", "float", "snow", "steam",
-            "bubbles", "powder", "fly", "splash")
+            "bubbles", "powder", "fly", "splash", "bonfire")
 BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate",
             "wash", "grain", "art", "lattice", "blossom", "rangoli", "kolam", "water", "alpona")
 NOT_CALM = ("confetti", "fireworks")

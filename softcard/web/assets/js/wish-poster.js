@@ -537,6 +537,28 @@
         c.globalAlpha = 1;
       }
     },
+    // A bonfire: tall flickering tongues of flame with sparks rising ([x, y] base, w wide, h high).
+    bonfire: {
+      prep: function (L) { var o = []; for (var i = 0; i < (L.n || 26); i++) o.push({x: (R() - .5), v: 60 + R() * 110, ph: R(), r: 2 + R() * 3, d: (R() - .5) * 2}); return o; },
+      draw: function (c, L, st, t, th) {
+        var x0 = L.x, y0 = L.y, w = L.w || 260, h = L.h || 320;
+        c.globalCompositeOperation = "lighter"; glow(c, x0, y0 - h * .35, w * 1.3, "#ff8a1f", .35 + Math.sin(t * 9) * .04); c.globalCompositeOperation = "source-over";
+        [[1, "#e2431a", .95], [.78, "#ff8a1f", .95], [.55, "#ffd23f", .95], [.3, "#fff6d0", .9]].forEach(function (lay, li) {
+          c.fillStyle = lay[1]; c.globalAlpha = lay[2] * .9; c.shadowColor = lay[1]; c.shadowBlur = 24;
+          for (var k = 0; k < 5; k++) {
+            var u = (k - 2) / 2, bx = x0 + u * w * .32 * lay[0], hh = h * lay[0] * (1 - Math.abs(u) * .35) * (1 + Math.sin(t * (8 + k) + k * 2 + li) * .09), ww = w * .24 * lay[0], sw = Math.sin(t * 6 + k * 1.7 + li) * ww * .35;
+            c.beginPath(); c.moveTo(bx - ww, y0); c.bezierCurveTo(bx - ww * 1.1, y0 - hh * .45, bx + sw - ww * .2, y0 - hh * .7, bx + sw * 1.6, y0 - hh);
+            c.bezierCurveTo(bx + sw + ww * .3, y0 - hh * .7, bx + ww * 1.1, y0 - hh * .45, bx + ww, y0); c.closePath(); c.fill();
+          }
+        });
+        c.globalAlpha = 1; c.shadowBlur = 0;
+        st.forEach(function (p) {
+          var u = (t * .45 + p.ph) % 1, y = y0 - h * .4 - u * p.v * 5, x = x0 + p.x * w * .6 + Math.sin(t * 2 + p.ph * 9) * 18 + p.d * u * 80;
+          c.globalAlpha = (1 - u) * .95; c.fillStyle = u < .4 ? "#fff3b0" : "#ffb347"; c.beginPath(); c.arc(x, y, p.r * (1 - u * .5), 0, TAU); c.fill();
+        });
+        c.globalAlpha = 1;
+      }
+    },
     // Soft light drifting slowly across the card.
     light: {
       prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R() * H, r: 160 + R() * 220, s: .3 + R() * .4, a: R() * 6}); return o; },
