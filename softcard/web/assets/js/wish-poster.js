@@ -214,6 +214,35 @@
       for (var k = 0; k <= 64; k++) { var an = k / 64 * TAU, rr = (n + .8) * g * (1 + .06 * Math.cos(an * 8)); c.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
       c.stroke(); c.restore();
     },
+    // A mosque against the sky: a big dome, two smaller ones and two minarets, with lit windows, standing on the
+    // frame's bottom edge; a fainter copy behind it gives depth. c: its colour, lit: the windows, back: the copy.
+    mosque: function (c, L, th) {
+      var dy0 = Y1 - H, col = res(L.c, th);
+      function dome(px, w, y) {
+        c.beginPath(); c.moveTo(px - w, y);
+        c.bezierCurveTo(px - w * 1.25, y - w * .75, px - w * .3, y - w * 1.05, px, y - w * 1.62);
+        c.bezierCurveTo(px + w * .3, y - w * 1.05, px + w * 1.25, y - w * .75, px + w, y); c.fill();
+        c.fillRect(px - 2, y - w * 1.62 - 26, 4, 30); c.beginPath(); c.arc(px, y - w * 1.62 - 32, 7, 0, TAU); c.fill();
+      }
+      function building(dy, fill, o) {
+        c.fillStyle = fill; dome(540 + o, 128, 1232 + dy); c.fillRect(392 + o, 1228 + dy, 296, 200);
+        [-1, 1].forEach(function (s) {
+          dome(540 + o + s * 214, 62, 1262 + dy); c.fillRect(540 + o + s * 214 - 74, 1258 + dy, 148, 200);
+          var mx = 540 + o + s * 348;
+          c.fillRect(mx - 15, 1080 + dy, 30, 300); c.fillRect(mx - 24, 1130 + dy, 48, 11); c.fillRect(mx - 24, 1210 + dy, 48, 11);
+          dome(mx, 20, 1082 + dy); dome(mx + s * 104, 44, 1290 + dy); c.fillRect(mx + s * 104 - 54, 1287 + dy, 108, 90);
+        });
+        c.fillRect(X0, 1312 + dy, X1 - X0, Y1 - 1312 - dy + 10);
+      }
+      building(dy0 - 44, res(L.back || "#00000018", th), 74); building(dy0, col, 0);
+      c.fillStyle = res(L.lit || "#ffc86a", th); c.globalAlpha = .9;
+      [[540, 20, 1266], [478, 13, 1274], [602, 13, 1274], [326, 11, 1284], [754, 11, 1284]].forEach(function (d) {
+        var px = d[0], w = d[1], y = d[2] + dy0;
+        c.beginPath(); c.moveTo(px - w, y + 30); c.lineTo(px - w, y + 12); c.quadraticCurveTo(px - w, y - 4, px, y - w);
+        c.quadraticCurveTo(px + w, y - 4, px + w, y + 12); c.lineTo(px + w, y + 30); c.fill();
+      });
+      c.globalAlpha = 1;
+    },
     // A lattice of 8-point stars (a soft pattern behind festive Islamic designs), across the whole frame.
     lattice: function (c, L, th) {
       var col = res(L.c, th), g = L.size || 120;
@@ -299,7 +328,13 @@
       c.save(); c.translate(x, Y0 - 4); c.rotate(a);
       c.strokeStyle = res(L.cord || "@frame", th); c.lineWidth = 2.4; c.globalAlpha = .85;
       c.beginPath(); c.moveTo(0, 0); c.lineTo(0, len - h * (it[4] == null ? .45 : it[4])); c.stroke(); c.globalAlpha = 1;
-      spr(c, img, 0, len, w, 0); c.restore();
+      if (L.light) {   // a warm light inside that flickers: a wide glow behind, a small bright one in front
+        var f = .8 + .2 * Math.sin(t * 3.1 + i * 4) + .06 * Math.sin(t * 9 + i);
+        c.globalCompositeOperation = "lighter"; glow(c, 0, len + h * .08, w * 1.5, res(L.light, th), .42 * f); c.globalCompositeOperation = "source-over";
+        spr(c, img, 0, len, w, 0);
+        c.globalCompositeOperation = "lighter"; glow(c, 0, len + h * .1, w * .5, "#ffe08a", .45 * f); c.globalCompositeOperation = "source-over";
+      } else spr(c, img, 0, len, w, 0);
+      c.restore();
     });
   }
   var FX = {
