@@ -57,4 +57,43 @@ for(const[k,pc,rc]of[['gift','#c8243f','#e8b04a'],['gift2','#1f8f86','#fff1e0']]
 // full moon
 if(on('fullmoon')){const cn=document.createElement('canvas');cn.width=1024;cn.height=512;const q2=cn.getContext('2d');q2.fillStyle='#e9e3d2';q2.fillRect(0,0,1024,512);for(let i=0;i<34;i++){const x=R()*1024,y=90+R()*330,r=20+R()*90;const g=q2.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(120,112,100,.75)');g.addColorStop(1,'rgba(120,112,100,0)');q2.fillStyle=g;q2.beginPath();q2.ellipse(x,y,r*1.6,r,0,0,7);q2.fill()}for(let i=0;i<260;i++){const x=R()*1024,y=R()*512,r=1+R()*6;q2.strokeStyle='rgba(95,88,80,.45)';q2.lineWidth=1;q2.beginPath();q2.arc(x,y,r,0,7);q2.stroke()}
  const tx=new T.CanvasTexture(cn);tx.colorSpace=T.SRGBColorSpace;const G=new T.Group;G.add(M(new T.SphereGeometry(1.5,96,64),new T.MeshStandardMaterial({map:tx,roughness:1,emissive:'#fff6dc',emissiveMap:tx,emissiveIntensity:.25})));shot('fullmoon',G,600,600,3.3,es,.6,.15)}
+
+// ---- P3 group 1 ----
+// Chinese paper lantern: red ribbed ball, gold caps, red tassel
+if(on('cnlantern')){const G=new T.Group,red=new T.MeshPhysicalMaterial({color:'#d8232a',roughness:.38,clearcoat:.5,emissive:'#7a0a0a',emissiveIntensity:.35,sheen:.5});const p=[];for(let i=0;i<=40;i++){const t=i/40*Math.PI;p.push(new T.Vector2(Math.sin(t)*1.15+.02,-Math.cos(t)*.95))}
+ const ball=M(new T.LatheGeometry(p,96),red);G.add(ball);const rib=new T.MeshPhysicalMaterial({color:'#a8141b',roughness:.5});for(let i=0;i<14;i++){const a=i/14*6.283,c=new T.EllipseCurve(0,0,1.17,.97,-Math.PI/2,Math.PI/2),pts=c.getPoints(40).map(v=>new T.Vector3(v.x*Math.cos(a),v.y,v.x*Math.sin(a)));G.add(M(new T.TubeGeometry(new T.CatmullRomCurve3(pts),60,.018,6),rib))}
+ for(const y of[.95,-.95]){G.add(M(new T.CylinderGeometry(.5,.5,.16,48),gold,0,y));G.add(M(new T.TorusGeometry(.5,.04,10,48),gold,0,y+(y>0?.08:-.08)).rotateX(Math.PI/2))}
+ G.add(M(new T.TorusGeometry(.12,.03,10,30),gold,0,1.18));G.add(M(new T.SphereGeometry(.13,20,14),gold,0,-1.18));
+ const ts=new T.MeshPhysicalMaterial({color:'#c4161c',roughness:.6});for(let i=0;i<22;i++){const a=i/22*6.283,r=.02+R()*.09;G.add(M(new T.CylinderGeometry(.018,.012,.95,6),ts,Math.cos(a)*r,-1.72,Math.sin(a)*r))}G.add(M(new T.CylinderGeometry(.12,.1,.2,20),gold,0,-1.28));
+ shot('cnlantern',G,420,620,4.4,eg,.2,.05,-.25)}
+// mandarin orange with two leaves
+if(on('mandarin')){const n2=document.createElement('canvas');n2.width=n2.height=256;const q3=n2.getContext('2d');q3.fillStyle='#808080';q3.fillRect(0,0,256,256);for(let i=0;i<1400;i++){q3.fillStyle=R()>.5?'rgba(0,0,0,.18)':'rgba(255,255,255,.12)';q3.beginPath();q3.arc(R()*256,R()*256,1+R()*1.6,0,7);q3.fill()}const bm=new T.CanvasTexture(n2);bm.wrapS=bm.wrapT=T.RepeatWrapping;bm.repeat.set(4,2);
+ const G=new T.Group,o=M(new T.SphereGeometry(1,64,48),new T.MeshPhysicalMaterial({color:'#f25c00',roughness:.42,clearcoat:.55,clearcoatRoughness:.3,bumpMap:bm,bumpScale:.6}));o.scale.set(1,.82,1);G.add(o);
+ G.add(M(new T.CylinderGeometry(.05,.07,.18,10),new T.MeshStandardMaterial({color:'#4b6b2a'}),0,.86));const lm=new T.MeshPhysicalMaterial({color:'#2f7a3a',roughness:.45,clearcoat:.4,side:2});for(const s of[-1,1]){const l=M(petal(.34,.7,.25,.1),lm,0,.86,0);l.rotation.set(-1.1,0,s*1.05);G.add(l)}
+ shot('mandarin',G,360,360,2.9,es,0,.35)}
+// glossy hearts: red and pink
+{const hs=new T.Shape;hs.moveTo(0,-1);hs.bezierCurveTo(-.2,-.75,-1.1,-.3,-1.1,.3);hs.bezierCurveTo(-1.1,.8,-.55,1.05,-.25,.95);hs.bezierCurveTo(-.1,.9,0,.75,0,.62);hs.bezierCurveTo(0,.75,.1,.9,.25,.95);hs.bezierCurveTo(.55,1.05,1.1,.8,1.1,.3);hs.bezierCurveTo(1.1,-.3,.2,-.75,0,-1);
+ for(const[k,c]of[['heart','#e0223c'],['heart2','#ff7aa2']]){if(!on(k))continue;const g=new T.ExtrudeGeometry(hs,{depth:.18,bevelEnabled:true,bevelThickness:.32,bevelSize:.3,bevelSegments:12,curveSegments:48});g.center();shot(k,new T.Group().add(M(g,new T.MeshPhysicalMaterial({color:c,roughness:.18,clearcoat:1,clearcoatRoughness:.06,sheen:.3}))),420,400,3.3,es,-.3,.15)}}
+// rose: tight spiral of cupped petals
+if(on('rose')){const G=new T.Group;const cs=['#9e1430','#b0183a','#c01d42','#cc2a4c','#d63a58'];let idx=0;for(let k=0;k<5;k++){const N=[3,4,5,6,7][k],m=new T.MeshPhysicalMaterial({color:cs[k],roughness:.6,side:2,sheen:.7,sheenColor:'#ffd0d8'});for(let i=0;i<N;i++){const sz=.45+k*.24,o=M(petal(sz*1.25,sz*1.15,.9-k*.1,-.08-k*.05),m);o.rotation.set((Math.PI/2)*(.1+k*.17),0,0);const H=new T.Group;H.add(o);H.rotation.z=i/N*6.283+k*.9;H.position.z=-k*.08;G.add(H);idx++}}
+ shot('rose',G,520,520,3.6,es,.1,-.45)}
+// ketupat: a woven diamond with two tails
+if(on('ketupat')){const cn=document.createElement('canvas');cn.width=cn.height=512;const q=cn.getContext('2d');const cols=['#7fb04a','#c9d46a','#5e9a3c','#e0d98a'];for(let y=0;y<8;y++)for(let x=0;x<8;x++){q.fillStyle=cols[(x+y)%2?((x>>1)%2):2+((y>>1)%2)];q.fillRect(x*64,y*64,64,64);q.fillStyle='rgba(0,0,0,.18)';q.fillRect(x*64,y*64+58,64,6);q.fillRect(x*64+58,y*64,6,64);q.fillStyle='rgba(255,255,255,.18)';q.fillRect(x*64,y*64,64,5)}
+ const tx=new T.CanvasTexture(cn);tx.colorSpace=T.SRGBColorSpace;const G=new T.Group,b=M(new T.BoxGeometry(1.6,1.6,.9,1,1,1),new T.MeshPhysicalMaterial({map:tx,roughness:.62,sheen:.4}));b.rotation.z=Math.PI/4;G.add(b);
+ const tm=new T.MeshPhysicalMaterial({color:'#8fbf55',roughness:.6,side:2});for(const s of[-1,1]){const pts=[new T.Vector3(s*.1,1.1,0),new T.Vector3(s*.25,1.6,0),new T.Vector3(s*.15,2.1,.05)];const t=M(new T.TubeGeometry(new T.CatmullRomCurve3(pts),20,.07,8),tm);t.scale.set(1.8,1,.5);G.add(t)}
+ shot('ketupat',G,380,520,4.1,es,.35,.1,.3)}
+// graduation cap with a gold tassel
+if(on('gradcap')){const G=new T.Group,blk=new T.MeshPhysicalMaterial({color:'#1d2230',roughness:.55,clearcoat:.3,sheen:.5,sheenColor:'#667'});const bd=M(new T.BoxGeometry(2.6,.08,2.6),blk,0,.3,0);bd.rotation.y=Math.PI/4;G.add(bd);
+ G.add(M(new T.CylinderGeometry(.95,1.05,.75,48,1,true),new T.MeshPhysicalMaterial({color:'#1d2230',roughness:.6,side:2}),0,-.08,0));G.add(M(new T.SphereGeometry(.09,16,12),gold,0,.37,0));
+ const tp=[new T.Vector3(0,.36,0),new T.Vector3(.7,.36,.7),new T.Vector3(1.1,.2,1.1),new T.Vector3(1.15,-.35,1.15)];G.add(M(new T.TubeGeometry(new T.CatmullRomCurve3(tp),40,.03,8),gold));
+ for(let i=0;i<16;i++){const a=i/16*6.283;G.add(M(new T.CylinderGeometry(.02,.015,.55,6),gold,1.15+Math.cos(a)*.07,-.62,1.15+Math.sin(a)*.07))}G.add(M(new T.CylinderGeometry(.09,.07,.14,16),gold,1.15,-.35,1.15));
+ shot('gradcap',G,560,460,4.2,es,.0,.45,-.05)}
+// rolled diploma with a ribbon
+if(on('scroll')){const G=new T.Group,pp=new T.MeshPhysicalMaterial({color:'#f6ecd4',roughness:.75,sheen:.4});const c=M(new T.CylinderGeometry(.34,.34,3,48),pp);c.rotation.z=Math.PI/2;G.add(c);for(const s of[-1,1]){const e=M(new T.TorusGeometry(.22,.12,12,32),pp,s*1.5,0,0);e.rotation.y=Math.PI/2;G.add(e)}
+ const rb=new T.MeshPhysicalMaterial({color:'#b81d2f',roughness:.35,sheen:.8,clearcoat:.3});const band=M(new T.CylinderGeometry(.36,.36,.24,48),rb);band.rotation.z=Math.PI/2;G.add(band);for(const s of[-1,1]){const t=M(new T.BoxGeometry(.16,.9,.03),rb,s*.18,-.6,.32);t.rotation.z=s*.35;G.add(t)}G.add(M(new T.SphereGeometry(.16,20,14),rb,0,0,.34));
+ shot('scroll',G,620,320,3.25,es,.25,.25)}
+// two gold rings, one with a diamond
+if(on('rings')){const G=new T.Group,g2=gold.clone();g2.roughness=.16;const a=M(new T.TorusGeometry(.8,.13,32,96),g2,-.42,0,0),b=M(new T.TorusGeometry(.8,.13,32,96),g2,.42,-.05,0);a.rotation.set(.35,.5,0);b.rotation.set(-.2,-.45,.1);G.add(a,b);
+ const dm=new T.MeshPhysicalMaterial({color:'#ffffff',metalness:0,roughness:0,transmission:1,thickness:.6,ior:2.4,clearcoat:1,envMapIntensity:2.5,flatShading:true});const d=M(new T.OctahedronGeometry(.3,0),dm,-.42,.95,.15);d.scale.set(1,.8,1);G.add(d);G.add(M(new T.CylinderGeometry(.12,.08,.16,12),g2,-.42,.74,.12));
+ shot('rings',G,580,460,3.6,eg,0,.1)}
 window.ready=1</script>

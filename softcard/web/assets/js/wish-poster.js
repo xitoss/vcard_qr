@@ -152,6 +152,37 @@
         }
       });
     },
+    // A lattice of 8-point stars (a soft pattern behind festive Islamic designs), across the whole frame.
+    lattice: function (c, L, th) {
+      var col = res(L.c, th), g = L.size || 120;
+      c.save(); c.strokeStyle = col; c.globalAlpha = L.a; c.lineWidth = 1.6;
+      for (var y = Math.floor(Y0 / g) * g; y < Y1 + g; y += g) for (var x = 540 - Math.ceil((540 - X0) / g) * g; x < X1 + g; x += g) {
+        c.beginPath();
+        for (var k = 0; k < 16; k++) { var an = k * Math.PI / 8, r = k % 2 ? g * .2 : g * .34; c.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); }
+        c.closePath(); c.stroke();
+        c.beginPath(); c.moveTo(x + g * .34, y); c.lineTo(x + g * .66, y); c.moveTo(x, y + g * .34); c.lineTo(x, y + g * .66); c.stroke();
+      }
+      c.restore();
+    },
+    // A plum blossom branch reaching in from a corner of the frame ("tl" or "tr"), with 5-petal flowers.
+    blossom: function (c, L, th) {
+      var s = L.from === "tr" ? -1 : 1, x0 = s > 0 ? X0 - 20 : X1 + 20, y0 = Y0 + (L.y || 120), col = res(L.c, th), fl = res(L.f, th);
+      c.save(); c.translate(x0, y0); c.scale(s, 1); c.strokeStyle = col; c.lineCap = "round";
+      var pts = [];
+      (function branch(x, y, a, len, wd, d) {
+        var x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len, mx = (x + x2) / 2 + Math.sin(a) * len * .12, my = (y + y2) / 2 - Math.cos(a) * len * .12;
+        c.lineWidth = wd; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(mx, my, x2, y2); c.stroke();
+        pts.push([x2, y2]); if (d > 0 && R() > .2) pts.push([mx, my]);
+        if (d > 0) { branch(x2, y2, a + .35 + R() * .3, len * .72, wd * .62, d - 1); branch(x2, y2, a - .45 - R() * .3, len * .6, wd * .6, d - 1); }
+      })(0, 0, .28, L.len || 230, 14, 3);
+      pts.forEach(function (p, i) {
+        var r = 13 + R() * 9, cc = fl[i % fl.length];
+        c.fillStyle = cc;
+        for (var k = 0; k < 5; k++) { var an = k * TAU / 5 + i; c.beginPath(); c.arc(p[0] + Math.cos(an) * r * .6, p[1] + Math.sin(an) * r * .6, r * .55, 0, TAU); c.fill(); }
+        c.fillStyle = "#ffd76a"; c.beginPath(); c.arc(p[0], p[1], r * .22, 0, TAU); c.fill();
+      });
+      c.restore();
+    },
     // Paper grain: many tiny specks.
     grain: function (c, L, th) {
       c.fillStyle = res(L.c, th);
@@ -197,9 +228,22 @@
     for (var i = 0; i < L.n; i++) out.push({x: R(), y: R(), s: .6 + R() * .8, a: R() * 6, w: L.round ? 12 + R() * 12 : 8 + R() * 8, c: i, r: L.round});
     return out;
   }
+  // Lanterns and the like hanging on a cord from the top of the screen, swinging gently from where they hang.
+  // items: [name, x, y (the picture's middle), width, top (how far above the middle the cord meets it, of the height)]
+  function hang(c, L, t, th) {
+    L.items.forEach(function (it, i) {
+      var img = ART[res(it[0], th)]; if (!img || !img.width) return;
+      var x = pinX(it[1], L.pin), len = it[2] - Y0, w = it[3], h = w * img.height / img.width, a = Math.sin(t * .7 + i * 1.7) * L.hang;
+      c.save(); c.translate(x, Y0 - 4); c.rotate(a);
+      c.strokeStyle = res(L.cord || "@frame", th); c.lineWidth = 2.4; c.globalAlpha = .85;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, len - h * (it[4] == null ? .45 : it[4])); c.stroke(); c.globalAlpha = 1;
+      spr(c, img, 0, len, w, 0); c.restore();
+    });
+  }
   var FX = {
     sprites: {
       draw: function (c, L, st, t, th) {
+        if (L.hang) return hang(c, L, t, th);
         L.items.forEach(function (it, i) {
           var img = ART[res(it[0], th)], x0 = pinX(it[1], L.pin), x = x0, y = pinY(it[2], L.pin), w = it[3], rot = it[4] || 0, a = 1;
           if (L.bob) { y += Math.sin(t * L.bob[1] + i * 1.9) * L.bob[0]; rot += Math.sin(t * .6 + i) * (L.sway ? .05 : .03); }
@@ -326,6 +370,18 @@
           c.fillStyle = cols[p.c % cols.length]; c.beginPath(); c.moveTo(0, -p.w);
           c.bezierCurveTo(p.w * .8, -p.w * .5, p.w * .6, p.w * .6, 0, p.w * .8); c.bezierCurveTo(-p.w * .6, p.w * .6, -p.w * .8, -p.w * .5, 0, -p.w); c.fill();
           c.restore();
+        });
+      }
+    },
+    // Small pictures floating up from the bottom of the screen (hearts), swaying, keeping off the words.
+    float: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R(), y: R(), s: .6 + R() * .6, a: R() * 6, w: L.size[0] + R() * (L.size[1] - L.size[0]), k: i}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        var fw = X1 - X0, span = Y1 - Y0 + 160;
+        st.forEach(function (p) {
+          var y = Y1 + 80 - ((p.y * span + t * L.v * p.s) % span), x = X0 + p.x * fw + Math.sin(t * .8 * p.s + p.a) * 30, e = 1;
+          if (box && x > box[0] - p.w / 2 && x < box[1] + p.w / 2) { if (y > box[2] - p.w / 2 && y < box[3] + p.w / 2) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 80); }
+          spr(c, ART[res(L.items[p.k % L.items.length], th)], x, y, p.w, Math.sin(t * .9 * p.s + p.a) * .2, .9 * e * Math.min(1, (Y1 + 80 - y) / 200));
         });
       }
     },
@@ -593,9 +649,13 @@
       var c = pc.getContext("2d"), L = layout(c, d, v), bg = background(d, th, W);
       frame(CARD); render(c, d, th, v, 2.6, bg, L);
       var out = document.createElement("canvas"); out.width = 1200; out.height = 630;
-      var o = out.getContext("2d"), small = document.createElement("canvas"); small.width = 48; small.height = 60;
-      small.getContext("2d").drawImage(pc, 0, 0, 48, 60);
-      o.imageSmoothingQuality = "high"; o.drawImage(small, 0, -435, 1200, 1500);
+      var o = out.getContext("2d");
+      o.imageSmoothingQuality = "high";
+      if (typeof o.filter === "string") { o.filter = "blur(34px)"; o.drawImage(pc, -60, -495, 1320, 1650); o.filter = "none"; }
+      else {
+        var small = document.createElement("canvas"); small.width = 48; small.height = 60;
+        small.getContext("2d").drawImage(pc, 0, 0, 48, 60); o.drawImage(small, 0, -435, 1200, 1500);
+      }
       o.fillStyle = th.deep; o.globalAlpha = .35; o.fillRect(0, 0, 1200, 630); o.globalAlpha = 1;
       o.save(); o.shadowColor = "#00000066"; o.shadowBlur = 30; o.shadowOffsetY = 8; o.drawImage(pc, 348, 0, 504, 630); o.restore();
       var q = .88, url = out.toDataURL("image/jpeg", q);

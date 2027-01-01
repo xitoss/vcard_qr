@@ -84,7 +84,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "graduation": {
         "group": "milestones", "name": "Graduation", "words": "graduate degree convocation diploma school university",
         "symbol": "cap",
-        "designs": ["golden_frame", "balloons", "gift"],
+        "designs": ["graduation", "golden_frame", "balloons"],
         "greeting": "Congratulations, Graduate", "title": "A graduation wish",
         "messages": {"any": [
             "All those late nights paid off. Congratulations on your graduation. I'm so proud of you!",
@@ -173,7 +173,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "anniversary": {
         "group": "love", "name": "Wedding anniversary", "words": "anniversary married wedding years",
         "symbol": "heart", "number": "years",
-        "designs": ["golden_frame", "flowers", "night_sky"],
+        "designs": ["wedding", "golden_frame", "flowers"],
         "greeting": "Happy Anniversary", "greeting_number": "Happy {nth} Anniversary", "title": "An anniversary wish",
         "messages": {
             "any": ["Wishing you both another year of love, laughter and growing old together. Happy anniversary!",
@@ -187,7 +187,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "relationship_anniversary": {
         "group": "love", "name": "Our anniversary", "words": "together dating relationship love anniversary",
         "symbol": "heart", "number": "years",
-        "designs": ["night_sky", "golden_frame", "gift"],
+        "designs": ["valentine", "night_sky", "golden_frame"],
         "greeting": "Happy Anniversary", "greeting_number": "{years} Together", "title": "A wish for our anniversary",
         "messages": {"any": [
             "Another year of you and me. Thank you for every laugh, every hug and every ordinary day that felt special.",
@@ -198,7 +198,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "wedding_wishes": {
         "group": "love", "name": "Wedding wishes", "words": "wedding marriage newlyweds married congratulations nikah",
         "symbol": "rings",
-        "designs": ["golden_frame", "flowers", "gift"],
+        "designs": ["wedding", "flowers", "golden_frame"],
         "greeting": "Congratulations", "title": "A wedding wish",
         "messages": {"any": [
             "Wishing you a lifetime of love, patience and happiness together. Congratulations on your wedding!",
@@ -209,7 +209,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "engagement": {
         "group": "love", "name": "Engagement", "words": "engaged proposal ring engagement",
         "symbol": "rings",
-        "designs": ["flowers", "golden_frame", "gift"],
+        "designs": ["wedding", "flowers", "golden_frame"],
         "greeting": "Congratulations on Your Engagement", "title": "An engagement wish",
         "messages": {"any": [
             "What wonderful news! Wishing you both endless love as you start planning your future together.",
@@ -220,7 +220,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "valentines": {
         "group": "love", "name": "Valentine's Day", "words": "valentine love 14 february",
         "symbol": "heart",
-        "designs": ["flowers", "night_sky", "gift"],
+        "designs": ["valentine", "flowers", "night_sky"],
         "greeting": "Happy Valentine's Day", "title": "A Valentine's wish",
         "messages": {"any": [
             "You make my heart smile every day, not only today. Happy Valentine's Day.",
@@ -462,7 +462,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "hari_raya": {
         "group": "festivals_asia", "name": "Hari Raya Aidilfitri (Eid al-Fitr)", "words": "hari raya aidilfitri eid mubarak lebaran eid al fitr selamat",
         "symbol": "crescent",
-        "designs": ["golden_frame", "night_sky", "gift"],
+        "designs": ["raya", "golden_frame", "night_sky"],
         "greeting": "Selamat Hari Raya", "title": "A Hari Raya wish",
         "messages": {"any": [
             "Selamat Hari Raya Aidilfitri, maaf zahir dan batin. May this Raya bring you joy and togetherness.",
@@ -474,7 +474,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "hari_raya_haji": {
         "group": "festivals_asia", "name": "Hari Raya Haji (Eid al-Adha)", "words": "hari raya haji aidiladha eid al adha korban qurban bakrid",
         "symbol": "crescent",
-        "designs": ["golden_frame", "night_sky", "soft_paper"],
+        "designs": ["raya", "golden_frame", "soft_paper"],
         "greeting": "Selamat Hari Raya Aidiladha", "title": "A Hari Raya Haji wish",
         "messages": {"any": [
             "Selamat Hari Raya Aidiladha! May this day bring you peace, gratitude and togetherness.",
@@ -486,7 +486,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "ramadan": {
         "group": "festivals_asia", "name": "Ramadan Kareem", "words": "ramadan ramadhan puasa fasting kareem mubarak",
         "symbol": "crescent",
-        "designs": ["night_sky", "golden_frame", "soft_paper"],
+        "designs": ["crescent", "night_sky", "golden_frame"],
         "greeting": "Ramadan Kareem", "title": "A Ramadan wish",
         "messages": {"any": [
             "Ramadan Kareem! May this holy month bring you peace, patience and many blessings.",
@@ -497,7 +497,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "maal_hijrah": {
         "group": "festivals_asia", "name": "Maal Hijrah (Islamic New Year)", "words": "maal hijrah awal muharram islamic new year hijri",
         "symbol": "crescent",
-        "designs": ["night_sky", "golden_frame", "soft_paper"],
+        "designs": ["crescent", "night_sky", "golden_frame"],
         "greeting": "Salam Maal Hijrah", "title": "A Maal Hijrah wish",
         "messages": {"any": [
             "Salam Maal Hijrah! May the new year bring you peace, health and blessings.",
@@ -509,7 +509,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "jumma_mubarak": {
         "group": "festivals_asia", "name": "Jumma Mubarak", "words": "jumma jummah friday mubarak",
         "symbol": "crescent",
-        "designs": ["night_sky", "golden_frame", "soft_paper"],
+        "designs": ["crescent", "night_sky", "soft_paper"],
         "greeting": "Jumma Mubarak", "title": "A Jumma Mubarak wish",
         "messages": {"any": [
             "Jumma Mubarak! May this blessed Friday bring you peace and happiness.",
@@ -520,7 +520,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "chinese_new_year": {
         "group": "festivals_asia", "name": "Chinese New Year", "words": "chinese new year cny gong xi fa cai kong hei imlek spring festival",
         "symbol": "orange",
-        "designs": ["gift", "golden_frame", "balloons"],
+        "designs": ["cny", "gift", "golden_frame"],
         "greeting": "Gong Xi Fa Cai", "title": "A Chinese New Year wish",
         "messages": {"any": [
             "Gong Xi Fa Cai! Wishing you good health, happiness and prosperity in the new year.",
@@ -760,7 +760,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "lunar_new_year": {
         "group": "festivals_world", "name": "Lunar New Year", "words": "lunar new year seollal tet spring festival",
         "symbol": "lantern",
-        "designs": ["gift", "golden_frame", "night_sky"],
+        "designs": ["cny", "gift", "golden_frame"],
         "greeting": "Happy Lunar New Year", "title": "A Lunar New Year wish",
         "messages": {"any": [
             "Happy Lunar New Year! Wishing you health, happiness and good fortune.",
