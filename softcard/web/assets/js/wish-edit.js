@@ -1,7 +1,7 @@
 /*
  * Softcard - the wish card creator (/dashboard/wishes/new and /dashboard/wishes/<code>): choose the occasion, a
  * design and its colours, and write the words, with a moving preview drawn by js/wish-poster.js. Saving sends the
- * details, then the link preview picture (made from the same drawing, with the greeting only). Once it's made, the
+ * details, then the link preview picture (the same drawing, the whole card). Once it's made, the
  * card can be shared as a link or as a picture (PNG).
  */
 (function () {
