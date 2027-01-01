@@ -592,7 +592,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "onam": {
         "group": "festivals_asia", "name": "Onam", "words": "onam kerala thiruvonam pookalam",
         "symbol": "flower",
-        "designs": ["flowers", "golden_frame", "gift"],
+        "designs": ["onam", "flowers", "golden_frame"],
         "greeting": "Happy Onam", "title": "An Onam wish",
         "messages": {"any": [
             "Happy Onam! May this festival bring you prosperity, joy and a table full of good food.",
@@ -772,7 +772,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "thanksgiving": {
         "group": "festivals_world", "name": "Thanksgiving", "words": "thanksgiving grateful thankful turkey",
         "symbol": "leaf",
-        "designs": ["golden_frame", "soft_paper", "gift"],
+        "designs": ["autumn", "golden_frame", "soft_paper"],
         "greeting": "Happy Thanksgiving", "title": "A Thanksgiving wish",
         "messages": {"any": [
             "Happy Thanksgiving! I'm so grateful for you.",
@@ -938,7 +938,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "welcome_team": {
         "group": "work", "name": "Welcome to the team", "words": "welcome new joiner onboarding team",
         "symbol": "star",
-        "designs": ["balloons", "gift", "golden_frame"],
+        "designs": ["welcome", "balloons", "golden_frame"],
         "greeting": "Welcome to the Team", "title": "A welcome wish",
         "messages": {"any": [
             "We're so happy to have you with us. Don't hesitate to ask anything. We're here to help!",
@@ -960,7 +960,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "seasons_greetings": {
         "group": "work", "name": "Season's greetings", "words": "seasons greetings business holidays year end clients",
         "symbol": "gift",
-        "designs": ["golden_frame", "night_sky", "gift"],
+        "designs": ["holidays", "golden_frame", "night_sky"],
         "greeting": "Season's Greetings", "title": "Season's greetings",
         "messages": {"any": [
             "Season's greetings! Thank you for a wonderful year together. Wishing you joy and success in the new one.",
@@ -971,7 +971,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "happy_holidays": {
         "group": "work", "name": "Happy holidays", "words": "happy holidays holiday season break",
         "symbol": "star",
-        "designs": ["night_sky", "gift", "golden_frame"],
+        "designs": ["holidays", "night_sky", "gift"],
         "greeting": "Happy Holidays", "title": "A holiday wish",
         "messages": {"any": [
             "Happy holidays! Wishing you a restful break and a great year ahead.",
@@ -1005,7 +1005,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "wish": {
         "group": "other", "name": "A wish", "words": "other custom anything greeting card",
         "symbol": "star",
-        "designs": ["night_sky", "flowers", "soft_paper"],
+        "designs": ["dandelion", "night_sky", "flowers"],
         "greeting": "Warm Wishes", "title": "A wish",
         "messages": {"any": [
             "Just a little note to say I'm thinking of you, and wishing you a wonderful day.",
