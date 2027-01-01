@@ -451,7 +451,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "thaipusam": {
         "group": "festivals_asia", "name": "Thaipusam", "words": "thaipusam kavadi tamil",
         "symbol": "feather",
-        "designs": ["golden_frame", "soft_paper", "night_sky"],
+        "designs": ["thaipusam", "golden_frame", "soft_paper"],
         "greeting": "Happy Thaipusam", "title": "A Thaipusam wish",
         "messages": {"any": [
             "Wishing you strength, peace and blessings this Thaipusam.",
@@ -651,7 +651,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "ugadi": {
         "group": "festivals_asia", "name": "Ugadi / Gudi Padwa", "words": "ugadi gudi padwa telugu kannada marathi new year",
         "symbol": "sprout",
-        "designs": ["golden_frame", "flowers", "gift"],
+        "designs": ["ugadi", "flowers", "golden_frame"],
         "greeting": "Happy Ugadi", "title": "An Ugadi wish",
         "messages": {"any": [
             "Happy Ugadi! May the new year bring you sweetness, health and prosperity.",
@@ -675,7 +675,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "puthandu": {
         "group": "festivals_asia", "name": "Tamil New Year (Puthandu)", "words": "puthandu tamil new year varusha pirappu",
         "symbol": "sun",
-        "designs": ["golden_frame", "flowers", "gift"],
+        "designs": ["puthandu", "golden_frame", "flowers"],
         "greeting": "Puthandu Vazhthukal", "title": "A Tamil New Year wish",
         "messages": {"any": [
             "Happy Tamil New Year! May this year bring you health, wealth and happiness.",
@@ -724,7 +724,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "hanukkah": {
         "group": "festivals_world", "name": "Hanukkah", "words": "hanukkah chanukah festival of lights menorah",
         "symbol": "menorah",
-        "designs": ["night_sky", "golden_frame", "gift"],
+        "designs": ["hanukkah", "night_sky", "golden_frame"],
         "greeting": "Happy Hanukkah", "title": "A Hanukkah wish",
         "messages": {"any": [
             "Happy Hanukkah! May the lights of the menorah fill your home with warmth and joy.",
@@ -736,7 +736,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "rosh_hashanah": {
         "group": "festivals_world", "name": "Rosh Hashanah", "words": "rosh hashanah jewish new year shana tova",
         "symbol": "apple",
-        "designs": ["golden_frame", "soft_paper", "gift"],
+        "designs": ["roshhashanah", "golden_frame", "soft_paper"],
         "greeting": "Shana Tova", "title": "A Rosh Hashanah wish",
         "messages": {"any": [
             "Shana Tova! Wishing you a sweet new year full of health and happiness.",
@@ -820,7 +820,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "independence_day": {
         "group": "days", "name": "Independence Day", "words": "independence day national day freedom country",
         "symbol": "flag",
-        "designs": ["golden_frame", "balloons", "night_sky"],
+        "designs": ["independence", "golden_frame", "balloons"],
         "greeting": "Happy Independence Day", "title": "An Independence Day wish",
         "messages": {"any": [
             "Happy Independence Day! Proud to celebrate our country with you.",
