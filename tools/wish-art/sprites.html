@@ -96,4 +96,59 @@ if(on('scroll')){const G=new T.Group,pp=new T.MeshPhysicalMaterial({color:'#f6ec
 if(on('rings')){const G=new T.Group,g2=gold.clone();g2.roughness=.16;const a=M(new T.TorusGeometry(.8,.13,32,96),g2,-.42,0,0),b=M(new T.TorusGeometry(.8,.13,32,96),g2,.42,-.05,0);a.rotation.set(.35,.5,0);b.rotation.set(-.2,-.45,.1);G.add(a,b);
  const dm=new T.MeshPhysicalMaterial({color:'#ffffff',metalness:0,roughness:0,transmission:1,thickness:.6,ior:2.4,clearcoat:1,envMapIntensity:2.5,flatShading:true});const d=M(new T.OctahedronGeometry(.3,0),dm,-.42,.95,.15);d.scale.set(1,.8,1);G.add(d);G.add(M(new T.CylinderGeometry(.12,.08,.16,12),g2,-.42,.74,.12));
  shot('rings',G,580,460,3.6,eg,0,.1)}
+
+// ---- P3 group 2 ----
+const SC=(o,x,y,z)=>(o.scale.set(x,y,z),o);
+flower('marigold',['#f57c00','#ef6c00','#e65100','#d84315','#bf360c'],'#8d2a00');
+// clay diya with a wick in the middle
+if(on('diya')){const G=new T.Group,clay=new T.MeshPhysicalMaterial({color:'#b8532a',roughness:.7,sheen:.3});const p=[[0,-.42],[.5,-.4],[.95,-.22],[1.18,.08],[1.2,.2],[1.1,.2],[.9,-.02],[.5,-.14],[0,-.16]].map(a=>new T.Vector2(...a));const b=M(new T.LatheGeometry(p,80),clay);b.scale.set(1,1,.82);G.add(b);
+ const sp=M(new T.ConeGeometry(.32,.8,32,1,true),new T.MeshPhysicalMaterial({color:'#b8532a',roughness:.7,side:2}),1.25,.12,0);sp.rotation.z=Math.PI/2+.35;sp.scale.set(1,1,.5);G.add(sp);
+ G.add(SC(M(new T.CylinderGeometry(.92,.92,.03,60),new T.MeshPhysicalMaterial({color:'#e8a83a',roughness:.2,clearcoat:1}),0,.0,0),1,1,.8));
+ for(let i=0;i<28;i++){const a=i/28*6.283;G.add(M(new T.SphereGeometry(.045,10,8),gold,Math.cos(a)*1.14,.2,Math.sin(a)*1.14*.82))}for(let i=0;i<20;i++){const a=i/20*6.283;G.add(M(new T.SphereGeometry(.06,10,8),new T.MeshStandardMaterial({color:i%2?'#f2d16b':'#fff3d0'}),Math.cos(a)*.8,-.3,Math.sin(a)*.8*.82+.02))}
+ G.add(M(new T.CylinderGeometry(.03,.04,.28,8),new T.MeshStandardMaterial({color:'#3a2a1a'}),0,.13,0));
+ shot('diya',G,420,260,3.0,eg,0,.42,.0)}
+// Christmas tree with baubles and a star
+if(on('tree')){const G=new T.Group,gm=new T.MeshPhysicalMaterial({color:'#0c4a26',roughness:.6,sheen:.5,sheenColor:'#8fe0a0',flatShading:true});[[1.5,1.5,-1.1],[1.2,1.3,-.2],[.85,1.1,.6],[.5,.8,1.25]].forEach(([r0,h,y])=>G.add(M(new T.ConeGeometry(r0,h,14,3),gm,0,y,0)));
+ G.add(M(new T.CylinderGeometry(.22,.26,.6,16),new T.MeshStandardMaterial({color:'#6b3e22',roughness:.8}),0,-2.0,0));
+ const bc=['#d8232a','#ffd27e','#2a6fd8','#f2f2f2','#c02bd8'];for(let i=0;i<34;i++){const y=-1.7+R()*3.1,rr=(1.55-(y+1.8)*.42)*.82,a=R()*3.1-1.55;if(rr<.15)continue;const m=bc[i%5]=='#ffd27e'?gold:new T.MeshPhysicalMaterial({color:bc[i%5],roughness:.15,clearcoat:1});G.add(M(new T.SphereGeometry(.09+R()*.05,18,14),m,Math.sin(a)*rr,y,Math.cos(a)*rr))}
+ const gz=[];for(let i=0;i<=140;i++){const u=i/140,y=-1.6+u*3.0,rr=(1.5-(y+1.8)*.42)*.9;gz.push(new T.Vector3(Math.sin(u*22)*rr,y,Math.cos(u*22)*rr))}G.add(M(new T.TubeGeometry(new T.CatmullRomCurve3(gz),400,.025,6),gold));
+ const st=new T.Shape;for(let i=0;i<10;i++){const t=i*Math.PI/5+Math.PI/2,k=i%2?.42:1;st[i?'lineTo':'moveTo'](Math.cos(t)*k*.38,Math.sin(t)*k*.38)}G.add(M(new T.ExtrudeGeometry(st,{depth:.02,bevelEnabled:true,bevelThickness:.08,bevelSize:.06,bevelOffset:-.06,bevelSegments:3}),gold,0,1.95,0));
+ shot('tree',G,480,640,5.0,eg,0,.08,-.1)}
+// baubles
+for(const[k,c]of[['bauble','#c8102e'],['bauble2','#1f8f5a']]){if(!on(k))continue;const G=new T.Group;G.add(M(new T.SphereGeometry(.8,48,36),new T.MeshPhysicalMaterial({color:c,roughness:.12,clearcoat:1,clearcoatRoughness:.05,metalness:.2})));G.add(M(new T.CylinderGeometry(.22,.22,.24,24),gold,0,.86,0));G.add(M(new T.TorusGeometry(.12,.03,10,24),gold,0,1.05,0));
+ for(let i=0;i<3;i++)G.add(M(new T.TorusGeometry(.8*Math.cos((i-1)*.35)+.005,.03,8,64),gold,0,Math.sin((i-1)*.35)*.8,0).rotateX(Math.PI/2));shot(k,G,260,320,2.6,eg,0,.1,.12)}
+// teddy bear
+if(on('teddy')){const G=new T.Group,fur=new T.MeshPhysicalMaterial({color:'#c98f5a',roughness:.85,sheen:1,sheenColor:'#ffe0b8',sheenRoughness:.6}),lt=new T.MeshPhysicalMaterial({color:'#f0d0a8',roughness:.85,sheen:1}),dk=new T.MeshPhysicalMaterial({color:'#2a1a12',roughness:.3,clearcoat:1});
+ G.add(SC(M(new T.SphereGeometry(.95,40,30),fur,0,-.55,0),1,1.08,.9));G.add(SC(M(new T.SphereGeometry(.55,30,20),lt,0,-.5,.52),1,1.1,.5));G.add(M(new T.SphereGeometry(.72,40,30),fur,0,.75,0));
+ for(const s of[-1,1]){G.add(M(new T.SphereGeometry(.26,24,16),fur,s*.55,1.3,-.05));G.add(SC(M(new T.SphereGeometry(.14,20,14),lt,s*.55,1.3,.1),1,1,.5));G.add(SC(M(new T.SphereGeometry(.3,24,16),fur,s*.95,-.35,.25),1,1.3,1));G.add(SC(M(new T.SphereGeometry(.36,24,16),fur,s*.5,-1.45,.35),1,.9,1.3));G.add(SC(M(new T.SphereGeometry(.2,20,14),lt,s*.5,-1.45,.78),1,1,.4));G.add(M(new T.SphereGeometry(.07,14,10),dk,s*.25,.85,.62))}
+ G.add(SC(M(new T.SphereGeometry(.3,24,16),lt,0,.58,.58),1.1,.85,.7));G.add(SC(M(new T.SphereGeometry(.09,16,12),dk,0,.68,.8),1.3,1,1));
+ const bw=new T.MeshPhysicalMaterial({color:'#ff8fb1',roughness:.35,sheen:.8});for(const s of[-1,1]){const l=M(new T.ConeGeometry(.2,.36,20),bw,s*.2,.18,.6);l.rotation.z=s*Math.PI/2;G.add(l)}G.add(M(new T.SphereGeometry(.09,14,10),bw,0,.18,.64));
+ shot('teddy',G,440,500,3.8,es,-.15,.05,-.1)}
+// bouquet wrap: a paper cone with a bow
+if(on('wrap')){const G=new T.Group,pp=new T.MeshPhysicalMaterial({color:'#f3d9c4',roughness:.8,side:2,sheen:.5});const c=M(new T.ConeGeometry(1,2.4,6,1,true),pp);c.rotation.x=Math.PI;G.add(c);const c2=M(new T.ConeGeometry(1.08,2.2,6,1,true),new T.MeshPhysicalMaterial({color:'#e8a9b8',roughness:.8,side:2}),0,.08,-.08);c2.rotation.set(Math.PI,.5,0);G.add(c2);
+ const rb=new T.MeshPhysicalMaterial({color:'#c8234a',roughness:.3,sheen:.8,clearcoat:.4});G.add(M(new T.TorusGeometry(.33,.06,12,40),rb,0,-.35,0).rotateX(Math.PI/2));for(const s of[-1,1]){const l=M(new T.TorusGeometry(.2,.07,12,32),rb,s*.24,-.32,.32);l.scale.set(1,.6,.5);G.add(l);const t=M(new T.BoxGeometry(.1,.6,.02),rb,s*.12,-.7,.34);t.rotation.z=s*.3;G.add(t)}
+ shot('wrap',G,420,540,3.5,es,0,.12)}
+// trophy
+if(on('trophy')){const G=new T.Group,g2=gold.clone();g2.roughness=.18;G.add(M(new T.LatheGeometry([[0,-.3],[.6,-.3],[.62,.9],[.7,1.25],[.66,1.3],[0,1.3]].map(a=>new T.Vector2(...a)).reverse().reverse(),64),g2).translateY(0));
+ const cup=[];for(let i=0;i<=20;i++){const t=i/20;cup.push(new T.Vector2(.05+Math.sin(t*1.5)*.85,t*1.3))}const cm=M(new T.LatheGeometry(cup,64),g2,0,.15,0);G.add(cm);G.remove(G.children[0]);
+ G.add(M(new T.CylinderGeometry(.12,.18,.6,24),g2,0,-.18,0));G.add(M(new T.CylinderGeometry(.45,.55,.18,32),g2,0,-.52,0));G.add(M(new T.BoxGeometry(1.2,.45,.9),new T.MeshPhysicalMaterial({color:'#2a2a3a',roughness:.35,clearcoat:.6}),0,-.84,0));
+ for(const s of[-1,1]){const h=M(new T.TorusGeometry(.32,.06,12,32,Math.PI*1.2),g2,s*.88,.95,0);h.rotation.z=s>0?-Math.PI*.6:Math.PI*1.6;G.add(h)}
+ const st=new T.Shape;for(let i=0;i<10;i++){const t=i*Math.PI/5+Math.PI/2,k=i%2?.42:1;st[i?'lineTo':'moveTo'](Math.cos(t)*k*.28,Math.sin(t)*k*.28)}G.add(M(new T.ExtrudeGeometry(st,{depth:.02,bevelEnabled:true,bevelThickness:.05,bevelSize:.04,bevelOffset:-.04,bevelSegments:2}),new T.MeshPhysicalMaterial({color:'#fff3d0',metalness:1,roughness:.15}),0,.8,.8));
+ shot('trophy',G,440,560,3.9,eg,.2,.08,.15)}
+// necktie
+if(on('tie')){const cn=document.createElement('canvas');cn.width=cn.height=256;const q=cn.getContext('2d');q.fillStyle='#1f3a7a';q.fillRect(0,0,256,256);q.strokeStyle='#ffd27e';q.lineWidth=10;for(let i=-256;i<512;i+=48){q.beginPath();q.moveTo(i,0);q.lineTo(i+256,256);q.stroke()}const tx=new T.CanvasTexture(cn);tx.colorSpace=T.SRGBColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(.8,.8);
+ const sh=new T.Shape;sh.moveTo(-.18,1.6);sh.lineTo(.18,1.6);sh.lineTo(.12,1.25);sh.lineTo(.42,-1.2);sh.lineTo(0,-1.7);sh.lineTo(-.42,-1.2);sh.lineTo(-.12,1.25);sh.closePath();const g=new T.ExtrudeGeometry(sh,{depth:.05,bevelEnabled:true,bevelThickness:.06,bevelSize:.05,bevelSegments:4});
+ const mt=new T.MeshPhysicalMaterial({map:tx,roughness:.35,sheen:.8,clearcoat:.3});const G=new T.Group;G.add(M(g,mt));const kn=new T.Shape;kn.moveTo(-.3,1.95);kn.lineTo(.3,1.95);kn.lineTo(.18,1.5);kn.lineTo(-.18,1.5);kn.closePath();G.add(M(new T.ExtrudeGeometry(kn,{depth:.12,bevelEnabled:true,bevelThickness:.06,bevelSize:.05,bevelSegments:4}),mt,0,0,.04));
+ shot('tie',G,240,560,4.2,es,.25,0,.1)}
+// teacup on a saucer
+if(on('cup')){const G=new T.Group,pc=new T.MeshPhysicalMaterial({color:'#fbf7f0',roughness:.2,clearcoat:1,sheen:.2});const p=[];for(let i=0;i<=24;i++){const t=i/24;p.push(new T.Vector2(.5+Math.sin(t*1.45)*.55,t*1.0))}p.push(new T.Vector2(1.0,1.0),new T.Vector2(.95,1.0));for(let i=24;i>=0;i--){const t=i/24;p.push(new T.Vector2(Math.max(.01,.45+Math.sin(t*1.45)*.52),t*.98+.02))}
+ G.add(M(new T.LatheGeometry(p,72),pc));G.add(M(new T.TorusGeometry(1.0,.025,10,72),gold,0,1.0,0).rotateX(Math.PI/2));G.add(M(new T.CylinderGeometry(.93,.93,.02,60),new T.MeshPhysicalMaterial({color:'#a8642a',roughness:.15,clearcoat:1}),0,.85,0));
+ const h=M(new T.TorusGeometry(.3,.07,14,32,Math.PI*1.3),pc,1.02,.55,0);h.rotation.z=-Math.PI*.65;G.add(h);G.add(M(new T.CylinderGeometry(1.7,1.3,.1,72),pc,0,-.03,0));G.add(M(new T.TorusGeometry(1.7,.02,10,72),gold,0,.02,0).rotateX(Math.PI/2));
+ shot('cup',G,520,380,4.0,es,0,.5,.35)}
+// tulips in a vase
+if(on('vase')){const G=new T.Group,vm=new T.MeshPhysicalMaterial({color:'#8fb9c9',roughness:.25,clearcoat:1,sheen:.3});G.add(M(new T.LatheGeometry([[0,-1.6],[.55,-1.6],[.75,-1.0],[.6,-.3],[.35,0],[.42,.15],[0,.15]].map(a=>new T.Vector2(...a)),64),vm));
+ const sm=new T.MeshStandardMaterial({color:'#4c7a3a',roughness:.6});[[['#f06292',-.35,1.5,-.25],['#ffb74d',0,1.85,0],['#e57373',.38,1.45,.25],['#fff1e6',.1,1.25,-.5]]][0].forEach(([c,x,y,r])=>{const pts=[new T.Vector3(0,0,0),new T.Vector3(x*.4,y*.5,0),new T.Vector3(x,y,0)];G.add(M(new T.TubeGeometry(new T.CatmullRomCurve3(pts),20,.035,8),sm));
+  const tm=new T.MeshPhysicalMaterial({color:c,roughness:.45,sheen:.8,side:2});const hd=new T.Group;for(let i=0;i<3;i++){const pt=M(petal(.55,.62,.9,.05),tm);pt.rotation.set(-.15,0,0);const H=new T.Group;H.add(pt);H.rotation.y=i/3*6.283;hd.add(H)}hd.position.set(x,y-.05,0);hd.rotation.z=-x*.4;G.add(hd);
+  const lf=M(petal(.35,1.1,.4,.1),new T.MeshPhysicalMaterial({color:'#5a8f45',roughness:.5,side:2}),x*.3,y*.2,.05);lf.rotation.z=-x*1.6-.3;G.add(lf)});
+ shot('vase',G,380,640,4.6,es,0,.08,.25)}
 window.ready=1</script>

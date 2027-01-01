@@ -232,7 +232,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "mothers_day": {
         "group": "love", "name": "Mother's Day", "words": "mother mum mom mama ibu amma mothers day",
         "symbol": "flower",
-        "designs": ["flowers", "gift", "golden_frame"],
+        "designs": ["bouquet", "flowers", "gift"],
         "greeting": "Happy Mother's Day", "title": "A Mother's Day wish",
         "messages": {"any": [
             "Thank you for your endless love, your strength and every sacrifice you made for us. Happy Mother's Day.",
@@ -244,7 +244,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "new_baby": {
         "group": "love", "name": "New baby", "words": "new baby born newborn arrival birth congratulations",
         "symbol": "rattle",
-        "designs": ["soft_paper", "balloons", "flowers"],
+        "designs": ["baby", "soft_paper", "balloons"],
         "greeting": "Welcome, Little One", "title": "A new baby wish",
         "messages": {"any": [
             "Congratulations on your beautiful new baby! Wishing your family endless love and lots of sleep.",
@@ -255,7 +255,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "baby_shower": {
         "group": "love", "name": "Baby shower", "words": "baby shower expecting pregnancy mum to be",
         "symbol": "rattle",
-        "designs": ["balloons", "soft_paper", "gift"],
+        "designs": ["baby", "balloons", "gift"],
         "greeting": "Happy Baby Shower", "title": "A baby shower wish",
         "messages": {"any": [
             "Wishing you a happy, healthy pregnancy and a beautiful arrival. You'll be amazing parents!",
@@ -266,7 +266,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "fathers_day": {
         "group": "love", "name": "Father's Day", "words": "father dad papa abah ayah abba fathers day",
         "symbol": "trophy",
-        "designs": ["golden_frame", "gift", "night_sky"],
+        "designs": ["tie", "golden_frame", "gift"],
         "greeting": "Happy Father's Day", "title": "A Father's Day wish",
         "messages": {"any": [
             "Thank you for your strength, your patience and your love. Happy Father's Day!",
@@ -278,7 +278,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "grandparents_day": {
         "group": "love", "name": "Grandparents' Day", "words": "grandparents grandma grandpa nenek atuk nani dadi",
         "symbol": "heart",
-        "designs": ["flowers", "golden_frame", "soft_paper"],
+        "designs": ["bouquet", "flowers", "golden_frame"],
         "greeting": "Happy Grandparents' Day", "title": "A Grandparents' Day wish",
         "messages": {"any": [
             "Thank you for your stories, your hugs and all your love. Happy Grandparents' Day!",
@@ -313,7 +313,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "get_well": {
         "group": "kindness", "name": "Get well soon", "words": "get well sick hospital recover recovery health",
         "symbol": "bandage", "serious": True,
-        "designs": ["soft_paper", "flowers", "night_sky"],
+        "designs": ["tea", "soft_paper", "flowers"],
         "greeting": "Get Well Soon", "title": "A get well wish",
         "messages": {"any": [
             "Sending you warm wishes for a quick and easy recovery. Take all the rest you need.",
@@ -324,7 +324,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "thinking_of_you": {
         "group": "kindness", "name": "Thinking of you", "words": "thinking of you care support hug",
         "symbol": "envelope", "serious": True,
-        "designs": ["soft_paper", "night_sky", "flowers"],
+        "designs": ["tea", "soft_paper", "night_sky"],
         "greeting": "Thinking of You", "title": "A note to say I'm thinking of you",
         "messages": {"any": [
             "Just wanted you to know I'm thinking of you, and I'm here whenever you need me.",
@@ -403,7 +403,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "deepavali": {
         "group": "festivals_asia", "name": "Deepavali", "words": "diwali deepavali festival of lights diya",
         "symbol": "diya",
-        "designs": ["golden_frame", "night_sky", "gift"],
+        "designs": ["deepavali", "golden_frame", "night_sky"],
         "greeting": "Happy Deepavali", "title": "A Deepavali wish",
         "messages": {"any": [
             "May the light of the diyas fill your home with joy, peace and prosperity. Happy Deepavali!",
@@ -532,7 +532,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "christmas": {
         "group": "festivals_asia", "name": "Christmas", "words": "christmas xmas merry christmas holidays",
         "symbol": "tree",
-        "designs": ["night_sky", "gift", "golden_frame"],
+        "designs": ["christmas", "night_sky", "gift"],
         "greeting": "Merry Christmas", "title": "A Christmas wish",
         "messages": {"any": [
             "Merry Christmas! Wishing you a season full of warmth, love and joy.",
@@ -843,7 +843,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "womens_day": {
         "group": "days", "name": "Women's Day", "words": "womens day international women 8 march",
         "symbol": "flower",
-        "designs": ["flowers", "golden_frame", "gift"],
+        "designs": ["bouquet", "flowers", "golden_frame"],
         "greeting": "Happy Women's Day", "title": "A Women's Day wish",
         "messages": {"any": [
             "Happy Women's Day! Thank you for your strength, kindness and everything you do.",
@@ -855,7 +855,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "mens_day": {
         "group": "days", "name": "Men's Day", "words": "mens day international men 19 november",
         "symbol": "star",
-        "designs": ["golden_frame", "gift", "night_sky"],
+        "designs": ["tie", "golden_frame", "gift"],
         "greeting": "Happy Men's Day", "title": "A Men's Day wish",
         "messages": {"any": [
             "Happy Men's Day! Thank you for your care, your strength and your support.",
@@ -914,7 +914,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "bosses_day": {
         "group": "days", "name": "Boss's Day", "words": "boss day manager thank you",
         "symbol": "trophy",
-        "designs": ["golden_frame", "gift", "soft_paper"],
+        "designs": ["tie", "golden_frame", "soft_paper"],
         "greeting": "Happy Boss's Day", "title": "A Boss's Day wish",
         "messages": {"any": [
             "Happy Boss's Day! Thank you for your guidance and support.",
@@ -1016,7 +1016,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "good_morning": {
         "group": "other", "name": "Good morning", "words": "good morning selamat pagi morning",
         "symbol": "sun",
-        "designs": ["soft_paper", "flowers", "balloons"],
+        "designs": ["tea", "soft_paper", "flowers"],
         "greeting": "Good Morning", "title": "A good morning wish",
         "messages": {"any": [
             "Good morning! I hope today is kind to you.",

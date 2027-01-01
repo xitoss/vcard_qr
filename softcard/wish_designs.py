@@ -279,6 +279,188 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
         "text": {"title": {"f": "vibes", "s": 124, "y": 590, "w": 720},
                  "body": {"f": "cormorant", "s": 44, "w": 640, "h": 250, "y": 680}, "from": {"y": 990}},
     },
+    # ------------------------------------------------------------------ special: Deepavali
+    "deepavali": {
+        "name": "Diyas and rangoli", "special": True, "calm": False,
+        "art": ["diya", "marigold"],
+        "themes": [
+            {"name": "Indigo night", "bg": ["#120a2e", "#2a1660", "#3d1f7a", "#1c0f45"], "deep": "#0c0620", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff3e0", "accent": "#f6d08c", "frame": "#e9c27a",
+             "rangoli": ["#ff6f3c", "#ffd23f", "#e83f8f", "#3bc1a8", "#ffffff"]},
+            {"name": "Maroon", "bg": ["#2a0508", "#5c0c16", "#7a1620", "#3d070d"], "deep": "#1c0305", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1e6", "accent": "#f6d08c", "frame": "#e9c27a",
+             "rangoli": ["#ffb300", "#ff5e3a", "#ffe082", "#2bb3a3", "#ffffff"]},
+            {"name": "Peacock", "bg": ["#031f26", "#07404d", "#0b5a66", "#052c36"], "deep": "#02161b", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#effcff", "accent": "#f6d08c", "frame": "#e9c27a",
+             "rangoli": ["#ff6f3c", "#ffd23f", "#8e44ad", "#e83f8f", "#ffffff"]},
+            {"name": "Marigold", "bg": ["#fff8ea", "#ffe9c2", "#ffd98f"], "deep": "#e8a94a", "glow": "#ffffff",
+             "title": "#a3261c", "ink": "#4a2210", "accent": "#b5451c", "frame": "#d08a2a",
+             "rangoli": ["#e83f3f", "#ff9f1c", "#8e44ad", "#1f9e89", "#ffffff"]},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 1160, "r": 560, "c": "@glow", "a": .35},
+            {"t": "bokeh", "c": ["#ffc56e", "#ff8f6b", "#ffe3ae"], "y0": 0, "n": 24, "k": .9},
+            {"t": "rangoli", "x": 540, "y": 1215, "r": 330, "rings": 4, "squash": .36, "c": "@rangoli"},
+        ],
+        "fx": [
+            {"t": "sprites", "hang": .04, "pin": "x", "cord": "@frame", "items": [["marigold", 70, 300, 135, .5], ["marigold", 185, 230, 120, .5], ["marigold", 300, 180, 111, .5], ["marigold", 420, 140, 105, .5], ["marigold", 660, 140, 105, .5], ["marigold", 780, 180, 111, .5], ["marigold", 895, 230, 120, .5], ["marigold", 1010, 300, 135, .5]]},
+            {"t": "sprites", "items": [["diya", 280, 1170, 270], ["diya", 410, 1225, 285], ["diya", 540, 1250, 300], ["diya", 670, 1225, 285], ["diya", 800, 1170, 270]]},
+            {"t": "flames", "at": [[280, 1155], [410, 1209], [540, 1234], [670, 1209], [800, 1155]], "c": "#ffb347"},
+            {"t": "sparkles", "n": 14, "box": [100, 300, 980, 1100], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 128, "y": 600, "w": 800, "shadow": True, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 680, "h": 250, "y": 690}, "from": {"y": 1010}},
+    },
+    # ------------------------------------------------------------------ special: Christmas
+    "christmas": {
+        "name": "Tree and snow", "special": True, "calm": False,
+        "art": ["tree", "bauble", "bauble2", "gift", "gift2"],
+        "themes": [
+            {"name": "Winter night", "bg": ["#061226", "#0f2548", "#1b3a66", "#0c1d3a"], "deep": "#050e1e", "glow": "#ffe8b0",
+             "title": "#ffffff", "ink": "#eef4ff", "accent": "#ffd27e", "frame": "#ffd27e", "snow": "#ffffff", "ground": "#e9f1fb"},
+            {"name": "Holly red", "bg": ["#5a0a12", "#8e1420", "#a81c28", "#6e0d18"], "deep": "#3d060c", "glow": "#ffe8b0",
+             "title": "#ffffff", "ink": "#fff4f0", "accent": "#ffd27e", "frame": "#ffd27e", "snow": "#ffffff", "ground": "#f7f2ea"},
+            {"name": "Pine", "bg": ["#04231a", "#0a3d2e", "#125242", "#072e22"], "deep": "#021a13", "glow": "#ffe8b0",
+             "title": "#ffffff", "ink": "#effff8", "accent": "#ffd27e", "frame": "#ffd27e", "snow": "#ffffff", "ground": "#eef6f2"},
+            {"name": "Snow", "bg": ["#f4f8fc", "#e3edf7", "#cfdff0"], "deep": "#cfdff0", "glow": "#ffffff",
+             "title": "#a3122f", "ink": "#1f2a3d", "accent": "#1f6b3a", "frame": "#c9a24a", "snow": "#9fb8d6", "ground": "#ffffff"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 1000, "r": 520, "c": "@glow", "a": .25},
+            {"t": "dots", "n": 90, "y1": 900, "c": "#ffffff", "a": .5},
+            {"t": "hills", "c": "@ground"},
+            {"t": "art", "items": [["tree", 540, 1045, 430], ["gift", 330, 1250, 210, -.08], ["gift2", 760, 1255, 190, .06]]},
+        ],
+        "fx": [
+            {"t": "sprites", "hang": .05, "pin": "x", "cord": "@frame",
+             "items": [["bauble", 150, 300, 120, .4], ["bauble2", 300, 190, 88, .4], ["bauble2", 790, 200, 92, .4], ["bauble", 940, 320, 125, .4]]},
+            {"t": "snow", "n": 70, "c": "@snow", "v": 46},
+            {"t": "sparkles", "n": 12, "box": [400, 800, 680, 1250], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 124, "y": 450, "w": 800, "shadow": True},
+                 "body": {"f": "cormorant", "s": 42, "w": 680, "h": 160, "y": 530}, "from": {"y": 725}},
+    },
+    # ------------------------------------------------------------------ special: new baby, baby shower
+    "baby": {
+        "name": "Teddy and clouds", "special": True, "calm": True,
+        "art": ["teddy", "star", "heart2"],
+        "themes": [
+            {"name": "Sky", "bg": ["#f1f8ff", "#dcebff", "#c4ddfb"], "deep": "#9ec3ee", "glow": "#ffffff",
+             "title": "#2f5fa8", "ink": "#1f3350", "accent": "#4a7bc0", "frame": "#9ec3ee", "bubble": "#7fb0f0"},
+            {"name": "Blush", "bg": ["#fff5f8", "#ffe3ec", "#ffd0de"], "deep": "#f4a8c0", "glow": "#ffffff",
+             "title": "#c0406a", "ink": "#4a2030", "accent": "#d0507a", "frame": "#f4a8c0", "bubble": "#ff9ab8"},
+            {"name": "Mint", "bg": ["#f2fbf7", "#dcf4ea", "#c2ead9"], "deep": "#8fd2b8", "glow": "#ffffff",
+             "title": "#1f7a5c", "ink": "#183d30", "accent": "#2a8f6c", "frame": "#8fd2b8", "bubble": "#6fcfa8"},
+            {"name": "Lemon", "bg": ["#fffdf0", "#fff5cc", "#ffeaa3"], "deep": "#f0cf6a", "glow": "#ffffff",
+             "title": "#b06a00", "ink": "#4a3410", "accent": "#c07a10", "frame": "#f0cf6a", "bubble": "#f0c040"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 700, "r": 560, "c": "@glow", "a": .7},
+            {"t": "clouds", "y": 1120, "c": "#ffffff", "a": .85},
+            {"t": "art", "items": [["teddy", 540, 1105, 450]]},
+        ],
+        "fx": [
+            {"t": "sprites", "hang": .06, "pin": "x", "cord": "@frame",
+             "items": [["star", 150, 330, 120, .3], ["heart2", 290, 235, 105, .3], ["star", 420, 165, 95, .3],
+                       ["star", 660, 165, 95, .3], ["heart2", 790, 235, 105, .3], ["star", 930, 330, 120, .3]]},
+            {"t": "bubbles", "n": 12, "c": "@bubble", "v": 30},
+        ],
+        "text": {"title": {"f": "pacifico", "s": 92, "y": 530, "w": 820},
+                 "body": {"f": "nunito", "s": 38, "w": 640, "h": 210, "y": 620}, "from": {"y": 865}},
+    },
+    # ------------------------------------------------------------------ special: Mother's Day, Grandparents' Day, Women's Day
+    "bouquet": {
+        "name": "Bouquet", "special": True, "calm": True,
+        "art": ["wrap", "f1", "f2", "f3", "leaf", "heart2"],
+        "themes": [
+            {"name": "Blush", "bg": ["#fff6f4", "#fde7e6", "#f9d4d6"], "deep": "#e9aeb4", "glow": "#ffffff",
+             "title": "#9d2748", "ink": "#4a2230", "accent": "#b0405f", "frame": "#d98a9b", "petal": ["#f7c6c4", "#ec969f", "#fff1ea"]},
+            {"name": "Lilac", "bg": ["#f8f4fd", "#ece3f8", "#dccdf1"], "deep": "#b7a0d8", "glow": "#ffffff",
+             "title": "#5b3a8c", "ink": "#2f2145", "accent": "#7650a8", "frame": "#a98bd0", "petal": ["#f3b0b2", "#fff4e6", "#d9c4f0"]},
+            {"name": "Peach", "bg": ["#fff8f2", "#ffe8d8", "#ffd6bd"], "deep": "#f0b48c", "glow": "#ffffff",
+             "title": "#b04a2a", "ink": "#4a2818", "accent": "#c05a34", "frame": "#e8a27a", "petal": ["#f7c6c4", "#ffd6bd", "#fff4e6"]},
+            {"name": "Cream", "bg": ["#fffdf8", "#f8f1e4", "#f0e4cf"], "deep": "#d8c3a0", "glow": "#ffffff",
+             "title": "#8a3a2c", "ink": "#3d2a1e", "accent": "#a2573f", "frame": "#c9a27a", "petal": ["#f7c6c4", "#b3304f", "#fff4e6"]},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 650, "r": 560, "c": "@glow", "a": .7},
+            {"t": "art", "pin": "xy", "items": [["leaf", 60, 130, 170, -1.2, .8], ["leaf", 1020, 130, 170, 1.2, .8], ["f2", 40, 40, 170, 0, .9],
+                                                ["f1", 150, 20, 130, .3, .9], ["f2", 1040, 40, 170, 0, .9], ["f1", 930, 20, 130, -.3, .9]]},
+        ],
+        "fx": [
+            {"t": "float", "items": ["heart2"], "n": 8, "size": [34, 64], "v": 34},
+            {"t": "sprites", "rock": .05,
+             "items": [["leaf", 390, 1000, 170, -.7], ["leaf", 690, 1000, 170, .7], ["leaf", 540, 930, 150, 0],
+                       ["f1", 450, 1010, 200, -.2], ["f3", 630, 1005, 190, .3], ["f2", 540, 950, 190, 0], ["f2", 380, 1070, 150, -.4],
+                       ["f1", 700, 1075, 160, .4], ["f3", 540, 1060, 170, .1]]},
+            {"t": "sprites", "items": [["wrap", 540, 1230, 340]]},
+            {"t": "petals", "n": 10, "c": "@petal", "v": 24},
+        ],
+        "text": {"title": {"f": "vibes", "s": 124, "y": 440, "w": 800},
+                 "body": {"f": "cormorant", "s": 44, "w": 680, "h": 220, "y": 530}, "from": {"y": 790}},
+    },
+    # ------------------------------------------------------------------ special: Father's Day, Men's Day, Boss's Day
+    "tie": {
+        "name": "Tie and trophy", "special": True, "calm": False,
+        "art": ["tie", "trophy"],
+        "themes": [
+            {"name": "Navy", "bg": ["#081231", "#13245a", "#0c1a44"], "deep": "#050b20", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f5ff", "accent": "#f6d08c", "frame": "#e2b866"},
+            {"name": "Charcoal", "bg": ["#15171c", "#262a33", "#1c1f26"], "deep": "#0c0d10", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f2f5", "accent": "#f6d08c", "frame": "#e2b866"},
+            {"name": "Forest", "bg": ["#04201a", "#0b3f31", "#072c23"], "deep": "#021510", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#effff8", "accent": "#f6d08c", "frame": "#e2b866"},
+            {"name": "Sand", "bg": ["#fbf8f2", "#f0e7d6", "#e4d6bb"], "deep": "#c9b48e", "glow": "#ffffff",
+             "title": "#1f3a7a", "ink": "#2a2a33", "accent": "#8a6a1c", "frame": "#b3965e"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "rays", "x": 540, "y": 1150, "n": 30, "c": "#ffffff07"},
+            {"t": "glow", "x": 540, "y": 1100, "r": 520, "c": "@glow", "a": .25},
+            {"t": "frame", "c": "@frame"},
+            {"t": "shadow", "x": 540, "y": 1290, "rx": 200, "ry": 20, "c": "#00000033"},
+        ],
+        "fx": [
+            {"t": "sprites", "hang": .06, "pin": "x", "cord": "@frame", "items": [["tie", 150, 330, 130, .45], ["tie", 930, 290, 110, .45]]},
+            {"t": "sparkles", "n": 14, "box": [300, 880, 780, 1300], "c": "@accent"},
+            {"t": "sprites", "items": [["trophy", 540, 1120, 400]]},
+        ],
+        "text": {"title": {"f": "marcellus", "s": 100, "y": 560, "w": 700, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 620, "h": 230, "y": 650}, "from": {"y": 920}},
+    },
+    # ------------------------------------------------------------------ special: get well, thinking of you (calm)
+    "tea": {
+        "name": "Tea and tulips", "special": True, "calm": True,
+        "art": ["cup", "vase"],
+        "themes": [
+            {"name": "Cream", "bg": ["#fffaf0", "#fbf1de", "#f6e8cc"], "deep": "#e2cfa6", "glow": "#fff6dc",
+             "title": "#7a4a1e", "ink": "#3b2a18", "accent": "#9a6a3a", "frame": "#c8a676", "w1": "#f3c98b", "w2": "#c9d8a8", "steam": "#9a8a78"},
+            {"name": "Mint", "bg": ["#f4fbf8", "#e2f3ec", "#cfeadf"], "deep": "#9fcfbb", "glow": "#ffffff",
+             "title": "#2a6a52", "ink": "#1f3a30", "accent": "#3a7a62", "frame": "#8fc2ac", "w1": "#b8e0cf", "w2": "#e9d9a8", "steam": "#7a9a8c"},
+            {"name": "Rose", "bg": ["#fff7f6", "#fbe9e7", "#f6d9d6"], "deep": "#e3b6b2", "glow": "#fff0ee",
+             "title": "#8e3448", "ink": "#43222a", "accent": "#a64c5f", "frame": "#d49aa4", "w1": "#f2b5b9", "w2": "#e9c9a8", "steam": "#a08a8e"},
+            {"name": "Mist", "bg": ["#f7fafc", "#e8f0f5", "#d8e5ee"], "deep": "#a9bfce", "glow": "#ffffff",
+             "title": "#2f4f6a", "ink": "#1f2f3d", "accent": "#4a6d8a", "frame": "#8fabc0", "w1": "#b6cfe2", "w2": "#c7dccd", "steam": "#8a9aa8"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "wash", "pin": "xy", "at": [[180, 220, 340, "@w1", .45], [930, 260, 300, "@w2", .4], [540, 675, 420, "@glow", .6]]},
+            {"t": "grain", "n": 2200, "c": "@deep", "a": .2},
+            {"t": "shadow", "x": 410, "y": 1288, "rx": 280, "ry": 22, "c": "#00000018"},
+            {"t": "art", "items": [["vase", 810, 1050, 380], ["cup", 400, 1160, 520]]},
+        ],
+        "fx": [
+            {"t": "steam", "at": [[395, 1090]], "c": "@steam", "a": .38, "w": 12},
+            {"t": "light", "n": 3, "c": "@glow", "a": .3},
+            {"t": "specks", "n": 20, "c": "@frame", "v": 12},
+        ],
+        "text": {"title": {"f": "parisienne", "s": 112, "y": 400, "w": 800},
+                 "body": {"f": "cormorant", "s": 44, "w": 680, "h": 220, "y": 490}, "from": {"y": 745}},
+    },
     # ------------------------------------------------------------------ shared: balloons
     "balloons": {
         "name": "Balloons", "special": False, "calm": False,
@@ -458,9 +640,10 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
 
 # The moving parts js/wish-poster.js can draw, and the ones a calm design may not use.
 FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "shooting", "ribbons", "sparkles", "petals",
-            "light", "specks", "float")
+            "light", "specks", "float", "snow", "steam",
+            "bubbles")
 BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate",
-            "wash", "grain", "art", "lattice", "blossom")
+            "wash", "grain", "art", "lattice", "blossom", "rangoli")
 NOT_CALM = ("confetti", "fireworks")
 BALLOONS = ("b1", "b2", "b3", "b4", "b5")
 

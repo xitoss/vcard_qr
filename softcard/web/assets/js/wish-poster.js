@@ -152,6 +152,21 @@
         }
       });
     },
+    // A rangoli: rings of coloured petals and dots around a flower, at [x, y] with radius r.
+    rangoli: function (c, L, th) {
+      var cols = res(L.c, th), k = L.rings || 4;
+      c.save(); c.translate(L.x, L.y); c.scale(1, L.squash || .42);
+      for (var i = k; i >= 1; i--) {
+        var r = L.r * i / k, n = 6 + i * 4, col = cols[i % cols.length];
+        c.fillStyle = cols[(i + 1) % cols.length]; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+        c.fillStyle = col;
+        for (var j = 0; j < n; j++) { var an = j * TAU / n; c.save(); c.rotate(an); c.beginPath(); c.ellipse(r * .86, 0, r / k * .42, r / k * .22 + 6, 0, 0, TAU); c.fill(); c.restore(); }
+        c.fillStyle = "#ffffff"; c.globalAlpha = .8;
+        for (var j2 = 0; j2 < n * 2; j2++) { var a2 = j2 * TAU / (n * 2); c.beginPath(); c.arc(Math.cos(a2) * r * .99, Math.sin(a2) * r * .99, 3.2, 0, TAU); c.fill(); }
+        c.globalAlpha = 1;
+      }
+      c.restore();
+    },
     // A lattice of 8-point stars (a soft pattern behind festive Islamic designs), across the whole frame.
     lattice: function (c, L, th) {
       var col = res(L.c, th), g = L.size || 120;
@@ -383,6 +398,50 @@
           if (box && x > box[0] - p.w / 2 && x < box[1] + p.w / 2) { if (y > box[2] - p.w / 2 && y < box[3] + p.w / 2) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 80); }
           spr(c, ART[res(L.items[p.k % L.items.length], th)], x, y, p.w, Math.sin(t * .9 * p.s + p.a) * .2, .9 * e * Math.min(1, (Y1 + 80 - y) / 200));
         });
+      }
+    },
+    // Snow falling softly across the whole frame.
+    snow: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n * 2.5; i++) o.push({x: R(), y: R(), r: 2 + R() * 4.5, s: .5 + R() * .7, a: R() * 6}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        var fw = X1 - X0, fh = Y1 - Y0 + 40, n = Math.min(st.length, Math.round(L.n * fw * (Y1 - Y0) / W / H));
+        c.fillStyle = res(L.c, th);
+        st.slice(0, n).forEach(function (p) {
+          var y = Y0 - 20 + ((p.y * fh + t * L.v * p.s) % fh), x = X0 + p.x * fw + Math.sin(t * .7 * p.s + p.a) * 28;
+          if (box && x > box[0] && x < box[1] && y > box[2] && y < box[3]) return;
+          c.globalAlpha = .5 + .4 * p.s / 1.2; c.beginPath(); c.arc(x, y, p.r, 0, TAU); c.fill();
+        });
+        c.globalAlpha = 1;
+      }
+    },
+    // Steam rising from a cup: soft wisps that curl and fade ([x, y] where it starts).
+    steam: {
+      draw: function (c, L, st, t, th) {
+        var col = res(L.c, th); c.save(); c.strokeStyle = col; c.lineCap = "round"; c.lineWidth = L.w || 10;
+        L.at.forEach(function (o, i) {
+          for (var k = 0; k < 3; k++) {
+            var ph = (t * .22 + k / 3 + i * .17) % 1, y0 = o[1] - ph * 120;
+            c.globalAlpha = Math.sin(ph * Math.PI) * (L.a || .35); c.beginPath();
+            for (var j = 0; j <= 30; j++) { var u = j / 30, x = o[0] + (k - 1) * 26 + Math.sin(u * 5 + t * 1.3 + k * 2) * 16 * u, y = y0 - u * 170; if (j) c.lineTo(x, y); else c.moveTo(x, y); }
+            c.stroke();
+          }
+        });
+        c.restore();
+      }
+    },
+    // Soap bubbles floating up from the bottom of the frame, keeping off the words.
+    bubbles: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R(), y: R(), r: 14 + R() * 26, s: .5 + R() * .6, a: R() * 6}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        var fw = X1 - X0, span = Y1 - Y0 + 120, col = res(L.c, th);
+        st.forEach(function (p) {
+          var y = Y1 + 60 - ((p.y * span + t * L.v * p.s) % span), x = X0 + p.x * fw + Math.sin(t * .8 * p.s + p.a) * 24;
+          if (box && x > box[0] - p.r && x < box[1] + p.r && y > box[2] - p.r && y < box[3] + p.r) return;
+          c.globalAlpha = .55; c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.arc(x, y, p.r, 0, TAU); c.stroke();
+          glow(c, x, y, p.r, col, .18);
+          c.globalAlpha = .8; c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(x - p.r * .35, y - p.r * .4, p.r * .22, p.r * .12, -.6, 0, TAU); c.fill();
+        });
+        c.globalAlpha = 1;
       }
     },
     // Soft light drifting slowly across the card.
