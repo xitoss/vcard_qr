@@ -6,10 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <title>{{ og_title }}</title>
-  <meta name="description" content="{{ description }}">
   <meta property="og:type" content="website">
   <meta property="og:title" content="{{ og_title }}">
-  <meta property="og:description" content="{{ description }}">
   <meta property="og:image" content="{{ og_image }}">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
@@ -17,7 +15,6 @@
   <meta property="og:image:alt" content="{{ og_title }}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ og_title }}">
-  <meta name="twitter:description" content="{{ description }}">
   <meta name="twitter:image" content="{{ og_image }}">
   {{ favicon_links() }}
   {% for url in art %}<link rel="preload" href="{{ url }}" as="image">

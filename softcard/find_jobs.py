@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
-from flask import Blueprint, Response, abort, g, render_template, request
+from flask import Blueprint, Response, abort, current_app, g, render_template, request
 from markupsafe import escape
 
 from . import jobs, repo
@@ -218,7 +218,7 @@ def _page(preset: Dict[str, Any], heading: str, intro: str, title: str, descript
     indexable = not extra and (not fixed or len(rows) >= FIXED_MIN)
     canonical = jobs.base_url() + path + ("?page=%d" % page if page > 1 else "")
     if indexable:
-        g.public_page = {"url": canonical, "image": jobs.base_url() + "/assets/images/previews/home.jpg"}
+        g.public_page = {"url": canonical, "image": jobs.base_url() + current_app.extensions["softcard.asset"]("images/previews/home.jpg")}
     base = {k: v for k, v in f.items() if k not in preset}
     page_link = lambda n: path + ("?" + _query(base, page=n) if _query(base, page=n) else "")
     countries_with_jobs = sorted({j["country"] for j in all_rows if j["country"]} | ({f["country"]} if f["country"] else set()),

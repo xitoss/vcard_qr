@@ -23,7 +23,7 @@
         <button type="button" class="btn" id="wc-picture" data-busy-text="Making the picture…">{{ icon("image") }} Share as a picture</button>
         <a class="btn" href="{{ w.path }}" target="_blank" rel="noopener">{{ icon("external") }} Open</a>
       </div>
-      <p class="help">Only people with this link can open it. When you paste it in a chat, the preview shows the design and the greeting, not the names or your message. Opened {{ w.opens }} time{{ '' if w.opens == 1 else 's' }} so far (not counting you).</p>
+      <p class="help">Only people with this link can open it. When you paste it in a chat, the preview shows a picture of the card, with the greeting as its title. Opened {{ w.opens }} time{{ '' if w.opens == 1 else 's' }} so far (not counting you).</p>
     </div>
   </section>
   {% endif %}

@@ -13,7 +13,7 @@ engine that may read the page. It also lets chat apps show a preview.
 
 from typing import Any, Dict
 
-from flask import Blueprint, Response, abort, g, redirect, render_template, request
+from flask import Blueprint, Response, abort, current_app, g, redirect, render_template, request
 from markupsafe import escape
 
 from . import ads, repo
@@ -36,7 +36,9 @@ def public_page() -> Dict[str, Any]:
     if request.path not in PUBLIC_PAGES:
         return {}
     picture = "qr" if request.path.startswith("/qr") else "home"
-    return {"url": base_url() + request.path, "image": "%s/assets/images/previews/%s.jpg" % (base_url(), picture)}
+    # The asset address carries the version, so chat apps fetch a new picture after a release.
+    image = current_app.extensions["softcard.asset"]("images/previews/%s.jpg" % picture)
+    return {"url": base_url() + request.path, "image": base_url() + image}
 
 
 def _static_qr(page: Dict[str, Any]) -> str:
