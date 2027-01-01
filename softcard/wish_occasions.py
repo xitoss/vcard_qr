@@ -62,7 +62,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "belated_birthday": {
         "group": "milestones", "name": "Belated birthday", "words": "late birthday sorry missed bday",
         "symbol": "balloon",
-        "designs": ["balloons", "gift", "golden_frame"],
+        "designs": ["belated", "balloons", "gift"],
         "greeting": "Happy Belated Birthday", "title": "A birthday wish, a little late",
         "messages": {"any": [
             "I'm a little late, but my wishes are just as big. I hope your birthday was wonderful!",
@@ -73,7 +73,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "first_birthday": {
         "group": "milestones", "name": "First birthday", "words": "1st one year baby first birthday",
         "symbol": "balloon",
-        "designs": ["balloons", "gift", "soft_paper"],
+        "designs": ["first_bday", "balloons", "gift"],
         "greeting": "Happy 1st Birthday", "title": "A first birthday wish",
         "messages": {"any": [
             "One whole year of smiles, giggles and tiny adventures. Happy first birthday, little one!",
@@ -95,7 +95,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "retirement": {
         "group": "milestones", "name": "Retirement", "words": "retire retired pension farewell career",
         "symbol": "sun",
-        "designs": ["golden_frame", "soft_paper", "gift"],
+        "designs": ["retire", "golden_frame", "soft_paper"],
         "greeting": "Happy Retirement", "title": "A retirement wish",
         "messages": {"any": [
             "After all these years of hard work, it's time to enjoy every day at your own pace. Happy retirement!",
@@ -346,7 +346,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "miss_you": {
         "group": "kindness", "name": "Miss you", "words": "miss you far away distance rindu",
         "symbol": "envelope",
-        "designs": ["night_sky", "soft_paper", "flowers"],
+        "designs": ["goodnight", "night_sky", "flowers"],
         "greeting": "Missing You", "title": "A note to say I miss you",
         "messages": {"any": [
             "Every day I wish you were a little closer. Missing you lots.",
@@ -785,7 +785,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "childrens_day": {
         "group": "days", "name": "Children's Day", "words": "children kids childrens day",
         "symbol": "balloon",
-        "designs": ["balloons", "gift", "night_sky"],
+        "designs": ["kites", "balloons", "gift"],
         "greeting": "Happy Children's Day", "title": "A Children's Day wish",
         "messages": {"any": [
             "Keep dreaming, keep playing and keep being wonderful you. Happy Children's Day!",
@@ -1027,7 +1027,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "good_night": {
         "group": "other", "name": "Good night", "words": "good night selamat malam sweet dreams",
         "symbol": "star",
-        "designs": ["night_sky", "soft_paper", "golden_frame"],
+        "designs": ["goodnight", "night_sky", "soft_paper"],
         "greeting": "Good Night", "title": "A good night wish",
         "messages": {"any": [
             "Good night! Sleep well and sweet dreams.",

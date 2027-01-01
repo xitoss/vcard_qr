@@ -232,4 +232,41 @@ if(on('key')){const G=new T.Group;G.add(M(new T.TorusGeometry(.42,.12,20,60),gol
 // a folded paper plane
 if(on('plane')){const G=new T.Group,pm=new T.MeshPhysicalMaterial({color:'#ffffff',roughness:.7,side:2,sheen:.4}),pm2=new T.MeshPhysicalMaterial({color:'#cfdcee',roughness:.7,side:2});const tri=(a,b,c,m)=>{const g=new T.BufferGeometry;g.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c],3));g.computeVertexNormals();G.add(new T.Mesh(g,m))};
  const N=[1.6,0,0],T0=[-1.4,0,0],L=[-1.4,.35,-1.0],Rr=[-1.4,.35,1.0],K=[-1.4,-.4,0];tri(N,T0,L,pm);tri(N,T0,Rr,pm);tri(N,T0,K,pm2);tri(N,K,[-1.4,0,0],pm2);G.rotation.set(1.1,0,.5);const W=new T.Group;W.add(G);shot('plane',W,460,320,2.6,es,0,0,0)}
+
+// ---- P3 group 5 ----
+// a gold foil balloon shaped like the number 1
+if(on('foil1')){const sh=new T.Shape;sh.moveTo(-.15,-1.6);sh.lineTo(.55,-1.6);sh.lineTo(.55,1.6);sh.lineTo(.05,1.6);sh.quadraticCurveTo(-.35,1.05,-.85,.9);sh.lineTo(-.85,.35);sh.quadraticCurveTo(-.45,.42,-.15,.6);sh.closePath();
+ const foil=new T.MeshPhysicalMaterial({color:'#ffcf5a',metalness:.85,roughness:.16,sheen:.5,sheenColor:'#fff2c0',clearcoat:1,clearcoatRoughness:.1});const g=new T.ExtrudeGeometry(sh,{depth:.3,bevelEnabled:true,bevelThickness:.22,bevelSize:.18,bevelSegments:10,curveSegments:24});g.center();const G=new T.Group;G.add(new T.Mesh(g,foil));
+ shot('foil1',G,380,560,4.2,es,-.25,.05,0)}
+// an alarm clock with two bells
+if(on('clock')){const G=new T.Group,red=new T.MeshPhysicalMaterial({color:'#e2453c',roughness:.3,clearcoat:.8}),face=new T.MeshPhysicalMaterial({color:'#fffdf6',roughness:.5}),dark=new T.MeshStandardMaterial({color:'#2a2a33'});
+ G.add(M(new T.CylinderGeometry(1,1,.5,64),red).rotateX(Math.PI/2));G.add(M(new T.CylinderGeometry(.86,.86,.52,64),face,0,0,.02).rotateX(Math.PI/2));G.add(M(new T.TorusGeometry(.92,.06,12,64),gold,0,0,.27));
+ for(let i=0;i<12;i++){const a=i/12*6.283;G.add(M(new T.BoxGeometry(i%3?.04:.07,i%3?.12:.2,.02),dark,Math.sin(a)*.72,Math.cos(a)*.72,.29).rotateZ(-a))}
+ const h1=M(new T.BoxGeometry(.07,.5,.03),dark,0,.22,.31);const H1=new T.Group;H1.add(h1);H1.rotation.z=-.9;H1.position.z=0;G.add(H1);const h2=M(new T.BoxGeometry(.05,.68,.03),dark,0,.32,.33);const H2=new T.Group;H2.add(h2);H2.rotation.z=.45;G.add(H2);G.add(M(new T.SphereGeometry(.06,12,10),gold,0,0,.34));
+ for(const s of[-1,1]){const b=M(new T.SphereGeometry(.36,32,16,0,6.283,0,Math.PI/2),gold,s*.62,.92,0);b.rotation.z=-s*.6;G.add(b);const l=M(new T.CylinderGeometry(.05,.05,.5,10),dark,s*.55,-1.05,0);l.rotation.z=s*.5;G.add(l)}G.add(M(new T.CylinderGeometry(.05,.05,.3,10),gold,0,1.1,0));
+ shot('clock',G,420,460,3.2,eg,-.3,.05,0)}
+// a cupcake with pink frosting and a candle
+if(on('cupcake')){const G=new T.Group,cup=new T.MeshPhysicalMaterial({color:'#5aa9e6',roughness:.5}),p=[];for(let i=0;i<=40;i++){const a=i/40*6.283;p.push(new T.Vector2(0,0))}
+ const g=new T.CylinderGeometry(.9,.65,1.0,48,1,true),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const x=pp.getX(i),z=pp.getZ(i),a=Math.atan2(z,x),k=1+.05*Math.cos(a*16);pp.setX(i,x*k);pp.setZ(i,z*k)}g.computeVertexNormals();G.add(M(g,cup,0,-.5,0));G.add(M(new T.CylinderGeometry(.66,.66,.02,48),cup,0,-1.0,0));
+ const fr=new T.MeshPhysicalMaterial({color:'#f7a1c4',roughness:.45,sheen:.6,clearcoat:.3});[[1.0,.1,.55],[.78,.45,.5],[.52,.78,.42],[.26,1.04,.32]].forEach(([r,y,h])=>{const t=new T.TorusGeometry(r*.7,h*.55,24,64);G.add(M(t,fr,0,y,0).rotateX(Math.PI/2))});G.add(M(new T.SphereGeometry(.18,20,14),new T.MeshPhysicalMaterial({color:'#d0103a',clearcoat:1,roughness:.2}),.05,1.3,.05));
+ for(let i=0;i<40;i++){const a=R()*6.283,y=R()*.9+.05,r=.9-y*.75;G.add(M(new T.CapsuleGeometry(.025,.08,4,6),new T.MeshStandardMaterial({color:['#ffd23f','#34c759','#2a9df4','#ffffff'][i%4]}),Math.cos(a)*r,y+.18,Math.sin(a)*r).rotateZ(R()*3))}
+ shot('cupcake',G,400,460,3.3,es,0,.3,.1)}
+// a striped deck chair
+if(on('deckchair')){const G=new T.Group,wood=new T.MeshPhysicalMaterial({color:'#c48a52',roughness:.55});const cn=document.createElement('canvas');cn.width=256;cn.height=64;const q=cn.getContext('2d');for(let i=0;i<8;i++){q.fillStyle=i%2?'#ffffff':'#2a9df4';q.fillRect(i*32,0,32,64)}const tx=new T.CanvasTexture(cn);tx.colorSpace=T.SRGBColorSpace;
+ const cloth=new T.MeshPhysicalMaterial({map:tx,roughness:.7,side:2,sheen:.4});const bar=(x1,y1,z1,x2,y2,z2,r=.05)=>{const a=new T.Vector3(x1,y1,z1),b=new T.Vector3(x2,y2,z2),m=new T.Mesh(new T.CylinderGeometry(r,r,a.distanceTo(b),10),wood);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize());G.add(m)};
+ for(const z of[-.6,.6]){bar(-1.1,-1,z,.6,1.2,z);bar(.9,-1,z,-.4,.35,z);bar(-1.3,-.05,z,.25,-.05,z)}bar(.6,1.2,-.62,.6,1.2,.62);bar(-1.1,-1,-.62,-1.1,-1,.62);bar(-.4,.35,-.62,-.4,.35,.62);
+ const pts=[];for(let i=0;i<=20;i++){const u=i/20;pts.push(new T.Vector3(.6-u*1.1,1.15-u*1.5-Math.sin(u*Math.PI)*.25,0))}const curve=new T.CatmullRomCurve3(pts);const sg=new T.PlaneGeometry(1.2,1,1,30),sp=sg.attributes.position;for(let i=0;i<sp.count;i++){const v=sp.getY(i)+.5,P=curve.getPoint(1-v);sp.setXYZ(i,P.x,P.y,sp.getX(i))}sg.computeVertexNormals();G.add(new T.Mesh(sg,cloth));
+ shot('deckchair',G,480,460,3.2,es,-.7,.12,.05)}
+// a palm leaf
+if(on('palm')){const G=new T.Group,lm=new T.MeshPhysicalMaterial({color:'#3f9a4a',roughness:.5,side:2,clearcoat:.2});const pts=[];for(let i=0;i<=30;i++){const u=i/30;pts.push(new T.Vector3(u*3-1.5,Math.sin(u*2.2)*.9-.4,0))}const c=new T.CatmullRomCurve3(pts);G.add(new T.Mesh(new T.TubeGeometry(c,40,.035,8),new T.MeshStandardMaterial({color:'#5a7a2a'})));
+ for(let i=2;i<=28;i++){const u=i/30,P=c.getPoint(u),Tg=c.getTangent(u);for(const s of[-1,1]){const l=M(petal(.2,1.5*(1-Math.abs(u-.45)*.9),.15,.2*s),lm,P.x,P.y,0);l.rotation.z=Math.atan2(Tg.y,Tg.x)+s*1.0-Math.PI/2+.5;l.rotation.x=s*.5;G.add(l)}}
+ shot('palm',G,600,460,4.2,es,0,.35,-.3)}
+// a diamond kite with a tail of bows
+if(on('kite')){const G=new T.Group,cols=['#e2453c','#ffc21a','#2a9df4','#34c759'],pts=[[0,1.4],[.95,0],[0,-1.6],[-.95,0]];for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4],g=new T.BufferGeometry;g.setAttribute('position',new T.Float32BufferAttribute([0,0,.08,a[0],a[1],0,b[0],b[1],0],3));g.computeVertexNormals();G.add(new T.Mesh(g,new T.MeshPhysicalMaterial({color:cols[i],roughness:.5,side:2,sheen:.3})))}
+ const st=new T.MeshStandardMaterial({color:'#7a4a2a'});G.add(M(new T.CylinderGeometry(.025,.025,3,8),st,0,-.1,.05));G.add(M(new T.CylinderGeometry(.025,.025,1.9,8),st,0,0,.05).rotateZ(Math.PI/2));
+ const tp=[];for(let i=0;i<=20;i++){const u=i/20;tp.push(new T.Vector3(Math.sin(u*6)*.35,-1.6-u*2.2,0))}const tc=new T.CatmullRomCurve3(tp);G.add(new T.Mesh(new T.TubeGeometry(tc,40,.015,6),new T.MeshStandardMaterial({color:'#444'})));for(let i=1;i<5;i++){const P=tc.getPoint(i/5);for(const s of[-1,1]){const b=M(new T.ConeGeometry(.12,.28,4),new T.MeshPhysicalMaterial({color:cols[i%4],roughness:.5}),P.x+s*.13,P.y,0);b.rotation.z=s*Math.PI/2;G.add(b)}}
+ G.rotation.z=-.2;const W=new T.Group;W.add(G);shot('kite',W,440,680,6.2,es,0,0,-1.0)}
+// a paper windmill (pinwheel) on a stick
+if(on('pinwheel')){const G=new T.Group,cols=['#e2453c','#ffc21a','#2a9df4','#34c759'];for(let i=0;i<4;i++){const H=new T.Group,g=new T.BufferGeometry;g.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,1.1,0,.75,.75,.35],3));g.computeVertexNormals();H.add(new T.Mesh(g,new T.MeshPhysicalMaterial({color:cols[i],roughness:.5,side:2})));H.rotation.z=i*Math.PI/2;G.add(H)}
+ G.add(M(new T.SphereGeometry(.1,16,12),gold,0,0,.1));const W=new T.Group;W.add(G);W.add(M(new T.CylinderGeometry(.04,.04,2.4,10),new T.MeshStandardMaterial({color:'#c48a52'}),0,-1.25,-.05));shot('pinwheel',W,340,560,4.0,es,.3,0,-.55)}
 window.ready=1</script>
