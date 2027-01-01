@@ -29,7 +29,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import admin, ads, alive, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage, wishes
+from . import admin, ads, alive, analytics, articles, caching, google_wallet, auth, billing, contacts, events, find_jobs, invitations, job_applications, jobs, legacy, overview, mailings, pricing, profiles, reconcile, referrals, repo, seo, sponsors, usage, wish_occasions, wishes
 from .db import Database
 from .mailer import Mailer
 from .plans import plan_info
@@ -75,7 +75,10 @@ FAQ = (
     ("What is an Animated Profile?", "A separate page where a 3D character, chosen for your job, introduces you and shows your "
      "details when visitors tap. It has its own link, QR code and visiting card. Premium includes one. If Premium ends, the page "
      "goes out of energy: it shows no details until Premium starts again, and visitors can wish you luck."),
-    ("Who can see my events and invitations?", "Only people who have the link or the QR code. They are never shown in search "
+    ("What is a wish card?", "A wish for one person, such as a happy birthday, Eid Mubarak or get well soon. Choose the occasion "
+     "and a design, write your message and send the link, or share the card as a picture. It opens at once, a few parts of "
+     "the picture move, and it stays live for 7 days. Basic uses a credit for each one; Premium has no limit."),
+    ("Who can see my events, invitations and wish cards?", "Only people who have the link or the QR code. They are never shown in search "
      "engines. Your guests' replies are only visible to you."),
     ("What happens if I stop Premium?", "Your profile and its QR codes keep working with the Basic features. Your Premium content "
      "is kept, and it is shown again if you come back."),
@@ -83,8 +86,8 @@ FAQ = (
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 NO_STORE_PAGES = ("/login", "/register", "/account", "/account/credits", "/checkout", "/verify-email", "/reset-password", "/restore-email", "/unsubscribe", "/forgot-password")
 # "Last updated" of the legal pages
-PRIVACY_UPDATED = "27 December 2026"
-TERMS_UPDATED = "27 December 2026"
+PRIVACY_UPDATED = "1 January 2027"
+TERMS_UPDATED = "1 January 2027"
 REFUNDS_UPDATED = "27 December 2026"
 
 
@@ -343,7 +346,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
                                profile_designs=len(DESIGNS) - 1, card_designs=sum(d[2] for d in profiles.CARD_DESIGNS),
                                qr_url=profiles.base_url() + "/", site_name=display_url(profiles.base_url()),
                                trial_days=pricing.offer_to(auth.current_user())["trial_days"], contacts_shown=contacts.BASIC_SHOWN,
-                               free_credits=usage.free_credits())
+                               free_credits=usage.free_credits(), wish_count=len(wish_occasions.OCCASIONS),
+                               wish_cost=usage.COSTS["wish"])
 
     @app.get("/privacy")
     def privacy():
