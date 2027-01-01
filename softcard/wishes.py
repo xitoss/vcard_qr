@@ -18,8 +18,8 @@ credit back. Premium has no limit. Every wish card ends WISH_DAYS after it was m
 doesn't move the end. KEEP_DAYS after the end it's deleted (forget_old, hourly). No Softcard branding on the page,
 on any plan.
 
-The card is a motion poster (wish_designs.py, js/wish-poster.js). The link preview shows the design and the
-greeting only, never the names or the message, so the card stays a surprise.
+The card is a motion poster (wish_designs.py, js/wish-poster.js). The link preview is a picture of the whole card
+(names and message too: the person knows who sent the link) with the greeting as its title, and nothing else.
 """
 
 import base64
@@ -339,8 +339,8 @@ def public_wish(code: str):
         repo.count_wish_open(db(), w["id"])
     og_image = base_url() + "/w/%s/preview.jpg?v=%d" % (code, int(w["updated_at"].timestamp() * 1000)) if w["has_preview"] else fallback
     data = card(w)
-    resp = Response(render_template("wish.html", w=data, theme_class="wt-%s-%d" % (key, theme), og_title=o["title"],
-                                    description="Someone sent you a wish. Open it to see it.", og_image=og_image,
+    resp = Response(render_template("wish.html", w=data, theme_class="wt-%s-%d" % (key, theme), og_title=data["values"]["greeting"] or o["title"],
+                                    og_image=og_image,
                                     art=[data["design"]["urls"][n] for n in art_for(key, data["values"])]))
     return _private(resp)
 

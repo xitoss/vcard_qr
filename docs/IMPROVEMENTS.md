@@ -1606,10 +1606,10 @@ A wish card is a **motion poster**: a richly illustrated portrait card (4:5) whe
 
 **Share by link:** the private link opens the moving card at once, without an account.
 
-- **Link preview picture:** saved when the card is made or changed, 1200 × 630 JPEG under 300 KB, drawn from the same code: the card in the middle (a square crop keeps it) on a soft copy of its background, with the **design and the greeting only**, never the names or the message.
+- **Link preview picture:** saved when the card is made or changed, 1200 × 630 JPEG under 300 KB, drawn from the same code: the card in the middle (a square crop keeps it) on a soft copy of its background, showing the **whole card** as it's drawn, names and message too (the person knows who sent the link, so there's no surprise to keep).
 - The server checks it: a real JPEG, exactly 1200 × 630, under 300 KB, and only from the card's owner.
 - Every change gives the picture a new address (`?v=`), because apps keep the old one. A chat where the link was already pasted may keep its old picture.
-- The preview tags (`og:image` with the full address, its size and type, `og:title`, `og:description`, `twitter:card` large image) are in the HTML the server sends. The title is the wish ("A birthday wish"), the description "Someone sent you a wish. Open it to see it." No names.
+- The preview tags (`og:image` with the full address, its size and type, `og:title`, `twitter:card` large image) are in the HTML the server sends. The title is the card's greeting ("Happy Birthday"), and there's no description.
 - `noindex` on the page and the picture, not in the sitemap, and not blocked in robots.txt, so preview services can open them.
 - Before a picture is saved (and after the end), the preview uses the design's own picture (`assets/images/wishes/<design>.jpg`).
 

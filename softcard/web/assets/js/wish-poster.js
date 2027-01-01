@@ -848,12 +848,12 @@
       return new Promise(function (ok) { cv.toBlob(ok, "image/png"); });
     });
   };
-  // The link preview picture: 1200 x 630 JPEG under 300 KB, with the art and the greeting only (no names, no
-  // message), the card in the middle so a square crop keeps it, on a soft copy of its own background.
+  // The link preview picture: 1200 x 630 JPEG under 300 KB, the whole card as it's drawn (names and message too),
+  // in the middle so a square crop keeps it, on a soft copy of its own background.
   Poster.prototype.preview = function () {
     var self = this;
     return this.ready.then(function () {
-      var d = self.d, th = self.theme(), v = {greeting: self.v.greeting, number: self.v.number, sub: ""};
+      var d = self.d, th = self.theme(), v = self.v;
       var pc = document.createElement("canvas"); pc.width = W; pc.height = H;
       var c = pc.getContext("2d"), L = layout(c, d, v), bg = background(d, th, W);
       frame(CARD); render(c, d, th, v, 2.6, bg, L);

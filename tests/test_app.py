@@ -677,7 +677,8 @@ class PagesTests(HttpTestCase):
         for path, picture in (("/", "home"), ("/qr", "qr"), ("/qr/wifi", "qr"), ("/register", "home"), ("/privacy", "home")):
             html = self.client.get(path + "?utm_source=x").get_data(as_text=True)
             self.assertIn('<link rel="canonical" href="https://softcard.online%s">' % path, html)
-            self.assertIn('<meta property="og:image" content="https://softcard.online/assets/images/previews/%s.jpg">' % picture, html)
+            # the picture's address carries its version, so chat apps fetch it again when it changes
+            self.assertRegex(html, r'<meta property="og:image" content="https://softcard\.online/assets/images/previews/%s\.jpg\?v=[0-9a-f]{12}">' % picture)
             title = re.search(r"<title>(.*?)</title>", html).group(1)
             self.assertIn('<meta property="og:title" content="%s">' % title, html)
             self.assertNotIn("noindex", html)
@@ -7426,11 +7427,12 @@ class WishTests(HttpTestCase):
         head = html.split("<body>")[0]
         self.assertEqual(r.headers["X-Robots-Tag"], "noindex, nofollow")
         self.assertIn("script-src 'self';", r.headers["Content-Security-Policy"])
-        self.assertIn('<meta property="og:title" content="A birthday wish">', html)
+        self.assertIn('<title>Happy 30th Birthday</title>', html)
+        self.assertIn('<meta property="og:title" content="Happy 30th Birthday">', html)          # the greeting, and nothing else
+        self.assertNotIn("og:description", html)
+        self.assertNotIn('name="description"', html)
         self.assertIn('<meta name="twitter:card" content="summary_large_image">', html)
         self.assertRegex(head, r'og:image" content="http[^"]+/assets/images/wishes/cake\.jpg')   # no preview picture yet
-        for secret in ("Have a lovely day", "Your Name", "Ada Secret"):
-            self.assertNotIn(secret, head)                                      # no names or message in the link preview
         self.assertIn('"key": "cake"', html)
         self.assertIn("<p>Have a lovely day.</p>", html)                        # the words as text, for screen readers
         self.assertIn("wt-cake-1", html)

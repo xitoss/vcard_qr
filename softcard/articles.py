@@ -17,7 +17,7 @@ import secrets
 from typing import Any, Dict, List, Tuple
 from urllib.parse import urlsplit
 
-from flask import Blueprint, Response, abort, g, redirect, render_template
+from flask import Blueprint, Response, abort, current_app, g, redirect, render_template
 from markdown_it import MarkdownIt
 from markupsafe import Markup, escape
 from PIL import Image, ImageOps
@@ -225,14 +225,14 @@ def view(content: Dict[str, str], updated=None) -> Dict[str, Any]:
 def preview_picture(content: Dict[str, str]) -> str:
     if content["cover"]:
         return "/articles/media/%s.jpg" % content["cover"]
-    return "/assets/images/previews/%s.jpg" % ("qr" if "qr" in content["slug"].split("-") else "home")
+    return current_app.extensions["softcard.asset"]("images/previews/%s.jpg" % ("qr" if "qr" in content["slug"].split("-") else "home"))
 
 
 @bp.get("/articles")
 def index():
     rows = repo.live_articles(db())
     if rows:
-        g.public_page = {"url": base_url() + "/articles", "image": base_url() + "/assets/images/previews/home.jpg"}
+        g.public_page = {"url": base_url() + "/articles", "image": base_url() + current_app.extensions["softcard.asset"]("images/previews/home.jpg")}
     return render_template("articles/index.html", ad=ads.banner("index") if len(rows) >= AD_INDEX else "",
                            articles=[dict(r["live"], slug=r["slug"], minutes=minutes(r["live"]["body"])) for r in rows])
 
