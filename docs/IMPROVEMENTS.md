@@ -145,7 +145,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | W | [Animated Profile](#w-alive-profile-premium) | Large | Done on dev (W1 to W7.2); pets on hold |
-| X | [Wish cards](#x-wish-cards) | Large | X1 and P1 done on `feature/wish-cards` (motion posters: 19 wishes, 6 designs); P2, P3 and X3 to do |
+| X | [Wish cards](#x-wish-cards) | Large | X1, P1 and P2 done on `feature/wish-cards` (motion posters: 85 wishes, 8 designs); P3 and X3 to do |
 
 ### A. Save contact opens directly on the phone
 
@@ -1523,7 +1523,9 @@ Then **Create wish card** (Basic: "Uses 1 credit, you have 2"). After that the p
 
 #### X.5 Occasions
 
-All of them at launch. Each one has its own name, greeting, scene, 3 palettes and suggested messages.
+All of them at launch (85 since P2, 1 January 2027). Each one has its own name, greeting, 3 designs and suggested messages. Added beyond this list so more people find their wish: Jumma Mubarak, Tamil New Year (Puthandu), Songkran, Men's Day, Boss's Day, Grand opening, Company anniversary, Good morning and Good night. Get well, Thinking of you and Sorry are marked serious, so they get calm designs only, like Sympathy.
+
+Dates are only filled in where they were checked (January 2027): fixed days every year, and for 2027 only Hari Raya Aidilfitri (10 March), Hari Raya Haji (17 May), Maal Hijrah (6 June), Holi (22 March), Ugadi (7 April), Vaisakhi (14 April), Raksha Bandhan (17 August), Onam (12 September) and Durga Puja (5 October). Thaipusam, Ramadan and Navratri have no date yet. Check and add them once a year; the Islamic dates can move by a day after the moon sighting.
 
 | Group | Occasions |
 |---|---|
@@ -1592,8 +1594,8 @@ A wish card is a **motion poster**: a richly illustrated portrait card (4:5) whe
 | Ribbon and gift | gift box, silk ribbons | Ruby, Gold, Mint, Navy | ribbons ripple, sparkles | no |
 | Night sky | full moon, stars, hills | Indigo, Dusk, Deep teal, Plum | stars twinkle, a shooting star | yes |
 | Golden frame | ornate gold frame, gold stars | Midnight, Emerald, Burgundy, Ivory | stars glow, sparkles, shine on the greeting | yes |
-| Flower garden (P2) | roses, peonies, leaves | Blush, Sage, Lilac, Ivory | petals drift, flowers sway | yes |
-| Soft paper (P2) | watercolour wash, pressed leaves | Cream, Rose, Mist, Sand | light drifts, a few specks float | yes |
+| Flower garden | roses, peonies, leaves | Blush, Sage, Lilac, Ivory | petals drift, flowers sway | yes |
+| Soft paper | watercolour wash, pressed leaves | Cream, Rose, Mist, Sand | light drifts, a few specks float | yes |
 
 **Special designs so far:** Birthday cake (birthday: cake with candles, balloons, confetti; Cherry, Royal blue, Teal, Lilac) and Golden night (New Year: gold year numbers, fireworks, city, confetti; Plum, Midnight blue, Crimson, Emerald). The plan for the others is in the table the owner approved (1 January 2027): belated birthday (alarm clock and cupcake), first birthday (a big foil 1), graduation (cap and scroll), anniversaries (two rings, two hearts), wedding (rings and a flower arch), engagement (a ring), Valentine's (roses and a heart), Mother's Day (carnations), Deepavali (diyas and kolam), Wesak (lotus and lanterns on water), Mid-Autumn (paper lanterns and the moon), Children's Day (kites and paper planes), work anniversary (a gold star trophy), welcome (bunting and a plant), thank you to a customer (a gold seal with laurel), a wish (dandelion seeds and stars), and one for every occasion added from X.5.
 
@@ -1641,7 +1643,7 @@ A wish card is a **motion poster**: a richly illustrated portrait card (4:5) whe
 |---|---|---|
 | X1 (done) | The wish card itself: `wishes` table (migration), `/w/<code>` page with the cover, opening, words, photo and ended page; the creator, list, edit, delete, credits, 7 days, sidebar; the link preview picture; the scenes Plain, Balloons, Petals and Lights with their occasions | A Basic and a Premium account can make, change, share and delete a wish card, and it ends after 7 days |
 | P1 (done) | Motion posters (X.11): the design system, the Birthday cake and Golden night (New Year) special designs, the shared Balloons, Ribbon and gift, Night sky and Golden frame, 4 themes each, the details, share as a picture, share by link with its preview picture. Migration 041 | Birthday and New Year each have 3 designs with 4 themes, and a link shows the right preview picture |
-| P2 | The shared Flower garden and Soft paper, and every occasion in X.5 (and more) as entries with 3 shared designs, their messages and festival dates | A test fails if any wish has fewer than 3 designs or any design fewer than 4 themes; a screenshot of every wish |
+| P2 (done) | The shared Flower garden and Soft paper, and every occasion in X.5 (and more) as entries with 3 shared designs, their messages and festival dates | A test fails if any wish has fewer than 3 designs or any design fewer than 4 themes; a screenshot of every wish |
 | P3 | The special design for every remaining wish, in groups of 5, with the owner's check after each group | A screenshot of every wish and design; a link shows the right picture in WhatsApp on a real phone |
 | X3 | Landing page section, Terms and Privacy text (the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check |
 

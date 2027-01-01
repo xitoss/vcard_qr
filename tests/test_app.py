@@ -7315,9 +7315,15 @@ class WishTests(HttpTestCase):
                 self.assertIn(o["number"], ("age", "years", "year"), key)
             self.assertEqual(o.get("dates", []), sorted(o.get("dates", [])), key)
             self.assertRegex(symbols, r"\n    %s: '" % o["symbol"], key)       # its small picture exists
-            if o["group"] == "sympathy":                                        # serious wishes: calm designs only
+            if o["group"] == "sympathy" or o.get("serious"):                   # serious wishes: calm designs only
                 self.assertTrue(all(wd.DESIGNS[d]["calm"] for d in o["designs"]), key)
         self.assertIn("new_year", wo.OCCASIONS)
+        self.assertGreaterEqual(len(wo.OCCASIONS), 80)                          # every occasion in the plan (X.5), and more
+        for key in ("get_well", "sorry", "condolences", "hari_raya", "chinese_new_year", "christmas", "pohela_boishakh"):
+            self.assertIn(key, wo.OCCASIONS)
+        self.assertTrue(wo.OCCASIONS["get_well"]["serious"])
+        for d in wd.DESIGNS:                                                     # every design has its link preview fallback
+            self.assertTrue((Path(__file__).parents[1] / ("softcard/web/assets/images/wishes/%s.jpg" % d)).exists(), d)
         self.assertEqual(wo.ordinal(1), "1st")
         self.assertEqual(wo.ordinal(12), "12th")
         self.assertEqual(wo.ordinal(23), "23rd")

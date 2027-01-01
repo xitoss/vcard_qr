@@ -3,7 +3,8 @@
 A design is one entry in DESIGNS, drawn by js/wish-poster.js on a 1080 x 1350 canvas:
 
 - "bg": layers drawn once (the background), "fx": drawn every frame, in order: the 2 or 3 moving parts, and
-  pictures that stay still but must sit in front of them (a "sprites" layer without "bob" or "twinkle"), "text": where
+  pictures that stay still but must sit in front of them (a "sprites" layer without "bob", "twinkle", "sway" or "rock"; still pictures behind everything go in a "bg" "art"
+  layer), "text": where
   the words go (their fonts, sizes and boxes; the words never move and long text shrinks to fit its box).
 - "themes": 4 of them. A theme changes only colours (background, text and accent), never the layout. In a layer a
   value "@key" is the theme's colour of that name, so one layer list serves every theme.
@@ -209,11 +210,75 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
         "text": {"title": {"f": "marcellus", "s": 104, "y": 560, "shine": True},
                  "body": {"f": "cormorant", "s": 44, "w": 700, "h": 300, "y": 660}, "from": {"y": 1060}},
     },
+    # ------------------------------------------------------------------ shared: flower garden
+    "flowers": {
+        "name": "Flower garden", "special": False, "calm": True,
+        "art": ["f1", "f2", "f3", "leaf"],
+        "themes": [
+            {"name": "Blush", "bg": ["#fff6f4", "#fde7e6", "#f9d4d6"], "deep": "#e9aeb4", "glow": "#ffffff",
+             "title": "#9d2748", "ink": "#4a2230", "accent": "#b0405f", "frame": "#d98a9b", "petal": ["#f7c6c4", "#ec969f", "#fff1ea"]},
+            {"name": "Sage", "bg": ["#f6f8f1", "#e6eddc", "#d3e0c6"], "deep": "#a9bf96", "glow": "#ffffff",
+             "title": "#3f5f3a", "ink": "#27361f", "accent": "#5b7d4e", "frame": "#8fae7e", "petal": ["#f7c6c4", "#fff4e6", "#ec969f"]},
+            {"name": "Lilac", "bg": ["#f8f4fd", "#ece3f8", "#dccdf1"], "deep": "#b7a0d8", "glow": "#ffffff",
+             "title": "#5b3a8c", "ink": "#2f2145", "accent": "#7650a8", "frame": "#a98bd0", "petal": ["#f3b0b2", "#fff4e6", "#d9c4f0"]},
+            {"name": "Ivory", "bg": ["#fffdf8", "#f8f1e4", "#f0e4cf"], "deep": "#d8c3a0", "glow": "#ffffff",
+             "title": "#8a3a2c", "ink": "#3d2a1e", "accent": "#a2573f", "frame": "#c9a27a", "petal": ["#f7c6c4", "#b3304f", "#fff4e6"]},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 700, "r": 560, "c": "@glow", "a": .7},
+            {"t": "art", "items": [["leaf", 70, 230, 190, -.9], ["leaf", 250, 70, 170, -2.2], ["leaf", 1010, 230, 190, .9],
+                                   ["leaf", 830, 70, 170, 2.2], ["leaf", 90, 1150, 200, -2.4], ["leaf", 990, 1150, 200, 2.4],
+                                   ["leaf", 330, 1290, 160, -1.6], ["leaf", 750, 1290, 160, 1.6]]},
+        ],
+        "fx": [
+            {"t": "sprites", "rock": .06,
+             "items": [["f1", 120, 110, 300], ["f3", 330, 40, 190], ["f2", 40, 360, 210],
+                       ["f1", 960, 110, 300, .5], ["f2", 750, 40, 190], ["f3", 1040, 360, 210],
+                       ["f3", 150, 1250, 280], ["f2", 360, 1330, 200], ["f1", 930, 1250, 280, .4], ["f2", 720, 1330, 200],
+                       ["f1", 540, 1350, 230, .2]]},
+            {"t": "petals", "n": 16, "c": "@petal", "v": 30},
+        ],
+        "text": {"title": {"f": "vibes", "s": 132, "y": 500, "w": 760},
+                 "body": {"f": "cormorant", "s": 44, "w": 700, "h": 320, "y": 600}, "from": {"y": 1040}},
+    },
+    # ------------------------------------------------------------------ shared: soft paper
+    "soft_paper": {
+        "name": "Soft paper", "special": False, "calm": True,
+        "art": ["leaf", "f2"],
+        "themes": [
+            {"name": "Cream", "bg": ["#fffaf0", "#fbf1de", "#f6e8cc"], "deep": "#e2cfa6", "glow": "#fff6dc",
+             "title": "#7a4a1e", "ink": "#3b2a18", "accent": "#9a6a3a", "frame": "#c8a676", "w1": "#f3c98b", "w2": "#c9d8a8"},
+            {"name": "Rose", "bg": ["#fff7f6", "#fbe9e7", "#f6d9d6"], "deep": "#e3b6b2", "glow": "#fff0ee",
+             "title": "#8e3448", "ink": "#43222a", "accent": "#a64c5f", "frame": "#d49aa4", "w1": "#f2b5b9", "w2": "#e9c9a8"},
+            {"name": "Mist", "bg": ["#f7fafc", "#e8f0f5", "#d8e5ee"], "deep": "#a9bfce", "glow": "#ffffff",
+             "title": "#2f4f6a", "ink": "#1f2f3d", "accent": "#4a6d8a", "frame": "#8fabc0", "w1": "#b6cfe2", "w2": "#c7dccd"},
+            {"name": "Sand", "bg": ["#fbf8f3", "#f1e9dd", "#e6d9c5"], "deep": "#c9b597", "glow": "#fffaf0",
+             "title": "#5e4a32", "ink": "#33291d", "accent": "#7a6246", "frame": "#b39d7c", "w1": "#dcc29a", "w2": "#b9c4a5"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "wash", "at": [[180, 200, 340, "@w1", .5], [930, 260, 300, "@w2", .45], [160, 1170, 320, "@w2", .45],
+                                 [920, 1160, 360, "@w1", .5], [540, 680, 420, "@glow", .6]]},
+            {"t": "grain", "n": 2600, "c": "@deep", "a": .22},
+            {"t": "art", "items": [["leaf", 150, 190, 230, -.7, .5], ["leaf", 930, 1170, 240, 2.5, .5],
+                                   ["f2", 900, 200, 180, .3, .45], ["f2", 170, 1170, 170, -.3, .45]]},
+            {"t": "frame", "c": "@frame"},
+        ],
+        "fx": [
+            {"t": "light", "n": 3, "c": "@glow", "a": .35},
+            {"t": "specks", "n": 26, "c": "@frame", "v": 14},
+        ],
+        "text": {"title": {"f": "parisienne", "s": 118, "y": 540, "w": 780},
+                 "body": {"f": "cormorant", "s": 44, "w": 700, "h": 300, "y": 640}, "from": {"y": 1060}},
+    },
 }
 
 # The moving parts js/wish-poster.js can draw, and the ones a calm design may not use.
-FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "shooting", "ribbons", "sparkles")
-BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate")
+FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "shooting", "ribbons", "sparkles", "petals",
+            "light", "specks")
+BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate",
+            "wash", "grain", "art")
 NOT_CALM = ("confetti", "fireworks")
 BALLOONS = ("b1", "b2", "b3", "b4", "b5")
 
@@ -248,7 +313,7 @@ def problems() -> List[str]:
         for th in d["themes"]:
             out += ["%s theme %s has no %s" % (k, th.get("name"), c) for c in THEME_KEYS if c not in th]
         out += ["%s: unknown layer %s" % (k, L["t"]) for L in d["fx"] if L["t"] not in FX_KINDS]
-        moving = [L["t"] for L in d["fx"] if L["t"] != "sprites" or L.get("bob") or L.get("twinkle")]
+        moving = [L["t"] for L in d["fx"] if L["t"] != "sprites" or L.get("bob") or L.get("twinkle") or L.get("sway") or L.get("rock")]
         if not 2 <= len(moving) <= 3:
             out.append("%s moves %d parts" % (k, len(moving)))
         out += ["%s: unknown background %s" % (k, L["t"]) for L in d["bg"] if L["t"] not in BG_KINDS]

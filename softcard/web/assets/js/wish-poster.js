@@ -130,6 +130,26 @@
       });
       c.globalAlpha = 1;
     },
+    // Watercolour: soft, uneven washes of colour ([x, y, r, colour, alpha] each).
+    wash: function (c, L, th) {
+      L.at.forEach(function (b) {
+        var col = res(b[3], th);
+        for (var i = 0; i < 7; i++) {
+          c.save(); c.translate(b[0] + (R() - .5) * b[2] * .5, b[1] + (R() - .5) * b[2] * .4); c.rotate(R() * 3);
+          c.scale(1 + R() * .6, .7 + R() * .4); glow(c, 0, 0, b[2] * (.55 + R() * .5), col, b[4] * (.35 + R() * .4)); c.restore();
+        }
+      });
+    },
+    // Paper grain: many tiny specks.
+    grain: function (c, L, th) {
+      c.fillStyle = res(L.c, th);
+      for (var i = 0; i < L.n; i++) { c.globalAlpha = R() * L.a; c.fillRect(R() * W, R() * H, 1 + R() * 2, 1 + R() * 2); }
+      c.globalAlpha = 1;
+    },
+    // Pictures that never move ([name, x, y, width, rotation, alpha]); drawn behind everything else.
+    art: function (c, L, th) {
+      L.items.forEach(function (it) { spr(c, ART[res(it[0], th)], it[1], it[2], it[3], it[4] || 0, it[5] == null ? 1 : it[5]); });
+    },
     ornate: function (c, L, th) {
       var col = res(L.c, th);
       c.strokeStyle = col; c.fillStyle = col;
@@ -170,6 +190,7 @@
           var img = ART[res(it[0], th)], x = it[1], y = it[2], w = it[3], rot = it[4] || 0, a = 1;
           if (L.bob) { y += Math.sin(t * L.bob[1] + i * 1.9) * L.bob[0]; rot += Math.sin(t * .6 + i) * (L.sway ? .05 : .03); }
           if (L.sway) x += Math.sin(t * .5 + i) * L.sway;
+          if (L.rock) rot += Math.sin(t * .55 + i * 1.3) * L.rock;
           if (L.twinkle) a = .72 + .28 * Math.sin(t * 1.6 + i * 1.7);
           if (L.string) wave(c, it[1], y + w * L.string.dy, L.string.len, t + i, res(L.string.c, th));
           spr(c, img, x, y, w, rot, a);
@@ -274,6 +295,45 @@
           }
           c.globalAlpha = 1;
         });
+      }
+    },
+    // Petals drifting down, turning slowly (calm: no confetti colours, slow), keeping off the words.
+    petals: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R(), s: .5 + R() * .7, a: R() * 6, w: 14 + R() * 12, c: i}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        var cols = res(L.c, th), span = H + 80;
+        st.forEach(function (p) {
+          var y = -40 + ((p.y * span + t * L.v * p.s) % span), x = p.x + Math.sin(t * .6 * p.s + p.a) * 40 + t * 6 * p.s % W, e = 1;
+          x = ((x % W) + W) % W;
+          if (box && x > box[0] && x < box[1]) { if (y > box[2] && y < box[3]) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 60); }
+          c.save(); c.globalAlpha = .85 * e; c.translate(x, y); c.rotate(p.a + t * .5 * p.s); c.scale(1, .55 + .45 * Math.cos(t * 1.2 * p.s + p.a));
+          c.fillStyle = cols[p.c % cols.length]; c.beginPath(); c.moveTo(0, -p.w);
+          c.bezierCurveTo(p.w * .8, -p.w * .5, p.w * .6, p.w * .6, 0, p.w * .8); c.bezierCurveTo(-p.w * .6, p.w * .6, -p.w * .8, -p.w * .5, 0, -p.w); c.fill();
+          c.restore();
+        });
+      }
+    },
+    // Soft light drifting slowly across the card.
+    light: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R() * H, r: 160 + R() * 220, s: .3 + R() * .4, a: R() * 6}); return o; },
+      draw: function (c, L, st, t, th) {
+        var col = res(L.c, th);
+        st.forEach(function (p) {
+          glow(c, p.x + Math.sin(t * .13 * p.s + p.a) * 160, p.y + Math.cos(t * .1 * p.s + p.a) * 110, p.r, col, L.a * (.6 + .4 * Math.sin(t * .4 * p.s + p.a)));
+        });
+      }
+    },
+    // A few specks floating up, like dust in the light.
+    specks: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R(), r: 1.5 + R() * 3, s: .4 + R() * .8, a: R() * 6}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        c.fillStyle = res(L.c, th);
+        st.forEach(function (p) {
+          var y = H - ((p.y * (H + 40) + t * L.v * p.s) % (H + 40)), x = p.x + Math.sin(t * .5 * p.s + p.a) * 22;
+          if (box && x > box[0] && x < box[1] && y > box[2] && y < box[3]) return;
+          c.globalAlpha = .25 + .45 * Math.abs(Math.sin(t * .8 * p.s + p.a)); c.beginPath(); c.arc(x, y, p.r, 0, TAU); c.fill();
+        });
+        c.globalAlpha = 1;
       }
     },
     sparkles: {
