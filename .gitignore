@@ -22,3 +22,7 @@ infra/backups/
 
 # Release check reports: screenshots and emails of made-up accounts (release-check/run.cmd)
 /release-check/reports/
+
+# Wish card art tool (tools/wish-art): three.js and its output
+/tools/wish-art/node_modules/
+/tools/wish-art/out/

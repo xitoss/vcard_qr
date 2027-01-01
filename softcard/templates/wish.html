@@ -1,5 +1,5 @@
 {% from "_macros.html" import favicon_links %}<!DOCTYPE html>
-<html lang="en" class="wish-html">
+<html lang="en" class="wish-html {{ theme_class }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,24 +11,32 @@
   <meta property="og:title" content="{{ og_title }}">
   <meta property="og:description" content="{{ description }}">
   <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ og_title }}">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="{{ w.palette.bg }}">
+  <meta name="twitter:title" content="{{ og_title }}">
+  <meta name="twitter:description" content="{{ description }}">
+  <meta name="twitter:image" content="{{ og_image }}">
   {{ favicon_links() }}
-  <link rel="preload" href="/assets/vendor/cormorant-garamond/cormorant-latin.woff2" as="font" type="font/woff2" crossorigin>
+  {% for url in art %}<link rel="preload" href="{{ url }}" as="image">
+  {% endfor %}<link rel="stylesheet" href="{{ asset('css/wish-fonts.css') }}">
   <link rel="stylesheet" href="{{ asset('css/wish.css') }}">
+  <link rel="stylesheet" href="/w/themes.css">
 </head>
 <body>
-<main class="wish" id="wish">
-  <div class="wish-noscript">
-    <p>{{ w.title }}</p>
-    <h1>{{ w.greeting }}</h1>
-    {% for line in w.message.split("\n") %}<p>{{ line }}</p>{% endfor %}
-    <p>From {{ w.sender }}</p>
+<main class="wish-stage">
+  <canvas class="wish-canvas" id="wish-canvas" aria-hidden="true"></canvas>
+  <div class="wish-text" id="wish-text">
+    {% if w["values"].greeting %}<h1>{{ w["values"].greeting }}</h1>{% endif %}
+    {% if w["values"].to %}<p>Dear {{ w["values"].to }},</p>{% endif %}
+    {% for line in w["values"].message.split("\n") %}<p>{{ line }}</p>{% endfor %}
+    <p>{{ w["values"].sender }}</p>
   </div>
 </main>
 <script type="application/json" id="wish-data">{{ w|tojson }}</script>
+<script src="{{ asset('js/wish-poster.js') }}"></script>
 <script src="{{ asset('js/wish.js') }}"></script>
 </body>
 </html>

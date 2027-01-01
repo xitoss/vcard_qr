@@ -8,7 +8,7 @@
   <div class="page-head page-head-row">
     <div>
       <h1>Wish cards</h1>
-      <p>A private wish for one person: a birthday, an anniversary, Deepavali and many more. Send the link, and it opens as a moving card made for the day. It stays open for {{ days }} days.</p>
+      <p>A private wish for one person: a birthday, an anniversary, Deepavali and many more. Send the link, and it opens as a moving card made for the day, or share it as a picture. It stays open for {{ days }} days.</p>
     </div>
     {% if not quota.enough %}
       <span class="btn btn-primary" aria-disabled="true" title="You have no credits left">{{ icon("plus") }} New wish card</span>
@@ -41,10 +41,10 @@
   {% if items %}
   <ul class="event-list mt-2" id="wishes">
     {% for w in items %}
-    <li class="card event-row wish-row" data-code="{{ w.code }}" data-title="{{ w.occasion_name }} for {{ w.to }}" data-link="{{ w.link }}">
+    <li class="card event-row wish-row" data-code="{{ w.code }}" data-title="{{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}" data-link="{{ w.link }}">
       <div class="wish-row-sym" data-symbol="{{ w.code }}" aria-hidden="true"></div>
       <div class="event-main">
-        <h2><a href="{{ w.page }}">For {{ w.to }}</a> {% if w.state == "live" %}<span class="badge badge-ok">Open until {{ w.ends_text }}</span>{% else %}<span class="badge">Ended</span>{% endif %}</h2>
+        <h2><a href="{{ w.page }}">{{ "For " ~ w.to if w.to else w.occasion_name }}</a> {% if w.state == "live" %}<span class="badge badge-ok">Open until {{ w.ends_text }}</span>{% else %}<span class="badge">Ended</span>{% endif %}</h2>
         <p class="event-when">{{ w.occasion_name }}</p>
         <p class="event-facts">
           <span>{{ icon("eye", "i-sm") }} Opened {{ w.opens }} time{{ '' if w.opens == 1 else 's' }}</span>
@@ -54,10 +54,10 @@
       <div class="event-do">
         {% if w.state == "live" %}
         <a class="btn btn-sm" href="{{ w.page }}">{{ icon("edit", "i-sm") }} Change and share</a>
-        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link for {{ w.to }}">{{ icon("copy", "i-sm") }}</button>
-        <a class="btn btn-sm btn-ghost btn-icon" href="{{ w.path }}" target="_blank" rel="noopener" title="Open the wish card" aria-label="Open the wish card for {{ w.to }}">{{ icon("external", "i-sm") }}</a>
+        <button type="button" class="btn btn-sm btn-ghost btn-icon" data-action="copy" title="Copy link" aria-label="Copy the link: {{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}">{{ icon("copy", "i-sm") }}</button>
+        <a class="btn btn-sm btn-ghost btn-icon" href="{{ w.path }}" target="_blank" rel="noopener" title="Open the wish card" aria-label="Open the wish card: {{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}">{{ icon("external", "i-sm") }}</a>
         {% endif %}
-        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete the wish card for {{ w.to }}">{{ icon("trash", "i-sm") }}</button>
+        <button type="button" class="btn btn-sm btn-danger-ghost btn-icon" data-action="delete" title="Delete" aria-label="Delete the wish card: {{ w.occasion_name ~ (' for ' ~ w.to if w.to else '') }}">{{ icon("trash", "i-sm") }}</button>
       </div>
     </li>
     {% endfor %}
@@ -85,6 +85,6 @@
 <script type="application/json" id="wish-symbols">{{ symbols|tojson }}</script>
 {% endblock %}
 {% block scripts %}
-<script src="{{ asset('js/wish.js') }}"></script>
+<script src="{{ asset('js/wish-symbols.js') }}"></script>
 <script src="{{ asset('js/wishes.js') }}"></script>
 {% endblock %}

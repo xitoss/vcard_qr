@@ -11,7 +11,7 @@
     if (!s) return;
     box.innerHTML = window.SoftWish.symbol(s.symbol);
     box.classList.add('w-colors');
-    for (var k in s.palette) if (/^(bg|bg2|ink|a1|a2|a3|paper)$/.test(k)) box.style.setProperty('--w-' + k, s.palette[k]);
+    window.SoftWish.colours(box, s.swatch);
   });
 
   var dialog = document.getElementById('delete-dialog'), pending = null;

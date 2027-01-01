@@ -1,0 +1,263 @@
+"""Wish card designs (plan X.11, motion posters): a still picture where only 2 or 3 parts move.
+
+A design is one entry in DESIGNS, drawn by js/wish-poster.js on a 1080 x 1350 canvas:
+
+- "bg": layers drawn once (the background), "fx": drawn every frame, in order: the 2 or 3 moving parts, and
+  pictures that stay still but must sit in front of them (a "sprites" layer without "bob" or "twinkle"), "text": where
+  the words go (their fonts, sizes and boxes; the words never move and long text shrinks to fit its box).
+- "themes": 4 of them. A theme changes only colours (background, text and accent), never the layout. In a layer a
+  value "@key" is the theme's colour of that name, so one layer list serves every theme.
+- "art": the pictures it uses, made by tools/wish-art (sprites.html) into assets/images/wish-art/<name>.webp.
+  A theme may swap a picture: "@gift" in a layer is the theme's "gift".
+- "calm": slow, with no confetti, fireworks or balloons, so it suits serious wishes (get well, sympathy).
+- "special": the design belongs to one wish (or a few of the same tradition); shared designs suit many wishes.
+
+A new design is a new entry and its art. A new kind of moving part is one function in js/wish-poster.js (FX).
+Saved wish cards keep their design's key: never rename one. An unknown key falls back to the wish's first design.
+"""
+
+from typing import Any, Dict, List
+
+# Text fonts, as js/wish-poster.js names them (css/wish-fonts.css loads them; Bangla falls back to Galada or
+# Noto Serif Bengali, Malay is covered by the Latin letters).
+FONTS = ("vibes", "pacifico", "marcellus", "parisienne", "cormorant", "nunito")
+
+# Every theme has these colours. bg: the background from top to bottom; deep: its darkest colour (fades, the page
+# around the card); glow: a soft light; title, ink (the message), accent ("Dear ..." and "From"); frame: lines.
+# shine: optional gold gradient on the greeting.
+THEME_KEYS = ("name", "bg", "deep", "glow", "title", "ink", "accent", "frame")
+
+_CONFETTI = ["#ffc22e", "#22b8b0", "#fff1e0", "#ff8a5c"]
+_GOLD_SHINE = ["#f3cf8a", "#fff3d6", "#e8b765", "#fff1cf", "#dca653"]
+
+DESIGNS: Dict[str, Dict[str, Any]] = {
+    # ------------------------------------------------------------------ special: birthday
+    "cake": {
+        "name": "Birthday cake", "special": True, "calm": False,
+        "art": ["cake", "b1", "b2", "b3", "b4", "b5"],
+        "themes": [
+            {"name": "Cherry", "bg": ["#8f1136", "#c9244f", "#e0476a", "#b81c46"], "deep": "#6d0c29", "glow": "#ffd9a0",
+             "title": "#fff6e6", "ink": "#fff6ea", "accent": "#ffe08a", "frame": "#ffffff"},
+            {"name": "Royal blue", "bg": ["#15307f", "#2450bd", "#3f76dc", "#1b3c9a"], "deep": "#0f2260", "glow": "#ffd9a0",
+             "title": "#fff6e6", "ink": "#f4f7ff", "accent": "#ffe08a", "frame": "#ffffff"},
+            {"name": "Teal", "bg": ["#07504d", "#0d7a74", "#27a097", "#0a625d"], "deep": "#053a38", "glow": "#ffe3b0",
+             "title": "#fffaf0", "ink": "#f2fffc", "accent": "#ffe08a", "frame": "#ffffff"},
+            {"name": "Lilac", "bg": ["#4a1f78", "#6f3aa8", "#8d5cc9", "#5b2a8f"], "deep": "#35145a", "glow": "#ffd9c0",
+             "title": "#fff6fb", "ink": "#fbf4ff", "accent": "#ffd98a", "frame": "#ffffff"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "rays", "x": 540, "y": 1120, "n": 28, "c": "#ffffff0b"},
+            {"t": "glow", "x": 540, "y": 1020, "r": 520, "c": "@glow", "a": .45},
+            {"t": "bunting", "y": 0, "dip": 86, "n": 11, "c": _CONFETTI, "line": "#ffffff88"},
+            {"t": "shadow", "x": 540, "y": 1288, "rx": 400, "ry": 36, "c": "#00000033"},
+        ],
+        "fx": [
+            {"t": "confetti", "n": 44, "c": _CONFETTI, "y0": 150, "y1": 1330, "v": 46},
+            {"t": "sprites", "bob": [20, .8], "sway": 7, "string": {"dy": .58, "len": 190, "c": "#ffffff99"},
+             "items": [["b4", 118, 330, 178], ["b1", 52, 590, 210], ["b2", 156, 846, 196],
+                       ["b2", 962, 318, 182], ["b5", 1036, 574, 208], ["b3", 930, 846, 190]]},
+            {"t": "sprites", "items": [["cake", 540, 1040, 690]]},
+            {"t": "flames", "at": [[418.5, 818], [493.8, 812], [540, 818], [586.2, 812], [661.5, 818]], "c": "#ffb347"},
+        ],
+        "text": {"title": {"f": "pacifico", "s": 102, "y": 400, "w": 620, "shadow": True},
+                 "body": {"f": "nunito", "s": 36, "w": 640, "h": 180, "y": 480}, "from": {"y": 716}},
+    },
+    # ------------------------------------------------------------------ special: New Year
+    "new_year": {
+        "name": "Golden night", "special": True, "calm": False,
+        "art": ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9"],
+        "themes": [
+            {"name": "Plum", "bg": ["#12071f", "#3a1244", "#6b2448", "#2c0f30", "#14071d"], "deep": "#14071d",
+             "glow": "#ff9d6b", "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff0dc", "accent": "#f6d08c", "frame": "#e9c27a"},
+            {"name": "Midnight blue", "bg": ["#04101f", "#0d2a4d", "#1f4a73", "#0c2440", "#050f1e"], "deep": "#050f1e",
+             "glow": "#ffb27a", "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f5ff", "accent": "#f6d08c", "frame": "#e9c27a"},
+            {"name": "Crimson", "bg": ["#1c0508", "#4a0d18", "#86232a", "#3a0b14", "#170407"], "deep": "#170407",
+             "glow": "#ff9d6b", "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff0e6", "accent": "#f6d08c", "frame": "#e9c27a"},
+            {"name": "Emerald", "bg": ["#03140f", "#0a3a2c", "#136149", "#0a2e23", "#03120d"], "deep": "#03120d",
+             "glow": "#ffc27a", "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#effff8", "accent": "#f6d08c", "frame": "#e9c27a"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 560, "r": 620, "c": "@glow", "a": .3},
+            {"t": "dots", "n": 150, "y1": 740, "c": "#ffffff", "a": .7},
+            {"t": "city", "base": 770},
+            {"t": "fade", "y0": 770, "y1": 1000},
+            {"t": "bokeh", "c": ["#ffc56e", "#ff7f9f", "#ffe3ae"], "y0": 900, "n": 30},
+            {"t": "frame", "c": "@frame"},
+        ],
+        "fx": [
+            {"t": "fireworks", "p": 7.2, "b": [[236, 250, 205, "#ff5f8f", "#ffe0ea", 40, 0], [838, 216, 235, "#ffb347", "#fff4d8", 46, 3.6],
+                                              [528, 150, 130, "#a98bff", "#efe5ff", 30, 1.2], [96, 560, 120, "#ffb347", "#fff0cf", 26, 4.8],
+                                              [990, 540, 125, "#ff6f91", "#ffe2e9", 26, 2.4], [420, 330, 190, "#ffd27a", "#fff6df", 38, 6]]},
+            {"t": "digits", "field": "number", "y": 445, "w": 326, "gap": 244, "string": {"dy": .68, "len": 118, "c": "#eec27c"}},
+            {"t": "confetti", "n": 26, "c": ["#f6c765", "#ffdf9e", "#ff7f78", "#fff1e4"], "y0": 60, "y1": 830, "v": 34},
+        ],
+        "text": {"title": {"f": "vibes", "s": 138, "y": 946, "shadow": True, "shine": True},
+                 "body": {"f": "cormorant", "s": 42, "w": 760, "h": 112, "y": 1040}, "from": {"y": 1246}},
+    },
+    # ------------------------------------------------------------------ shared: balloons
+    "balloons": {
+        "name": "Balloons", "special": False, "calm": False,
+        "art": ["b1", "b2", "b3", "b4", "b5"],
+        "themes": [
+            {"name": "Sunshine", "bg": ["#fff8e1", "#ffefc2", "#ffe19a"], "deep": "#f4c96a", "glow": "#ffffff",
+             "title": "#c2410c", "ink": "#4a2a10", "accent": "#b4540f", "frame": "#e0a23a"},
+            {"name": "Sky", "bg": ["#eef6ff", "#d9ebff", "#bcd9fb"], "deep": "#8fb8ea", "glow": "#ffffff",
+             "title": "#1d4ed8", "ink": "#172b4d", "accent": "#2563eb", "frame": "#7aa6e0"},
+            {"name": "Blush", "bg": ["#fff1f5", "#ffdbe6", "#fbc3d4"], "deep": "#e9a0b6", "glow": "#ffffff",
+             "title": "#be185d", "ink": "#4b1730", "accent": "#c02668", "frame": "#e58aa8"},
+            {"name": "Cherry", "bg": ["#8f1136", "#c9244f", "#e0476a"], "deep": "#6d0c29", "glow": "#ffd9a0",
+             "title": "#fff6e6", "ink": "#fff6ea", "accent": "#ffe08a", "frame": "#ffffff"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 700, "r": 560, "c": "@glow", "a": .55},
+            {"t": "bunting", "y": 0, "dip": 70, "n": 9, "c": ["#ff8a5c", "#ffc22e", "#22b8b0", "#7a4fd0"], "line": "@frame"},
+        ],
+        "fx": [
+            {"t": "sprites", "bob": [24, .7], "sway": 9, "string": {"dy": .58, "len": 260, "c": "@frame"},
+             "items": [["b5", 120, 470, 200], ["b2", 66, 760, 220], ["b4", 190, 1010, 200], ["b1", 90, 1230, 180],
+                       ["b3", 958, 470, 200], ["b1", 1014, 760, 220], ["b2", 890, 1010, 200], ["b4", 990, 1230, 180]]},
+            {"t": "confetti", "n": 40, "c": ["#ff8a5c", "#ffc22e", "#22b8b0", "#7a4fd0"], "y0": 90, "y1": 1330, "v": 40},
+        ],
+        "text": {"title": {"f": "pacifico", "s": 96, "y": 470, "w": 600},
+                 "body": {"f": "nunito", "s": 38, "w": 540, "h": 300, "y": 570}, "from": {"y": 980}},
+    },
+    # ------------------------------------------------------------------ shared: ribbon and gift
+    "gift": {
+        "name": "Ribbon and gift", "special": False, "calm": False,
+        "art": ["gift", "gift2"],
+        "themes": [
+            {"name": "Ruby", "bg": ["#5e0b1c", "#8a1a2f", "#6e1224"], "deep": "#44070f", "glow": "#ffcf8a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1e8", "accent": "#f6d08c", "frame": "#e9c27a", "gift": "gift2"},
+            {"name": "Gold", "bg": ["#fffaf0", "#f8ecd2", "#efdcb4"], "deep": "#d9bd86", "glow": "#ffffff",
+             "title": "#8a5a12", "ink": "#3e2c12", "accent": "#a26a14", "frame": "#c99a45", "gift": "gift"},
+            {"name": "Mint", "bg": ["#f0fbf7", "#d8f3ea", "#bde8da"], "deep": "#8fd2bd", "glow": "#ffffff",
+             "title": "#0f766e", "ink": "#123c33", "accent": "#0d8a7f", "frame": "#5fb9a5", "gift": "gift"},
+            {"name": "Navy", "bg": ["#0b1733", "#16285a", "#0e1d42"], "deep": "#070f24", "glow": "#9ab8ff",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f5ff", "accent": "#f6d08c", "frame": "#e9c27a", "gift": "gift"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 1050, "r": 560, "c": "@glow", "a": .4},
+            {"t": "bokeh", "c": ["@accent", "#ffffff"], "y0": 0, "n": 30, "k": 1.2},
+            {"t": "shadow", "x": 540, "y": 1268, "rx": 300, "ry": 30, "c": "#00000030"},
+        ],
+        "fx": [
+            {"t": "ribbons", "c": "@frame"},
+            {"t": "sprites", "items": [["@gift", 540, 1060, 560]]},
+            {"t": "sparkles", "n": 22, "box": [120, 60, 960, 1300], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "parisienne", "s": 122, "y": 380, "w": 720, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 700, "h": 250, "y": 480}, "from": {"y": 800}},
+    },
+    # ------------------------------------------------------------------ shared: night sky
+    "night_sky": {
+        "name": "Night sky", "special": False, "calm": True,
+        "art": ["fullmoon"],
+        "themes": [
+            {"name": "Indigo", "bg": ["#070b24", "#121a4a", "#243070", "#1a2358"], "deep": "#060a1e", "glow": "#c9d4ff",
+             "title": "#fff4d6", "ink": "#eef1ff", "accent": "#f6d08c", "frame": "#c9d4ff", "cloud": "#7f8fd6"},
+            {"name": "Dusk", "bg": ["#1a0b2e", "#3d1a5b", "#7a3a78", "#b45c7a"], "deep": "#140822", "glow": "#ffc9b0",
+             "title": "#fff0e0", "ink": "#fff4f6", "accent": "#ffd3a0", "frame": "#ffc9b0", "cloud": "#d98aa0"},
+            {"name": "Deep teal", "bg": ["#021417", "#07323a", "#0e5059", "#0a3a42"], "deep": "#021012", "glow": "#bff3ee",
+             "title": "#f2fff9", "ink": "#e9fbf8", "accent": "#f6d08c", "frame": "#bff3ee", "cloud": "#5fb5b0"},
+            {"name": "Plum", "bg": ["#12071f", "#2d1140", "#4d1d5e", "#3a1550"], "deep": "#0e0518", "glow": "#f0c8ff",
+             "title": "#fff0fb", "ink": "#fbefff", "accent": "#f6c88c", "frame": "#f0c8ff", "cloud": "#a675c2"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 800, "y": 270, "r": 420, "c": "@glow", "a": .35},
+            {"t": "dots", "n": 90, "y1": 1000, "c": "#ffffff", "a": .5},
+            {"t": "clouds", "y": 1110, "c": "@cloud", "a": .22},
+            {"t": "hills", "c": "@deep"},
+        ],
+        "fx": [
+            {"t": "twinkle", "n": 90, "y1": 1050, "c": "#fff6dc"},
+            {"t": "shooting", "p": 7, "c": "#ffffff"},
+            {"t": "sprites", "items": [["fullmoon", 800, 270, 300]]},
+        ],
+        "text": {"title": {"f": "vibes", "s": 132, "y": 640, "shadow": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 720, "h": 260, "y": 740}, "from": {"y": 1080}},
+    },
+    # ------------------------------------------------------------------ shared: golden frame
+    "golden_frame": {
+        "name": "Golden frame", "special": False, "calm": True,
+        "art": ["star"],
+        "themes": [
+            {"name": "Midnight", "bg": ["#0b1024", "#18204a", "#0d1330"], "deep": "#070a18", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f3f1ff", "accent": "#f0c97a", "frame": "#e2b866"},
+            {"name": "Emerald", "bg": ["#04211a", "#0b3d30", "#062a21"], "deep": "#021510", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#effff8", "accent": "#f0c97a", "frame": "#e2b866"},
+            {"name": "Burgundy", "bg": ["#2a0710", "#4d0f1f", "#350a16"], "deep": "#1c040a", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1f2", "accent": "#f0c97a", "frame": "#e2b866"},
+            {"name": "Ivory", "bg": ["#fffdf7", "#f7f0e1", "#efe4cc"], "deep": "#dcc9a0", "glow": "#ffffff",
+             "title": "#8a5a12", "shine": ["#9a6a1c", "#c99a45", "#7a4e0e", "#b8862f", "#8a5a12"], "ink": "#3a2c18",
+             "accent": "#9a6a1c", "frame": "#b98a3a"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 675, "r": 600, "c": "@glow", "a": .18},
+            {"t": "ornate", "c": "@frame"},
+        ],
+        "fx": [
+            {"t": "sprites", "bob": [5, .9], "twinkle": True,
+             "items": [["star", 130, 130, 92], ["star", 950, 130, 92], ["star", 130, 1220, 92], ["star", 950, 1220, 92]]},
+            {"t": "sparkles", "n": 14, "box": [150, 150, 930, 1200], "c": "@frame"},
+        ],
+        "text": {"title": {"f": "marcellus", "s": 104, "y": 560, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 700, "h": 300, "y": 660}, "from": {"y": 1060}},
+    },
+}
+
+# The moving parts js/wish-poster.js can draw, and the ones a calm design may not use.
+FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "shooting", "ribbons", "sparkles")
+BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate")
+NOT_CALM = ("confetti", "fireworks")
+BALLOONS = ("b1", "b2", "b3", "b4", "b5")
+
+
+def art_for(key: str, values: Dict[str, Any]) -> List[str]:
+    """The pictures a card needs (as js/wish-poster.js loads them): big numbers only for the digits it shows."""
+    d = DESIGNS[key]
+    digits = "".join(str(values.get(L["field"]) or "") for L in d["fx"] if L["t"] == "digits")
+    return [n for n in d["art"] if not (len(n) == 2 and n[0] == "d" and n[1].isdigit()) or n[1] in digits]
+
+
+def swatch(key: str, theme: int = 0) -> Dict[str, str]:
+    """A theme's colours for the small pictures and pages around the poster (js/wish-symbols.js, css/wish.css)."""
+    ts = DESIGNS[key]["themes"]
+    th = ts[theme] if 0 <= theme < len(ts) else ts[0]
+    return {"bg": th["bg"][len(th["bg"]) // 2], "bg2": th["deep"], "ink": th["title"], "a1": th["accent"], "a2": th["frame"],
+            "a3": th["ink"], "paper": "#ffffff"}
+
+
+def for_page(key: str) -> Dict[str, Any]:
+    """The design as js/wish-poster.js needs it (everything but the name)."""
+    d = DESIGNS[key]
+    return {"key": key, "bg": d["bg"], "fx": d["fx"], "text": d["text"], "themes": d["themes"], "art": d["art"], "calm": d["calm"]}
+
+
+def problems() -> List[str]:
+    """Everything wrong with DESIGNS (the tests call this)."""
+    out = []
+    for k, d in DESIGNS.items():
+        if len(d["themes"]) < 4:
+            out.append("%s has %d themes" % (k, len(d["themes"])))
+        for th in d["themes"]:
+            out += ["%s theme %s has no %s" % (k, th.get("name"), c) for c in THEME_KEYS if c not in th]
+        out += ["%s: unknown layer %s" % (k, L["t"]) for L in d["fx"] if L["t"] not in FX_KINDS]
+        moving = [L["t"] for L in d["fx"] if L["t"] != "sprites" or L.get("bob") or L.get("twinkle")]
+        if not 2 <= len(moving) <= 3:
+            out.append("%s moves %d parts" % (k, len(moving)))
+        out += ["%s: unknown background %s" % (k, L["t"]) for L in d["bg"] if L["t"] not in BG_KINDS]
+        if d["calm"]:
+            used = set(moving) & set(NOT_CALM)
+            balloons = [i[0] for L in d["fx"] if L["t"] == "sprites" for i in L["items"] if i[0] in BALLOONS]
+            if used or balloons:
+                out.append("%s is calm but has %s" % (k, ", ".join(sorted(used) + balloons)))
+        for f in (d["text"]["title"]["f"], d["text"]["body"]["f"]):
+            if f not in FONTS:
+                out.append("%s uses an unknown font %s" % (k, f))
+    return out

@@ -1,0 +1,525 @@
+/* Softcard wish card posters (plan X.11): a still picture where only 2 or 3 parts move.
+   A design is data (softcard/wish_designs.py): "bg" layers drawn once, "fx" layers drawn every frame and a "text"
+   layout; a theme changes only colours ("@key" in a layer is the theme's colour). Everything is drawn on a
+   1080 x 1350 canvas, so the page, the creator's preview, the picture to share (PNG) and the link preview (JPEG)
+   all come from the same code and always match.
+
+   SoftPoster.create(canvas, {design, theme, values, still}) -> a poster that animates itself
+   poster.set({design, theme, values}) -> Promise, poster.png() -> Promise<Blob>, poster.preview() -> Promise<data URL>
+   values: {greeting, to, message, sender, number, sub}. Everything typed is drawn as plain text. */
+(function () {
+  "use strict";
+  var W = 1080, H = 1350, TAU = Math.PI * 2;
+  var sd = 7;
+  function R() { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }
+  function seed(n) { sd = n; }
+
+  var FONTS = {
+    vibes: ["400", "'Great Vibes','Galada',cursive"],
+    pacifico: ["400", "Pacifico,'Galada',cursive"],
+    marcellus: ["400", "Marcellus,'Noto Serif Bengali',serif"],
+    parisienne: ["400", "Parisienne,'Galada',cursive"],
+    cormorant: ["500", "'Cormorant Garamond','Noto Serif Bengali',serif"],
+    nunito: ["600", "Nunito,'Noto Serif Bengali',sans-serif"]
+  };
+  function font(key, px, italic) {
+    var f = FONTS[key] || FONTS.cormorant;
+    return (italic && key === "cormorant" ? "italic " : "") + f[0] + " " + Math.round(px) + "px " + f[1];
+  }
+
+  // ------------------------------------------------------------------ small helpers
+  function res(v, th) {
+    if (Array.isArray(v)) return v.map(function (x) { return res(x, th); });
+    return typeof v === "string" && v.charAt(0) === "@" ? (th[v.slice(1)] || "#ffffff") : v;
+  }
+  function vgrad(c, stops, y0, y1) {
+    var g = c.createLinearGradient(0, y0 || 0, 0, y1 || H);
+    stops.forEach(function (s, i) { g.addColorStop(i / Math.max(1, stops.length - 1), s); });
+    return g;
+  }
+  function glow(c, x, y, r, col, a) {
+    var g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col); g.addColorStop(1, col.slice(0, 7) + "00");
+    c.globalAlpha = a; c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); c.globalAlpha = 1;
+  }
+  var ART = {};
+  function spr(c, img, x, y, w, rot, a, ax, ay) {
+    if (!img || !img.width) return;
+    var h = w * img.height / img.width;
+    c.save(); c.globalAlpha = a == null ? 1 : a; c.translate(x, y); c.rotate(rot || 0);
+    c.drawImage(img, -w * (ax == null ? .5 : ax), -h * (ay == null ? .5 : ay), w, h); c.restore();
+  }
+  function wave(c, x, y, len, t, col) {
+    c.strokeStyle = col; c.lineWidth = 3.2; c.beginPath(); c.moveTo(x, y);
+    for (var i = 1; i <= 24; i++) { var k = i / 24; c.lineTo(x + Math.sin(k * 6.5 - t * 1.3) * 15 * k, y + len * k); }
+    c.stroke();
+  }
+  function star4(c, x, y, r) {
+    c.beginPath();
+    for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, k = i % 2 ? r * .28 : r; c.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); }
+    c.closePath(); c.fill();
+  }
+
+  // ------------------------------------------------------------------ the background, drawn once
+  var BG = {
+    grad: function (c, L, th) { c.fillStyle = vgrad(c, th.bg); c.fillRect(0, 0, W, H); },
+    glow: function (c, L, th) { glow(c, L.x, L.y, L.r, res(L.c, th), L.a); },
+    dots: function (c, L, th) {
+      for (var i = 0; i < L.n; i++) { c.globalAlpha = R() * L.a; c.fillStyle = res(L.c, th); c.beginPath(); c.arc(R() * W, R() * L.y1, R() * 1.5 + .3, 0, TAU); c.fill(); }
+      c.globalAlpha = 1;
+    },
+    city: function (c, L) {
+      [["#ffffff16", L.base, 70], ["#00000030", L.base + 30, 100], ["#00000058", L.base + 68, 120]].forEach(function (row, d) {
+        var x = -10;
+        while (x < W) {
+          var w = 34 + R() * 62, h = row[2] * (.35 + R()), y = row[1] - h * .5;
+          c.fillStyle = row[0]; c.fillRect(x, y, w + 1, H - y);
+          if (R() > .72) c.fillRect(x + w / 2 - 2, y - 34, 4, 34);
+          if (d) for (var yy = y + 10; yy < y + 170; yy += 13) for (var xx = x + 7; xx < x + w - 8; xx += 12) if (R() > .64) {
+            c.globalAlpha = .25 + R() * .5; c.fillStyle = R() > .25 ? "#ffcf86" : "#ffb0a0"; c.fillRect(xx, yy, 4, 6); c.globalAlpha = 1;
+          }
+          x += w + R() * 5;
+        }
+      });
+    },
+    fade: function (c, L, th) {
+      var g = c.createLinearGradient(0, L.y0, 0, L.y1); g.addColorStop(0, th.deep + "00"); g.addColorStop(1, th.deep);
+      c.fillStyle = g; c.fillRect(0, L.y0, W, L.y1 - L.y0); c.fillStyle = th.deep; c.fillRect(0, L.y1, W, H - L.y1);
+    },
+    bokeh: function (c, L, th) {
+      var cols = res(L.c, th);
+      for (var i = 0; i < L.n; i++) {
+        var x = R() * W, e = Math.abs(x - 540) / 540;
+        c.globalAlpha = (.05 + R() * .13) * (.35 + e) * (L.k || 1); c.fillStyle = cols[i % cols.length];
+        c.beginPath(); c.arc(x, L.y0 + R() * (H - L.y0), 8 + R() * 34, 0, TAU); c.fill();
+      }
+      c.globalAlpha = 1;
+    },
+    frame: function (c, L, th) {
+      c.strokeStyle = res(L.c, th); c.globalAlpha = .8; c.lineWidth = 2; c.strokeRect(38, 38, W - 76, H - 76);
+      c.globalAlpha = .45; c.lineWidth = 1; c.strokeRect(49, 49, W - 98, H - 98); c.globalAlpha = 1;
+    },
+    rays: function (c, L) {
+      c.save(); c.translate(L.x, L.y); c.fillStyle = L.c;
+      for (var i = 0; i < L.n; i += 2) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 1500, i / L.n * TAU, (i + 1) / L.n * TAU); c.fill(); }
+      c.restore();
+    },
+    bunting: function (c, L, th) {
+      var cols = res(L.c, th), y0 = L.y, dp = L.dip;
+      c.strokeStyle = res(L.line, th); c.lineWidth = 3; c.beginPath(); c.moveTo(0, y0 + 14); c.quadraticCurveTo(540, y0 + dp * 2, W, y0 + 14); c.stroke();
+      for (var i = 0; i < L.n; i++) {
+        var k = (i + .5) / L.n, x = k * W, y = y0 + 14 + (dp * 2 - 14) * 2 * k * (1 - k);
+        c.fillStyle = cols[i % cols.length]; c.beginPath(); c.moveTo(x - 36, y - 3); c.lineTo(x + 36, y - 3); c.lineTo(x, y + 66); c.fill();
+        c.fillStyle = "#0000001a"; c.beginPath(); c.moveTo(x, y - 3); c.lineTo(x + 36, y - 3); c.lineTo(x, y + 66); c.fill();
+      }
+    },
+    shadow: function (c, L) { c.fillStyle = L.c; c.beginPath(); c.ellipse(L.x, L.y, L.rx, L.ry, 0, 0, TAU); c.fill(); },
+    clouds: function (c, L, th) {
+      var col = res(L.c, th);
+      for (var i = 0; i < 9; i++) {
+        var x = i * 135 + R() * 60 - 40, y = L.y + R() * 90, r = 120 + R() * 110;
+        c.save(); c.translate(x, y); c.scale(1.9, .55); glow(c, 0, 0, r, col, L.a); c.restore();
+      }
+    },
+    hills: function (c, L, th) {
+      var col = res(L.c, th);
+      [[1170, .55, 70], [1240, 1, 55]].forEach(function (h) {
+        c.globalAlpha = h[1]; c.fillStyle = col; c.beginPath(); c.moveTo(0, H);
+        for (var x = 0; x <= W; x += 20) c.lineTo(x, h[0] + Math.sin(x / 190 + h[2]) * h[2] * .6 + Math.sin(x / 71 + h[2]) * 9);
+        c.lineTo(W, H); c.fill();
+      });
+      c.globalAlpha = 1;
+    },
+    ornate: function (c, L, th) {
+      var col = res(L.c, th);
+      c.strokeStyle = col; c.fillStyle = col;
+      c.lineWidth = 3; c.strokeRect(50, 50, W - 100, H - 100);
+      c.globalAlpha = .6; c.lineWidth = 1.2; c.strokeRect(68, 68, W - 136, H - 136); c.globalAlpha = 1;
+      [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(function (s) {
+        var x0 = s[0] > 0 ? 68 : W - 68, y0 = s[1] > 0 ? 68 : H - 68;
+        c.save(); c.translate(x0, y0); c.scale(s[0], s[1]); c.lineWidth = 2.4;
+        c.beginPath(); c.moveTo(0, 170); c.bezierCurveTo(0, 80, 20, 40, 60, 40); c.bezierCurveTo(100, 40, 100, 90, 70, 92);
+        c.bezierCurveTo(48, 94, 46, 66, 64, 64); c.stroke();
+        c.beginPath(); c.moveTo(170, 0); c.bezierCurveTo(80, 0, 40, 20, 40, 60); c.bezierCurveTo(40, 100, 90, 100, 92, 70);
+        c.bezierCurveTo(94, 48, 66, 46, 64, 64); c.stroke();
+        c.beginPath(); c.moveTo(14, 14); c.lineTo(30, 14); c.lineTo(14, 30); c.closePath(); c.fill();
+        c.restore();
+      });
+      [[W / 2, 50], [W / 2, H - 50], [50, H / 2], [W - 50, H / 2]].forEach(function (p) {
+        c.save(); c.translate(p[0], p[1]); c.rotate(Math.PI / 4); c.fillRect(-9, -9, 18, 18); c.restore();
+      });
+      c.lineWidth = 1.4; c.globalAlpha = .8;
+      [[W / 2, 92], [W / 2, H - 92]].forEach(function (p) {
+        c.beginPath(); c.moveTo(p[0] - 150, p[1]); c.quadraticCurveTo(p[0] - 75, p[1] - 14, p[0], p[1]);
+        c.quadraticCurveTo(p[0] + 75, p[1] - 14, p[0] + 150, p[1]); c.stroke();
+      });
+      c.globalAlpha = 1;
+    }
+  };
+
+  // ------------------------------------------------------------------ the moving parts, drawn every frame
+  function particles(L) {
+    var out = [];
+    for (var i = 0; i < L.n; i++) out.push({x: R() * W, y: R(), s: .6 + R() * .8, a: R() * 6, w: L.round ? 12 + R() * 12 : 8 + R() * 8, c: i, r: L.round});
+    return out;
+  }
+  var FX = {
+    sprites: {
+      draw: function (c, L, st, t, th) {
+        L.items.forEach(function (it, i) {
+          var img = ART[res(it[0], th)], x = it[1], y = it[2], w = it[3], rot = it[4] || 0, a = 1;
+          if (L.bob) { y += Math.sin(t * L.bob[1] + i * 1.9) * L.bob[0]; rot += Math.sin(t * .6 + i) * (L.sway ? .05 : .03); }
+          if (L.sway) x += Math.sin(t * .5 + i) * L.sway;
+          if (L.twinkle) a = .72 + .28 * Math.sin(t * 1.6 + i * 1.7);
+          if (L.string) wave(c, it[1], y + w * L.string.dy, L.string.len, t + i, res(L.string.c, th));
+          spr(c, img, x, y, w, rot, a);
+        });
+      }
+    },
+    confetti: {
+      prep: particles,
+      draw: function (c, L, list, t, th, box) {
+        var cols = res(L.c, th), y0 = L.y0, y1 = L.y1, span = y1 - y0;
+        list.forEach(function (p) {
+          var y = y0 + ((p.y * span + t * L.v * p.s) % span), f = Math.min(1, (y - y0) / 90, (y1 - y) / 90), x = p.x + Math.sin(t * p.s + p.a) * 26, e = 1;
+          if (box && x > box[0] && x < box[1]) { if (y > box[2] && y < box[3]) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 50); }
+          c.save(); c.globalAlpha = Math.max(0, f * .95 * e); c.translate(x, y); c.rotate(p.a + t * p.s * .6); c.scale(1, Math.cos(t * 2.1 * p.s + p.a));
+          c.fillStyle = cols[p.c % cols.length];
+          if (p.r) { c.beginPath(); c.ellipse(0, 0, p.w, p.w * .62, 0, 0, TAU); c.fill(); } else c.fillRect(-p.w / 2, -p.w * .9, p.w, p.w * 1.8);
+          c.restore();
+        });
+      }
+    },
+    flames: {
+      draw: function (c, L, st, t, th) {
+        var col = res(L.c, th);
+        L.at.forEach(function (p, i) {
+          var x = p[0], y = p[1], f = 1 + Math.sin(t * 11 + i * 2) * .1 + Math.sin(t * 17 + i) * .07, l = Math.sin(t * 7 + i * 1.7) * 2.5;
+          c.globalCompositeOperation = "lighter"; glow(c, x, y - 12, 58, col, .42 * f); c.globalCompositeOperation = "source-over";
+          [[8, 34, "#ff8a1f"], [5.4, 24, "#ffd94a"], [2.8, 13, "#fffbe6"]].forEach(function (q) {
+            var w = q[0], h = q[1]; c.fillStyle = q[2]; c.beginPath(); c.moveTo(x + l, y - h * f);
+            c.bezierCurveTo(x + w * .5, y - h * .55, x + w * 1.3, y, x, y + 1); c.bezierCurveTo(x - w * 1.3, y, x - w * .5, y - h * .55, x + l, y - h * f); c.fill();
+          });
+        });
+      }
+    },
+    fireworks: {
+      draw: function (c, L, st, t) {
+        L.b.forEach(function (q) {
+          var b = {x: q[0], y: q[1], r: q[2], c: q[3], h: q[4], n: q[5]}, a = (t + q[6]) % L.p, Lf = 3.4;
+          if (a > Lf) return;
+          var k = 1 - Math.exp(-3.1 * a), f = a < 2 ? 1 : 1 - (a - 2) / (Lf - 2);
+          c.globalCompositeOperation = "lighter"; glow(c, b.x, b.y, b.r * .6, b.c, .5 * f * Math.min(1, a * 5)); c.lineCap = "round";
+          for (var s = 0; s < 3; s++) {
+            var r = b.r * (1 - s * .27) * k, tail = r * Math.max(.28, 1 - .75 / (a + .4) * .55);
+            for (var i = 0; i < b.n; i++) {
+              var j = i * 7.31 + s * 3.7, an = i / b.n * TAU + s * .07 + Math.sin(j) * .03, l = r * (.93 + .08 * Math.sin(j * 3)),
+                dx = Math.cos(an), dy = Math.sin(an), g = l * l * .0008 + a * a * 5, X = b.x + dx * l, Y = b.y + dy * l + g;
+              c.globalAlpha = f * .28; c.strokeStyle = b.c; c.lineWidth = 1.5; c.beginPath(); c.moveTo(b.x + dx * tail * .35, b.y + dy * tail * .35 + g * .12);
+              c.quadraticCurveTo(b.x + dx * l * .68, b.y + dy * l * .68 + g * .45, X, Y); c.stroke();
+              c.globalAlpha = f * .8; c.beginPath(); c.moveTo(b.x + dx * l * .72, b.y + dy * l * .72 + g * .5); c.lineTo(X, Y); c.stroke();
+              c.globalAlpha = f * (a > 1.5 ? .55 + .45 * Math.sin(t * 19 + j) : 1); c.fillStyle = b.h; c.beginPath(); c.arc(X, Y, 1.9 + Math.sin(j) * .7, 0, TAU); c.fill();
+            }
+          }
+          c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+        });
+      }
+    },
+    digits: {
+      draw: function (c, L, st, t, th, box, v) {
+        var s = String(v[L.field] || "").replace(/\D/g, "").slice(0, 4), n = s.length;
+        if (!n) return;
+        var k = Math.min(1, 4 / n), w = L.w * k, gap = L.gap * k;
+        for (var i = 0; i < n; i++) {
+          var x = 540 + (i - (n - 1) / 2) * gap, y = L.y + [17, -21, 23, -17][i % 4] + Math.sin(t * .9 + i * 1.3) * 13,
+            rot = [.07, -.035, .04, -.06][i % 4] + Math.sin(t * .7 + i) * .018;
+          if (L.string) wave(c, x + (s[i] === "7" ? -38 * k : 0), y + w * L.string.dy, L.string.len, t + i, res(L.string.c, th));
+          spr(c, ART["d" + s[i]], x, y, w, rot);
+        }
+      }
+    },
+    twinkle: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R() * L.y1, r: .6 + R() * 1.8, a: R() * 6, s: .8 + R() * 2}); return o; },
+      draw: function (c, L, st, t, th) {
+        c.fillStyle = res(L.c, th);
+        st.forEach(function (s) { c.globalAlpha = .25 + .6 * Math.abs(Math.sin(t * s.s * .6 + s.a)); c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill(); });
+        c.globalAlpha = 1;
+      }
+    },
+    shooting: {
+      draw: function (c, L, st, t, th) {
+        var n = Math.floor(t / L.p), a = (t - n * L.p) / 1.3;
+        if (a > 1) return;
+        var x0 = 250 + ((n * 397) % 500), y0 = 90 + ((n * 211) % 260), dx = 1, dy = .42, len = 260, x = x0 + a * 520, y = y0 + a * 520 * dy,
+          g = c.createLinearGradient(x, y, x - len * dx, y - len * dy), col = res(L.c, th), f = Math.sin(a * Math.PI);
+        g.addColorStop(0, col); g.addColorStop(1, col.slice(0, 7) + "00");
+        c.globalAlpha = f; c.strokeStyle = g; c.lineWidth = 3; c.lineCap = "round"; c.beginPath(); c.moveTo(x, y); c.lineTo(x - len * dx, y - len * dy); c.stroke();
+        glow(c, x, y, 16, col, f * .9); c.globalAlpha = 1;
+      }
+    },
+    ribbons: {
+      draw: function (c, L, st, t, th) {
+        var col = res(L.c, th);
+        [-1, 1].forEach(function (side) {
+          var pts = [];
+          for (var i = 0; i <= 70; i++) {
+            var u = i / 70, x = side < 0 ? -20 + u * 200 + Math.sin(u * 5.2) * 70 : W + 20 - u * 200 - Math.sin(u * 5.2) * 70,
+              y = -20 + u * 1000, wob = Math.sin(u * 6 - t * 1.1 + (side > 0 ? 1.7 : 0)) * 22 * u;
+            pts.push([x + wob, y, 30 * (.25 + .75 * Math.abs(Math.cos(u * 7 + t * .7 + side))), Math.cos(u * 7 + t * .7 + side)]);
+          }
+          for (var j = 0; j < pts.length - 1; j++) {
+            var p = pts[j], q = pts[j + 1];
+            c.globalAlpha = .75 + .25 * p[3]; c.fillStyle = p[3] > 0 ? col : shade(col, -.28);
+            c.beginPath(); c.moveTo(p[0] - p[2], p[1]); c.lineTo(p[0] + p[2], p[1]); c.lineTo(q[0] + q[2], q[1] + 1); c.lineTo(q[0] - q[2], q[1] + 1); c.fill();
+          }
+          c.globalAlpha = 1;
+        });
+      }
+    },
+    sparkles: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: L.box[0] + R() * (L.box[2] - L.box[0]), y: L.box[1] + R() * (L.box[3] - L.box[1]), r: 10 + R() * 14, s: .6 + R() * .9, a: R() * 6}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        var col = res(L.c, th);
+        st.forEach(function (p) {
+          if (box && p.x > box[0] && p.x < box[1] && p.y > box[2] && p.y < box[3]) return;
+          var k = Math.max(0, Math.sin(t * p.s + p.a)); if (k < .02) return;
+          c.globalAlpha = k; c.fillStyle = col; star4(c, p.x, p.y, p.r * k); glow(c, p.x, p.y, p.r * 1.6, col, k * .5);
+        });
+        c.globalAlpha = 1;
+      }
+    }
+  };
+  function shade(hex, k) {
+    var n = parseInt(hex.slice(1, 7), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, f = function (x) { return Math.max(0, Math.min(255, Math.round(k < 0 ? x * (1 + k) : x + (255 - x) * k))); };
+    return "#" + ((1 << 24) + (f(r) << 16) + (f(g) << 8) + f(b)).toString(16).slice(1);
+  }
+
+  // ------------------------------------------------------------------ the words
+  function fit(c, s, key, size, max, italic) {
+    do { c.font = font(key, size, italic); } while (c.measureText(s).width > max && (size -= 2) > 20);
+    return size;
+  }
+  function wrap(c, s, max) {
+    var out = [];
+    s.split("\n").forEach(function (par) {
+      var line = "";
+      par.split(/\s+/).forEach(function (w) {
+        var next = line ? line + " " + w : w;
+        if (c.measureText(next).width > max && line) { out.push(line); line = w; } else line = next;
+      });
+      out.push(line);
+    });
+    return out;
+  }
+  // Where each piece of text goes, and the box they fill (the moving parts keep out of it).
+  function layout(c, d, v) {
+    var T = d.text, ti = T.title, bo = T.body, ops = [], top, bottom, wide = 0;
+    var greeting = (v.greeting || "").trim(), maxw = ti.w || 880;
+    if (greeting) {
+      var size = fit(c, greeting, ti.f, ti.s, maxw), lines = [greeting];
+      if (size < ti.s * .62 && greeting.indexOf(" ") > 0) {
+        var words = greeting.split(" "), best = 1, diff = 1e9;
+        c.font = font(ti.f, ti.s);
+        for (var i = 1; i < words.length; i++) {
+          var dd = Math.abs(c.measureText(words.slice(0, i).join(" ")).width - c.measureText(words.slice(i).join(" ")).width);
+          if (dd < diff) { diff = dd; best = i; }
+        }
+        lines = [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+        size = Math.min(fit(c, lines[0], ti.f, ti.s * .8, maxw), fit(c, lines[1], ti.f, ti.s * .8, maxw));
+      }
+      lines.forEach(function (s, k) {
+        var y = ti.y - (lines.length - 1 - k) * size * 1.08;
+        c.font = font(ti.f, size); wide = Math.max(wide, c.measureText(s).width);
+        ops.push({kind: "title", text: s, font: font(ti.f, size), y: y, w: c.measureText(s).width});
+      });
+      top = ti.y - (lines.length - 1) * size * 1.08 - size * .85;
+    } else top = bo.y - bo.s;
+    var y = bo.y, ms = bo.s, ital = bo.f === "cormorant";
+    if (v.sub) {
+      var ss = fit(c, v.sub, bo.f, ms * .92, bo.w + 80);
+      ops.push({kind: "accent", text: v.sub, font: font(bo.f, ss), y: ti.y + ss * 1.5});
+      y += ss * 1.1;
+    }
+    var fromY = T.from.y, block = [], to = (v.to || "").trim(), msg = (v.message || "").trim(), from = (v.sender || "").trim();
+    var room = fromY - y - ms * (from ? 1.2 : 0);
+    if (to) {
+      var ts = fit(c, "Dear " + to + ",", bo.f, ms, bo.w + 40, ital);
+      block.push({kind: "accent", text: "Dear " + to + ",", font: font(bo.f, ts, ital), h: ms * 1.35});
+    }
+    if (msg) {
+      var s = ms, ln, used = to ? ms * 1.35 : 0;
+      do { c.font = font(bo.f, s); ln = wrap(c, msg, bo.w); } while ((ln.length * s * 1.28 > Math.min(bo.h, room - used)) && (s -= 2) > 20);
+      ln.forEach(function (l) { c.font = font(bo.f, s); wide = Math.max(wide, c.measureText(l).width); block.push({kind: "ink", text: l, font: font(bo.f, s), h: s * 1.28}); });
+    }
+    var bh = block.reduce(function (a, b) { return a + b.h; }, 0), start = y + Math.max(0, Math.min(bo.h, room) - bh) / 2;
+    block.forEach(function (b) { ops.push({kind: b.kind, text: b.text, font: b.font, y: start}); start += b.h; });
+    bottom = Math.max(start, y);
+    if (from) {
+      var fs = fit(c, from, bo.f, ms * .92, bo.w + 40, ital);
+      ops.push({kind: "accent", text: from, font: font(bo.f, fs, ital), y: fromY});
+      bottom = fromY + 10;
+    }
+    wide = Math.max(wide, bo.w * .6);
+    return {ops: ops, box: [540 - wide / 2 - 30, 540 + wide / 2 + 30, top - 10, bottom + 20]};
+  }
+  function drawText(c, d, th, L, t) {
+    var ti = d.text.title;
+    c.textAlign = "center"; c.textBaseline = "alphabetic";
+    L.ops.forEach(function (o) {
+      c.font = o.font;
+      if (o.kind === "title") {
+        c.save();
+        if (ti.shadow) { c.shadowColor = "#00000088"; c.shadowBlur = 16; c.shadowOffsetY = 4; }
+        c.fillStyle = th.title;
+        if (ti.shine && th.shine) {
+          var g = c.createLinearGradient(540 - o.w / 2, 0, 540 + o.w / 2, 60);
+          th.shine.forEach(function (k, i) { g.addColorStop(i / (th.shine.length - 1), k); }); c.fillStyle = g;
+        }
+        c.fillText(o.text, 540, o.y); c.restore();
+        if (ti.shine && th.shine) {
+          var k = (t % 5.5) / 1.7;
+          if (k < 1) {
+            var p = 540 - o.w / 2 - 120 + k * (o.w + 240), s = c.createLinearGradient(p - 90, 0, p + 90, 40);
+            s.addColorStop(0, "#ffffff00"); s.addColorStop(.5, "#ffffff"); s.addColorStop(1, "#ffffff00");
+            c.save(); c.globalAlpha = th.shine[0] < "#a" ? .55 : 1; c.fillStyle = s; c.fillText(o.text, 540, o.y); c.restore();
+          }
+        }
+      } else {
+        c.fillStyle = o.kind === "ink" ? th.ink : th.accent; c.fillText(o.text, 540, o.y);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ loading art and fonts
+  var loading = {};
+  // The pictures a card needs: big numbers (d0 to d9) only for the digits it shows.
+  function needed(d, v) {
+    var digits = d.fx.filter(function (L) { return L.t === "digits"; }).map(function (L) { return String(v[L.field] || ""); }).join("");
+    return d.art.filter(function (n) { return !/^d\d$/.test(n) || digits.indexOf(n.charAt(1)) >= 0; });
+  }
+  function loadArt(d, v) {
+    var names = needed(d, v || {});
+    return Promise.all(names.map(function (n) {
+      if (ART[n]) return true;
+      if (!loading[n]) loading[n] = new Promise(function (ok) {
+        var img = new Image(); img.decoding = "async";
+        img.onload = function () { ART[n] = img; ok(true); }; img.onerror = function () { ok(false); };
+        img.src = (d.urls && d.urls[n]) || ("/assets/images/wish-art/" + n + ".webp");
+      });
+      return loading[n];
+    }));
+  }
+  function loadFonts(d, v) {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    var text = [v.greeting, v.to, v.message, v.sender, v.sub, "Dear ,"].join(" ") || "A";
+    var T = d.text, list = [font(T.title.f, 40, false), font(T.body.f, 40, false), font(T.body.f, 40, true)];
+    return Promise.all(list.map(function (f) { return document.fonts.load(f, text).catch(function () {}); }));
+  }
+
+  // ------------------------------------------------------------------ one poster on a canvas
+  function render(c, d, th, v, t, bg, L) {
+    c.drawImage(bg, 0, 0, W, H);
+    d.fx.forEach(function (layer, i) { FX[layer.t].draw(c, layer, d._st[i], t, th, L.box, v); });
+    drawText(c, d, th, L, t);
+  }
+  function background(d, th, px) {
+    var b = document.createElement("canvas"); b.width = px; b.height = Math.round(px * 1.25);
+    var c = b.getContext("2d"); c.scale(px / W, px / W); seed(7);
+    d.bg.forEach(function (layer) { BG[layer.t](c, layer, th); });
+    return b;
+  }
+  function prep(d) {
+    if (d._st) return;
+    seed(21);
+    d._st = d.fx.map(function (layer) { return FX[layer.t].prep ? FX[layer.t].prep(layer) : null; });
+  }
+  function still() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+
+  function Poster(canvas, o) {
+    this.cv = canvas; this.x = canvas.getContext("2d"); this.d = null; this.th = 0; this.v = {}; this.t = 2.6;
+    this.still = o.still || still(); this.run = !this.still; this.last = 0; this.ready = null;
+    var self = this;
+    if (window.ResizeObserver) new ResizeObserver(function () { self.size(); }).observe(canvas);
+    document.addEventListener("visibilitychange", function () { self.last = 0; });
+    var loop = function (n) {
+      var dt = self.last ? Math.min(.05, (n - self.last) / 1000) : 0; self.last = n;
+      if (self.run && self.d && self.L && !document.hidden) { self.t += dt; self.paint(); }
+      self.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  Poster.prototype.theme = function () { var ts = this.d.themes; return ts[this.th] || ts[0]; };
+  Poster.prototype.size = function () {
+    if (!this.d) return;
+    var w = Math.min(1080, Math.max(320, Math.round((this.cv.clientWidth || 540) * Math.min(2, window.devicePixelRatio || 1))));
+    if (w !== this.cv.width || !this.bg) { this.cv.width = w; this.cv.height = Math.round(w * 1.25); this.bg = background(this.d, this.theme(), w); this.paint(); }
+  };
+  Poster.prototype.paint = function () {
+    if (!this.d || !this.L || !this.bg) return;
+    var c = this.x, k = this.cv.width / W;
+    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H);
+    render(c, this.d, this.theme(), this.v, this.t, this.bg, this.L);
+  };
+  // Change any of design, theme and values; resolves once it's drawn.
+  Poster.prototype.set = function (o) {
+    var self = this, d = o.design || this.d, newDesign = d !== this.d;
+    if (o.values) this.v = o.values;
+    if (o.theme != null) this.th = o.theme;
+    var v = this.v;
+    this.ready = Promise.all([loadArt(d, v), loadFonts(d, v)]).then(function () {
+      if (v !== self.v && !newDesign) return;   // a newer change is on its way
+      prep(d);
+      if (newDesign || o.theme != null) self.bg = null;
+      self.d = d; self.L = layout(self.x, d, self.v);
+      if (newDesign) self.t = 2.6;
+      self.size(); self.paint();
+    });
+    return this.ready;
+  };
+  Poster.prototype.play = function (on) { this.run = on && !this.still; };
+  // The picture to share: 1080 x 1350 PNG, the same drawing as the page.
+  Poster.prototype.png = function () {
+    var self = this;
+    return this.ready.then(function () {
+      var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      var c = cv.getContext("2d"), L = layout(c, self.d, self.v);
+      render(c, self.d, self.theme(), self.v, self.t, background(self.d, self.theme(), W), L);
+      return new Promise(function (ok) { cv.toBlob(ok, "image/png"); });
+    });
+  };
+  // The link preview picture: 1200 x 630 JPEG under 300 KB, with the art and the greeting only (no names, no
+  // message), the card in the middle so a square crop keeps it, on a soft copy of its own background.
+  Poster.prototype.preview = function () {
+    var self = this;
+    return this.ready.then(function () {
+      var d = self.d, th = self.theme(), v = {greeting: self.v.greeting, number: self.v.number, sub: ""};
+      var pc = document.createElement("canvas"); pc.width = W; pc.height = H;
+      var c = pc.getContext("2d"), L = layout(c, d, v);
+      render(c, d, th, v, 2.6, background(d, th, W), L);
+      var out = document.createElement("canvas"); out.width = 1200; out.height = 630;
+      var o = out.getContext("2d"), small = document.createElement("canvas"); small.width = 48; small.height = 60;
+      small.getContext("2d").drawImage(pc, 0, 0, 48, 60);
+      o.imageSmoothingQuality = "high"; o.drawImage(small, 0, -435, 1200, 1500);
+      o.fillStyle = th.deep; o.globalAlpha = .35; o.fillRect(0, 0, 1200, 630); o.globalAlpha = 1;
+      o.save(); o.shadowColor = "#00000066"; o.shadowBlur = 30; o.shadowOffsetY = 8; o.drawImage(pc, 348, 0, 504, 630); o.restore();
+      var q = .88, url = out.toDataURL("image/jpeg", q);
+      while (url.length * .75 > 290000 && q > .5) { q -= .08; url = out.toDataURL("image/jpeg", q); }
+      return url;
+    });
+  };
+
+  window.SoftPoster = {
+    W: W, H: H, FX: FX, BG: BG,
+    create: function (canvas, o) { var p = new Poster(canvas, o || {}); if (o && o.design) p.set(o); return p; },
+    // A small still picture of a design (the creator's design and theme choices).
+    thumb: function (d, themeIndex, v, px) {
+      return Promise.all([loadArt(d, v), loadFonts(d, v)]).then(function () {
+        prep(d);
+        var th = d.themes[themeIndex] || d.themes[0], cv = document.createElement("canvas"); cv.width = px; cv.height = Math.round(px * 1.25);
+        var c = cv.getContext("2d"); c.scale(px / W, px / W);
+        render(c, d, th, v, 2.6, background(d, th, px), layout(c, d, v));
+        return cv;
+      });
+    }
+  };
+})();

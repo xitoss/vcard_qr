@@ -1,5 +1,5 @@
 {% from "_macros.html" import favicon_links %}<!DOCTYPE html>
-<html lang="en" class="wish-html">
+<html lang="en" class="wish-html {{ theme_class }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,10 +11,10 @@
   <meta property="og:image" content="{{ og_image }}">
   {{ favicon_links() }}
   <link rel="stylesheet" href="{{ asset('css/wish.css') }}">
-  <link rel="stylesheet" href="/w/palettes.css">
+  <link rel="stylesheet" href="/w/themes.css">
 </head>
 <body>
-<main class="wish wish-ended wish-{{ scene }}{{ ' is-dark' if palette.dark }} wish-pal-{{ palette_key }}">
+<main class="wish-ended w-colors">
   <div class="wish-ended-box">
     <svg class="w-sym" viewBox="0 0 64 64" aria-hidden="true"><path class="f1" d="M32 6l7 16 17 2-13 11 4 17-15-9-15 9 4-17L8 24l17-2Z"/><circle class="f2" cx="52" cy="10" r="3"/><circle class="f3" cx="10" cy="50" r="2.5"/></svg>
     <h1>This wish has ended</h1>

@@ -1751,8 +1751,8 @@ def delete_invitation_reply(db: Database, user_id: int, slug: str, reply_id: int
 
 # ================================================================ WISH CARDS
 
-WISH_COLUMNS = ("w.id, w.user_id, w.code, w.occasion, w.palette, w.cover, w.content, w.photo IS NOT NULL AS has_photo, "
-                "w.preview IS NOT NULL AS has_preview, w.opens, w.ends_at, w.created_at, w.updated_at")
+WISH_COLUMNS = ("w.id, w.user_id, w.code, w.occasion, w.design, w.theme, w.content, w.preview IS NOT NULL AS has_preview, "
+                "w.opens, w.ends_at, w.created_at, w.updated_at")
 WISH_CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 WISH_CODE_LENGTH = 12
 
@@ -1765,9 +1765,9 @@ def create_wish(db: Database, user_id: int, cost: Optional[int], free: int, d: D
             code = "".join(secrets.choice(WISH_CODE_ALPHABET) for _ in range(WISH_CODE_LENGTH))
             if conn.execute("SELECT 1 FROM wishes WHERE code = %s", (code,)).fetchone():
                 continue
-            row = conn.execute("INSERT INTO wishes (user_id, code, occasion, palette, cover, content, ends_at) "
+            row = conn.execute("INSERT INTO wishes (user_id, code, occasion, design, theme, content, ends_at) "
                                "VALUES (%s, %s, %s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING id",
-                               (user_id, code, d["occasion"], d["palette"], d["cover"], Jsonb(d["content"]), days)).fetchone()
+                               (user_id, code, d["occasion"], d["design"], d["theme"], Jsonb(d["content"]), days)).fetchone()
             _spend_credits(conn, user_id, cost, "wish", code)
             return conn.execute("SELECT " + WISH_COLUMNS + " FROM wishes w WHERE w.id = %s", (row["id"],)).fetchone()
     raise RuntimeError("could not allocate a unique wish card code")
@@ -1775,15 +1775,14 @@ def create_wish(db: Database, user_id: int, cost: Optional[int], free: int, d: D
 
 def update_wish(db: Database, user_id: int, code: str, d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Change a live wish card (as often as the owner likes; the end stays). None if missing or ended."""
-    return db.one("UPDATE wishes w SET occasion = %s, palette = %s, cover = %s, content = %s, updated_at = now() "
+    return db.one("UPDATE wishes w SET occasion = %s, design = %s, theme = %s, content = %s, updated_at = now() "
                   "WHERE user_id = %s AND code = %s AND ends_at > now() RETURNING " + WISH_COLUMNS,
-                  (d["occasion"], d["palette"], d["cover"], Jsonb(d["content"]), user_id, code))
+                  (d["occasion"], d["design"], d["theme"], Jsonb(d["content"]), user_id, code))
 
 
-def set_wish_picture(db: Database, user_id: int, code: str, column: str, data: Optional[bytes]) -> bool:
-    """The photo or the link preview picture of a live wish card (None removes it)."""
-    assert column in ("photo", "preview")
-    return db.run("UPDATE wishes SET " + column + " = %s, updated_at = now() WHERE user_id = %s AND code = %s AND ends_at > now()",
+def set_wish_preview(db: Database, user_id: int, code: str, data: bytes) -> bool:
+    """The link preview picture of a live wish card. It gets a new address (updated_at), because apps keep the old one."""
+    return db.run("UPDATE wishes SET preview = %s, updated_at = now() WHERE user_id = %s AND code = %s AND ends_at > now()",
                   (data, user_id, code)) == 1
 
 
@@ -1805,14 +1804,10 @@ def get_public_wish(db: Database, code: str) -> Optional[Dict[str, Any]]:
                   "WHERE w.code = %s AND u.disabled_at IS NULL", (code,))
 
 
-def wish_picture(db: Database, code: str, column: str, owner_id: Optional[int] = None) -> Optional[bytes]:
-    """The photo or preview of a wish card: for its page only while it's live, for its owner always."""
-    assert column in ("photo", "preview")
-    if owner_id is not None:
-        row = db.one("SELECT " + column + " AS b FROM wishes WHERE code = %s AND user_id = %s", (code, owner_id))
-    else:
-        row = db.one("SELECT w." + column + " AS b FROM wishes w JOIN users u ON u.id = w.user_id "
-                     "WHERE w.code = %s AND w.ends_at > now() AND u.disabled_at IS NULL", (code,))
+def wish_preview(db: Database, code: str) -> Optional[bytes]:
+    """The link preview picture of a wish card, only while it's live."""
+    row = db.one("SELECT w.preview AS b FROM wishes w JOIN users u ON u.id = w.user_id "
+                 "WHERE w.code = %s AND w.ends_at > now() AND u.disabled_at IS NULL", (code,))
     return bytes(row["b"]) if row and row["b"] is not None else None
 
 
@@ -1825,7 +1820,7 @@ def delete_wish(db: Database, user_id: int, code: str) -> bool:
 
 
 def forget_old_wishes(db: Database, days: int) -> int:
-    """Delete wish cards (with their photo) that ended more than `days` ago."""
+    """Delete wish cards that ended more than `days` ago."""
     return db.run("DELETE FROM wishes WHERE ends_at < now() - make_interval(days => %s)", (days,))
 
 
