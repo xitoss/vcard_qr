@@ -35,6 +35,12 @@
       <strong class="stat-value">{{ stats.views|num }}</strong>
       <span class="stat-note">{{ stats.saves|num }} contact saves · {{ stats.active_30d|num }} users logged in last 30 days</span>
     </div>
+    <div class="stat card">
+      <span class="stat-icon">{{ icon("gift") }}</span>
+      <span class="stat-label">Wish cards</span>
+      <strong class="stat-value">{{ stats.wishes_30d|num }}</strong>
+      <span class="stat-note">made in 30 days · {{ stats.wishes_live|num }} live now · opened {{ stats.wish_opens_30d|num }} time{{ "s" if stats.wish_opens_30d != 1 }}</span>
+    </div>
     {% if stats.suspended %}
     <a class="stat card" href="/users?status=suspended">
       <span class="stat-icon red">{{ icon("lock") }}</span>

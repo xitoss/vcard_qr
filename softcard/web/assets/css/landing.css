@@ -401,4 +401,5 @@ html:not(.lp-js) .lp .steps::before { transform: scaleX(1); }
 .lp .lp-animated .both-note { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 @media (max-width: 560px) { .lp .animated-art { min-height: 0; } .lp .animated-phone { border-width: 4px; border-radius: 18px; } }
 .lp .aio-wide { grid-column: 1 / -1; border-color: var(--brand-100); background: linear-gradient(90deg, var(--brand-50), var(--surface) 70%); }
+.lp .aio-row { grid-column: 1 / -1; }
 .lp .aio-wide em { margin-left: 6px; font-style: normal; vertical-align: 2px; }

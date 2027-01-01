@@ -360,7 +360,10 @@
 
   buildPicker();
   filter();
-  if (saved) { showChosen(); } else { choose(first); s.occasion = null; showChosen(); }
+  // ?occasion=deepavali (links from articles) starts with that occasion chosen
+  var asked = !saved && new URLSearchParams(location.search).get('occasion');
+  if (saved) { showChosen(); } else if (asked && Object.prototype.hasOwnProperty.call(cfg.occasions, asked)) { choose(asked); }
+  else { choose(first); s.occasion = null; showChosen(); }
   fill();
   buildDesigns();
   preview();

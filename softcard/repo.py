@@ -556,7 +556,10 @@ def stats(db: Database) -> Dict[str, Any]:
           (SELECT count(*) FROM profiles)                                             AS profiles,
           (SELECT count(*) FROM profiles WHERE premium)                               AS premium_profiles,
           (SELECT coalesce(sum(view_count), 0) FROM profiles)                         AS views,
-          (SELECT coalesce(sum(save_count), 0) FROM profiles)                         AS saves
+          (SELECT coalesce(sum(save_count), 0) FROM profiles)                         AS saves,
+          (SELECT count(*) FROM wishes WHERE ends_at > now())                         AS wishes_live,
+          (SELECT count(*) FROM wishes WHERE created_at > now() - interval '30 days') AS wishes_30d,
+          (SELECT coalesce(sum(opens), 0) FROM wishes WHERE created_at > now() - interval '30 days') AS wish_opens_30d
     """)
 
 

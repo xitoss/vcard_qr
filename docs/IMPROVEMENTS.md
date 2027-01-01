@@ -145,7 +145,7 @@ Requested by the owner. "Today" and "To decide" are notes from checking the curr
 | U | [Jobs](#u-jobs) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | U2 | [Find jobs and SEO](#u2-find-jobs-public-job-list-and-seo) | Large | Done on `feature/jobs`, waiting for the owner's test |
 | W | [Animated Profile](#w-alive-profile-premium) | Large | Done on dev (W1 to W7.2); pets on hold |
-| X | [Wish cards](#x-wish-cards) | Large | X1, P1, P2 and P3 done on `feature/wish-cards` (motion posters: 85 wishes, each with its own special design; 62 designs); X3 to do |
+| X | [Wish cards](#x-wish-cards) | Large | Done: X1, P1, P2, P3 (motion posters: 85 wishes, each with its own special design; 62 designs) and X3 (landing page, Terms, Privacy, admin count, Deepavali article draft in `docs/articles/`) |
 
 ### A. Save contact opens directly on the phone
 
@@ -1645,5 +1645,5 @@ A wish card is a **motion poster**: a richly illustrated portrait card (4:5) whe
 | P1 (done) | Motion posters (X.11): the design system, the Birthday cake and Golden night (New Year) special designs, the shared Balloons, Ribbon and gift, Night sky and Golden frame, 4 themes each, the details, share as a picture, share by link with its preview picture. Migration 041 | Birthday and New Year each have 3 designs with 4 themes, and a link shows the right preview picture |
 | P2 (done) | The shared Flower garden and Soft paper, and every occasion in X.5 (and more) as entries with 3 shared designs, their messages and festival dates | A test fails if any wish has fewer than 3 designs or any design fewer than 4 themes; a screenshot of every wish |
 | P3 | The special design for every remaining wish, in groups of 5, with the owner's check after each group | A screenshot of every wish and design; a link shows the right picture in WhatsApp on a real phone |
-| X3 | Landing page section, Terms and Privacy text (the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check |
+| X3 | Landing page section, Terms and Privacy text (the receiver's name, deleted 30 days after the end), the admin count, an article idea ("Deepavali wishes") | The landing page and the legal pages describe wish cards; the owner runs the release check. **Done 1 January 2027** on `feature/wish-x3`: landing section, FAQ and pricing lines; Terms 5e and Privacy (dated 1 January 2027); a Wish cards card on the admin overview; the article draft `docs/articles/deepavali-wishes.md`, whose link opens the creator with Deepavali chosen (`?occasion=deepavali`) |
 
