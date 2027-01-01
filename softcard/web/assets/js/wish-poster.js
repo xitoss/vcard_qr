@@ -166,6 +166,25 @@
       });
     },
     // A rangoli: rings of coloured petals and dots around a flower, at [x, y] with radius r.
+    // Alpona: white line art of petals, rings and dots drawn on the floor (Bengali New Year).
+    alpona: function (c, L, th) {
+      var col = res(L.c, th), r0 = L.r;
+      c.save(); c.translate(L.x, L.y); c.scale(1, L.squash || 1); c.strokeStyle = col; c.fillStyle = col; c.globalAlpha = L.a || .9; c.lineWidth = L.lw || 5; c.lineCap = "round";
+      var petals = function (r, n, len, wd, rot) {
+        for (var j = 0; j < n; j++) { c.save(); c.rotate(j * TAU / n + (rot || 0)); c.beginPath(); c.moveTo(r, 0);
+          c.bezierCurveTo(r + len * .35, -wd, r + len * .8, -wd * .7, r + len, 0); c.bezierCurveTo(r + len * .8, wd * .7, r + len * .35, wd, r, 0); c.stroke();
+          c.beginPath(); c.moveTo(r + len * .2, 0); c.lineTo(r + len * .7, 0); c.stroke(); c.restore(); }
+      };
+      petals(r0 * .12, 8, r0 * .22, r0 * .07);
+      c.beginPath(); c.arc(0, 0, r0 * .1, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(0, 0, r0 * .4, 0, TAU); c.stroke();
+      petals(r0 * .42, 16, r0 * .24, r0 * .06, TAU / 32);
+      c.beginPath(); c.arc(0, 0, r0 * .7, 0, TAU); c.stroke();
+      for (var i = 0; i < 48; i++) { var a = i * TAU / 48; c.beginPath(); c.arc(Math.cos(a) * r0 * .78, Math.sin(a) * r0 * .78, (L.lw || 5) * .9, 0, TAU); c.fill(); }
+      for (var k = 0; k < 24; k++) { c.save(); c.rotate(k * TAU / 24); c.beginPath(); c.arc(r0 * .9, 0, r0 * .08, Math.PI * .5, Math.PI * 1.5, true); c.stroke(); c.restore(); }
+      c.beginPath(); c.arc(0, 0, r0, 0, TAU); c.stroke();
+      c.restore();
+    },
     rangoli: function (c, L, th) {
       var cols = res(L.c, th), k = L.rings || 4;
       c.save(); c.translate(L.x, L.y); c.scale(1, L.squash || .42);

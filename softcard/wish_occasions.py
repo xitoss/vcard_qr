@@ -335,7 +335,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "sorry": {
         "group": "kindness", "name": "Sorry", "words": "sorry apology apologise forgive maaf",
         "symbol": "heart", "serious": True,
-        "designs": ["soft_paper", "flowers", "night_sky"],
+        "designs": ["sorry", "soft_paper", "flowers"],
         "greeting": "I'm Sorry", "title": "An apology",
         "messages": {"any": [
             "I'm truly sorry. You mean a lot to me, and I hope you can forgive me.",
@@ -639,7 +639,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "pohela_boishakh": {
         "group": "festivals_asia", "name": "Pohela Boishakh", "words": "pohela boishakh bengali new year shubho noboborsho bangla",
         "symbol": "sun",
-        "designs": ["golden_frame", "flowers", "gift"],
+        "designs": ["boishakh", "flowers", "golden_frame"],
         "greeting": "Shubho Noboborsho", "title": "A Bengali New Year wish",
         "messages": {"any": [
             "Shubho Noboborsho! May the new year bring you happiness, health and success.",
@@ -891,7 +891,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "doctors_day": {
         "group": "days", "name": "Doctors' Day", "words": "doctors day doctor physician thank you",
         "symbol": "pulse",
-        "designs": ["golden_frame", "soft_paper", "gift"],
+        "designs": ["care", "golden_frame", "soft_paper"],
         "greeting": "Happy Doctors' Day", "title": "A Doctors' Day wish",
         "messages": {"any": [
             "Happy Doctors' Day! Thank you for your care, your skill and your long hours.",
@@ -902,7 +902,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "nurses_day": {
         "group": "days", "name": "Nurses' Day", "words": "nurses day nurse thank you 12 may",
         "symbol": "pulse",
-        "designs": ["flowers", "golden_frame", "soft_paper"],
+        "designs": ["care", "flowers", "soft_paper"],
         "greeting": "Happy Nurses' Day", "title": "A Nurses' Day wish",
         "messages": {"any": [
             "Happy Nurses' Day! Thank you for your kindness, care and strength.",
@@ -949,7 +949,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "customer_thanks": {
         "group": "work", "name": "Thank you to a customer", "words": "customer client thanks business appreciation",
         "symbol": "star",
-        "designs": ["golden_frame", "soft_paper", "gift"],
+        "designs": ["seal", "golden_frame", "soft_paper"],
         "greeting": "Thank You", "title": "A thank-you",
         "messages": {"any": [
             "Thank you for your trust and for choosing us. It's a pleasure to work with you.",
@@ -982,7 +982,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "grand_opening": {
         "group": "work", "name": "Grand opening", "words": "grand opening new business shop launch store",
         "symbol": "seal",
-        "designs": ["golden_frame", "balloons", "gift"],
+        "designs": ["opening", "golden_frame", "balloons"],
         "greeting": "Congratulations on Your Grand Opening", "title": "A grand opening wish",
         "messages": {"any": [
             "Congratulations on your grand opening! Wishing you lots of happy customers and great success.",
@@ -993,7 +993,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "company_anniversary": {
         "group": "work", "name": "Company anniversary", "words": "company business anniversary years established",
         "symbol": "seal", "number": "years",
-        "designs": ["golden_frame", "gift", "balloons"],
+        "designs": ["seal", "golden_frame", "balloons"],
         "greeting": "Happy Anniversary", "greeting_number": "{years} of Success", "title": "A company anniversary wish",
         "messages": {"any": [
             "Congratulations on another successful year! Here's to many more.",
