@@ -441,9 +441,9 @@
       draw: function (c, L, st, t, th, box) {
         var fw = X1 - X0, span = Y1 - Y0 + 160;
         st.forEach(function (p) {
-          var y = Y1 + 80 - ((p.y * span + t * L.v * p.s) % span), x = X0 + p.x * fw + Math.sin(t * .8 * p.s + p.a) * 30, e = 1;
+          var y = L.fall ? Y0 - 80 + ((p.y * span + t * L.v * p.s) % span) : Y1 + 80 - ((p.y * span + t * L.v * p.s) % span), x = X0 + p.x * fw + Math.sin(t * .8 * p.s + p.a) * 30, e = 1;
           if (box && x > box[0] - p.w / 2 && x < box[1] + p.w / 2) { if (y > box[2] - p.w / 2 && y < box[3] + p.w / 2) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 80); }
-          spr(c, ART[res(L.items[p.k % L.items.length], th)], x, y, p.w, Math.sin(t * .9 * p.s + p.a) * .2, .9 * e * Math.min(1, (Y1 + 80 - y) / 200));
+          spr(c, ART[res(L.items[p.k % L.items.length], th)], x, y, p.w, Math.sin(t * .9 * p.s + p.a) * (L.fall ? 1.2 : .2), .9 * e * Math.min(1, L.fall ? (y - Y0 + 80) / 200 : (Y1 + 80 - y) / 200));
         });
       }
     },
@@ -520,6 +520,21 @@
           c.globalAlpha = .16; c.fillStyle = "#1a2540"; c.beginPath(); c.ellipse(x, y + it[2] * .32, it[2] * .34, it[2] * .06, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
           spr(c, ART[res(it[0], th)], x, y, it[2], Math.atan(dy) * .8, 1);
         });
+      }
+    },
+    // Water thrown up in arcs: drops rise, fall back and fade ([x, y, direction] where each splash starts).
+    splash: {
+      prep: function (L) { var o = []; L.at.forEach(function (a, j) { for (var i = 0; i < (L.n || 22); i++) o.push({j: j, v: (L.v || 300) * (.7 + R() * .6), an: -Math.PI / 2 + a[2] * (.15 + R() * .7), r: 5 + R() * 9, ph: R()}); }); return o; },
+      draw: function (c, L, st, t, th) {
+        var col = res(L.c, th), p2 = L.p || 2.6;
+        st.forEach(function (d) {
+          var a = L.at[d.j], u = ((t / p2 + d.ph) % 1) * p2 * .9, x = a[0] + Math.cos(d.an) * d.v * u, y = a[1] + Math.sin(d.an) * d.v * u + 420 * u * u;
+          if (y > a[1] + 40) return;
+          var al = Math.max(0, 1 - u / (p2 * .9)) * (L.a || .85);
+          c.globalAlpha = al; c.fillStyle = col; c.beginPath(); c.ellipse(x, y, d.r * .8, d.r, Math.atan2(Math.sin(d.an) * d.v + 840 * u, Math.cos(d.an) * d.v) - Math.PI / 2, 0, TAU); c.fill();
+          c.globalAlpha = al * .9; c.fillStyle = "#ffffff"; c.beginPath(); c.arc(x - d.r * .25, y - d.r * .3, d.r * .28, 0, TAU); c.fill();
+        });
+        c.globalAlpha = 1;
       }
     },
     // Soft light drifting slowly across the card.

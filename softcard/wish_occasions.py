@@ -544,7 +544,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "gawai": {
         "group": "festivals_asia", "name": "Gawai Dayak", "words": "gawai dayak sarawak harvest selamat hari gawai",
         "symbol": "sheaf",
-        "designs": ["golden_frame", "gift", "soft_paper"],
+        "designs": ["harvest", "golden_frame", "soft_paper"],
         "greeting": "Selamat Hari Gawai", "title": "A Gawai wish",
         "messages": {"any": [
             "Selamat Hari Gawai! Gayu guru, gerai nyamai. Wishing you health and a plentiful harvest.",
@@ -556,7 +556,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "kaamatan": {
         "group": "festivals_asia", "name": "Kaamatan", "words": "kaamatan sabah harvest kotobian tadau",
         "symbol": "sheaf",
-        "designs": ["golden_frame", "gift", "soft_paper"],
+        "designs": ["harvest", "golden_frame", "soft_paper"],
         "greeting": "Happy Kaamatan", "title": "A Kaamatan wish",
         "messages": {"any": [
             "Kotobian Tadau Tagazo do Kaamatan! Wishing you a joyful harvest festival.",
@@ -627,7 +627,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "durga_puja": {
         "group": "festivals_asia", "name": "Durga Puja", "words": "durga puja pujo bengali sharodiya",
         "symbol": "drum",
-        "designs": ["golden_frame", "gift", "night_sky"],
+        "designs": ["durga", "golden_frame", "night_sky"],
         "greeting": "Shubho Durga Puja", "title": "A Durga Puja wish",
         "messages": {"any": [
             "Shubho Durga Puja! Wishing you joy, strength and happiness this festive season.",
@@ -687,7 +687,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "songkran": {
         "group": "festivals_asia", "name": "Songkran", "words": "songkran thai new year water festival",
         "symbol": "splash",
-        "designs": ["balloons", "gift", "golden_frame"],
+        "designs": ["songkran", "balloons", "flowers"],
         "greeting": "Happy Songkran", "title": "A Songkran wish",
         "messages": {"any": [
             "Happy Songkran! May the new year wash away your worries and bring you joy.",
@@ -712,7 +712,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "easter": {
         "group": "festivals_world", "name": "Easter", "words": "easter spring eggs",
         "symbol": "egg",
-        "designs": ["flowers", "soft_paper", "balloons"],
+        "designs": ["easter", "flowers", "soft_paper"],
         "greeting": "Happy Easter", "title": "An Easter wish",
         "messages": {"any": [
             "Happy Easter! Wishing you a season of hope, joy and new beginnings.",
@@ -879,7 +879,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "friendship_day": {
         "group": "days", "name": "Friendship Day", "words": "friendship day friends best friend bff",
         "symbol": "hands",
-        "designs": ["balloons", "flowers", "gift"],
+        "designs": ["friends", "balloons", "flowers"],
         "greeting": "Happy Friendship Day", "title": "A Friendship Day wish",
         "messages": {"any": [
             "Happy Friendship Day! Thank you for always being there for me.",
