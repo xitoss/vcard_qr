@@ -461,6 +461,154 @@ DESIGNS: Dict[str, Dict[str, Any]] = {
         "text": {"title": {"f": "parisienne", "s": 112, "y": 400, "w": 800},
                  "body": {"f": "cormorant", "s": 44, "w": 680, "h": 220, "y": 490}, "from": {"y": 745}},
     },
+    # ------------------------------------------------------------------ special: Pongal
+    "pongal": {
+        "name": "Pongal pot", "special": True, "calm": False,
+        "art": ["pongalpot", "sugarcane", "marigold"],
+        "themes": [
+            {"name": "Sunrise", "bg": ["#fff3d6", "#ffd98a", "#ffb255", "#f08a3a"], "deep": "#b8532a", "glow": "#fff6cf",
+             "title": "#8a1f0c", "ink": "#3d1a0a", "accent": "#a8360f", "frame": "#c06a1e", "chalk": "#ffffff"},
+            {"name": "Turmeric", "bg": ["#fffbe6", "#ffeeaa", "#ffdd66"], "deep": "#d9a520", "glow": "#ffffff",
+             "title": "#8a3a00", "ink": "#3d2a05", "accent": "#a0500a", "frame": "#c08a1e", "chalk": "#ffffff"},
+            {"name": "Banana leaf", "bg": ["#0a3a1c", "#14592c", "#1d7038", "#0f4422"], "deep": "#062612", "glow": "#ffd27a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f4fff0", "accent": "#f6d08c", "frame": "#e9c27a", "chalk": "#ffffff"},
+            {"name": "Maroon", "bg": ["#2a0508", "#5c0c16", "#7a1620", "#3d070d"], "deep": "#1c0305", "glow": "#ffb347",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1e6", "accent": "#f6d08c", "frame": "#e9c27a", "chalk": "#fff3e0"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "rays", "x": 540, "y": 900, "n": 36, "c": "#ffffff14"},
+            {"t": "glow", "x": 540, "y": 900, "r": 520, "c": "@glow", "a": .55},
+            {"t": "kolam", "x": 540, "y": 1270, "g": 52, "n": 5, "squash": .32, "c": "@chalk", "a": .85},
+            {"t": "art", "items": [["sugarcane", 250, 1050, 190, -.22], ["sugarcane", 830, 1050, 190, .22], ["pongalpot", 540, 1135, 430]]},
+        ],
+        "fx": [
+            {"t": "sprites", "hang": .04, "pin": "x", "cord": "@frame", "items": [["marigold", 70, 300, 130, .5], ["marigold", 185, 230, 120, .5], ["marigold", 300, 180, 110, .5], ["marigold", 780, 180, 110, .5], ["marigold", 895, 230, 120, .5], ["marigold", 1010, 300, 130, .5]]},
+            {"t": "steam", "at": [[540, 955]], "c": "#ffffff", "a": .5, "w": 12},
+            {"t": "sparkles", "n": 12, "box": [100, 300, 980, 900], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 128, "y": 470, "w": 800, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 660, "h": 220, "y": 560}, "from": {"y": 810}},
+    },
+    # ------------------------------------------------------------------ special: Merdeka Day, Malaysia Day
+    "merdeka": {
+        "name": "Jalur Gemilang", "special": True, "calm": False,
+        "art": ["flagmy"],
+        "themes": [
+            {"name": "Night", "bg": ["#040a24", "#0b1a4a", "#15296a", "#0a1640"], "deep": "#030718", "glow": "#ffcc66",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f5ff", "accent": "#ffcc00", "frame": "#ffcc00"},
+            {"name": "Sky", "bg": ["#e8f3ff", "#cfe4ff", "#a9cdf7"], "deep": "#6f9fd8", "glow": "#ffffff",
+             "title": "#010066", "ink": "#0f1f45", "accent": "#cc0001", "frame": "#010066"},
+            {"name": "Crimson", "bg": ["#3a0206", "#6e0510", "#8c0a16", "#50030b"], "deep": "#240104", "glow": "#ffcc66",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1f0", "accent": "#ffcc00", "frame": "#ffcc00"},
+            {"name": "Gold", "bg": ["#fffbea", "#fff0b8", "#ffe07a"], "deep": "#d9a520", "glow": "#ffffff",
+             "title": "#010066", "ink": "#1f1f33", "accent": "#cc0001", "frame": "#010066"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 560, "r": 600, "c": "@glow", "a": .2},
+            {"t": "dots", "n": 80, "y1": 800, "c": "#ffffff", "a": .45},
+            {"t": "city", "base": 1180},
+            {"t": "bunting", "y": 0, "dip": 70, "n": 11, "c": ["#cc0001", "#ffffff", "#010066", "#ffcc00"], "line": "@frame"},
+        ],
+        "fx": [
+            {"t": "fireworks", "p": 7.2, "b": [[220, 300, 170, "#ff4d4d", "#ffe0e0", 36, 0], [860, 260, 190, "#ffcc00", "#fff6d0", 40, 3.6],
+                                              [540, 200, 120, "#ffffff", "#ffffff", 28, 1.2], [120, 620, 110, "#5a7dff", "#e0e8ff", 24, 4.8],
+                                              [960, 600, 115, "#ff4d4d", "#ffe0e0", 24, 2.4]]},
+            {"t": "sprites", "rock": .05, "pin": "x", "items": [["flagmy", 200, 1060, 400, -.06], ["flagmy", 880, 1080, 360, .05]]},
+            {"t": "confetti", "n": 26, "c": ["#cc0001", "#ffffff", "#ffcc00", "#3a5bd9"], "y0": 90, "y1": 1300, "v": 36},
+        ],
+        "text": {"title": {"f": "marcellus", "s": 96, "y": 600, "w": 820, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 660, "h": 240, "y": 690}, "from": {"y": 980}},
+    },
+    # ------------------------------------------------------------------ special: Mid-Autumn Festival
+    "midautumn": {
+        "name": "Lanterns and mooncakes", "special": True, "calm": False,
+        "art": ["fullmoon", "cnlantern", "lantern2", "mooncake"],
+        "themes": [
+            {"name": "Indigo", "bg": ["#070b24", "#121a4a", "#243070", "#1a2358"], "deep": "#060a1e", "glow": "#ffe9b0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#eef1ff", "accent": "#f6d08c", "frame": "#f6d08c", "cloud": "#7f8fd6"},
+            {"name": "Plum", "bg": ["#12071f", "#2d1140", "#4d1d5e", "#3a1550"], "deep": "#0e0518", "glow": "#ffe0c0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fbefff", "accent": "#f6c88c", "frame": "#f6c88c", "cloud": "#a675c2"},
+            {"name": "Teal", "bg": ["#021417", "#07323a", "#0e5059", "#0a3a42"], "deep": "#021012", "glow": "#fff0c0",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#e9fbf8", "accent": "#f6d08c", "frame": "#f6d08c", "cloud": "#5fb5b0"},
+            {"name": "Dusk", "bg": ["#1a0b2e", "#3d1a5b", "#7a3a78", "#b45c7a"], "deep": "#140822", "glow": "#ffd9b0",
+             "title": "#fff0e0", "ink": "#fff4f6", "accent": "#ffd3a0", "frame": "#ffd3a0", "cloud": "#d98aa0"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 330, "r": 480, "c": "@glow", "a": .4},
+            {"t": "dots", "n": 90, "y1": 1000, "c": "#ffffff", "a": .5},
+            {"t": "clouds", "y": 470, "c": "@cloud", "a": .2},
+            {"t": "art", "items": [["fullmoon", 540, 330, 400]]},
+            {"t": "shadow", "x": 540, "y": 1290, "rx": 260, "ry": 22, "c": "#00000040"},
+            {"t": "art", "items": [["mooncake", 420, 1240, 280, -.05], ["mooncake", 660, 1240, 280, .05], ["mooncake", 540, 1195, 280]]},
+        ],
+        "fx": [
+            {"t": "sprites", "hang": .05, "pin": "x", "cord": "@frame",
+             "items": [["cnlantern", 140, 400, 190, .4], ["lantern2", 285, 530, 135, .42], ["lantern2", 795, 530, 135, .42], ["cnlantern", 940, 400, 190, .4]]},
+            {"t": "twinkle", "n": 70, "y1": 1000, "c": "#fff6dc"},
+        ],
+        "text": {"title": {"f": "vibes", "s": 118, "y": 760, "w": 760, "shadow": True, "shine": True},
+                 "body": {"f": "cormorant", "s": 42, "w": 620, "h": 200, "y": 840}, "from": {"y": 1080}},
+    },
+    # ------------------------------------------------------------------ special: condolences, remembering (calm)
+    "candles": {
+        "name": "Candles and lilies", "special": True, "calm": True,
+        "art": ["candle", "lily", "leaf"],
+        "themes": [
+            {"name": "Dusk", "bg": ["#141a2a", "#232b42", "#1a2134"], "deep": "#0c101a", "glow": "#ffd9a0",
+             "title": "#f3ecdf", "ink": "#e8e6ef", "accent": "#d9c8a8", "frame": "#8a93ad"},
+            {"name": "Slate", "bg": ["#1e2326", "#30373b", "#252b2e"], "deep": "#121517", "glow": "#ffd9a0",
+             "title": "#f1efe9", "ink": "#e6e8e9", "accent": "#d2c6ae", "frame": "#8c979c"},
+            {"name": "Ivory", "bg": ["#fbf9f4", "#f1ece2", "#e6dfd0"], "deep": "#c9bea8", "glow": "#fff3dc",
+             "title": "#4a4238", "ink": "#3a352e", "accent": "#7a6a52", "frame": "#b0a48c"},
+            {"name": "Sage", "bg": ["#f4f6f1", "#e3e9dc", "#d2dbc8"], "deep": "#a3b196", "glow": "#fff8e6",
+             "title": "#3f4f3a", "ink": "#2c3628", "accent": "#5f6f52", "frame": "#93a386"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "glow", "x": 540, "y": 1000, "r": 520, "c": "@glow", "a": .32},
+            {"t": "art", "pin": "xy", "items": [["leaf", 110, 1200, 200, -2.2, .85], ["leaf", 970, 1200, 200, 2.2, .85],
+                                                ["lily", 150, 1250, 300, .3], ["lily", 930, 1250, 300, -.4], ["lily", 300, 1330, 220, -.2], ["lily", 780, 1330, 220, .2]]},
+        ],
+        "fx": [
+            {"t": "sprites", "items": [["candle", 420, 1170, 150], ["candle", 540, 1140, 180], ["candle", 660, 1170, 150]]},
+            {"t": "flames", "at": [[420, 1087], [540, 1041], [660, 1087]], "c": "#ffb347"},
+            {"t": "light", "n": 2, "c": "@glow", "a": .2},
+            {"t": "specks", "n": 16, "c": "@accent", "v": 10},
+        ],
+        "text": {"title": {"f": "parisienne", "s": 108, "y": 500, "w": 800},
+                 "body": {"f": "cormorant", "s": 44, "w": 660, "h": 250, "y": 590}, "from": {"y": 880}},
+    },
+    # ------------------------------------------------------------------ special: congratulations, well done, exam results, promotion
+    "rosette": {
+        "name": "Gold rosette", "special": True, "calm": False,
+        "art": ["rosette"],
+        "themes": [
+            {"name": "Royal blue", "bg": ["#0a1a4a", "#14307a", "#0e2260"], "deep": "#061030", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#f1f5ff", "accent": "#f6d08c", "frame": "#e2b866"},
+            {"name": "Emerald", "bg": ["#04211a", "#0b3d30", "#062a21"], "deep": "#021510", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#effff8", "accent": "#f6d08c", "frame": "#e2b866"},
+            {"name": "Burgundy", "bg": ["#2a0710", "#4d0f1f", "#350a16"], "deep": "#1c040a", "glow": "#ffd99a",
+             "title": "#ffe2a6", "shine": _GOLD_SHINE, "ink": "#fff1f2", "accent": "#f0c97a", "frame": "#e2b866"},
+            {"name": "Ivory", "bg": ["#fffdf7", "#f7f0e1", "#efe4cc"], "deep": "#dcc9a0", "glow": "#ffffff",
+             "title": "#8a5a12", "shine": ["#9a6a1c", "#c99a45", "#7a4e0e", "#b8862f", "#8a5a12"], "ink": "#3a2c18", "accent": "#9a6a1c", "frame": "#b98a3a"},
+        ],
+        "bg": [
+            {"t": "grad"},
+            {"t": "rays", "x": 540, "y": 330, "n": 40, "c": "#ffffff0a"},
+            {"t": "glow", "x": 540, "y": 330, "r": 460, "c": "@glow", "a": .35},
+            {"t": "frame", "c": "@frame"},
+        ],
+        "fx": [
+            {"t": "confetti", "n": 40, "c": ["@accent", "#ffffff", "@frame", "#ff8a8a"], "y0": 60, "y1": 1300, "v": 40},
+            {"t": "sprites", "bob": [12, .9], "items": [["rosette", 540, 340, 360]]},
+            {"t": "sparkles", "n": 16, "box": [160, 120, 920, 620], "c": "@accent"},
+        ],
+        "text": {"title": {"f": "marcellus", "s": 100, "y": 720, "w": 820, "shine": True},
+                 "body": {"f": "cormorant", "s": 44, "w": 700, "h": 250, "y": 810}, "from": {"y": 1120}},
+    },
     # ------------------------------------------------------------------ shared: balloons
     "balloons": {
         "name": "Balloons", "special": False, "calm": False,
@@ -643,7 +791,7 @@ FX_KINDS = ("sprites", "confetti", "flames", "fireworks", "digits", "twinkle", "
             "light", "specks", "float", "snow", "steam",
             "bubbles")
 BG_KINDS = ("grad", "glow", "dots", "city", "fade", "bokeh", "frame", "rays", "bunting", "shadow", "clouds", "hills", "ornate",
-            "wash", "grain", "art", "lattice", "blossom", "rangoli")
+            "wash", "grain", "art", "lattice", "blossom", "rangoli", "kolam")
 NOT_CALM = ("confetti", "fireworks")
 BALLOONS = ("b1", "b2", "b3", "b4", "b5")
 

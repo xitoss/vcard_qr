@@ -117,7 +117,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "promotion": {
         "group": "milestones", "name": "Promotion", "words": "promotion promoted raise new role",
         "symbol": "trophy",
-        "designs": ["golden_frame", "gift", "balloons"],
+        "designs": ["rosette", "golden_frame", "gift"],
         "greeting": "Congratulations on Your Promotion", "title": "A promotion wish",
         "messages": {"any": [
             "Well deserved! Congratulations on your promotion. Your hard work has paid off.",
@@ -128,7 +128,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "exam_results": {
         "group": "milestones", "name": "Exam results", "words": "exam results spm stpm pass grades school",
         "symbol": "book",
-        "designs": ["balloons", "golden_frame", "gift"],
+        "designs": ["rosette", "balloons", "golden_frame"],
         "greeting": "Well Done on Your Results", "title": "A wish for your results",
         "messages": {"any": [
             "All that studying paid off. Congratulations on your results. We're so proud of you!",
@@ -291,7 +291,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "thank_you": {
         "group": "kindness", "name": "Thank you", "words": "thank you thanks grateful appreciation terima kasih",
         "symbol": "heart",
-        "designs": ["flowers", "golden_frame", "gift"],
+        "designs": ["bouquet", "flowers", "golden_frame"],
         "greeting": "Thank You", "title": "A thank-you",
         "messages": {"any": [
             "Thank you so much. Your kindness means more than you know.",
@@ -302,7 +302,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "congratulations": {
         "group": "kindness", "name": "Congratulations", "words": "congratulations congrats well done achievement tahniah",
         "symbol": "trophy",
-        "designs": ["balloons", "golden_frame", "gift"],
+        "designs": ["rosette", "balloons", "golden_frame"],
         "greeting": "Congratulations", "title": "A congratulations",
         "messages": {"any": [
             "Congratulations! You worked hard for this and you deserve every bit of it.",
@@ -368,7 +368,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "well_done": {
         "group": "kindness", "name": "Well done", "words": "well done great job proud bravo",
         "symbol": "trophy",
-        "designs": ["balloons", "gift", "golden_frame"],
+        "designs": ["rosette", "balloons", "gift"],
         "greeting": "Well Done", "title": "A well done",
         "messages": {"any": [
             "Well done! All your hard work shows. So proud of you.",
@@ -380,7 +380,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "condolences": {
         "group": "sympathy", "name": "Condolences", "words": "condolences sympathy loss passed away death takziah",
         "symbol": "candle", "serious": True,
-        "designs": ["soft_paper", "night_sky", "golden_frame"],
+        "designs": ["candles", "soft_paper", "night_sky"],
         "greeting": "With Deepest Sympathy", "title": "A message of sympathy",
         "messages": {"any": [
             "I'm so sorry for your loss. Sending you strength, comfort and love at this difficult time.",
@@ -391,7 +391,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "remembering": {
         "group": "sympathy", "name": "Remembering", "words": "remembering memory memorial anniversary of passing",
         "symbol": "candle", "serious": True,
-        "designs": ["night_sky", "soft_paper", "golden_frame"],
+        "designs": ["candles", "night_sky", "soft_paper"],
         "greeting": "In Loving Memory", "title": "A message of remembrance",
         "messages": {"any": [
             "Remembering a wonderful person today, and sending you love and comfort.",
@@ -427,7 +427,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "mid_autumn": {
         "group": "festivals_asia", "name": "Mid-Autumn Festival", "words": "mooncake lantern festival zhongqiu mid autumn",
         "symbol": "lantern",
-        "designs": ["night_sky", "golden_frame", "gift"],
+        "designs": ["midautumn", "night_sky", "golden_frame"],
         "greeting": "Happy Mid-Autumn Festival", "title": "A Mid-Autumn wish",
         "messages": {"any": [
             "May the full moon bring you and your family togetherness, happiness and sweet mooncakes.",
@@ -439,7 +439,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "pongal": {
         "group": "festivals_asia", "name": "Pongal", "words": "pongal thai pongal harvest tamil",
         "symbol": "pot",
-        "designs": ["golden_frame", "soft_paper", "gift"],
+        "designs": ["pongal", "golden_frame", "soft_paper"],
         "greeting": "Happy Pongal", "title": "A Pongal wish",
         "messages": {"any": [
             "May the joy of the harvest fill your home with happiness and plenty. Happy Pongal!",
@@ -796,7 +796,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "merdeka": {
         "group": "days", "name": "Merdeka Day", "words": "merdeka hari kebangsaan national day malaysia 31 august",
         "symbol": "flag",
-        "designs": ["golden_frame", "balloons", "gift"],
+        "designs": ["merdeka", "golden_frame", "balloons"],
         "greeting": "Selamat Hari Merdeka", "title": "A Merdeka Day wish",
         "messages": {"any": [
             "Selamat Hari Merdeka! Proud to celebrate our beautiful country together.",
@@ -808,7 +808,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "malaysia_day": {
         "group": "days", "name": "Malaysia Day", "words": "malaysia day hari malaysia 16 september",
         "symbol": "flag",
-        "designs": ["golden_frame", "balloons", "gift"],
+        "designs": ["merdeka", "golden_frame", "balloons"],
         "greeting": "Selamat Hari Malaysia", "title": "A Malaysia Day wish",
         "messages": {"any": [
             "Selamat Hari Malaysia! Celebrating the unity of our people.",
@@ -927,7 +927,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "work_anniversary": {
         "group": "work", "name": "Work anniversary", "words": "work anniversary years service company",
         "symbol": "star", "number": "years",
-        "designs": ["golden_frame", "gift", "balloons"],
+        "designs": ["rosette", "golden_frame", "gift"],
         "greeting": "Happy Work Anniversary", "greeting_number": "{years} With the Team", "title": "A work anniversary wish",
         "messages": {"any": [
             "Thank you for your hard work, your ideas and the good mood you bring to the team. Happy work anniversary!",

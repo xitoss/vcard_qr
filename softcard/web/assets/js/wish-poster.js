@@ -167,6 +167,21 @@
       }
       c.restore();
     },
+    // A kolam: a diamond of dots with looping lines drawn round them, seen in perspective (squash), at [x, y].
+    kolam: function (c, L, th) {
+      var col = res(L.c, th), g = L.g || 46, n = L.n || 5;
+      c.save(); c.translate(L.x, L.y); c.scale(1, L.squash || .45); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 4; c.globalAlpha = L.a || .9;
+      for (var i = -n; i <= n; i++) for (var j = -n; j <= n; j++) {
+        if (Math.abs(i) + Math.abs(j) > n) continue;
+        var x = i * g, y = j * g, r = g * .5;
+        c.beginPath(); c.arc(x, y, 4, 0, TAU); c.fill();
+        c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x + r * .9, y - r * .9, x + r, y); c.quadraticCurveTo(x + r * .9, y + r * .9, x, y + r);
+        c.quadraticCurveTo(x - r * .9, y + r * .9, x - r, y); c.quadraticCurveTo(x - r * .9, y - r * .9, x, y - r); c.stroke();
+      }
+      c.beginPath();
+      for (var k = 0; k <= 64; k++) { var an = k / 64 * TAU, rr = (n + .8) * g * (1 + .06 * Math.cos(an * 8)); c.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+      c.stroke(); c.restore();
+    },
     // A lattice of 8-point stars (a soft pattern behind festive Islamic designs), across the whole frame.
     lattice: function (c, L, th) {
       var col = res(L.c, th), g = L.size || 120;

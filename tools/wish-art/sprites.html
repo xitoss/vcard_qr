@@ -151,4 +151,46 @@ if(on('vase')){const G=new T.Group,vm=new T.MeshPhysicalMaterial({color:'#8fb9c9
   const tm=new T.MeshPhysicalMaterial({color:c,roughness:.45,sheen:.8,side:2});const hd=new T.Group;for(let i=0;i<3;i++){const pt=M(petal(.55,.62,.9,.05),tm);pt.rotation.set(-.15,0,0);const H=new T.Group;H.add(pt);H.rotation.y=i/3*6.283;hd.add(H)}hd.position.set(x,y-.05,0);hd.rotation.z=-x*.4;G.add(hd);
   const lf=M(petal(.35,1.1,.4,.1),new T.MeshPhysicalMaterial({color:'#5a8f45',roughness:.5,side:2}),x*.3,y*.2,.05);lf.rotation.z=-x*1.6-.3;G.add(lf)});
  shot('vase',G,380,640,4.6,es,0,.08,.25)}
+
+// ---- P3 group 3 ----
+// pongal pot: clay pot with rice boiling over, a turmeric plant tied round the neck
+if(on('pongalpot')){const G=new T.Group,clay=new T.MeshPhysicalMaterial({color:'#c2602f',roughness:.6,clearcoat:.2});const p=[new T.Vector2(0,-1.12)];for(let i=0;i<=30;i++){const a=(-84+i/30*140)*Math.PI/180;p.push(new T.Vector2(Math.cos(a)*1.12,Math.sin(a)*1.12-.05))}p.push(new T.Vector2(.55,.98),new T.Vector2(.68,1.08),new T.Vector2(.6,1.13));G.add(M(new T.LatheGeometry(p,72),clay));
+ const band=new T.MeshPhysicalMaterial({color:'#f2c14e',roughness:.4});for(const y of[-.35,.15])G.add(M(new T.TorusGeometry(y<0?1.08:1.1,.035,8,72),band,0,y,0).rotateX(Math.PI/2));for(let i=0;i<24;i++){const a=i/24*6.283;G.add(M(new T.SphereGeometry(.05,10,8),new T.MeshStandardMaterial({color:i%2?'#ffffff':'#d8232a'}),Math.cos(a)*1.13,-.1,Math.sin(a)*1.13))}
+ const rice=new T.MeshPhysicalMaterial({color:'#fbf6ea',roughness:.55,sheen:.6});for(let i=0;i<60;i++){const a=R()*6.283,r=R()*.5;G.add(M(new T.SphereGeometry(.1+R()*.12,14,10),rice,Math.cos(a)*r,1.12+R()*.22-r*.35,Math.sin(a)*r))}
+ const lm=new T.MeshPhysicalMaterial({color:'#3f8a3a',roughness:.5,side:2});for(let i=0;i<5;i++){const l=M(petal(.35,1.0,.3,.1),lm,-.45+i*.02,.95,.3);l.rotation.set(-.3,0,.9-i*.45);G.add(l)}
+ shot('pongalpot',G,520,560,4.3,es,0,.2,.2)}
+// sugarcane: a segmented stalk with leaves
+if(on('sugarcane')){const G=new T.Group,cm=new T.MeshPhysicalMaterial({color:'#6b3a5a',roughness:.35,clearcoat:.5}),nm=new T.MeshPhysicalMaterial({color:'#c9b87a',roughness:.5});for(let i=0;i<9;i++){G.add(M(new T.CylinderGeometry(.09,.09,.42,20),cm,0,-1.9+i*.44,0));G.add(M(new T.CylinderGeometry(.1,.1,.03,20),nm,0,-1.68+i*.44,0))}
+ const lm=new T.MeshPhysicalMaterial({color:'#5a9a3a',roughness:.5,side:2});for(let i=0;i<6;i++){const l=M(petal(.22,1.4,.15,.25),lm,0,2.0,0);l.rotation.set(0,i*1.1,(i%2?1:-1)*(.3+i*.08));G.add(l)}
+ shot('sugarcane',G,220,720,5.6,es,0,0,.35)}
+// the Malaysian flag, waving, on a pole
+if(on('flagmy')){const cn=document.createElement('canvas');cn.width=1024;cn.height=512;const q=cn.getContext('2d');for(let i=0;i<14;i++){q.fillStyle=i%2?'#ffffff':'#cc0001';q.fillRect(0,i*512/14,1024,512/14+1)}q.fillStyle='#010066';q.fillRect(0,0,512,512*8/14);
+ const cx=170,cy=146,R1=92;q.fillStyle='#ffcc00';q.beginPath();q.arc(cx,cy,R1,0,6.283);q.fill();q.fillStyle='#010066';q.beginPath();q.arc(cx+26,cy,R1*.86,0,6.283);q.fill();
+ q.fillStyle='#ffcc00';q.beginPath();for(let i=0;i<28;i++){const a=i*Math.PI/14-Math.PI/2,r=i%2?30:82;q.lineTo(330+Math.cos(a)*r,cy+Math.sin(a)*r)}q.closePath();q.fill();
+ const tx=new T.CanvasTexture(cn);tx.colorSpace=T.SRGBColorSpace;tx.anisotropy=8;const g=new T.PlaneGeometry(2.4,1.2,60,30),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const x=pp.getX(i)+1.2;pp.setZ(i,Math.sin(x*3.2)*.12*x/2.4+Math.sin(x*1.3)*.05*x)}g.computeVertexNormals();
+ const G=new T.Group;G.add(M(g,new T.MeshPhysicalMaterial({map:tx,roughness:.6,side:2,sheen:.4}),1.25,0,0));G.add(M(new T.CylinderGeometry(.04,.04,3.0,12),new T.MeshPhysicalMaterial({color:'#e8e8e8',metalness:1,roughness:.3}),0,-.85,0));G.add(M(new T.SphereGeometry(.08,14,10),gold,0,.68,0));
+ G.position.x=-1.15;shot('flagmy',G,640,520,3.0,es,.35,0,-.25)}
+// mooncake with a fluted edge and a pressed pattern
+if(on('mooncake')){const cn=document.createElement('canvas');cn.width=cn.height=512;const q=cn.getContext('2d');q.fillStyle='#808080';q.fillRect(0,0,512,512);q.strokeStyle='#d0d0d0';q.lineWidth=14;q.beginPath();q.arc(256,256,180,0,6.283);q.stroke();for(let i=0;i<8;i++){const a=i/8*6.283;q.beginPath();q.ellipse(256+Math.cos(a)*95,256+Math.sin(a)*95,50,26,a,0,6.283);q.stroke()}q.beginPath();q.arc(256,256,40,0,6.283);q.stroke();
+ const bm=new T.CanvasTexture(cn);const g=new T.CylinderGeometry(1,1,.5,96,4),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const x=pp.getX(i),z=pp.getZ(i),r=Math.hypot(x,z);if(r>.9){const a=Math.atan2(z,x),k=1+.06*Math.cos(a*16);pp.setX(i,x*k);pp.setZ(i,z*k)}}g.computeVertexNormals();
+ const G=new T.Group;G.add(M(g,new T.MeshPhysicalMaterial({color:'#c8843a',roughness:.45,clearcoat:.5,clearcoatRoughness:.3,bumpMap:bm,bumpScale:2.5})));shot('mooncake',G,420,320,2.8,es,0,.75)}
+// a second round lantern, gold-orange
+if(on('lantern2')){const G=new T.Group,om=new T.MeshPhysicalMaterial({color:'#ff9a1f',roughness:.38,clearcoat:.5,emissive:'#a84a00',emissiveIntensity:.45,sheen:.5});const p=[];for(let i=0;i<=40;i++){const t=i/40*Math.PI;p.push(new T.Vector2(Math.sin(t)*1.0+.02,-Math.cos(t)*1.05))}G.add(M(new T.LatheGeometry(p,96),om));
+ const rib=new T.MeshPhysicalMaterial({color:'#c46a00',roughness:.5});for(let i=0;i<12;i++){const a=i/12*6.283,c=new T.EllipseCurve(0,0,1.02,1.07,-Math.PI/2,Math.PI/2),pts=c.getPoints(40).map(v=>new T.Vector3(v.x*Math.cos(a),v.y,v.x*Math.sin(a)));G.add(M(new T.TubeGeometry(new T.CatmullRomCurve3(pts),60,.016,6),rib))}
+ for(const y of[1.05,-1.05])G.add(M(new T.CylinderGeometry(.42,.42,.14,48),gold,0,y));G.add(M(new T.TorusGeometry(.12,.03,10,30),gold,0,1.25));const ts=new T.MeshPhysicalMaterial({color:'#d8232a',roughness:.6});for(let i=0;i<18;i++){const a=i/18*6.283,r=.02+R()*.07;G.add(M(new T.CylinderGeometry(.016,.01,.8,6),ts,Math.cos(a)*r,-1.62,Math.sin(a)*r))}
+ shot('lantern2',G,380,580,4.3,eg,.2,.05,-.2)}
+// memorial candle
+if(on('candle')){const G=new T.Group,wax=new T.MeshPhysicalMaterial({color:'#f6efe2',roughness:.5,transmission:.15,thickness:1,sheen:.3});const g=new T.CylinderGeometry(.55,.58,2.2,64,6),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const y=pp.getY(i);if(y>1.05){pp.setY(i,y-.08*Math.cos(Math.atan2(pp.getZ(i),pp.getX(i))*3))}}g.computeVertexNormals();G.add(M(g,wax));
+ for(let i=0;i<5;i++){const a=i*1.3;const d=M(new T.CapsuleGeometry(.05,.2+R()*.4,6,8),wax,Math.cos(a)*.56,.85-R()*.2,Math.sin(a)*.56);G.add(d)}G.add(M(new T.CylinderGeometry(.02,.025,.22,8),new T.MeshStandardMaterial({color:'#2a2018'}),0,1.2,0));
+ shot('candle',G,300,480,3.6,es,0,.18,.1)}
+// white lily
+if(on('lily')){const G=new T.Group,wm=new T.MeshPhysicalMaterial({color:'#fbfaf4',roughness:.55,side:2,sheen:.8,sheenColor:'#fff'});for(let i=0;i<6;i++){const o=M(petal(.55,1.35,.35,-.55),wm);o.rotation.set(.75,0,0);const H=new T.Group;H.add(o);H.rotation.z=i/6*6.283+(i%2?.5:0);H.position.z=i%2?.02:0;G.add(H)}
+ G.add(M(new T.SphereGeometry(.18,20,14),new T.MeshStandardMaterial({color:'#cfe6a8'}),0,0,.15));const st=new T.MeshStandardMaterial({color:'#e8e0b0'}),an=new T.MeshStandardMaterial({color:'#a0522d'});for(let i=0;i<6;i++){const a=i/6*6.283,pts=[new T.Vector3(0,0,.1),new T.Vector3(Math.cos(a)*.25,Math.sin(a)*.25,.55),new T.Vector3(Math.cos(a)*.38,Math.sin(a)*.38,.75)];G.add(M(new T.TubeGeometry(new T.CatmullRomCurve3(pts),12,.018,6),st));G.add(SC(M(new T.SphereGeometry(.05,10,8),an,Math.cos(a)*.38,Math.sin(a)*.38,.78),1.6,1,1))}
+ shot('lily',G,520,520,3.6,es,.15,-.35)}
+// gold rosette with ribbon tails
+if(on('rosette')){const G=new T.Group,rm=new T.MeshPhysicalMaterial({color:'#c8102e',roughness:.35,sheen:.9,sheenColor:'#ff8090',side:2});for(let i=0;i<40;i++){const a=i/40*6.283,f=M(new T.BoxGeometry(.5,.16,.04),rm,Math.cos(a)*.95,Math.sin(a)*.95,(i%2)*.04);f.rotation.set(0,(i%2?.5:-.5),a);G.add(f)}
+ for(let i=0;i<30;i++){const a=i/30*6.283,f=M(new T.BoxGeometry(.32,.13,.04),gold,Math.cos(a)*.62,Math.sin(a)*.62,.1);f.rotation.set(0,(i%2?.4:-.4),a);G.add(f)}
+ G.add(M(new T.CylinderGeometry(.5,.5,.12,64),gold,0,0,.18).rotateX(Math.PI/2));const st=new T.Shape;for(let i=0;i<10;i++){const t=i*Math.PI/5+Math.PI/2,k=i%2?.42:1;st[i?'lineTo':'moveTo'](Math.cos(t)*k*.34,Math.sin(t)*k*.34)}G.add(M(new T.ExtrudeGeometry(st,{depth:.02,bevelEnabled:true,bevelThickness:.06,bevelSize:.04,bevelOffset:-.04,bevelSegments:2}),new T.MeshPhysicalMaterial({color:'#fff3d0',metalness:1,roughness:.15}),0,0,.24));
+ for(const s of[-1,1]){const sh=new T.Shape;sh.moveTo(-.22,0);sh.lineTo(.22,0);sh.lineTo(.22,-1.5);sh.lineTo(0,-1.3);sh.lineTo(-.22,-1.5);sh.closePath();const t=M(new T.ExtrudeGeometry(sh,{depth:.03,bevelEnabled:false}),rm,s*.35,-.6,-.1);t.rotation.z=s*.35;G.add(t)}
+ shot('rosette',G,460,620,4.3,eg,0,.1,-.45)}
 window.ready=1</script>
