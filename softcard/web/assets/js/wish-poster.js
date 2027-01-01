@@ -4,12 +4,23 @@
    1080 x 1350 canvas, so the page, the creator's preview, the picture to share (PNG) and the link preview (JPEG)
    all come from the same code and always match.
 
-   SoftPoster.create(canvas, {design, theme, values, still}) -> a poster that animates itself
+   SoftPoster.create(canvas, {design, theme, values, still, fill}) -> a poster that animates itself; fill: the canvas
+   fills the screen (the page a link opens) and the design reaches its edges, with the card in the middle
    poster.set({design, theme, values}) -> Promise, poster.png() -> Promise<Blob>, poster.preview() -> Promise<data URL>
    values: {greeting, to, message, sender, number, sub}. Everything typed is drawn as plain text. */
 (function () {
   "use strict";
   var W = 1080, H = 1350, TAU = Math.PI * 2;
+  // The frame: everything is drawn in the card's own units (the 1080 x 1350 card, where the words and the main art
+  // are), but on the page the frame fills the screen, so it reaches past the card on every side: X0..X1, Y0..Y1.
+  // The background, frame lines, bunting, stars, hills and the falling parts stretch to the frame's edges.
+  var X0 = 0, X1 = W, Y0 = 0, Y1 = H;
+  function frame(f) { X0 = -f.ox; X1 = f.fw - f.ox; Y0 = -f.oy; Y1 = f.fh - f.oy; }
+  var CARD = {fw: W, fh: H, ox: 0, oy: 0};
+  // pin: "x" or "xy" keeps a picture as far from the frame's edge as it is from the card's edge (corner flowers,
+  // the golden frame's stars), so it follows the screen's edges; the middle of the card stays where it is.
+  function pinX(x, pin) { return !pin || x === 540 ? x : x < 540 ? X0 + x : X1 - (W - x); }
+  function pinY(y, pin) { return pin !== "xy" || y === 675 ? y : y < 675 ? Y0 + y : Y1 - (H - y); }
   var sd = 7;
   function R() { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }
   function seed(n) { sd = n; }
@@ -62,18 +73,18 @@
 
   // ------------------------------------------------------------------ the background, drawn once
   var BG = {
-    grad: function (c, L, th) { c.fillStyle = vgrad(c, th.bg); c.fillRect(0, 0, W, H); },
+    grad: function (c, L, th) { c.fillStyle = vgrad(c, th.bg); c.fillRect(X0, Y0, X1 - X0, Y1 - Y0); },
     glow: function (c, L, th) { glow(c, L.x, L.y, L.r, res(L.c, th), L.a); },
     dots: function (c, L, th) {
-      for (var i = 0; i < L.n; i++) { c.globalAlpha = R() * L.a; c.fillStyle = res(L.c, th); c.beginPath(); c.arc(R() * W, R() * L.y1, R() * 1.5 + .3, 0, TAU); c.fill(); }
+      for (var i = 0; i < L.n; i++) { c.globalAlpha = R() * L.a; c.fillStyle = res(L.c, th); c.beginPath(); c.arc(X0 + R() * (X1 - X0), Y0 + R() * (L.y1 - Y0), R() * 1.5 + .3, 0, TAU); c.fill(); }
       c.globalAlpha = 1;
     },
     city: function (c, L) {
       [["#ffffff16", L.base, 70], ["#00000030", L.base + 30, 100], ["#00000058", L.base + 68, 120]].forEach(function (row, d) {
-        var x = -10;
-        while (x < W) {
+        var x = X0 - 10;
+        while (x < X1) {
           var w = 34 + R() * 62, h = row[2] * (.35 + R()), y = row[1] - h * .5;
-          c.fillStyle = row[0]; c.fillRect(x, y, w + 1, H - y);
+          c.fillStyle = row[0]; c.fillRect(x, y, w + 1, Y1 - y);
           if (R() > .72) c.fillRect(x + w / 2 - 2, y - 34, 4, 34);
           if (d) for (var yy = y + 10; yy < y + 170; yy += 13) for (var xx = x + 7; xx < x + w - 8; xx += 12) if (R() > .64) {
             c.globalAlpha = .25 + R() * .5; c.fillStyle = R() > .25 ? "#ffcf86" : "#ffb0a0"; c.fillRect(xx, yy, 4, 6); c.globalAlpha = 1;
@@ -84,31 +95,32 @@
     },
     fade: function (c, L, th) {
       var g = c.createLinearGradient(0, L.y0, 0, L.y1); g.addColorStop(0, th.deep + "00"); g.addColorStop(1, th.deep);
-      c.fillStyle = g; c.fillRect(0, L.y0, W, L.y1 - L.y0); c.fillStyle = th.deep; c.fillRect(0, L.y1, W, H - L.y1);
+      c.fillStyle = g; c.fillRect(X0, L.y0, X1 - X0, L.y1 - L.y0); c.fillStyle = th.deep; c.fillRect(X0, L.y1, X1 - X0, Y1 - L.y1);
     },
     bokeh: function (c, L, th) {
-      var cols = res(L.c, th);
-      for (var i = 0; i < L.n; i++) {
-        var x = R() * W, e = Math.abs(x - 540) / 540;
+      var cols = res(L.c, th), y0 = L.y0 > 0 ? L.y0 : Y0, n = Math.round(L.n * (X1 - X0) / W);
+      for (var i = 0; i < n; i++) {
+        var x = X0 + R() * (X1 - X0), e = Math.min(1, Math.abs(x - 540) / 540);
         c.globalAlpha = (.05 + R() * .13) * (.35 + e) * (L.k || 1); c.fillStyle = cols[i % cols.length];
-        c.beginPath(); c.arc(x, L.y0 + R() * (H - L.y0), 8 + R() * 34, 0, TAU); c.fill();
+        c.beginPath(); c.arc(x, y0 + R() * (Y1 - y0), 8 + R() * 34, 0, TAU); c.fill();
       }
       c.globalAlpha = 1;
     },
     frame: function (c, L, th) {
+      var W = X1 - X0, H = Y1 - Y0; c.save(); c.translate(X0, Y0);
       c.strokeStyle = res(L.c, th); c.globalAlpha = .8; c.lineWidth = 2; c.strokeRect(38, 38, W - 76, H - 76);
-      c.globalAlpha = .45; c.lineWidth = 1; c.strokeRect(49, 49, W - 98, H - 98); c.globalAlpha = 1;
+      c.globalAlpha = .45; c.lineWidth = 1; c.strokeRect(49, 49, W - 98, H - 98); c.globalAlpha = 1; c.restore();
     },
     rays: function (c, L) {
       c.save(); c.translate(L.x, L.y); c.fillStyle = L.c;
-      for (var i = 0; i < L.n; i += 2) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 1500, i / L.n * TAU, (i + 1) / L.n * TAU); c.fill(); }
+      for (var i = 0; i < L.n; i += 2) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 4000, i / L.n * TAU, (i + 1) / L.n * TAU); c.fill(); }
       c.restore();
     },
     bunting: function (c, L, th) {
-      var cols = res(L.c, th), y0 = L.y, dp = L.dip;
-      c.strokeStyle = res(L.line, th); c.lineWidth = 3; c.beginPath(); c.moveTo(0, y0 + 14); c.quadraticCurveTo(540, y0 + dp * 2, W, y0 + 14); c.stroke();
-      for (var i = 0; i < L.n; i++) {
-        var k = (i + .5) / L.n, x = k * W, y = y0 + 14 + (dp * 2 - 14) * 2 * k * (1 - k);
+      var cols = res(L.c, th), y0 = Y0 + L.y, dp = L.dip, fw = X1 - X0, n = Math.max(L.n, Math.round(L.n * fw / W));
+      c.strokeStyle = res(L.line, th); c.lineWidth = 3; c.beginPath(); c.moveTo(X0, y0 + 14); c.quadraticCurveTo(540, y0 + dp * 2, X1, y0 + 14); c.stroke();
+      for (var i = 0; i < n; i++) {
+        var k = (i + .5) / n, x = X0 + k * fw, y = y0 + 14 + (dp * 2 - 14) * 2 * k * (1 - k);
         c.fillStyle = cols[i % cols.length]; c.beginPath(); c.moveTo(x - 36, y - 3); c.lineTo(x + 36, y - 3); c.lineTo(x, y + 66); c.fill();
         c.fillStyle = "#0000001a"; c.beginPath(); c.moveTo(x, y - 3); c.lineTo(x + 36, y - 3); c.lineTo(x, y + 66); c.fill();
       }
@@ -116,17 +128,17 @@
     shadow: function (c, L) { c.fillStyle = L.c; c.beginPath(); c.ellipse(L.x, L.y, L.rx, L.ry, 0, 0, TAU); c.fill(); },
     clouds: function (c, L, th) {
       var col = res(L.c, th);
-      for (var i = 0; i < 9; i++) {
-        var x = i * 135 + R() * 60 - 40, y = L.y + R() * 90, r = 120 + R() * 110;
+      for (var i = 0; i < Math.ceil((X1 - X0) / 135) + 1; i++) {
+        var x = X0 + i * 135 + R() * 60 - 40, y = L.y + R() * 90, r = 120 + R() * 110;
         c.save(); c.translate(x, y); c.scale(1.9, .55); glow(c, 0, 0, r, col, L.a); c.restore();
       }
     },
     hills: function (c, L, th) {
       var col = res(L.c, th);
       [[1170, .55, 70], [1240, 1, 55]].forEach(function (h) {
-        c.globalAlpha = h[1]; c.fillStyle = col; c.beginPath(); c.moveTo(0, H);
-        for (var x = 0; x <= W; x += 20) c.lineTo(x, h[0] + Math.sin(x / 190 + h[2]) * h[2] * .6 + Math.sin(x / 71 + h[2]) * 9);
-        c.lineTo(W, H); c.fill();
+        c.globalAlpha = h[1]; c.fillStyle = col; c.beginPath(); c.moveTo(X0, Y1);
+        for (var x = X0 - 20; x <= X1 + 20; x += 20) c.lineTo(x, h[0] + Math.sin(x / 190 + h[2]) * h[2] * .6 + Math.sin(x / 71 + h[2]) * 9);
+        c.lineTo(X1 + 20, Y1); c.fill();
       });
       c.globalAlpha = 1;
     },
@@ -135,7 +147,7 @@
       L.at.forEach(function (b) {
         var col = res(b[3], th);
         for (var i = 0; i < 7; i++) {
-          c.save(); c.translate(b[0] + (R() - .5) * b[2] * .5, b[1] + (R() - .5) * b[2] * .4); c.rotate(R() * 3);
+          c.save(); c.translate(pinX(b[0], L.pin) + (R() - .5) * b[2] * .5, pinY(b[1], L.pin) + (R() - .5) * b[2] * .4); c.rotate(R() * 3);
           c.scale(1 + R() * .6, .7 + R() * .4); glow(c, 0, 0, b[2] * (.55 + R() * .5), col, b[4] * (.35 + R() * .4)); c.restore();
         }
       });
@@ -143,15 +155,17 @@
     // Paper grain: many tiny specks.
     grain: function (c, L, th) {
       c.fillStyle = res(L.c, th);
-      for (var i = 0; i < L.n; i++) { c.globalAlpha = R() * L.a; c.fillRect(R() * W, R() * H, 1 + R() * 2, 1 + R() * 2); }
+      var n = Math.round(L.n * (X1 - X0) * (Y1 - Y0) / W / H);
+      for (var i = 0; i < n; i++) { c.globalAlpha = R() * L.a; c.fillRect(X0 + R() * (X1 - X0), Y0 + R() * (Y1 - Y0), 1 + R() * 2, 1 + R() * 2); }
       c.globalAlpha = 1;
     },
     // Pictures that never move ([name, x, y, width, rotation, alpha]); drawn behind everything else.
     art: function (c, L, th) {
-      L.items.forEach(function (it) { spr(c, ART[res(it[0], th)], it[1], it[2], it[3], it[4] || 0, it[5] == null ? 1 : it[5]); });
+      L.items.forEach(function (it) { spr(c, ART[res(it[0], th)], pinX(it[1], L.pin), pinY(it[2], L.pin), it[3], it[4] || 0, it[5] == null ? 1 : it[5]); });
     },
     ornate: function (c, L, th) {
-      var col = res(L.c, th);
+      var col = res(L.c, th), W = X1 - X0, H = Y1 - Y0;
+      c.save(); c.translate(X0, Y0);
       c.strokeStyle = col; c.fillStyle = col;
       c.lineWidth = 3; c.strokeRect(50, 50, W - 100, H - 100);
       c.globalAlpha = .6; c.lineWidth = 1.2; c.strokeRect(68, 68, W - 136, H - 136); c.globalAlpha = 1;
@@ -173,26 +187,26 @@
         c.beginPath(); c.moveTo(p[0] - 150, p[1]); c.quadraticCurveTo(p[0] - 75, p[1] - 14, p[0], p[1]);
         c.quadraticCurveTo(p[0] + 75, p[1] - 14, p[0] + 150, p[1]); c.stroke();
       });
-      c.globalAlpha = 1;
+      c.globalAlpha = 1; c.restore();
     }
   };
 
   // ------------------------------------------------------------------ the moving parts, drawn every frame
   function particles(L) {
     var out = [];
-    for (var i = 0; i < L.n; i++) out.push({x: R() * W, y: R(), s: .6 + R() * .8, a: R() * 6, w: L.round ? 12 + R() * 12 : 8 + R() * 8, c: i, r: L.round});
+    for (var i = 0; i < L.n; i++) out.push({x: R(), y: R(), s: .6 + R() * .8, a: R() * 6, w: L.round ? 12 + R() * 12 : 8 + R() * 8, c: i, r: L.round});
     return out;
   }
   var FX = {
     sprites: {
       draw: function (c, L, st, t, th) {
         L.items.forEach(function (it, i) {
-          var img = ART[res(it[0], th)], x = it[1], y = it[2], w = it[3], rot = it[4] || 0, a = 1;
+          var img = ART[res(it[0], th)], x0 = pinX(it[1], L.pin), x = x0, y = pinY(it[2], L.pin), w = it[3], rot = it[4] || 0, a = 1;
           if (L.bob) { y += Math.sin(t * L.bob[1] + i * 1.9) * L.bob[0]; rot += Math.sin(t * .6 + i) * (L.sway ? .05 : .03); }
           if (L.sway) x += Math.sin(t * .5 + i) * L.sway;
           if (L.rock) rot += Math.sin(t * .55 + i * 1.3) * L.rock;
           if (L.twinkle) a = .72 + .28 * Math.sin(t * 1.6 + i * 1.7);
-          if (L.string) wave(c, it[1], y + w * L.string.dy, L.string.len, t + i, res(L.string.c, th));
+          if (L.string) wave(c, x0, y + w * L.string.dy, L.string.len, t + i, res(L.string.c, th));
           spr(c, img, x, y, w, rot, a);
         });
       }
@@ -200,9 +214,9 @@
     confetti: {
       prep: particles,
       draw: function (c, L, list, t, th, box) {
-        var cols = res(L.c, th), y0 = L.y0, y1 = L.y1, span = y1 - y0;
+        var cols = res(L.c, th), y0 = Y0 + L.y0, y1 = Y1 - (H - L.y1), span = y1 - y0, fw = X1 - X0;
         list.forEach(function (p) {
-          var y = y0 + ((p.y * span + t * L.v * p.s) % span), f = Math.min(1, (y - y0) / 90, (y1 - y) / 90), x = p.x + Math.sin(t * p.s + p.a) * 26, e = 1;
+          var y = y0 + ((p.y * span + t * L.v * p.s) % span), f = Math.min(1, (y - y0) / 90, (y1 - y) / 90), x = X0 + p.x * fw + Math.sin(t * p.s + p.a) * 26, e = 1;
           if (box && x > box[0] && x < box[1]) { if (y > box[2] && y < box[3]) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 50); }
           c.save(); c.globalAlpha = Math.max(0, f * .95 * e); c.translate(x, y); c.rotate(p.a + t * p.s * .6); c.scale(1, Math.cos(t * 2.1 * p.s + p.a));
           c.fillStyle = cols[p.c % cols.length];
@@ -260,10 +274,11 @@
       }
     },
     twinkle: {
-      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R() * L.y1, r: .6 + R() * 1.8, a: R() * 6, s: .8 + R() * 2}); return o; },
+      prep: function (L) { var o = []; for (var i = 0; i < L.n * 2.5; i++) o.push({x: R(), y: R(), r: .6 + R() * 1.8, a: R() * 6, s: .8 + R() * 2}); return o; },
       draw: function (c, L, st, t, th) {
+        var fw = X1 - X0, fh = L.y1 - Y0, n = Math.min(st.length, Math.round(L.n * fw * fh / W / L.y1));
         c.fillStyle = res(L.c, th);
-        st.forEach(function (s) { c.globalAlpha = .25 + .6 * Math.abs(Math.sin(t * s.s * .6 + s.a)); c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill(); });
+        st.slice(0, n).forEach(function (s) { c.globalAlpha = .25 + .6 * Math.abs(Math.sin(t * s.s * .6 + s.a)); c.beginPath(); c.arc(X0 + s.x * fw, Y0 + s.y * fh, s.r, 0, TAU); c.fill(); });
         c.globalAlpha = 1;
       }
     },
@@ -284,8 +299,8 @@
         [-1, 1].forEach(function (side) {
           var pts = [];
           for (var i = 0; i <= 70; i++) {
-            var u = i / 70, x = side < 0 ? -20 + u * 200 + Math.sin(u * 5.2) * 70 : W + 20 - u * 200 - Math.sin(u * 5.2) * 70,
-              y = -20 + u * 1000, wob = Math.sin(u * 6 - t * 1.1 + (side > 0 ? 1.7 : 0)) * 22 * u;
+            var u = i / 70, x = side < 0 ? X0 - 20 + u * 200 + Math.sin(u * 5.2) * 70 : X1 + 20 - u * 200 - Math.sin(u * 5.2) * 70,
+              y = Y0 - 20 + u * (Y1 - Y0) * .74, wob = Math.sin(u * 6 - t * 1.1 + (side > 0 ? 1.7 : 0)) * 22 * u;
             pts.push([x + wob, y, 30 * (.25 + .75 * Math.abs(Math.cos(u * 7 + t * .7 + side))), Math.cos(u * 7 + t * .7 + side)]);
           }
           for (var j = 0; j < pts.length - 1; j++) {
@@ -299,12 +314,13 @@
     },
     // Petals drifting down, turning slowly (calm: no confetti colours, slow), keeping off the words.
     petals: {
-      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R(), s: .5 + R() * .7, a: R() * 6, w: 14 + R() * 12, c: i}); return o; },
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R(), y: R(), s: .5 + R() * .7, a: R() * 6, w: 14 + R() * 12, c: i}); return o; },
       draw: function (c, L, st, t, th, box) {
-        var cols = res(L.c, th), span = H + 80;
-        st.forEach(function (p) {
-          var y = -40 + ((p.y * span + t * L.v * p.s) % span), x = p.x + Math.sin(t * .6 * p.s + p.a) * 40 + t * 6 * p.s % W, e = 1;
-          x = ((x % W) + W) % W;
+        var cols = res(L.c, th), span = Y1 - Y0 + 80, fw = X1 - X0, n = Math.max(L.n, Math.round(L.n * fw * (Y1 - Y0) / W / H));
+        while (st.length < n) st.push({x: R(), y: R(), s: .5 + R() * .7, a: R() * 6, w: 14 + R() * 12, c: st.length});
+        st.slice(0, n).forEach(function (p) {
+          var y = Y0 - 40 + ((p.y * span + t * L.v * p.s) % span), x = p.x * fw + Math.sin(t * .6 * p.s + p.a) * 40 + t * 6 * p.s, e = 1;
+          x = X0 + ((x % fw) + fw) % fw;
           if (box && x > box[0] && x < box[1]) { if (y > box[2] && y < box[3]) return; e = Math.min(1, Math.min(Math.abs(y - box[2]), Math.abs(y - box[3])) / 60); }
           c.save(); c.globalAlpha = .85 * e; c.translate(x, y); c.rotate(p.a + t * .5 * p.s); c.scale(1, .55 + .45 * Math.cos(t * 1.2 * p.s + p.a));
           c.fillStyle = cols[p.c % cols.length]; c.beginPath(); c.moveTo(0, -p.w);
@@ -325,11 +341,12 @@
     },
     // A few specks floating up, like dust in the light.
     specks: {
-      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R() * W, y: R(), r: 1.5 + R() * 3, s: .4 + R() * .8, a: R() * 6}); return o; },
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R(), y: R(), r: 1.5 + R() * 3, s: .4 + R() * .8, a: R() * 6}); return o; },
       draw: function (c, L, st, t, th, box) {
+        var fh = Y1 - Y0 + 40, fw = X1 - X0;
         c.fillStyle = res(L.c, th);
         st.forEach(function (p) {
-          var y = H - ((p.y * (H + 40) + t * L.v * p.s) % (H + 40)), x = p.x + Math.sin(t * .5 * p.s + p.a) * 22;
+          var y = Y1 - ((p.y * fh + t * L.v * p.s) % fh), x = X0 + p.x * fw + Math.sin(t * .5 * p.s + p.a) * 22;
           if (box && x > box[0] && x < box[1] && y > box[2] && y < box[3]) return;
           c.globalAlpha = .25 + .45 * Math.abs(Math.sin(t * .8 * p.s + p.a)); c.beginPath(); c.arc(x, y, p.r, 0, TAU); c.fill();
         });
@@ -478,13 +495,14 @@
 
   // ------------------------------------------------------------------ one poster on a canvas
   function render(c, d, th, v, t, bg, L) {
-    c.drawImage(bg, 0, 0, W, H);
+    c.drawImage(bg, X0, Y0, X1 - X0, Y1 - Y0);
     d.fx.forEach(function (layer, i) { FX[layer.t].draw(c, layer, d._st[i], t, th, L.box, v); });
     drawText(c, d, th, L, t);
   }
-  function background(d, th, px) {
-    var b = document.createElement("canvas"); b.width = px; b.height = Math.round(px * 1.25);
-    var c = b.getContext("2d"); c.scale(px / W, px / W); seed(7);
+  function background(d, th, px, f) {
+    f = f || CARD; frame(f);
+    var b = document.createElement("canvas"); b.width = px; b.height = Math.round(px * f.fh / f.fw);
+    var c = b.getContext("2d"), k = px / f.fw; c.setTransform(k, 0, 0, k, f.ox * k, f.oy * k); seed(7);
     d.bg.forEach(function (layer) { BG[layer.t](c, layer, th); });
     return b;
   }
@@ -497,9 +515,11 @@
 
   function Poster(canvas, o) {
     this.cv = canvas; this.x = canvas.getContext("2d"); this.d = null; this.th = 0; this.v = {}; this.t = 2.6;
+    this.fill = !!o.fill; this.f = CARD;
     this.still = o.still || still(); this.run = !this.still; this.last = 0; this.ready = null;
     var self = this;
     if (window.ResizeObserver) new ResizeObserver(function () { self.size(); }).observe(canvas);
+    if (this.fill) window.addEventListener("resize", function () { self.size(); });
     document.addEventListener("visibilitychange", function () { self.last = 0; });
     var loop = function (n) {
       var dt = self.last ? Math.min(.05, (n - self.last) / 1000) : 0; self.last = n;
@@ -509,15 +529,31 @@
     this.raf = requestAnimationFrame(loop);
   }
   Poster.prototype.theme = function () { var ts = this.d.themes; return ts[this.th] || ts[0]; };
+  // The frame for the canvas: the card itself, or (fill) the whole box the page gives the canvas, with the card as
+  // big as fits in the middle. When the card would be too small to read (a phone on its side), it keeps a readable
+  // width and the canvas grows taller, so the page scrolls.
+  Poster.prototype.measure = function () {
+    var cw = this.cv.clientWidth || 540, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!this.fill) return {fw: W, fh: H, ox: 0, oy: 0, px: Math.min(1080, Math.max(320, Math.round(cw * dpr)))};
+    var ch = window.innerHeight || this.cv.clientHeight || 800, k = Math.min(cw / W, ch / H);
+    if (k * W < 340) k = Math.min(cw, 340) / W;
+    var h = Math.max(ch, Math.ceil(H * k));
+    if (Math.abs((this.cv.clientHeight || 0) - h) > 1) this.cv.style.setProperty("height", h + "px");
+    var fw = cw / k, fh = h / k;
+    return {fw: fw, fh: fh, ox: (fw - W) / 2, oy: (fh - H) / 2, px: Math.min(2560, Math.round(cw * dpr))};
+  };
   Poster.prototype.size = function () {
     if (!this.d) return;
-    var w = Math.min(1080, Math.max(320, Math.round((this.cv.clientWidth || 540) * Math.min(2, window.devicePixelRatio || 1))));
-    if (w !== this.cv.width || !this.bg) { this.cv.width = w; this.cv.height = Math.round(w * 1.25); this.bg = background(this.d, this.theme(), w); this.paint(); }
+    var f = this.measure(), same = this.f && f.px === this.cv.width && Math.abs(f.fh - this.f.fh) < .5 && Math.abs(f.fw - this.f.fw) < .5;
+    if (!same || !this.bg) {
+      this.f = f; this.cv.width = f.px; this.cv.height = Math.round(f.px * f.fh / f.fw);
+      this.bg = background(this.d, this.theme(), f.px, f); this.paint();
+    }
   };
   Poster.prototype.paint = function () {
     if (!this.d || !this.L || !this.bg) return;
-    var c = this.x, k = this.cv.width / W;
-    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H);
+    var c = this.x, f = this.f, k = this.cv.width / f.fw;
+    frame(f); c.setTransform(k, 0, 0, k, f.ox * k, f.oy * k); c.clearRect(X0, Y0, f.fw, f.fh);
     render(c, this.d, this.theme(), this.v, this.t, this.bg, this.L);
   };
   // Change any of design, theme and values; resolves once it's drawn.
@@ -542,8 +578,8 @@
     var self = this;
     return this.ready.then(function () {
       var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-      var c = cv.getContext("2d"), L = layout(c, self.d, self.v);
-      render(c, self.d, self.theme(), self.v, self.t, background(self.d, self.theme(), W), L);
+      var c = cv.getContext("2d"), L = layout(c, self.d, self.v), bg = background(self.d, self.theme(), W);
+      frame(CARD); render(c, self.d, self.theme(), self.v, self.t, bg, L);
       return new Promise(function (ok) { cv.toBlob(ok, "image/png"); });
     });
   };
@@ -554,8 +590,8 @@
     return this.ready.then(function () {
       var d = self.d, th = self.theme(), v = {greeting: self.v.greeting, number: self.v.number, sub: ""};
       var pc = document.createElement("canvas"); pc.width = W; pc.height = H;
-      var c = pc.getContext("2d"), L = layout(c, d, v);
-      render(c, d, th, v, 2.6, background(d, th, W), L);
+      var c = pc.getContext("2d"), L = layout(c, d, v), bg = background(d, th, W);
+      frame(CARD); render(c, d, th, v, 2.6, bg, L);
       var out = document.createElement("canvas"); out.width = 1200; out.height = 630;
       var o = out.getContext("2d"), small = document.createElement("canvas"); small.width = 48; small.height = 60;
       small.getContext("2d").drawImage(pc, 0, 0, 48, 60);
@@ -576,8 +612,8 @@
       return Promise.all([loadArt(d, v), loadFonts(d, v)]).then(function () {
         prep(d);
         var th = d.themes[themeIndex] || d.themes[0], cv = document.createElement("canvas"); cv.width = px; cv.height = Math.round(px * 1.25);
-        var c = cv.getContext("2d"); c.scale(px / W, px / W);
-        render(c, d, th, v, 2.6, background(d, th, px), layout(c, d, v));
+        var c = cv.getContext("2d"), bg = background(d, th, px); c.scale(px / W, px / W);
+        frame(CARD); render(c, d, th, v, 2.6, bg, layout(c, d, v));
         return cv;
       });
     }

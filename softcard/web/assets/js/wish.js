@@ -9,6 +9,6 @@
   if (!node || !canvas || !window.SoftPoster) return;
   var w = JSON.parse(node.textContent);
   document.documentElement.classList.add('wish-js');
-  var poster = window.SoftPoster.create(canvas, { design: w.design, theme: w.theme, values: w.values });
+  var poster = window.SoftPoster.create(canvas, { design: w.design, theme: w.theme, values: w.values, fill: true });
   poster.ready.then(function () { canvas.classList.add('is-ready'); });
 })();
