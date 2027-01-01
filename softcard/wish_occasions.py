@@ -106,7 +106,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "new_job": {
         "group": "milestones", "name": "New job", "words": "new job career position hired offer",
         "symbol": "briefcase",
-        "designs": ["golden_frame", "balloons", "gift"],
+        "designs": ["planes", "golden_frame", "balloons"],
         "greeting": "Congratulations on Your New Job", "title": "A new job wish",
         "messages": {"any": [
             "Congratulations on your new job! They're lucky to have you. Wishing you a great start.",
@@ -139,7 +139,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "new_home": {
         "group": "milestones", "name": "New home", "words": "new home house move moving housewarming rumah baru",
         "symbol": "house",
-        "designs": ["gift", "flowers", "balloons"],
+        "designs": ["newhome", "balloons", "gift"],
         "greeting": "Happy New Home", "title": "A new home wish",
         "messages": {"any": [
             "Congratulations on your new home! May it be full of love, laughter and happy memories.",
@@ -150,7 +150,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "farewell": {
         "group": "milestones", "name": "Farewell", "words": "farewell goodbye leaving moving away bon voyage",
         "symbol": "plane",
-        "designs": ["night_sky", "golden_frame", "soft_paper"],
+        "designs": ["planes", "night_sky", "soft_paper"],
         "greeting": "All the Best", "title": "A farewell wish",
         "messages": {"any": [
             "It won't be the same without you. Wishing you all the best on your next adventure.",
@@ -161,7 +161,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "welcome_back": {
         "group": "milestones", "name": "Welcome back", "words": "welcome back return home again",
         "symbol": "star",
-        "designs": ["balloons", "flowers", "gift"],
+        "designs": ["planes", "balloons", "flowers"],
         "greeting": "Welcome Back", "title": "A welcome back wish",
         "messages": {"any": [
             "We missed you! So happy to have you back.",
@@ -357,7 +357,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "good_luck": {
         "group": "kindness", "name": "Good luck", "words": "good luck best wishes exam interview all the best",
         "symbol": "clover",
-        "designs": ["night_sky", "golden_frame", "balloons"],
+        "designs": ["planes", "night_sky", "golden_frame"],
         "greeting": "Good Luck", "title": "A good luck wish",
         "messages": {"any": [
             "Good luck! You've got this. I believe in you.",
@@ -415,7 +415,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "vesak": {
         "group": "festivals_asia", "name": "Wesak Day", "words": "vesak wesak buddha purnima",
         "symbol": "lotus",
-        "designs": ["soft_paper", "night_sky", "golden_frame"],
+        "designs": ["vesak", "night_sky", "soft_paper"],
         "greeting": "Happy Wesak Day", "title": "A Wesak Day wish",
         "messages": {"any": [
             "May peace, kindness and wisdom light your path. Wishing you a blessed Wesak Day.",
@@ -568,7 +568,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "holi": {
         "group": "festivals_asia", "name": "Holi", "words": "holi colours festival of colours",
         "symbol": "splash",
-        "designs": ["balloons", "gift", "golden_frame"],
+        "designs": ["holi", "balloons", "flowers"],
         "greeting": "Happy Holi", "title": "A Holi wish",
         "messages": {"any": [
             "Happy Holi! May your life be as bright and colourful as the festival.",
@@ -831,7 +831,7 @@ OCCASIONS: Dict[str, Dict[str, Any]] = {
     "teachers_day": {
         "group": "days", "name": "Teachers' Day", "words": "teachers day hari guru teacher cikgu",
         "symbol": "book",
-        "designs": ["golden_frame", "flowers", "gift"],
+        "designs": ["teacher", "golden_frame", "flowers"],
         "greeting": "Happy Teachers' Day", "title": "A Teachers' Day wish",
         "messages": {"any": [
             "Thank you for your patience, your guidance and for believing in me. Happy Teachers' Day!",

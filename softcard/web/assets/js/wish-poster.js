@@ -142,6 +142,19 @@
       });
       c.globalAlpha = 1;
     },
+    // Still water across the bottom, from y down, with a few soft lines of light on it.
+    water: function (c, L, th) {
+      var top = res(L.c, th), y = L.y, g = c.createLinearGradient(0, y, 0, Y1);
+      g.addColorStop(0, top); g.addColorStop(1, res(L.c2 || L.c, th));
+      c.fillStyle = g; c.fillRect(X0, y, X1 - X0, Y1 - y);
+      c.strokeStyle = res(L.line || "#ffffff", th); c.lineCap = "round";
+      for (var i = 0; i < 26; i++) {
+        var ly = y + 14 + Math.pow(R(), 1.4) * (Y1 - y - 20), lx = X0 + R() * (X1 - X0), lw = 30 + R() * 140;
+        c.globalAlpha = (L.a || .25) * (1 - (ly - y) / (Y1 - y + 1) * .6); c.lineWidth = 2 + R() * 2;
+        c.beginPath(); c.moveTo(lx - lw / 2, ly); c.lineTo(lx + lw / 2, ly); c.stroke();
+      }
+      c.globalAlpha = 1;
+    },
     // Watercolour: soft, uneven washes of colour ([x, y, r, colour, alpha] each).
     wash: function (c, L, th) {
       L.at.forEach(function (b) {
@@ -457,6 +470,37 @@
           c.globalAlpha = .8; c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(x - p.r * .35, y - p.r * .4, p.r * .22, p.r * .12, -.6, 0, TAU); c.fill();
         });
         c.globalAlpha = 1;
+      }
+    },
+    // Puffs of coloured powder thrown in the air: each grows, drifts and fades, away from the words.
+    powder: {
+      prep: function (L) { var o = []; for (var i = 0; i < L.n; i++) o.push({x: R(), y: R(), ph: i / L.n, k: i, d: (R() - .5) * 2}); return o; },
+      draw: function (c, L, st, t, th, box) {
+        var fw = X1 - X0, fh = Y1 - Y0, p2 = L.p || 6;
+        st.forEach(function (p) {
+          var u = (t / p2 + p.ph) % 1, cyc = Math.floor(t / p2 + p.ph), rx = (p.x + cyc * .618) % 1, ry = (p.y + cyc * .382) % 1;
+          var x = X0 + 60 + rx * (fw - 120), y = Y0 + 60 + ry * (fh - 120);
+          if (box && x > box[0] - 80 && x < box[1] + 80 && y > box[2] - 80 && y < box[3] + 80) y = y < (box[2] + box[3]) / 2 ? box[2] - 120 : box[3] + 140;
+          var r = 40 + Math.pow(u, .5) * (L.r || 240), a = Math.sin(Math.min(1, u * 1.3) * Math.PI) * (L.a || .5), col = res(L.c[(p.k + cyc) % L.c.length], th);
+          x += p.d * u * 60; y -= u * 40;
+          glow(c, x, y, r, col, a);
+          glow(c, x + r * .3 * p.d, y + r * .2, r * .6, col, a * .8);
+        });
+      }
+    },
+    // Paper planes flying across on a gentle wave, each with a dotted trail.
+    fly: {
+      draw: function (c, L, st, t, th) {
+        var fw = X1 - X0 + 400, col = res(L.c || "#ffffff", th);
+        L.items.forEach(function (it, i) {
+          var v = it[3] || 70, u = ((t * v + (i + .5) * fw / L.items.length) % fw), x = X0 - 200 + u, yb = it[1], amp = it[4] || 40;
+          var y = yb + Math.sin(x / 160 + i) * amp, dy = Math.cos(x / 160 + i) * amp / 160;
+          c.fillStyle = col;
+          for (var k = 1; k < 14; k++) { var tx = x - k * 26, ty = yb + Math.sin(tx / 160 + i) * amp; c.globalAlpha = (L.a || .5) * (1 - k / 14); c.beginPath(); c.arc(tx - it[2] * .35, ty + it[2] * .08, 3, 0, TAU); c.fill(); }
+          c.globalAlpha = 1;
+          c.globalAlpha = .16; c.fillStyle = "#1a2540"; c.beginPath(); c.ellipse(x, y + it[2] * .32, it[2] * .34, it[2] * .06, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
+          spr(c, ART[res(it[0], th)], x, y, it[2], Math.atan(dy) * .8, 1);
+        });
       }
     },
     // Soft light drifting slowly across the card.
